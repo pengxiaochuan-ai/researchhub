@@ -3,7 +3,7 @@ from unittest.mock import patch
 path=pathlib.Path(__file__).with_name('run-production.py');spec=importlib.util.spec_from_file_location('operator_release',str(path));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class Guard(unittest.TestCase):
  def test_release_mode_is_explicitly_rendered(self):
-  self.assertEqual(m.MODE,"apply");self.assertRegex(m.PG_CLIENT_IMAGE,r"^postgres@sha256:[a-f0-9]{64}$")
+  self.assertEqual(m.MODE,"apply");self.assertRegex(m.PG_CLIENT_IMAGE,r"^sha256:[a-f0-9]{64}$")
  def test_pair_drift_rejected(self):
   good={'tag':m.EXPECTED_TAG,'manifestSha256':m.EXPECTED_MANIFEST};m.pair_check(good)
   for changed in [dict(good,tag='unknown'),dict(good,manifestSha256='a'*64)]:
@@ -75,7 +75,7 @@ class Guard(unittest.TestCase):
  def test_native_api_status_returns_string(self):
   text=pathlib.Path('scripts/hub-runtime-server.py').read_text();source=text[text.index('def api_status():'):text.index('def diagnostic(',text.index('def api_status():'))];ns={'subprocess':types.SimpleNamespace(PIPE=-1,run=lambda *a,**kw:types.SimpleNamespace(returncode=0,stdout=b'401'))};exec(source,ns);self.assertEqual(ns['api_status'](),'401');self.assertIsInstance(ns['api_status'](),str)
  def test_backup_client_refuses_old_pg_dump_even_if_image_digest_matches(self):
-  ref='postgres@sha256:'+'d'*64;meta=json.dumps([{'Architecture':'amd64','Os':'linux','RepoDigests':[ref]}])
+  ref='sha256:'+'d'*64;meta=json.dumps([{'Id':ref,'Architecture':'amd64','Os':'linux','RepoDigests':[]}])
   with patch.object(m,'PG_CLIENT_IMAGE',ref),patch.object(m,'run',side_effect=[meta,'pg_dump (PostgreSQL) 13.23']):
    with self.assertRaisesRegex(m.Stop,'OP_BACKUP_CLIENT_VERSION_MISMATCH'):m.backup_client()
   with patch.object(m,'PG_CLIENT_IMAGE',ref),patch.object(m,'run',side_effect=[meta,'pg_dump (PostgreSQL) 18.3 (Debian fixture)']):self.assertIn('18.3',m.backup_client())
@@ -106,4 +106,13 @@ class Guard(unittest.TestCase):
    with patch.object(m,'backup_client',return_value='pg_dump (PostgreSQL) 18.3'),patch.object(m,'controlled_directory'),patch.object(m.shutil,'disk_usage',return_value=types.SimpleNamespace(free=100*1024**3)),patch.object(m,'run',side_effect=run):
     receipt=m.private_backup(directory,{'DIRECT_URL':'synthetic'},helper,module)
    self.assertTrue(receipt['readAllVerified']);self.assertEqual(len(commands),3);self.assertIn('--network',commands[1]);self.assertIn('none',commands[1]);self.assertIn('--file=/dev/null',commands[2]);self.assertTrue(all('env.before' not in str(c) for c in commands));self.assertNotIn('synthetic-pass',str(commands))
+ def test_resident_backup_image_missing_fails_without_pull_or_tag(self):
+  with patch.object(m,'run',side_effect=m.Stop('OP_COMMAND_FAILED')) as run:
+   with self.assertRaisesRegex(m.Stop,'OP_BACKUP_RESIDENT_IMAGE_MISSING'):m.backup_client()
+   self.assertEqual(run.call_count,1);self.assertEqual(run.call_args[0][0][:3],['docker','image','inspect'])
+ def test_wrong_resident_config_id_is_rejected_without_a_version_run(self):
+  meta=json.dumps([{'Id':'sha256:'+'0'*64,'Architecture':'amd64','Os':'linux'}])
+  with patch.object(m,'run',return_value=meta) as run:
+   with self.assertRaisesRegex(m.Stop,'OP_BACKUP_IMAGE_MISMATCH'):m.backup_client()
+   self.assertEqual(run.call_count,1)
 if __name__=='__main__':unittest.main()

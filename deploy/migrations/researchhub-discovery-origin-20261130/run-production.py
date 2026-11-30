@@ -11,7 +11,8 @@ EXPECTED_TAG='hub-runtime-68ad3ecf-46416354688001'
 EXPECTED_MANIFEST='9d12a38ef1fa0d8a260238d37cff054c1d7acf9d7954916b08c439e91070e102'
 MARKER='cb387f97078c6af304807b132a00d2400d7f10e6d2c39e050616e455542de523'
 TENANT='rh-kb-local-b0e2af9d-tenant'
-PG_CLIENT_IMAGE='postgres@sha256:1b13c640ae11f2f165d1e89667e5862b0017baf4c80fec2fb7377d86319859ba'
+PG_CLIENT_IMAGE='sha256:4ea77c7055dec6a632156aa2cd9f1abaaedeba5f812f104f4e9e1ac37363469b'
+PG_CLIENT_MANIFEST='postgres@sha256:68e33adb18d9962952f00d5e3b8644305e10e375f98dd652bf6ee6a1836314ba'
 class Stop(Exception):pass
 def need(ok,code):
  if not ok:raise Stop(code)
@@ -78,11 +79,10 @@ def node_result(api):
  return value
 
 def backup_client():
- need(re.fullmatch(r'postgres@sha256:[a-f0-9]{64}',PG_CLIENT_IMAGE),'OP_BACKUP_IMAGE_NOT_PINNED')
+ need(re.fullmatch(r'sha256:[a-f0-9]{64}',PG_CLIENT_IMAGE) and re.fullmatch(r'postgres@sha256:[a-f0-9]{64}',PG_CLIENT_MANIFEST),'OP_BACKUP_IMAGE_NOT_PINNED')
  try:raw=run(['docker','image','inspect',PG_CLIENT_IMAGE])
- except Stop:
-  run(['docker','pull','--platform','linux/amd64',PG_CLIENT_IMAGE],timeout=240);raw=run(['docker','image','inspect',PG_CLIENT_IMAGE])
- image=json.loads(raw);need(len(image)==1 and image[0].get('Architecture')=='amd64' and image[0].get('Os')=='linux' and PG_CLIENT_IMAGE in image[0].get('RepoDigests',[]),'OP_BACKUP_IMAGE_MISMATCH')
+ except Stop:raise Stop('OP_BACKUP_RESIDENT_IMAGE_MISSING')
+ image=json.loads(raw);need(len(image)==1 and image[0].get('Id')==PG_CLIENT_IMAGE and image[0].get('Architecture')=='amd64' and image[0].get('Os')=='linux','OP_BACKUP_IMAGE_MISMATCH')
  version=run(['docker','run','--rm','--network','none','--read-only','--entrypoint','pg_dump',PG_CLIENT_IMAGE,'--version'])
  need(re.fullmatch(r'pg_dump \(PostgreSQL\) 18\.[0-9]+(?:[^\n]*)',version) is not None,'OP_BACKUP_CLIENT_VERSION_MISMATCH')
  return version
@@ -102,7 +102,7 @@ def private_backup(directory,saved,helper,m):
  restore=['docker','run','--rm','--network','none','--read-only','--mount','type=bind,src='+str(dump_dir)+',dst=/backup,readonly','--entrypoint','pg_restore',PG_CLIENT_IMAGE]
  listing=run(restore+['--list','/backup/before.dump']);need(re.search(r'^;[ \t]+dbname: researchhub[ \t]*$',listing,re.M) and re.search(r'TABLE DATA rh_research project_intent\b',listing),'OP_BACKUP_INDEX_INVALID')
  run(restore+['--file=/dev/null','/backup/before.dump'],timeout=300)
- return {'sha256':digest(target),'bytes':target.stat().st_size,'clientImage':PG_CLIENT_IMAGE,'clientVersion':version,'serverMajor':18,'readAllVerified':True}
+ return {'sha256':digest(target),'bytes':target.stat().st_size,'clientImage':PG_CLIENT_IMAGE,'clientManifest':PG_CLIENT_MANIFEST,'clientVersion':version,'serverMajor':18,'readAllVerified':True}
 def other_state(items,api_id):
  return sorted((x['Id'],x['Image'],x['State']['Status']) for x in items if x['Id']!=api_id)
 def environment(item):
