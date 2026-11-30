@@ -23,7 +23,7 @@ function createPlatformHeader() {
   header.dataset.platformHeader = 'true';
   header.innerHTML = `
     <button class="qiyan-header-brand" type="button" aria-label="返回灵枢心域首页">
-      <span class="lingshu-brand-icon brand-logo-tone"><img src="${lingshuLogoUrl}" width="66" height="67" alt=""/></span><span class="lingshu-brand-copy"><b>灵枢心域</b><small>针灸防治情志病学术科研平台</small></span>
+      <span class="lingshu-brand-icon brand-logo-tone"><img src="${lingshuLogoUrl}" width="66" height="67" alt=""/></span><span class="lingshu-brand-copy"><b>灵枢心域</b><small>针灸防治情志病AI科研空间</small></span>
     </button>
     <button class="qiyan-header-search" type="button" aria-label="打开全局搜索">
       ${searchIcon}<span>搜索课题、文献、研究问题或数据...</span>
