@@ -2,6 +2,8 @@ import unittest,importlib.util,pathlib,tempfile,json,zlib,base64,types,os
 from unittest.mock import patch
 path=pathlib.Path(__file__).with_name('run-production.py');spec=importlib.util.spec_from_file_location('operator_release',str(path));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class Guard(unittest.TestCase):
+ def test_release_mode_is_explicitly_rendered(self):
+  self.assertEqual(m.MODE,"apply");self.assertRegex(m.PG_CLIENT_IMAGE,r"^postgres@sha256:[a-f0-9]{64}$")
  def test_pair_drift_rejected(self):
   good={'tag':m.EXPECTED_TAG,'manifestSha256':m.EXPECTED_MANIFEST};m.pair_check(good)
   for changed in [dict(good,tag='unknown'),dict(good,manifestSha256='a'*64)]:
