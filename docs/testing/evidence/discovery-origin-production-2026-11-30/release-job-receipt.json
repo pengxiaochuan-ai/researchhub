@@ -1,0 +1,19 @@
+{
+  "id": 141917815819,
+  "conclusion": "success",
+  "head_sha": "076a6f747fc2b31a0e5285e8e22eb0b86bcc8c5b",
+  "steps": [
+    {
+      "name": "Apply both components with paired rollback",
+      "conclusion": "success"
+    },
+    {
+      "name": "Read-only real browser smoke",
+      "conclusion": "success"
+    },
+    {
+      "name": "Finalize the successful pair after browser verification",
+      "conclusion": "success"
+    }
+  ]
+}

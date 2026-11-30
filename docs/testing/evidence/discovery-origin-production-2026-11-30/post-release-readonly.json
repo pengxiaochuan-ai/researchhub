@@ -1,0 +1,163 @@
+{
+  "activationConfig": {
+    "ENABLED_WORKER_KINDS": "knowledge-chat,knowledge-import",
+    "HUB_EMBEDDING_MODE": "service",
+    "HUB_EXECUTION_PROFILE": "standard",
+    "HUB_MAIL_MODE": "smtp-registration",
+    "HUB_PAID_AI_ENABLED": "true"
+  },
+  "activationConfigEqualsOriginal": true,
+  "apiStatus": 401,
+  "checks": {
+    "bindings": [
+      {
+        "id": "rh-study-43ce94e3-3357-43fd-b1e2-cc68cd8bc395",
+        "is_default": true,
+        "project_intent_id": "rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3"
+      }
+    ],
+    "entries": [
+      {
+        "audits": [
+          {
+            "action": "publish",
+            "reason": "\u660e\u786e\u6388\u6743\u7684\u751f\u4ea7\u5408\u6210\u9a8c\u6536\uff1aSYNTHETIC-discovery-origin-131d7506",
+            "version": 1
+          },
+          {
+            "action": "follow",
+            "reason": "true",
+            "version": 1
+          },
+          {
+            "action": "follow",
+            "reason": "false",
+            "version": 1
+          },
+          {
+            "action": "withdraw",
+            "reason": "\u751f\u4ea7\u5408\u6210\u9a8c\u6536\u5b8c\u6210\uff0c\u64a4\u56de\u672c\u8f6e\u6761\u76ee\uff1aSYNTHETIC-discovery-origin-131d7506",
+            "version": 2
+          }
+        ],
+        "id": "discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8",
+        "kind": "opportunities",
+        "status": "withdrawn",
+        "version": 2
+      },
+      {
+        "audits": [
+          {
+            "action": "publish",
+            "reason": "\u660e\u786e\u6388\u6743\u7684\u751f\u4ea7\u5408\u6210\u9a8c\u6536\uff1aSYNTHETIC-discovery-origin-131d7506",
+            "version": 1
+          },
+          {
+            "action": "withdraw",
+            "reason": "\u751f\u4ea7\u5408\u6210\u9a8c\u6536\u5b8c\u6210\uff0c\u64a4\u56de\u672c\u8f6e\u6761\u76ee\uff1aSYNTHETIC-discovery-origin-131d7506",
+            "version": 2
+          }
+        ],
+        "id": "discovery-fec5ebca-9c64-492d-aade-1b6b9bfac2a8",
+        "kind": "related-studies",
+        "status": "withdrawn",
+        "version": 2
+      }
+    ],
+    "fingerprint": "063c4645c92a84fc68b240a12d49c4a8",
+    "follows": [
+      {
+        "followed": false
+      }
+    ],
+    "operations": [
+      {
+        "action": "intent.create",
+        "audit_linked": true,
+        "request_hash": "b4f2e0c87669a920dda66e66ca6526461d527693c81020bcce018c13f8deec62",
+        "request_key": "e547e414-a9ea-475f-a33c-334f97a39061"
+      },
+      {
+        "action": "intent.update",
+        "audit_linked": true,
+        "request_hash": "5c1838365e35c3eef11d765a97983520f8193d85c384ee1e45a247f8920edaa6",
+        "request_key": "2e3c5780-b27c-4f91-8f92-ced4b23749ab"
+      },
+      {
+        "action": "study.create",
+        "audit_linked": true,
+        "request_hash": "9ffd0d915ca645ebbe1296537c7a3c7ebd5cee4a2b1ca0f5c7cf121efb602a7d",
+        "request_key": "084e193b-a34c-4b8e-86ff-f3c555fa3636"
+      }
+    ],
+    "origin": {
+      "hashMatches": true,
+      "opportunityId": "discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8",
+      "snapshotHash": "549a4355d5098dfd32bc6aadaf4d3557e5689ed6902544f450cef44af0aab8ca",
+      "version": 1
+    },
+    "projectId": "rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3",
+    "roles": [
+      {
+        "rolbypassrls": false,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolname": "researchhub_demo_app",
+        "rolsuper": false
+      },
+      {
+        "rolbypassrls": true,
+        "rolcreatedb": false,
+        "rolcreaterole": false,
+        "rolname": "researchhub_demo_owner",
+        "rolsuper": false
+      }
+    ],
+    "studyId": "rh-study-43ce94e3-3357-43fd-b1e2-cc68cd8bc395",
+    "tables": [
+      {
+        "forced": true,
+        "name": "audit",
+        "owner": "researchhub_demo_owner",
+        "rls": true
+      },
+      {
+        "forced": true,
+        "name": "entry",
+        "owner": "researchhub_demo_owner",
+        "rls": true
+      },
+      {
+        "forced": true,
+        "name": "follow",
+        "owner": "researchhub_demo_owner",
+        "rls": true
+      }
+    ]
+  },
+  "containerIdentitiesUnchanged": true,
+  "coreDigest": "5ae81a684c60472a31a71bdfbde1f2b7b22f2ac7b5f7132ca278d51ded6f7222",
+  "databaseWrites": 0,
+  "manifestDefaultFlags": {
+    "mailEnabled": false,
+    "modelsEnabled": false,
+    "workersEnabled": false
+  },
+  "modelCalls": 0,
+  "pair": {
+    "manifestSha256": "88b0afbf73f69703ed7c2bd2458df5ef5470ac6decab1313d6d8db3d14443491",
+    "tag": "hub-runtime-076a6f74-46438767577001"
+  },
+  "run": "SYNTHETIC-discovery-origin-131d7506",
+  "runningActivation": {
+    "ENABLED_WORKER_KINDS": "knowledge-chat,knowledge-import",
+    "HUB_EMBEDDING_MODE": "service",
+    "HUB_EXECUTION_PROFILE": "standard",
+    "HUB_MAIL_MODE": "smtp-registration",
+    "HUB_PAID_AI_ENABLED": "true"
+  },
+  "status": "discovery-origin-post-release-verified",
+  "workersStarted": 0,
+  "workflowRunId": 46449237239,
+  "inspectionGit": "5dfb1d73f4ed268363d7bf689bd367130e0ed2c5"
+}

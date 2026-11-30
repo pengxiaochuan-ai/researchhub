@@ -1,0 +1,77 @@
+{
+  "apiStatus": "401",
+  "attemptExists": true,
+  "catalog": [
+    {
+      "hasOrigin": false,
+      "hasSchema": false,
+      "serverVersion": "18.3"
+    }
+  ],
+  "controlVerified": true,
+  "failures": [
+    {
+      "automaticRetry": false,
+      "code": "OP_COMMAND_FAILED",
+      "frontendRecovery": {
+        "paused": false,
+        "state": "not-paused"
+      },
+      "phase": "guard",
+      "sqlSha256": "76d43d4e2401d65e0e6d09f19f6fcc269b1945865ef61cb375447d28a1bda6c8",
+      "status": "stopped"
+    }
+  ],
+  "files": [
+    {
+      "bytes": 3145,
+      "name": "env.before"
+    },
+    {
+      "bytes": 811,
+      "name": "intent.json"
+    },
+    {
+      "bytes": 694,
+      "name": "pair.before"
+    },
+    {
+      "bytes": 236,
+      "name": "failure-1796046122.json"
+    },
+    {
+      "bytes": 0,
+      "name": "before.dump"
+    }
+  ],
+  "frontendRunning": true,
+  "pair": {
+    "components": {
+      "backend": {
+        "built": true,
+        "reusedFrom": null,
+        "sourceGit": "68ad3ecf4b22aebe08b332f5a761808795c3115b"
+      },
+      "frontend": {
+        "built": true,
+        "reusedFrom": null,
+        "sourceGit": "68ad3ecf4b22aebe08b332f5a761808795c3115b"
+      }
+    },
+    "manifestSha256": "9d12a38ef1fa0d8a260238d37cff054c1d7acf9d7954916b08c439e91070e102",
+    "releaseGit": "68ad3ecf4b22aebe08b332f5a761808795c3115b",
+    "rollback": {
+      "manifestSha256": "11a19f227107ad64279d123685f5b6ec9dee0481f06af506d2f7785346a51ab7",
+      "tag": "hub-runtime-0b45570d-46410781665001"
+    },
+    "schema": "researchhub-release-pointer.v1",
+    "tag": "hub-runtime-68ad3ecf-46416354688001"
+  },
+  "pairVerified": true,
+  "pgDumpVersion": "pg_dump (PostgreSQL) 13.23",
+  "schemaConfig": {
+    "HUB_MANAGED_SCHEMAS": "public,rh_academic,rh_admission,rh_ai,rh_analysis,rh_asset,rh_directory,rh_hub,rh_reference,rh_research,rh_source,rh_study_tasks",
+    "HUB_SCHEMA_FINGERPRINT": "895dadbcc49134d4fde59ddaacedf242"
+  },
+  "status": "discovery-migration-readonly-reconciliation"
+}

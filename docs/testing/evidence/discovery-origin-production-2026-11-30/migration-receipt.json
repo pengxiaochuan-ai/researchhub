@@ -1,0 +1,20 @@
+{
+  "afterFingerprint": "063c4645c92a84fc68b240a12d49c4a8",
+  "apiStatus": 401,
+  "backup": {
+    "bytes": 46129380,
+    "clientImage": "sha256:4ea77c7055dec6a632156aa2cd9f1abaaedeba5f812f104f4e9e1ac37363469b",
+    "clientManifest": "postgres@sha256:68e33adb18d9962952f00d5e3b8644305e10e375f98dd652bf6ee6a1836314ba",
+    "clientVersion": "pg_dump (PostgreSQL) 18.7",
+    "readAllVerified": true,
+    "serverMajor": 18,
+    "sha256": "9924d51eb88a7a57edcd3d87e796da74b9d312ca456b3a58f928ef3d3d268ba8"
+  },
+  "beforeFingerprint": "895dadbcc49134d4fde59ddaacedf242",
+  "frontendStatus": 200,
+  "historicalTasksChecked": true,
+  "oldImageRetained": true,
+  "otherContainersUnchanged": true,
+  "sqlSha256": "76d43d4e2401d65e0e6d09f19f6fcc269b1945865ef61cb375447d28a1bda6c8",
+  "status": "discovery-origin-migration-ready"
+}

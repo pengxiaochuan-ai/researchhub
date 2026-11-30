@@ -1,0 +1,224 @@
+{
+  "scope": "O01/H07 and opportunity-project-origin production sync only",
+  "syncedAt": "2026-11-30T15:37:15.463Z",
+  "rootPageId": "39756479-ab58-8098-bdce-d1c162fc29e1",
+  "existingPagesUpdated": 10,
+  "newPagesCreated": 2,
+  "unrelatedPagesChanged": 0,
+  "productionMigrationRun": "46438021203",
+  "productionReleaseRun": "46438767577",
+  "source": "076a6f747fc2b31a0e5285e8e22eb0b86bcc8c5b",
+  "pair": "hub-runtime-076a6f74-46438767577001",
+  "finalAuditStatus": "passed",
+  "readbackRetryNotes": [
+    "One page fetch failed initially; fresh retry succeeded.",
+    "Notion escapes underscores; normalized comparison used.",
+    "Native mention display titles canonicalized by Notion; page IDs and whole body preserved after normalization.",
+    "Audit finalization updated only the 10 current audit-pending sentences and two acceptance operation sections; all 10 pages fetched again.",
+    "Technical new-page creation had transport error; parent directory and exact-scope search confirmed no page before one successful create.",
+    "Both new documents and both existing directory indexes fetched after creation/link updates; no duplicate pages."
+  ],
+  "pages": [
+    {
+      "pageId": "42556479-ab58-81f1-acb0-e438466af0a8",
+      "title": "O01研究机会与H07相关研究 · 实现方案 2026-11-27",
+      "url": "https://app.notion.com/p/42556479ab5881f1acb0e438466af0a8?pvs=204",
+      "lastEdited": "2026-11-30T15:30:18.045Z",
+      "command": "update_content",
+      "editCount": 1,
+      "writeSucceeded": true,
+      "readbackSucceeded": true,
+      "expectedTextPresent": true,
+      "normalizedWholeBodyMatched": true,
+      "finalAuditVerified": true
+    },
+    {
+      "pageId": "42556479-ab58-81c0-8434-e22191effb7a",
+      "title": "研究机会与相关研究 API · 2026-11-28",
+      "url": "https://app.notion.com/p/42556479ab5881c08434e22191effb7a?pvs=204",
+      "lastEdited": "2026-11-30T15:30:19.344Z",
+      "command": "update_content",
+      "editCount": 1,
+      "writeSucceeded": true,
+      "readbackSucceeded": true,
+      "expectedTextPresent": true,
+      "normalizedWholeBodyMatched": true,
+      "finalAuditVerified": true
+    },
+    {
+      "pageId": "42856479-ab58-81a7-843a-eabf5bbbc9f0",
+      "title": "研究机会创建课题 · 来源自动继承 2026-11-30",
+      "url": "https://app.notion.com/p/42856479ab5881a7843aeabf5bbbc9f0?pvs=204",
+      "lastEdited": "2026-11-30T15:30:20.200Z",
+      "command": "update_content",
+      "editCount": 1,
+      "writeSucceeded": true,
+      "readbackSucceeded": true,
+      "expectedTextPresent": true,
+      "normalizedWholeBodyMatched": true,
+      "finalAuditVerified": true
+    },
+    {
+      "pageId": "42856479-ab58-8100-bd33-df992cc2c1c9",
+      "title": "研究机会来源继承 · 接口与存储 2026-11-30",
+      "url": "https://app.notion.com/p/42856479ab588100bd33df992cc2c1c9?pvs=204",
+      "lastEdited": "2026-11-30T15:30:25.193Z",
+      "command": "update_content",
+      "editCount": 1,
+      "writeSucceeded": true,
+      "readbackSucceeded": true,
+      "expectedTextPresent": true,
+      "normalizedWholeBodyMatched": true,
+      "finalAuditVerified": true
+    },
+    {
+      "pageId": "3fe56479-ab58-81da-98e7-cf8c8e14ffb8",
+      "title": "产品架构基线",
+      "url": "https://app.notion.com/p/3fe56479ab5881da98e7cf8c8e14ffb8?pvs=204",
+      "lastEdited": "2026-11-30T15:30:31.211Z",
+      "command": "update_content",
+      "editCount": 1,
+      "writeSucceeded": true,
+      "readbackSucceeded": true,
+      "expectedTextPresent": true,
+      "normalizedWholeBodyMatched": true,
+      "finalAuditVerified": true
+    },
+    {
+      "pageId": "40956479-ab58-81b3-b349-da6baa71221a",
+      "title": "ResearchHub 版本更新记录",
+      "url": "https://app.notion.com/p/40956479ab5881b3b349da6baa71221a?pvs=204",
+      "lastEdited": "2026-11-30T15:30:50.309Z",
+      "command": "update_content",
+      "editCount": 1,
+      "writeSucceeded": true,
+      "readbackSucceeded": true,
+      "expectedTextPresent": true,
+      "normalizedWholeBodyMatched": true,
+      "finalAuditVerified": true
+    },
+    {
+      "pageId": "41b56479-ab58-811f-8a55-de4881533b76",
+      "title": "灵枢心域 ResearchHub · 用户验证与操作手册（持续维护）",
+      "url": "https://app.notion.com/p/41b56479ab58811f8a55de4881533b76?pvs=204",
+      "lastEdited": "2026-11-30T15:30:52.687Z",
+      "command": "update_content",
+      "editCount": 1,
+      "writeSucceeded": true,
+      "readbackSucceeded": true,
+      "expectedTextPresent": true,
+      "normalizedWholeBodyMatched": true,
+      "finalAuditVerified": true
+    },
+    {
+      "pageId": "3ff56479-ab58-8169-b0c1-d0c8829934dc",
+      "title": "ResearchHub使用说明书：已实现的前端样板",
+      "url": "https://app.notion.com/p/3ff56479ab588169b0c1d0c8829934dc?pvs=204",
+      "lastEdited": "2026-11-30T15:30:54.529Z",
+      "command": "update_content",
+      "editCount": 1,
+      "writeSucceeded": true,
+      "readbackSucceeded": true,
+      "expectedTextPresent": true,
+      "normalizedWholeBodyMatched": true,
+      "finalAuditVerified": true
+    },
+    {
+      "pageId": "42556479-ab58-81b3-a2d7-c302e98ae8ce",
+      "title": "O01研究机会与H07相关研究 · 本机验收 2026-11-28",
+      "url": "https://app.notion.com/p/42556479ab5881b3a2d7c302e98ae8ce?pvs=204",
+      "lastEdited": "2026-11-30T15:30:56.292Z",
+      "command": "update_content",
+      "editCount": 2,
+      "writeSucceeded": true,
+      "readbackSucceeded": true,
+      "expectedTextPresent": true,
+      "normalizedWholeBodyMatched": true,
+      "finalAuditVerified": true
+    },
+    {
+      "pageId": "42856479-ab58-8112-abcf-d5157f9b1cfa",
+      "title": "研究机会来源继承 · 本机验收 2026-11-30",
+      "url": "https://app.notion.com/p/42856479ab588112abcfd5157f9b1cfa?pvs=204",
+      "lastEdited": "2026-11-30T15:30:58.323Z",
+      "command": "update_content",
+      "editCount": 2,
+      "writeSucceeded": true,
+      "readbackSucceeded": true,
+      "expectedTextPresent": true,
+      "normalizedWholeBodyMatched": true,
+      "finalAuditVerified": true
+    }
+  ],
+  "finalAuditRun": "46449237239",
+  "finalAuditReceipt": ".tmp/discovery-origin-production-20261130/post-release-readonly.json",
+  "indexPagesUpdated": 2,
+  "totalReadbackVerified": 14,
+  "newDocuments": [
+    {
+      "pageId": "42856479-ab58-811a-8634-c41946b8d681",
+      "title": "O01/H07与机会来源继承 · 生产成套发布验收 · 2026-11-30",
+      "url": "https://app.notion.com/p/42856479ab58811a8634c41946b8d681?pvs=204",
+      "parentPageId": "3fe56479-ab58-8184-8e6d-c48ce58a841e",
+      "sourcePath": "docs/testing/discovery-origin-production-2026-11-30.md",
+      "sourceSha256": "bbfa5d2cd34796fd682df99e8f3fcc2576c84341debf05b7b2a4ed6b3bacc859",
+      "created": true,
+      "fullSourceSynced": true,
+      "readbackSucceeded": true,
+      "lastEdited": "2026-11-30T15:35:32.041Z",
+      "checks": {
+        "sourcePath": true,
+        "sourceHash": true,
+        "auditRun": true,
+        "finalPair": true,
+        "realCase": true,
+        "knownLimit": true,
+        "crossLink": true
+      }
+    },
+    {
+      "pageId": "42856479-ab58-81aa-8e7d-e0cf2067bc06",
+      "title": "O01/H07与来源继承 · 生产成套发布 · 2026-11-30",
+      "url": "https://app.notion.com/p/42856479ab5881aa8e7de0cf2067bc06?pvs=204",
+      "parentPageId": "40256479-ab58-812e-8792-dc2a8aa2cf3c",
+      "sourcePath": "docs/technical/discovery-origin-production-release-2026-11-30.md",
+      "sourceSha256": "851e06775d16bad65ec06d7fd8c3c12bd8db2e412e0070303e07e6d0fa38d71b",
+      "created": true,
+      "fullSourceSynced": true,
+      "readbackSucceeded": true,
+      "lastEdited": "2026-11-30T15:34:57.923Z",
+      "checks": {
+        "sourcePath": true,
+        "sourceHash": true,
+        "auditRun": true,
+        "finalPair": true,
+        "realCase": true,
+        "knownLimit": true,
+        "crossLink": true
+      }
+    }
+  ],
+  "indexPages": [
+    {
+      "pageId": "40256479-ab58-812e-8792-dc2a8aa2cf3c",
+      "title": "technical",
+      "url": "https://app.notion.com/p/40256479ab58812e8792dc2a8aa2cf3c?pvs=204",
+      "readbackSucceeded": true,
+      "lastEdited": "2026-11-30T15:35:33.707Z"
+    },
+    {
+      "pageId": "3fe56479-ab58-8184-8e6d-c48ce58a841e",
+      "title": "testing",
+      "url": "https://app.notion.com/p/3fe56479ab5881848e6dc48ce58a841e?pvs=204",
+      "readbackSucceeded": true,
+      "lastEdited": "2026-11-30T15:35:35.618Z"
+    }
+  ],
+  "operationCounts": {
+    "intentCreate": 1,
+    "intentUpdate": 1,
+    "studyCreate": 1,
+    "normalUpdateIsNotDuplicateCreate": true,
+    "auditsFullyLinked": true
+  }
+}

@@ -1,0 +1,866 @@
+{
+  "run": "SYNTHETIC-discovery-origin-131d7506",
+  "release": {
+    "finalized": true,
+    "releaseTag": "hub-runtime-076a6f74-46438767577001",
+    "sourceGit": "076a6f747fc2b31a0e5285e8e22eb0b86bcc8c5b",
+    "manifestSha256": "88b0afbf73f69703ed7c2bd2458df5ef5470ac6decab1313d6d8db3d14443491",
+    "workflowRunId": 46438767577,
+    "finalizedAt": "2026-11-30T14:30:52.4602014Z",
+    "finalizeReceipt": "release-finalize-receipt.json"
+  },
+  "startedAt": "2026-11-30T14:50:08.976Z",
+  "checks": [
+    {
+      "name": "admin-published-one-synthetic-opportunity",
+      "id": "discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8",
+      "version": 1,
+      "at": "2026-11-30T14:50:13.297Z"
+    },
+    {
+      "name": "actual-committed-response-loss-recovered-read-only",
+      "projectId": "rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3",
+      "projectPosts": 1,
+      "at": "2026-11-30T14:50:16.312Z"
+    },
+    {
+      "name": "refresh-edit-keeps-immutable-snapshot",
+      "at": "2026-11-30T14:50:17.024Z"
+    },
+    {
+      "name": "admin-same-snapshot-and-owner-governance-denied",
+      "at": "2026-11-30T14:50:17.284Z"
+    },
+    {
+      "name": "one-study-created-and-s01-origin-visible",
+      "studyId": "rh-study-43ce94e3-3357-43fd-b1e2-cc68cd8bc395",
+      "at": "2026-11-30T14:50:18.969Z"
+    },
+    {
+      "name": "admin-explicit-authorization-published-own-study-summary",
+      "id": "discovery-fec5ebca-9c64-492d-aade-1b6b9bfac2a8",
+      "at": "2026-11-30T14:50:20.195Z"
+    },
+    {
+      "name": "public-summary-has-no-private-study-identifiers-or-execution-links",
+      "at": "2026-11-30T14:50:23.213Z"
+    },
+    {
+      "name": "owner-follow-persisted-and-cleanly-unfollowed",
+      "at": "2026-11-30T14:50:25.460Z"
+    },
+    {
+      "name": "both-publications-withdrawn-historical-origin-still-readable",
+      "at": "2026-11-30T14:50:28.830Z"
+    }
+  ],
+  "network": [
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "label": "authenticated-identity"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "label": "authenticated-identity"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/discovery-admin/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "PUT",
+      "path": "/api/hubs/lingshu-xinyu/discovery-admin/opportunities/discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "anonymous",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities/discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8",
+      "status": 200,
+      "label": "read"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/discovery-admin/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities/discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities/discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-projects/context",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities/discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-projects/context",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-projects/receipts/e547e414-a9ea-475f-a33c-334f97a39061",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-projects/rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-projects/context",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-projects/rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-projects/context",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "PATCH",
+      "path": "/api/research-projects/rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/discovery-admin/opportunities",
+      "status": 403,
+      "label": "intentional-owner-admin-permission-negative"
+    },
+    {
+      "role": "anonymous",
+      "method": "GET",
+      "path": "/api/research-projects/rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3",
+      "status": 401,
+      "label": "intentional-anonymous-private-project-negative"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/research-projects/rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3",
+      "status": 200,
+      "label": "read"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-projects/rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3",
+      "status": 200,
+      "label": "read"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-projects/rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-projects/rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "POST",
+      "path": "/api/research-projects/rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3/studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-projects/rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3",
+      "status": 200,
+      "label": "read"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-studies/rh-study-43ce94e3-3357-43fd-b1e2-cc68cd8bc395",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-studies/rh-study-43ce94e3-3357-43fd-b1e2-cc68cd8bc395",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-studies/rh-study-43ce94e3-3357-43fd-b1e2-cc68cd8bc395",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-studies/rh-study-43ce94e3-3357-43fd-b1e2-cc68cd8bc395/centers",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-studies/rh-study-43ce94e3-3357-43fd-b1e2-cc68cd8bc395/due-visits",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/discovery-admin/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/research-directory",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "PUT",
+      "path": "/api/hubs/lingshu-xinyu/discovery-admin/related-studies/discovery-fec5ebca-9c64-492d-aade-1b6b9bfac2a8",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/discovery-admin/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/research-directory",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies/discovery-fec5ebca-9c64-492d-aade-1b6b9bfac2a8",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "anonymous",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies/discovery-fec5ebca-9c64-492d-aade-1b6b9bfac2a8",
+      "status": 200,
+      "label": "read"
+    },
+    {
+      "role": "anonymous",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "anonymous",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "anonymous",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "anonymous",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "anonymous",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies/discovery-fec5ebca-9c64-492d-aade-1b6b9bfac2a8",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities/discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "PUT",
+      "path": "/api/hubs/lingshu-xinyu/opportunities/discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8/follow",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities/discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities/discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8",
+      "status": 200,
+      "label": "read"
+    },
+    {
+      "role": "owner",
+      "method": "PUT",
+      "path": "/api/hubs/lingshu-xinyu/opportunities/discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8/follow",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/discovery-admin/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "PUT",
+      "path": "/api/hubs/lingshu-xinyu/discovery-admin/opportunities/discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/discovery-admin/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/research-directory",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "PUT",
+      "path": "/api/hubs/lingshu-xinyu/discovery-admin/related-studies/discovery-fec5ebca-9c64-492d-aade-1b6b9bfac2a8",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "anonymous",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/opportunities/discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8",
+      "status": 404,
+      "label": "withdrawn-opportunity-hidden"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/discovery-admin/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "anonymous",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies/discovery-fec5ebca-9c64-492d-aade-1b6b9bfac2a8",
+      "status": 404,
+      "label": "withdrawn-summary-hidden"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/research-directory",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-projects/rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3",
+      "status": 200,
+      "label": "read"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-projects/rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-projects/context",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-projects/rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-projects/context",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-studies/rh-study-43ce94e3-3357-43fd-b1e2-cc68cd8bc395",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-studies/rh-study-43ce94e3-3357-43fd-b1e2-cc68cd8bc395",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-studies/rh-study-43ce94e3-3357-43fd-b1e2-cc68cd8bc395",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-studies/rh-study-43ce94e3-3357-43fd-b1e2-cc68cd8bc395/centers",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/research-studies/rh-study-43ce94e3-3357-43fd-b1e2-cc68cd8bc395/due-visits",
+      "status": 200,
+      "label": "browser"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/discovery-admin/opportunities/discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8",
+      "status": 200,
+      "label": "cleanup-current"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/discovery-admin/related-studies/discovery-fec5ebca-9c64-492d-aade-1b6b9bfac2a8",
+      "status": 200,
+      "label": "cleanup-current"
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": [
+    {
+      "role": "owner",
+      "message": "Failed to load resource: net::ERR_FAILED"
+    },
+    {
+      "role": "anonymous",
+      "message": "Failed to load resource: the server responded with a status of 401 ()"
+    }
+  ],
+  "blockedWrites": [],
+  "cleanup": [
+    {
+      "kind": "opportunities",
+      "id": "discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8",
+      "withdrawn": true
+    },
+    {
+      "kind": "related-studies",
+      "id": "discovery-fec5ebca-9c64-492d-aade-1b6b9bfac2a8",
+      "withdrawn": true
+    }
+  ],
+  "modelCalls": 0,
+  "mailCalls": 0,
+  "projectPosts": 1,
+  "projectPostRequests": 1,
+  "studyPostRequests": 1,
+  "contexts": [
+    {
+      "role": "admin",
+      "viewport": 1440
+    },
+    {
+      "role": "owner",
+      "viewport": 1440
+    },
+    {
+      "role": "anonymous",
+      "viewport": 1440
+    }
+  ],
+  "scope": "One explicitly synthetic opportunity, one project/Study and its authorized public summary; no clinical data, models, email, protocol enablement or participant records.",
+  "status": "synthetic-production-chain-passed",
+  "finishedAt": "2026-11-30T14:50:28.952Z",
+  "cleanupComplete": true,
+  "syntheticResources": {
+    "entries": [
+      {
+        "kind": "opportunities",
+        "id": "discovery-d7b4f9ff-dc6c-4fd0-b140-e9205f853dd8",
+        "title": "SYNTHETIC-discovery-origin-131d7506 研究机会",
+        "withdrawn": true
+      },
+      {
+        "kind": "related-studies",
+        "id": "discovery-fec5ebca-9c64-492d-aade-1b6b9bfac2a8",
+        "title": "SYNTHETIC-discovery-origin-131d7506 已授权研究简介",
+        "withdrawn": true
+      }
+    ],
+    "projectId": "rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3",
+    "studyId": "rh-study-43ce94e3-3357-43fd-b1e2-cc68cd8bc395"
+  },
+  "consoleClassification": [
+    {
+      "index": 0,
+      "role": "owner",
+      "classification": "intentional_committed_response_abort",
+      "uri": "https://hub.pengxc.com/api/research-projects",
+      "note": "Driver route.fetch received HTTP201 and saved the same project ID before route.abort; subsequent reconciliation used GET receipt. This ERR_FAILED is deliberate transport-loss coverage."
+    },
+    {
+      "index": 1,
+      "role": "anonymous",
+      "classification": "existing_anonymous_identity_probe",
+      "uri": "https://hub.pengxc.com/api/auth/me",
+      "note": "Root independently rechecked anonymous H07 read-only: the only browser401 and console location are /api/auth/me; public H07 list succeeds. Original console stored text only, so this URI classification is corroborated by root anonymous-h07-readonly.json. The explicit private-project API permission negative was separate and is not the source of this console entry."
+    }
+  ],
+  "visualReview": {
+    "screenshotsViewed": [
+      "owner-q01-prefilled-edited.png",
+      "owner-s01-historical-origin.png",
+      "owner-h07-summary.png"
+    ],
+    "originalVideoFramesViewed": [
+      "page@e88d59c0fbef8c8dedc07e74039e15da-video-review.png",
+      "page@38da830f5ea90c96870126926619a451-video-review.png",
+      "page@69f5ae6b13d1b794f53f44c1972dcee4-video-review.png",
+      "owner-s01-video-review.png"
+    ],
+    "note": "Actual screenshot images and frame contact sheets extracted from all three original WebM recordings were opened and inspected, including Q01, S01 and H07. Readable source/manual edits/public summary; no additional case execution or production request was performed for video review."
+  },
+  "executionProof": {
+    "normalCaseExecutions": 1,
+    "caseWasRerun": false,
+    "run": "SYNTHETIC-discovery-origin-131d7506",
+    "projectPostRequests": 1,
+    "studyPostRequests": 1,
+    "projectId": "rh-project-6dfb7fd0-f4ca-46fd-a643-0e9b9b16c5b3",
+    "studyId": "rh-study-43ce94e3-3357-43fd-b1e2-cc68cd8bc395",
+    "recoveryReads": [
+      {
+        "role": "owner",
+        "method": "GET",
+        "path": "/api/research-projects/receipts/e547e414-a9ea-475f-a33c-334f97a39061",
+        "status": 200,
+        "label": "browser"
+      }
+    ],
+    "note": "One original browser driver invocation only, one journalled project and Study, both source publications withdrawn in the same run/finally. No second case, no independent cleanup-only invocation, no retry POST."
+  }
+}

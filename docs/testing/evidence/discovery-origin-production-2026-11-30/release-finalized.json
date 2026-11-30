@@ -1,0 +1,9 @@
+{
+  "finalized": true,
+  "releaseTag": "hub-runtime-076a6f74-46438767577001",
+  "sourceGit": "076a6f747fc2b31a0e5285e8e22eb0b86bcc8c5b",
+  "manifestSha256": "88b0afbf73f69703ed7c2bd2458df5ef5470ac6decab1313d6d8db3d14443491",
+  "workflowRunId": 46438767577,
+  "finalizedAt": "2026-11-30T14:30:52.4602014Z",
+  "finalizeReceipt": "release-finalize-receipt.json"
+}

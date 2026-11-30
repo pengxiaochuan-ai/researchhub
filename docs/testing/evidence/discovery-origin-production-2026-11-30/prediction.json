@@ -1,0 +1,117 @@
+{
+  "afterFingerprint": "063c4645c92a84fc68b240a12d49c4a8",
+  "afterIntentRows": 44,
+  "beforeFingerprint": "895dadbcc49134d4fde59ddaacedf242",
+  "containerIdentitiesUnchanged": true,
+  "dataUpdates": 0,
+  "databaseCommitted": false,
+  "diskFree": 20661202944,
+  "envFileSha256": "325c59bdefdc8cda1e665aaac4ccd6cb5c47ef619293add6154fb984e25f9b1b",
+  "functions": [
+    {
+      "app_execute": false,
+      "nspname": "rh_research",
+      "owner": "researchhub_demo_owner",
+      "proconfig": [
+        "search_path=pg_catalog"
+      ],
+      "proname": "keep_opportunity_origin",
+      "prosecdef": false,
+      "public_execute": false
+    },
+    {
+      "app_execute": true,
+      "nspname": "rh_hub_discovery",
+      "owner": "researchhub_demo_owner",
+      "proconfig": [
+        "search_path=pg_catalog",
+        "row_security=off"
+      ],
+      "proname": "study_visible",
+      "prosecdef": true,
+      "public_execute": false
+    }
+  ],
+  "invalidPublicationChecks": 6,
+  "managedSchemasAfter": [
+    "public",
+    "rh_academic",
+    "rh_admission",
+    "rh_ai",
+    "rh_analysis",
+    "rh_asset",
+    "rh_directory",
+    "rh_hub",
+    "rh_reference",
+    "rh_research",
+    "rh_source",
+    "rh_study_tasks",
+    "rh_hub_discovery"
+  ],
+  "managedSchemasBefore": [
+    "public",
+    "rh_academic",
+    "rh_admission",
+    "rh_ai",
+    "rh_analysis",
+    "rh_asset",
+    "rh_directory",
+    "rh_hub",
+    "rh_reference",
+    "rh_research",
+    "rh_source",
+    "rh_study_tasks"
+  ],
+  "originRows": 0,
+  "pair": {
+    "components": {
+      "backend": {
+        "built": true,
+        "reusedFrom": null,
+        "sourceGit": "68ad3ecf4b22aebe08b332f5a761808795c3115b"
+      },
+      "frontend": {
+        "built": true,
+        "reusedFrom": null,
+        "sourceGit": "68ad3ecf4b22aebe08b332f5a761808795c3115b"
+      }
+    },
+    "manifestSha256": "9d12a38ef1fa0d8a260238d37cff054c1d7acf9d7954916b08c439e91070e102",
+    "releaseGit": "68ad3ecf4b22aebe08b332f5a761808795c3115b",
+    "rollback": {
+      "manifestSha256": "11a19f227107ad64279d123685f5b6ec9dee0481f06af506d2f7785346a51ab7",
+      "tag": "hub-runtime-0b45570d-46410781665001"
+    },
+    "schema": "researchhub-release-pointer.v1",
+    "tag": "hub-runtime-68ad3ecf-46416354688001"
+  },
+  "priorIntentRows": 44,
+  "sqlSha256": "76d43d4e2401d65e0e6d09f19f6fcc269b1945865ef61cb375447d28a1bda6c8",
+  "status": "discovery-origin-predicted",
+  "tables": [
+    {
+      "app_delete": false,
+      "app_select": true,
+      "owner": "researchhub_demo_owner",
+      "relforcerowsecurity": true,
+      "relname": "audit",
+      "relrowsecurity": true
+    },
+    {
+      "app_delete": false,
+      "app_select": true,
+      "owner": "researchhub_demo_owner",
+      "relforcerowsecurity": true,
+      "relname": "entry",
+      "relrowsecurity": true
+    },
+    {
+      "app_delete": false,
+      "app_select": true,
+      "owner": "researchhub_demo_owner",
+      "relforcerowsecurity": true,
+      "relname": "follow",
+      "relrowsecurity": true
+    }
+  ]
+}

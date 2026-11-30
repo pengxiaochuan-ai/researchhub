@@ -1,0 +1,20 @@
+{
+  "responses": [
+    {
+      "url": "https://hub.pengxc.com/api/auth/me",
+      "status": 401
+    }
+  ],
+  "console": [
+    {
+      "text": "Failed to load resource: the server responded with a status of 401 ()",
+      "location": {
+        "url": "https://hub.pengxc.com/api/auth/me",
+        "line": 0,
+        "column": 0,
+        "lineNumber": 0,
+        "columnNumber": 0
+      }
+    }
+  ]
+}
