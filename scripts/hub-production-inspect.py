@@ -5,29 +5,28 @@ import re
 import subprocess
 
 NODE = r'''
-
 import{readResearchRuntimeConfig}from'./server/research-runtime/config.mjs';
 import{runtimeDependencies}from'./server/research-runtime/dependencies.mjs';
 import{bindRuntimeTransactions,withDeploymentTransaction}from'./server/database/transactions.mjs';
-import{storageSettings,createRuntimeStorage}from'./server/research-runtime/storage.mjs';
-import{createRuntimeArticle}from'./server/research-runtime/article-runtime.mjs';
-import{createPmcObjectReader}from'./server/research-runtime/pmc-storage.mjs';
-import{loadArticleEvidence}from'./server/hub-sources/article-evidence.mjs';
-const config=readResearchRuntimeConfig(process.env),tenant='rh-kb-local-b0e2af9d-tenant';let prisma;
+import{catalogFingerprintSql}from'./deploy/migration-plan.mjs';
+const config=readResearchRuntimeConfig(process.env);let prisma;
 try{
- if(config.identity.database!=='researchhub'||config.identity.tenantId!==tenant)throw Error('INSPECT_TARGET_REJECTED');
- const{load,require}=runtimeDependencies(config.core);prisma=new(load('prisma/prisma.service','PrismaService'))();await prisma.app.$connect();await prisma.elevated.$connect();const env=bindRuntimeTransactions({prisma,expected:config.identity});
- const a=await withDeploymentTransaction(env,'direct',tx=>tx.account.findUnique({where:{id:tenant.replace(/-tenant$/,'-admin')},select:{id:true,role:true,isTenantAdmin:true,authVersion:true}}),{readOnly:true});
- const user={tenantId:tenant,accountId:a.id,role:a.role,isTenantAdmin:a.isTenantAdmin,authVersion:a.authVersion,studyGroupId:tenant.replace(/-tenant$/,'-group'),researchProjectId:tenant.replace(/-tenant$/,'-project')};
- const storage=createRuntimeStorage({load,require,settings:storageSettings(process.env)});await storage.onModuleInit();const readPmcAsset=createPmcObjectReader(storage,tenant),result={status:'hub-production-inspected',databaseWrites:0,modelCalls:0,workersStarted:0};
- for(const kind of['source','runtime'])try{
-  let pack;
-  if(kind==='source')pack=(await withDeploymentTransaction(env,'app',async tx=>{await tx.$executeRawUnsafe("SELECT set_config('app.tenant_id',$1,true),set_config('app.account_id',$2,true),set_config('app.auth_version',$3,true),set_config('app.study_group_id',$4,true),set_config('app.research_project_id',$5,true)",tenant,user.accountId,String(user.authVersion),user.studyGroupId,user.researchProjectId);return loadArticleEvidence({db:tx,tenantId:tenant,hubKey:'lingshu-xinyu',principal:user,recordId:'pmc-PMC13691533',readPmcAsset})},{readOnly:true})).pack;
-  else pack=(await createRuntimeArticle({config,prisma,load,services:{storage,pool:{},provider:{},billing:{},tools:{},grounding:{}},status:async()=>({enabled:true,quota:{canStart:true}}),readPmcAsset}).context(user,'pmc-PMC13691533')).evidence;
-  result[kind]={status:'current',binding:pack.binding,fragments:pack.fragments.length};
- }catch(e){result[kind]={status:'failed',code:/^[A-Za-z][A-Za-z0-9_:.-]{0,100}$/.test(e.code||e.message||'')?(e.code||e.message):e.name||'ARTICLE_READ_FAILED'};}
- console.log(JSON.stringify(result));
-}catch(e){console.log(JSON.stringify({status:'stopped',code:'INSPECT_ARTICLE_FAILED'}));process.exitCode=1;}finally{await prisma?.app?.$disconnect();await prisma?.elevated?.$disconnect();}
+ if(config.identity.database!=='researchhub'||config.identity.tenantId!=='rh-kb-local-b0e2af9d-tenant'||config.identity.markerDigest!=='cb387f97078c6af304807b132a00d2400d7f10e6d2c39e050616e455542de523')throw Error('TARGET');
+ const{load}=runtimeDependencies(config.core);prisma=new(load('prisma/prisma.service','PrismaService'))();await prisma.app.$connect();await prisma.elevated.$connect();const env=bindRuntimeTransactions({prisma,expected:config.identity});
+ const schemas=process.env.HUB_MANAGED_SCHEMAS.split(',');
+ const value=await withDeploymentTransaction(env,'direct',async tx=>{
+ const roles=await tx.$queryRaw`SELECT rolname,rolsuper,rolbypassrls,rolcreatedb,rolcreaterole FROM pg_roles WHERE rolname IN('researchhub_demo_owner','researchhub_demo_app') ORDER BY rolname`;
+ const objects=await tx.$queryRaw`SELECT to_regnamespace('rh_hub_discovery') IS NOT NULL AS discovery_exists,to_regclass('rh_research.project_intent') IS NOT NULL AS intent_exists,to_regclass('rh_research.study_binding') IS NOT NULL AS binding_exists,to_regclass('rh_admission.application') IS NOT NULL AS admission_exists`;
+ const origin=await tx.$queryRaw`SELECT column_name,data_type FROM information_schema.columns WHERE table_schema='rh_research' AND table_name='project_intent' AND column_name='opportunity_origin'`;
+ const [fingerprint]=await tx.$queryRawUnsafe('SELECT ('+catalogFingerprintSql(schemas)+') AS fingerprint');
+ const hubs=await tx.$queryRaw`SELECT hub_key,status FROM rh_hub.hub WHERE tenant_id=${config.identity.tenantId}`;
+ const admins=await tx.$queryRaw`SELECT a.id,a.role,a."isTenantAdmin",a.status,d.status AS admission FROM public.account a LEFT JOIN rh_admission.application d ON d.account_id=a.id AND d.tenant_id=a."tenantId" AND d.hub_key='lingshu-xinyu' WHERE a."tenantId"=${config.identity.tenantId} AND a.id IN('rh-kb-local-b0e2af9d-admin','rh-kb-local-b0e2af9d-owner') ORDER BY a.id`;
+ const jobs={};for(const table of['knowledge_import_task','processing_task','research_agent_run','research_artifact_export_job','knowledge_chat_job','research_method_run'])jobs[table]=await tx.$queryRawUnsafe('SELECT status,count(*)::int AS count FROM public.'+table+' GROUP BY status');
+ const [intentCount]=await tx.$queryRaw`SELECT count(*)::int AS count FROM rh_research.project_intent`;
+ return{roles,objects:objects[0],originColumn:origin,fingerprint:fingerprint.fingerprint,managedSchemas:schemas,configuredFingerprint:process.env.HUB_SCHEMA_FINGERPRINT,hubs,admins,jobs,intentCount:intentCount.count};
+ },{readOnly:true});
+ console.log(JSON.stringify({status:'hub-production-inspected',databaseWrites:0,modelCalls:0,workersStarted:0,identity:{database:config.identity.database,appRole:config.identity.appRole,directRole:config.identity.directRole,markerDigest:config.identity.markerDigest},metadata:value}));
+}catch(e){console.log(JSON.stringify({status:'stopped',code:'DISCOVERY_PRODUCTION_INSPECTION_FAILED'}));process.exitCode=1;}finally{await prisma?.app?.$disconnect();await prisma?.elevated?.$disconnect();}
 
 '''
 
@@ -66,7 +65,12 @@ def main():
     after_ids = run(['docker', 'ps', '--format', '{{.ID}} {{.Image}}'])
     if [' '.join(line.split()[:2]) for line in before.splitlines()] != after_ids.splitlines():
         raise ValueError('INSPECT_CONTAINER_IDENTITY_CHANGED')
-    value['legacyDeepSeekKeyPresent'] = legacy_key_presence()
+    import pathlib,hashlib
+    ops=pathlib.Path('/srv/researchhub/ops')
+    pair=json.loads((ops/'paired-current.json').read_text())
+    value['pair']=pair
+    value['envFileSha256']=hashlib.sha256((ops/'.env.prod').read_bytes()).hexdigest()
+    value['diskFree']=__import__('shutil').disk_usage(str(ops)).free
     value['containerIdentitiesUnchanged'] = True
     print(json.dumps(value, sort_keys=True))
 
