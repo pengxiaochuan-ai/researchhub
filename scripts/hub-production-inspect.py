@@ -15,6 +15,7 @@ try{
  const{load}=runtimeDependencies(config.core);prisma=new(load('prisma/prisma.service','PrismaService'))();await prisma.app.$connect();await prisma.elevated.$connect();const env=bindRuntimeTransactions({prisma,expected:config.identity});
  const schemas=process.env.HUB_MANAGED_SCHEMAS.split(',');
  const value=await withDeploymentTransaction(env,'direct',async tx=>{
+ await tx.$executeRawUnsafe('SET LOCAL search_path=pg_catalog');
  const roles=await tx.$queryRaw`SELECT rolname,rolsuper,rolbypassrls,rolcreatedb,rolcreaterole FROM pg_roles WHERE rolname IN('researchhub_demo_owner','researchhub_demo_app') ORDER BY rolname`;
  const objects=await tx.$queryRaw`SELECT to_regnamespace('rh_hub_discovery') IS NOT NULL AS discovery_exists,to_regclass('rh_research.project_intent') IS NOT NULL AS intent_exists,to_regclass('rh_research.study_binding') IS NOT NULL AS binding_exists,to_regclass('rh_admission.application') IS NOT NULL AS admission_exists`;
  const origin=await tx.$queryRaw`SELECT column_name,data_type FROM information_schema.columns WHERE table_schema='rh_research' AND table_name='project_intent' AND column_name='opportunity_origin'`;
