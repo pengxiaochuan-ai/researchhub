@@ -27,7 +27,10 @@ test('registration SMTP requires authenticated TLS and records only an accepted 
  const receipt=await m.send(input);
  assert.equal(receipt.status,'captured');assert.match(receipt.digest,/^[a-f0-9]{64}$/);
  assert.equal(sent.from,settings.smtp.from);assert.equal(sent.to,input.to);assert.match(sent.text,/加入审核/);
+ const reset={...input,purpose:'reset',tokenUrl:settings.baseUrl+'/pages/p005/#reset='+'b'.repeat(43)};
+ assert.equal((await m.send(reset)).status,'captured');assert.match(sent.subject,/重置/);
  await assert.rejects(m.send({...input,purpose:'reset'}));
+ await assert.rejects(m.send({...input,purpose:'invite'}));
  await assert.rejects(m.send({...input,to:'a@university.edu,b@university.edu'}));
  await assert.rejects(m.send({...input,tokenUrl:input.tokenUrl+'&extra=x'}));
  accepted=[];assert.equal((await m.send(input)).status,'unknown');

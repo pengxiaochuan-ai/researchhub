@@ -4,9 +4,9 @@ import {createAccountAccess} from './account-service.mjs';import {bcrypt,runtime
 test('registration requires delivered one-time proof and creates no private membership; reset revokes old authVersion',async()=>{
  await withRollback(async({db,direct})=>{
  await direct(async tx=>{const seats=await tx.account.count({where:{tenantId:runtime.ids.tenant}});await tx.tenant.update({where:{id:runtime.ids.tenant},data:{quotaSeats:seats+3}});});
- const tag=randomUUID().slice(0,8),email='wp02-'+tag+'@example.test',ctx={ip:'unit-'+tag},deliveries=[];
+ const tag=randomUUID().slice(0,8),email='wp02-'+tag+'@university.edu',ctx={ip:'unit-'+tag},deliveries=[];
  let clock=Date.now();
- const s=createAccountAccess({registerAdmissionInTransaction:registerTestAdmission,db,bcrypt,secret:runtime.secret,config:{baseUrl:'http://127.0.0.1:19501'},now:()=>new Date(clock),mailer:{send:async m=>{deliveries.push(m);return{status:'captured',messageId:randomUUID(),digest:'a'.repeat(64)};}}});
+ const s=createAccountAccess({registerAdmissionInTransaction:registerTestAdmission,db,bcrypt,secret:runtime.secret,config:{mode:'smtp-registration',baseUrl:'https://hub.example.edu'},now:()=>new Date(clock),mailer:{send:async m=>{deliveries.push(m);return{status:'captured',messageId:randomUUID(),digest:'a'.repeat(64)};}}});
  await s.requestRegistration(ctx,{email:email.toUpperCase(),requestKey:'request-'+tag});
  const token=deliveries[0].tokenUrl.split('=')[1],password='Initial-'+tag+'-password';
  const input={token,password,displayName:'WP02合成新成员',requestKey:'confirm-'+tag};
@@ -15,8 +15,11 @@ test('registration requires delivered one-time proof and creates no private memb
  const counts=await direct(async tx=>({groups:await tx.studyGroupMembership.count({where:{accountId:account.id}}),projects:await tx.researchProjectMembership.count({where:{accountId:account.id}}),agents:await tx.agentAccess.count({where:{accountId:account.id}}),capabilities:await tx.accountCapability.count({where:{accountId:account.id}})}));assert.deepEqual(counts,{groups:0,projects:0,agents:0,capabilities:0});
  await assert.rejects(s.confirmRegistration(ctx,{...input,requestKey:'other-'+tag,password:'Different-'+tag+'-password'}));
  await s.requestReset(ctx,{email,requestKey:'reset-'+tag});const resetToken=deliveries.at(-1).tokenUrl.split('=')[1];
+ assert.deepEqual(await s.checkReset(ctx,{token:resetToken}),{valid:true});await assert.rejects(s.checkRegistration(ctx,{token:resetToken}),{code:'WP02_INVALID_TOKEN'});
+ clock+=900000;await assert.rejects(s.checkReset(ctx,{token:resetToken}),{code:'WP02_INVALID_TOKEN'});clock-=900000;
  await assert.rejects(s.confirmReset({...ctx,ip:'wrong-purpose-'+tag},{token,password,requestKey:'wrong-purpose-'+tag}));
  const changed='Changed-'+tag+'-password';await s.confirmReset(ctx,{token:resetToken,password:changed,requestKey:'reset-confirm-'+tag});
+ await assert.rejects(s.checkReset(ctx,{token:resetToken}),{code:'WP02_INVALID_TOKEN'});
  const updated=await direct(tx=>tx.account.findUnique({where:{id:account.id}}));assert.equal(updated.authVersion,account.authVersion+1);assert.equal(await bcrypt.compare(changed,updated.passwordHash),true);assert.equal(await bcrypt.compare(password,updated.passwordHash),false);
  await assert.rejects(s.confirmReset(ctx,{token:resetToken,password:'Other-'+tag+'-password',requestKey:'replay-'+tag}));
  });

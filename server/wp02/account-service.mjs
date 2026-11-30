@@ -6,7 +6,7 @@ import {consumeRate} from './repository.mjs';
 export function createAccountAccess({config,db,mailer,bcrypt,secret,registerAdmissionInTransaction,now=()=>new Date()}) {
  if(typeof registerAdmissionInTransaction!=='function')throw Error('WP02_REGISTRATION_ADMISSION_REQUIRED');
  const smtpRegistration=config.mode===registrationSmtpMode;
- const tenantId=db.tenantId,accepted={accepted:true,message:smtpRegistration?'请求已受理。如该邮箱符合条件，请查收验证邮件。':'请求已受理。如该邮箱符合条件，请在本机私有收件箱查看邮件；本环境不向外部发送。'};
+ const tenantId=db.tenantId,accepted={accepted:true,message:'请求已受理。如该邮箱符合条件，请查收邮件。'};
  const invalid=()=>fault('WP02_INVALID_TOKEN','链接无效、已用或已失效，请重新申请。',400);
  async function rate(tx,ctx,purpose,email){
   const date=now();
@@ -17,7 +17,7 @@ export function createAccountAccess({config,db,mailer,bcrypt,secret,registerAdmi
  async function request(ctx,input,purpose){
   strictInput(input,['email','requestKey']);
   let email;
-  if(smtpRegistration&&purpose==='register'){
+  if(smtpRegistration){
    email=typeof input.email==='string'?input.email.trim().toLowerCase():'';
    if(!registrationEmail(email))throw fault('WP02_INVALID_EMAIL','请填写有效邮箱。');
   }else email=normalizeEmail(input.email);
@@ -43,12 +43,12 @@ export function createAccountAccess({config,db,mailer,bcrypt,secret,registerAdmi
   }
   return {...accepted};
  }
- async function checkRegistration(_ctx,input){
+ async function checkLink(input,purpose){
   strictInput(input,['token']);
   let hash;
   try{hash=tokenHash(input.token);}catch{throw invalid();}
   return db.transaction(async tx=>{
-   const [challenge]=await tx.$queryRawUnsafe('SELECT "expiresAt","revokedAt","consumedAt","deliveryStatus" FROM account_action_challenge WHERE "tenantId"=$1 AND purpose=$2 AND "tokenHash"=$3',tenantId,'register',hash);
+   const [challenge]=await tx.$queryRawUnsafe('SELECT "expiresAt","revokedAt","consumedAt","deliveryStatus" FROM account_action_challenge WHERE "tenantId"=$1 AND purpose=$2 AND "tokenHash"=$3',tenantId,purpose,hash);
    if(!challenge||challenge.revokedAt||challenge.consumedAt||challenge.expiresAt<=now()||challenge.deliveryStatus!=='captured')throw invalid();
    return {valid:true};
   });
@@ -99,7 +99,8 @@ export function createAccountAccess({config,db,mailer,bcrypt,secret,registerAdmi
   });
  }
  return {
-  checkRegistration,
+  checkRegistration:(_ctx,input)=>checkLink(input,'register'),
+  checkReset:(_ctx,input)=>checkLink(input,'reset'),
   requestRegistration:(ctx,input)=>request(ctx,input,'register'),requestReset:(ctx,input)=>request(ctx,input,'reset'),
   confirmRegistration:(ctx,input)=>redeem(ctx,input,'register'),confirmReset:(ctx,input)=>redeem(ctx,input,'reset'),
   readProfile:ctx=>db.transaction(async tx=>profile(await currentAccount(tx,ctx.user))),

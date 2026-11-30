@@ -25,16 +25,22 @@ try{
   assert.equal(confirmation.status(),400);
   assert.equal((await confirmation.json()).code,'WP02_INVALID_FIELDS');
   const reset=await context.request.post(base+'/api/account-access/password-resets',{headers,data:{}});
-  assert.equal(reset.status(),503);
-  assert.equal((await reset.json()).code,'HUB_MAIL_NOT_CONFIGURED');
+  assert.equal(reset.status(),400);
+  assert.equal((await reset.json()).code,'WP02_INVALID_FIELDS');
   assert.equal(errors.length,0);
   await page.screenshot({path:out+'/registration.png',fullPage:true});
-  checks.push('registration-and-confirmation-wired','password-reset-still-disabled');
+  checks.push('registration-and-confirmation-wired','password-reset-wired');
   await page.goto(base+'/pages/p004/#verify='+'a'.repeat(43));
   await page.getByRole('button',{name:'重新申请验证邮件',exact:true}).waitFor();
   assert.equal(await page.getByLabel('设置密码',{exact:true}).count(),0);
   await page.screenshot({path:out+'/registration-link-invalid.png',fullPage:true});
   checks.push('invalid-registration-link-stops-before-password');
+  await page.goto(base+'/pages/p005/#reset='+'b'.repeat(43));
+  await page.getByRole('button',{name:'重新申请找回邮件',exact:true}).waitFor();
+  assert.equal(await page.getByLabel('新密码',{exact:true}).count(),0);
+  assert.equal(await page.getByText('体验模式',{exact:false}).count(),0);
+  await page.screenshot({path:out+'/password-reset-invalid.png',fullPage:true});
+  checks.push('invalid-reset-link-stops-before-password');
 
  }
  passed=true;

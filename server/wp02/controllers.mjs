@@ -17,11 +17,12 @@ export function createWp02Controllers({require,load,accounts,invitations,origin=
  const invoke=async(req,body,method)=>{try{return await accounts[method](validateWp02Request(req,body,{origin,apiHost,runtimePolicy}),body);}catch(e){throw new HttpException({code:e.code??'WP02_UNAVAILABLE',message:e.status?e.message:'账户服务暂时不可用，请核对后重试。'},e.status??503);}};
  class AccountAccessController {
   register(req,b){return invoke(req,b,'requestRegistration');}checkRegistration(req,b){return invoke(req,b,'checkRegistration');}confirmRegister(req,b){return invoke(req,b,'confirmRegistration');}
+  checkReset(req,b){return invoke(req,b,'checkReset');}
   reset(req,b){return invoke(req,b,'requestReset');}confirmReset(req,b){return invoke(req,b,'confirmReset');}
   profile(req){return invoke(req,undefined,'readProfile');}updateProfile(req,b){return invoke(req,b,'updateProfile');}
  }
  Controller('account-access')(AccountAccessController);
- for(const [method,verb,path,status,anonymous]of [['register',Post,'registrations',202,true],['checkRegistration',Post,'registration-link-checks',200,true],['confirmRegister',Post,'registration-confirmations',201,true],['reset',Post,'password-resets',202,true],['confirmReset',Post,'password-reset-confirmations',200,true],['profile',Get,'profile',200,false],['updateProfile',Patch,'profile',200,false]]){
+ for(const [method,verb,path,status,anonymous]of [['register',Post,'registrations',202,true],['checkRegistration',Post,'registration-link-checks',200,true],['confirmRegister',Post,'registration-confirmations',201,true],['reset',Post,'password-resets',202,true],['checkReset',Post,'password-reset-link-checks',200,true],['confirmReset',Post,'password-reset-confirmations',200,true],['profile',Get,'profile',200,false],['updateProfile',Patch,'profile',200,false]]){
   const descriptor=Object.getOwnPropertyDescriptor(AccountAccessController.prototype,method);
   verb(path)(AccountAccessController.prototype,method,descriptor);HttpCode(status)(AccountAccessController.prototype,method,descriptor);Req()(AccountAccessController.prototype,method,0);if(method!=='profile')Body()(AccountAccessController.prototype,method,1);if(anonymous)Public()(AccountAccessController.prototype,method,descriptor);
  }
