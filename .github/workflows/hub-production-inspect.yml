@@ -13,6 +13,16 @@ jobs:
     environment: production
     steps:
       - uses: actions/checkout@v4
+      - name: Resolve pinned official PostgreSQL client
+        run: |
+          python3 - <<'PYCLIENT'
+          import urllib.request,json
+          token=json.load(urllib.request.urlopen('https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/postgres:pull',timeout=20))['token']
+          url='https://registry-1.docker.io/v2/library/postgres/manifests/18.3-alpine'
+          r=urllib.request.urlopen(urllib.request.Request(url,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json'}),timeout=20)
+          value=json.load(r);matches=[x for x in value['manifests'] if x.get('platform',{}).get('architecture')=='amd64' and x.get('platform',{}).get('os')=='linux'];assert len(matches)==1
+          print(json.dumps({'status':'pg-client-resolved','reference':'docker.io/library/postgres@'+matches[0]['digest'],'tag':'18.3-alpine','indexDigest':r.headers['Docker-Content-Digest']}))
+          PYCLIENT
       - name: Read only the independent Hub incident metadata
         env:
           ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
