@@ -79,7 +79,7 @@ export function mountFrontendLinks(){
     document.addEventListener('keydown',event=>{if(event.key==='Escape'){document.body.classList.remove('qiyan-mobile-menu-open');sync();}});
     mobile.addEventListener('change',sync);document.body.append(toggle);sync();
   }
-  if(['h01','h05','c01','c03','h06','t01','t02','r01','r02','g03','g04','g01'].includes(pageId)&&document.body.dataset.hubSourceReal==='true'&&aside&&!document.querySelector('.qiyan-hub-nav-toggle')){
+  if(['h01','h05','c01','c03','h06','o01','o02','h07','t01','t02','r01','r02','g03','g04','g01'].includes(pageId)&&document.body.dataset.hubSourceReal==='true'&&aside&&!document.querySelector('.qiyan-hub-nav-toggle')){
     aside.id='qiyan-hub-primary-nav';
     const mobile=matchMedia('(max-width:900px)'),toggle=document.createElement('button'),backdrop=document.createElement('button');
     toggle.type='button';toggle.className='qiyan-hub-nav-toggle';toggle.setAttribute('aria-controls',aside.id);
@@ -131,7 +131,7 @@ export function mountFrontendLinks(){
   if(hideCapability)main?.querySelector('[data-demo-capability]')?.remove();
   if(main&&!hideCapability&&!main.querySelector('[data-demo-capability]')){const note=document.createElement('div');note.dataset.demoCapability='true';note.className='qiyan-demo-capability';const realEntry=main.classList.contains('real-workspace-entry');const assetDraft=isAssetDraftRoute(pageId,location.search);note.textContent=realEntry?"请选择你有权访问的研究。":assetDraft?"合成资产候选仅本人可见，未共享或发布。":pageId==='k01'?"仅可访问已授权资料，AI问答使用已审核内容。":pageId==='q01'&&new URLSearchParams(location.search).has('researchPlanId')?"合成研究草稿仅本人可见，不代表研究批准。":"演示模式 · 示例与浏览器内草稿不作为真实研究结果。";if(!realEntry){if(assetDraft){action(note,'我的候选列表',()=>location.assign('/pages/a01/?assetDrafts=1'));}else{action(note,'打开本机课题',()=>goToPage('q02',{projectId:null,protocolId:null,assetId:null}));action(note,'本机科研资产',()=>goToPage('a01',{view:'local',projectId:null,protocolId:null,assetId:null}));}}main.querySelector('.qiyan-page-context')?.after(note);if(!note.isConnected)main.prepend(note);}
   if(realIdentityMode){const note=main?.querySelector('[data-demo-capability]');if(note){note.replaceChildren();text(note,main?.classList.contains('real-workspace-entry')?"请选择你有权访问的研究。":pageId==='p01'?"查看你的研究与待办。":pageId==='s11'?"邀请仅限当前研究；体验邮件不向外发送。":pageId==='k01'?"资料与AI问答受当前研究授权及使用额度限制。":isAssetDraftRoute(pageId,location.search)?"合成资产候选仅本人可见，未共享、审批或发布。":pageId==='q01'&&new URLSearchParams(location.search).has('researchPlanId')?"合成研究草稿，不代表研究批准。":"当前页面仅显示你有权访问的内容。");}}
-  if(realModeRouteState(pageId,location.search,{configured:Boolean(import.meta.env.VITE_AUTH_TENANT_SLUG),explicitDemo})==='live'&&['g02','e01','e02','h01','h05','c01','c03','h06'].includes(pageId)){
+  if(realModeRouteState(pageId,location.search,{configured:Boolean(import.meta.env.VITE_AUTH_TENANT_SLUG),explicitDemo})==='live'&&['g02','e01','e02','h01','h05','c01','c03','h06','o01','o02','h07'].includes(pageId)){
     const note=main?.querySelector('[data-demo-capability]');
     if(note){note.replaceChildren();text(note,pageId==='g02'?"从数据治理或快捷操作进入来源审核。":pageId==='h01'||pageId==='h05'?"浏览研究领域与已审核公开资料。":"当前仅显示获准使用的来源内容。");}
   }

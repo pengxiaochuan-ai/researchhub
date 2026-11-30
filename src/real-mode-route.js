@@ -19,10 +19,10 @@ import {isCatalogListRoute,isCatalogAssetRoute} from './research-assets-catalog-
 
 const PUBLIC=['p00','p001','p002','p007','p008','p009'];
 const AUTH=['p003','p004','p005','p006','p010'];
-const LIVE=['p01','k01','s11','e01','e02','g02','g03','g04','g05','g01','h01','h05','c01','c03','h06','t01','t02','r01','r02'];
+const LIVE=['p01','k01','s11','e01','e02','g02','g03','g04','g05','g01','h01','h05','c01','c03','h06','o01','o02','h07','t01','t02','r01','r02'];
 const ENTRY=['q02','a01','ai01'];
 const SCOPED=['q01','s03','s04','s05','s06','s07','a02'];
-const PENDING=['e03','s01','s02','o01','o02','h02','h03','h04','s08','s09','s10','h07'];
+const PENDING=['e03','s01','s02','h02','h03','h04','s08','s09','s10'];
 export const REAL_MODE_ROUTE_IDS=[...PUBLIC,...AUTH,...LIVE,...ENTRY,...SCOPED,...PENDING];
 const publicPages=new Set(PUBLIC),authPages=new Set(AUTH),livePages=new Set(LIVE),entryPages=new Set(ENTRY);
 

@@ -7,6 +7,8 @@ function fixture(){
  const receipt={request_hash:hash,action:'intent.update',target_id:'project',result:{item:{id:'project',version:2,study:null},receipt:{requestKey:body.requestKey,action:'intent.update',targetId:'project',requestHash:hash,authVersion:1}}};
  const state={row,receipt,writes:0,account:{id:'actor',tenantId:'tenant',authVersion:1,role:'researcher',isTenantAdmin:false,status:'active',tenant:{status:'active'}}};
  const tx={account:{findFirst:async q=>q.where.id==='other'?{...state.account,id:'other'}:state.account},studyGroup:{findMany:async()=>[]},studyGroupMembership:{findMany:async()=>[]},$queryRaw:async()=>[]};
+ // Model the current native admission guard; never bypass production admission.
+ tx.$queryRawUnsafe=async(sql)=>{if(sql==='SELECT set_config($1,$2,true)')return[];assert.equal(sql,'SELECT status FROM rh_admission.application WHERE tenant_id=$1 AND hub_key=$2 AND account_id=$3');return[{status:'approved'}];};
  const service=createResearchStudiesService({prisma:{withTenantTransaction:async(_t,_g,_p,fn)=>fn(tx)},scope:{product:'researchhub',allowedTenantIds:['tenant']},lockAuthorization:async()=>{},createResearchProject:async()=>{state.writes++;throw Error('GET must not create');},repository:{setContext:async()=>{},getReceipt:async(_tx,u)=>u.accountId==='actor'?state.receipt:null,roles:async()=>[],binding:async()=>null,findIntent:async()=>state.row,present:r=>({id:r.id,title:r.title,version:r.version,study:null}),saveReceipt:async()=>{state.writes++;}}});
  return{service,state,hash,read:(query={})=>service.projectReceipt(user,body.requestKey,{action:'intent.update',targetId:'project',requestHash:hash,...query})};
 }

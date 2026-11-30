@@ -1,0 +1,253 @@
+/* Original opportunity visual, scoped to O01/O02 so shared entry pages retain their styles. */
+
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) *{box-sizing:border-box}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]),:where(body[data-platform-page="o01"],body[data-platform-page="o02"]),:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) #root{margin:0;min-height:100%;font-family:"PingFang SC","Microsoft YaHei",Inter,Arial,sans-serif;color:#102653;background:#f5f7fb;font-size:14px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) button{font:inherit;color:inherit;background:#fff;border:1px solid #d8dfef;border-radius:7px;height:36px;padding:0 14px;cursor:pointer}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .primary{background:#5845eb!important;color:#fff!important;border-color:#5845eb!important}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .top{height:64px;position:fixed;z-index:20;top:0;left:0;right:0;background:#fff;border-bottom:1px solid #e1e6f0;display:grid;grid-template-columns:1fr 470px 28px 38px 72px 20px;align-items:center;gap:14px;padding:0 26px 0 206px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .globalsearch{height:38px;border:1px solid #d5ddec;border-radius:8px;display:flex;align-items:center;gap:10px;color:#73819d;padding:0 14px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .avatar{width:36px;height:36px;border-radius:50%;background:#eeeaff;color:#5643e8;display:grid;place-items:center}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .prof{display:flex;flex-direction:column}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .prof small{font-size:12px;color:#697995;margin-top:2px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .side{position:fixed;z-index:30;top:0;left:0;width:190px;height:100vh;background:#fff;border-right:1px solid #e0e5ef;padding-top:64px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .brand{position:absolute;top:0;height:64px;width:100%;display:flex;align-items:center;padding:0 25px;gap:8px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .brandmark{width:31px;height:31px;border-radius:7px;background:#5545e8;color:white;font-size:20px;display:grid;place-items:center}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .brand b{font-size:22px;color:#0d2551}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .brand span{position:absolute;left:66px;top:18px;font-size:12px;white-space:nowrap}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .nav{height:51px;padding:0 27px;display:flex;align-items:center;gap:13px;color:#263e6d;border-left:3px solid transparent}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .nav.active{color:#5545e8;background:#f0edff;border-left-color:#5545e8;font-weight:600}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .sideBottom{position:absolute;left:18px;right:18px;bottom:17px;color:#516583;display:grid;gap:13px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .aihelper{margin-top:3px;border:1px solid #e4e8f2;border-radius:8px;padding:13px 10px;display:flex;gap:9px;align-items:center;background:#fbfcff;color:#5545e8}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .aihelper div{display:flex;flex-direction:column;color:#162b58}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .aihelper small{font-size:12px;font-weight:400;color:#71809a;margin-top:3px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) main{margin-left:190px;padding:84px 28px 34px;min-width:1100px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .crumb{height:20px;display:flex;align-items:center;gap:6px;color:#71809a;font-size:12px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .crumb svg{width:12px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .titleRow{height:74px;display:flex;align-items:center;justify-content:space-between}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .titleRow h1{font-size:29px;margin:0 0 4px;color:#071f4d;letter-spacing:-1px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .titleRow h1 span{font-size:17px;font-weight:500;color:#6a7896;margin-left:8px;letter-spacing:0}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .titleRow p{margin:0;color:#566986}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .titleBtns{display:flex;gap:8px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .stats{height:94px;display:grid;grid-template-columns:repeat(4,minmax(155px,1fr)) 1.35fr;gap:10px;margin-bottom:12px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .stat,:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .trend{background:#fff;border:1px solid #e3e8f1;border-radius:8px;display:flex;align-items:center;padding:14px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .statIcon{width:42px;height:42px;border-radius:10px;display:grid;place-items:center;margin-right:12px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .statIcon.purple{background:#eeeaff;color:#604df0}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .statIcon.orange{background:#fff1df;color:#e78422}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .statIcon.blue{background:#eaf3ff;color:#2878e8}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .statIcon.pink{background:#ffeaf0;color:#eb4e77}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .stat>div:last-child{display:grid}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .stat small{color:#687995;font-size:12px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .stat strong{font-size:24px;line-height:28px;color:#0c2250}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .stat span{font-size:12px;color:#8995a9}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .trend{justify-content:space-between}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .trend>div:first-child{display:grid}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .trend strong{color:#17a37f;font-size:20px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .trend small{font-size:12px;color:#8190a7}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .bars{height:56px;width:130px;display:flex;align-items:flex-end;gap:9px;border-bottom:1px solid #e5e9f2}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .bars i{display:block;width:8px;background:#5a46ed;border-radius:4px 4px 0 0}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .hubStrip{height:74px;background:#fff;border:1px solid #e2e7f0;border-radius:8px;margin-bottom:12px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .hubStrip>div:first-child{display:grid;grid-template-columns:auto auto;column-gap:10px;align-items:center}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .hubStrip small{color:#5c4bea;font-weight:700;font-size:12px;text-transform:uppercase}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .hubStrip b{font-size:17px;color:#102653}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .hubStrip span{grid-column:1/3;color:#6b7a95;font-size:12px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .flow{display:flex;align-items:center;gap:8px;background:#f8f8fd;border:1px solid #e5e5f2;border-radius:7px;padding:8px 12px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .flow span,:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .flow b{font-size:12px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .flow b{background:#e9e5ff;color:#5544e8;padding:5px 9px;border-radius:5px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .flow svg{width:12px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .workspace{display:grid;grid-template-columns:minmax(720px,1fr) 390px;gap:12px;align-items:start}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .listPanel,:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview{background:#fff;border:1px solid #dfe5ef;border-radius:9px;overflow:hidden}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .tabs{height:45px;border-bottom:1px solid #e5e9f0;display:flex;align-items:center;gap:34px;padding:0 17px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .tabs b{height:45px;display:flex;align-items:center;color:#5545e8;border-bottom:2px solid #5545e8}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .filters{height:56px;padding:9px 12px;display:flex;gap:8px;align-items:center}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .filters .search{height:36px;border:1px solid #d9e0ec;border-radius:7px;display:flex;align-items:center;gap:8px;color:#77859c;padding:0 11px;flex:1;max-width:370px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .filters button{height:36px;display:flex;align-items:center;gap:5px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .found{margin-left:auto;color:#6c7b94;font-size:12px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .found b{color:#5845eb;font-size:16px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .tableHead{height:31px;background:#f6f7fa;border-top:1px solid #edf0f5;border-bottom:1px solid #e6eaf1;display:grid;grid-template-columns:1fr 145px 95px 82px;padding:0 57px 0 17px;align-items:center;color:#71809a;font-size:12px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .oppRow{min-height:112px;border-bottom:1px solid #e8ecf2;display:grid;grid-template-columns:27px minmax(430px,1fr) 145px 95px 82px 25px;align-items:center;padding:11px 12px 11px 14px;position:relative;cursor:pointer}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .oppRow.selected{background:#faf9ff}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .oppRow.selected:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:#5b47ee}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .check{width:14px;height:14px;border:1px solid #bac5d9;border-radius:3px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .oppMain{padding-right:14px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .rowTitle{display:flex;align-items:center;gap:8px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .rowTitle b{font-size:14px;color:#092451}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .flag{font-size:12px;color:#17876e;background:#e8f7f2;padding:3px 6px;border-radius:4px;white-space:nowrap}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .flag.hot{background:#fff0e2;color:#e67522}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .rowTags{display:flex;gap:5px;margin:6px 0}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .rowTags span{font-size:12px;background:#f0f3f8;color:#60718e;border-radius:3px;padding:2px 6px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .statement{font-size:12px;color:#536783;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .statement small{color:#5b48e9;font-weight:700;margin-right:7px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .evidence{display:grid;gap:5px;font-size:12px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .evidence span{display:flex;gap:4px;align-items:center}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .evidence span:first-child{color:#0b9279}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .evidence span:last-child{color:#d58420}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .potential{display:grid}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .potential small,:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .match small{font-size:12px;color:#77859d}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .potential b{color:#0b8f75;font-size:16px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .match strong{color:#5545e8;font-size:17px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .bookmark{color:#667998}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .pagination{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;color:#71809a;font-size:12px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .pagination div{word-spacing:14px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .pagination div b{border:1px solid #5b48ec;color:#5b48ec;border-radius:4px;padding:5px 8px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .pagination button{height:31px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview{position:sticky;top:76px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .previewTop{height:50px;display:flex;align-items:center;gap:7px;padding:0 15px;border-bottom:1px solid #e6eaf1}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .rec,:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .new{font-size:12px;border-radius:4px;padding:3px 6px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .rec{background:#eae7ff;color:#5845e9}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .new{background:#fff0e4;color:#e37c22}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .previewTop button{margin-left:auto;height:30px;padding:0 9px;display:flex;gap:5px;align-items:center}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview h2{font-size:18px;line-height:1.45;margin:14px 15px 10px;color:#0b2351}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .previewTabs{height:38px;display:flex;gap:20px;align-items:center;padding:0 15px;border-bottom:1px solid #e6eaf1;color:#667694;font-size:12px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .previewTabs b{height:38px;display:flex;align-items:center;color:#5745e8;border-bottom:2px solid #5745e8}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview section{padding:12px 15px;border-bottom:1px solid #e7ebf2}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview section h3{font-size:13px;margin:0 0 7px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview section p{font-size:12px;line-height:1.6;margin:0;color:#526582}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .why{background:#fcfcff}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .why small{font-size:12px;font-weight:700;color:#5846e8}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .metrics{display:grid;grid-template-columns:repeat(4,1fr);padding:0!important}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .metrics div{height:61px;display:grid;place-items:center;border-right:1px solid #e7eaf1;align-content:center}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .metrics div:last-child{border:0}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .metrics strong{font-size:18px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .metrics small{font-size:12px;color:#7a879d}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview section a{display:flex;align-items:center;gap:4px;color:#5745e8;font-size:12px;margin-top:8px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .fitline{display:flex;align-items:center;gap:13px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .ring{width:82px;height:82px;border-radius:50%;background:conic-gradient(#12a88a 0 92%,#e7edf2 92%);position:relative;display:grid;place-items:center;align-content:center;flex:none}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .ring:before{content:"";position:absolute;inset:8px;background:#fff;border-radius:50%}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .ring>*{z-index:1}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .ring b{font-size:19px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .ring small{font-size:12px;color:#71809a}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .fit ul{margin:0;padding-left:17px;color:#526582;font-size:12px;line-height:1.7}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .fit li::marker{color:#10a589}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .aiBox{background:#faf9ff}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .aiTitle{display:flex;align-items:center;gap:6px;color:#4f3fe0}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .aiTitle span{margin-left:auto;color:#8490a5;font-size:12px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .uncertain{margin-top:8px;background:#f0edff;border-left:2px solid #6654ef;padding:7px;display:flex;gap:6px;font-size:12px;color:#5c6d88}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .history>div{display:grid;grid-template-columns:auto 1fr auto 1fr auto 1fr;align-items:center;gap:5px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .history b{font-size:17px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .history span{font-size:12px;color:#78869d}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .previewActions{padding:12px 15px;display:grid;grid-template-columns:1.3fr 1fr;gap:7px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .previewActions button{display:flex;align-items:center;justify-content:center;gap:5px}@media(max-width:1280px){:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .workspace{grid-template-columns:minmax(690px,1fr) 350px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .top{grid-template-columns:1fr 390px 25px 36px 65px 18px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .oppRow{grid-template-columns:27px minmax(380px,1fr) 120px 80px 70px 22px}:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .tableHead{grid-template-columns:1fr 120px 80px 70px}}
+
+
+/* === O01 V2.1 screenshot-calibration overrides === */
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]){
+  --sidebar:194px;
+  --topbar:66px;
+  --rail:430px;
+  --gap:14px;
+  --ink:#0a2250;
+  --muted:#667894;
+  --brand:#5746ea;
+  --line:#e1e6ef;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]),:where(body[data-platform-page="o01"],body[data-platform-page="o02"]),:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) #root{font-size:14px;background:#f5f7fb}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .top{
+  height:var(--topbar);
+  padding-left:calc(var(--sidebar) + 24px);
+  grid-template-columns:1fr minmax(390px,470px) 26px 38px 76px 18px;
+  gap:13px;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .side{width:var(--sidebar);padding-top:var(--topbar)}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .brand{
+  height:var(--topbar); padding:0 22px; gap:9px; overflow:hidden;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .brandmark{width:34px;height:34px;flex:0 0 34px;font-size:21px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .brandText{min-width:0;display:flex;align-items:center;gap:8px;white-space:nowrap}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .brandText b{font-size:22px;line-height:1;color:#0a2250;flex:none}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .brandText span{
+  position:static!important;font-size:12px!important;line-height:1.2;color:#263e6d;
+  overflow:hidden;text-overflow:ellipsis;max-width:92px;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .nav{height:51px;padding-left:25px;padding-right:18px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) main{
+  margin-left:var(--sidebar);
+  padding:82px 28px 36px;
+  min-width:1080px;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .crumb{font-size:12px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .titleRow{height:72px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .titleRow h1{font-size:30px;line-height:1.15;letter-spacing:-.5px;margin-bottom:6px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .titleRow p{font-size:13px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .stats{height:92px;gap:11px;margin-bottom:13px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .stat,:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .trend{padding:13px 14px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .stat strong{font-size:25px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .hubStrip{height:72px;margin-bottom:13px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .workspace{
+  grid-template-columns:minmax(700px,1fr) var(--rail);
+  gap:var(--gap);
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .tabs{height:47px;padding:0 16px;gap:32px;font-size:13px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .tabs b{height:47px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .filters{height:58px;padding:10px 12px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .filters .search{max-width:390px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .tableHead{
+  height:32px;
+  grid-template-columns:1fr 126px 88px 76px;
+  padding:0 54px 0 17px;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .oppRow{
+  min-height:118px;
+  grid-template-columns:27px minmax(380px,1fr) 126px 88px 76px 24px;
+  padding:12px 12px 12px 14px;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .rowTitle b{font-size:14.5px;line-height:1.45}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .rowTags{margin:6px 0 7px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .rowTags span{font-size:12px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .statement{font-size:12px;line-height:1.5}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .evidence{font-size:12px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .potential small,:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .match small{font-size:12px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .potential b{font-size:16.5px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .match strong{font-size:18px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview{top:78px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .previewTop{height:48px;padding:0 14px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview h2{font-size:18px;line-height:1.48;margin:14px 14px 10px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .previewTabs{
+  height:40px;padding:0 14px;gap:22px;font-size:12px
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .previewTabs b{height:40px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview section{padding:13px 14px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview section h3{font-size:13.5px;margin-bottom:7px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview section p{font-size:12.5px;line-height:1.65}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .why small{font-size:12px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .metrics strong{font-size:19px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .metrics small{font-size:12px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .fit ul{font-size:12px;line-height:1.75}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .aiTitle span{font-size:12px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .uncertain{font-size:12px;line-height:1.5;padding:8px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .history span{font-size:12px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .previewActions{padding:12px 14px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .pagination{height:50px}
+
+/* At the 1536 reference width, keep the detail rail visually substantial. */
+@media (min-width:1440px){
+  :where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .workspace{grid-template-columns:minmax(760px,1fr) 430px}
+  :where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .filters .search{max-width:410px}
+}
+@media (max-width:1365px){
+  :where(body[data-platform-page="o01"],body[data-platform-page="o02"]){--rail:390px}
+  :where(body[data-platform-page="o01"],body[data-platform-page="o02"]) main{padding-left:22px;padding-right:22px}
+  :where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .workspace{grid-template-columns:minmax(680px,1fr) var(--rail)}
+  :where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .top{grid-template-columns:1fr 390px 25px 36px 68px 18px}
+  :where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .oppRow{grid-template-columns:27px minmax(360px,1fr) 116px 78px 68px 22px}
+  :where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .tableHead{grid-template-columns:1fr 116px 78px 68px}
+}
+
+
+/* === O01 V2.2 FRONTEND FIX — browser screenshot calibration === */
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]){
+  --sidebar:188px;
+  --topbar:64px;
+  --rail:408px;
+  --gap:16px;
+}
+
+/* Brand: stop truncating the platform name */
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .brand{
+  width:var(--sidebar);
+  padding:0 14px 0 12px;
+  gap:8px;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .brandmark{
+  width:34px;height:34px;flex:0 0 34px;
+  border-radius:7px;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .brandText{
+  display:block;
+  flex:1;
+  min-width:0;
+  white-space:nowrap;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .brandText b{
+  display:inline-block;
+  font-size:22px;
+  line-height:24px;
+  margin-right:8px;
+  vertical-align:middle;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .brandText span{
+  display:inline-block!important;
+  position:static!important;
+  max-width:none!important;
+  overflow:visible!important;
+  text-overflow:clip!important;
+  font-size:12px!important;
+  line-height:14px!important;
+  vertical-align:middle;
+  color:#183665!important;
+}
+
+/* Global content geometry */
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .top{
+  height:var(--topbar);
+  padding-left:calc(var(--sidebar) + 18px);
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .side{width:var(--sidebar);padding-top:var(--topbar)}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) main{
+  margin-left:var(--sidebar);
+  padding:80px 26px 34px;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .titleRow{height:78px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .stats{height:90px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .hubStrip{height:70px}
+
+/* More faithful list/detail split */
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .workspace{
+  grid-template-columns:minmax(760px,1fr) var(--rail);
+  gap:var(--gap);
+  align-items:start;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .listPanel{min-width:0}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview{
+  top:76px;
+  border-radius:10px;
+  overflow:hidden;
+  box-shadow:0 1px 2px rgba(18,37,70,.03);
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .previewTop{
+  height:46px;
+  padding:0 14px;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview h2{
+  margin:15px 15px 11px;
+  font-size:18px;
+  line-height:1.45;
+  letter-spacing:-.15px;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .previewTabs{
+  padding:0 15px;
+  gap:24px;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview section{padding:14px 15px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview section h3{font-size:13.5px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .preview section p{font-size:12.5px;line-height:1.7}
+
+/* Keep right panel from becoming visually cramped */
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .metrics{grid-template-columns:repeat(4,1fr)}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .metrics > div{padding:12px 4px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .metrics strong{font-size:19px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .fit{
+  display:grid;
+  grid-template-columns:104px 1fr;
+  gap:12px;
+  align-items:center;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .fitRing{width:86px;height:86px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .fit ul{font-size:12px;line-height:1.8}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .aiBox{padding:13px 14px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .aiBox p{font-size:12px;line-height:1.65}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .history{
+  grid-template-columns:repeat(3,1fr);
+  gap:8px;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .previewActions{
+  display:grid;
+  grid-template-columns:1.25fr 1fr;
+  gap:8px;
+  padding:13px 14px 15px;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .previewActions button{height:39px;font-size:13px}
+
+/* List density and column alignment */
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .filters{
+  display:grid;
+  grid-template-columns:minmax(320px,1fr) auto auto auto auto;
+  gap:8px;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .filters .search{max-width:none}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .tableHead{
+  grid-template-columns:minmax(430px,1fr) 126px 86px 78px;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .oppRow{
+  grid-template-columns:28px minmax(430px,1fr) 126px 86px 78px 24px;
+  min-height:116px;
+}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .rowTitle b{font-size:14.5px}
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .statement{
+  max-width:620px;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+
+/* 1536px target: preserve the high-fidelity proportions */
+@media (min-width:1500px){
+  :where(body[data-platform-page="o01"],body[data-platform-page="o02"]){--rail:420px}
+  :where(body[data-platform-page="o01"],body[data-platform-page="o02"]) main{padding-left:28px;padding-right:28px}
+  :where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .workspace{grid-template-columns:minmax(800px,1fr) var(--rail)}
+}
+
+:where(body[data-platform-page="o01"],body[data-platform-page="o02"]) .side nav .nav{cursor:pointer}

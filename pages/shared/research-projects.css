@@ -46,3 +46,17 @@
  body[data-platform-page="q01"]:has(.rh-project-creation) .qiyan-header-brand{width:80px!important}
  body[data-platform-page="q01"]:has(.rh-project-creation) .qiyan-header-brand .lingshu-brand-copy{display:none!important}
 }
+
+/* The real Q01 form must fit beside the existing sidebar at intermediate widths. */
+@media(min-width:801px) and (max-width:1439px){
+ html:has(body[data-platform-page="q01"] .rh-project-creation),
+ body[data-platform-page="q01"]:has(.rh-project-creation),
+ body[data-platform-page="q01"]:has(.rh-project-creation) #root,
+ body[data-platform-page="q01"]:has(.rh-project-creation) .platform-app{width:100%;min-width:0!important}
+ body[data-platform-page="q01"]:has(.rh-project-creation) .platform-main{width:calc(100% - 220px);min-width:0!important;max-width:calc(100% - 220px)}
+ .rh-project-creation,.rh-project-creation .main-grid,.rh-project-creation .main-grid>.stack,.rh-project-creation .ui-card,.rh-project-creation .q01-field{min-width:0;max-width:100%}
+ .rh-project-creation input,.rh-project-creation textarea,.rh-project-creation select{box-sizing:border-box;min-width:0;max-width:100%}
+}
+@media(min-width:801px) and (max-width:1200px){
+ .rh-project-creation .main-grid{grid-template-columns:minmax(0,1fr)}
+}

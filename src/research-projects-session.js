@@ -1,3 +1,4 @@
+import {opportunityReference} from './opportunity-project-origin.js';
 const valid=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(value);
 export function isResearchProjectRoute(page,search=''){
  const p=new URLSearchParams(search);
@@ -7,9 +8,11 @@ export function isResearchProjectRoute(page,search=''){
 export function readResearchProjectRoute(page,search=''){
  if(!isResearchProjectRoute(page,search))return null;
  const p=new URLSearchParams(search),marker={q01:'researchCreation',q02:'researchProjects',s01:'researchStudy'}[page],idKey=page==='q01'?'projectIntentId':page==='s01'?'studyId':null;
- const allowed=new Set([marker,...(idKey?[idKey]:[])]);
+ const sourceKeys=['sourceHubKey','sourceOpportunityId','sourceOpportunityVersion'];const hasSource=page==='q01'&&sourceKeys.some(key=>p.has(key));
+ const allowed=new Set([marker,...(idKey?[idKey]:[]),...(page==='q01'?sourceKeys:[])]);
  if([...p.keys()].some(key=>!allowed.has(key)||p.getAll(key).length!==1)||p.get(marker)!=='1'||idKey&&(p.has(idKey)&&!valid(p.get(idKey))||page==='s01'&&!p.has(idKey)))throw Error('此课题链接无效，请从我的课题重新进入。');
- return{kind:page==='q01'?'creation':page==='q02'?'list':'study',id:idKey?p.get(idKey):null};
+ let sourceOpportunity;if(hasSource){if(p.has('projectIntentId')||sourceKeys.some(key=>p.getAll(key).length!==1)||!/^[1-9][0-9]*$/.test(p.get('sourceOpportunityVersion')??''))throw Error('研究机会来源链接无效，请从机会页面重新进入。');sourceOpportunity=opportunityReference({hubKey:p.get('sourceHubKey'),opportunityId:p.get('sourceOpportunityId'),version:Number(p.get('sourceOpportunityVersion'))});}
+ return{...(sourceOpportunity?{sourceOpportunity}:{}),kind:page==='q01'?'creation':page==='q02'?'list':'study',id:idKey?p.get(idKey):null};
 }
 export function researchProjectUrl(id){if(id!=null&&!valid(id))throw Error('课题标识无效');return'/pages/q01/?'+new URLSearchParams({researchCreation:'1',...(id?{projectIntentId:id}:{})});}
 export function researchStudyUrl(id){if(!valid(id))throw Error('研究标识无效');return'/pages/s01/?'+new URLSearchParams({researchStudy:'1',studyId:id});}

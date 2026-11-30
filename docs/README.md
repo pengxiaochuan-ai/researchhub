@@ -1,3 +1,11 @@
+## 2026-11-30 · 研究机会、相关研究与课题来源继承（生产发布准备中）
+
+生产发布准备中，尚未执行。仅ResearchHub本轮机会、授权研究简介与课题来源继承；生产结果待迁移、发布和真实域名验收后回填。
+
+[机会与相关研究规格](product/o01-h07-implementation-2026-11-27.md) · [课题来源规格](product/opportunity-project-origin-2026-11-30.md) · [机会接口](technical/hub-discovery-api-2026-11-28.md) · [来源接口](technical/opportunity-project-origin-api-2026-11-30.md) · [页面验收](testing/o01-h07-2026-11-28.md) · [来源验收](testing/opportunity-project-origin-2026-11-30.md)。
+
+候选保留生产基线P011路由台账的既存测试失败，不扩改该页；专项测试通过不等于全仓测试通过。
+
 ## 2026-11-20 · K01生产合成主链路技术通过
 
 [生产记录](testing/k01-production-parity-2026-11-20.md)：同版发布095b6f39，扫描PDF→审核→向量→真实问答→固定版引用；阅读区体验待确认，不代表全部AI入口完成。

@@ -10,7 +10,22 @@
     "database": "researchhub",
     "tenantId": "rh-kb-local-b0e2af9d-tenant",
     "markerSha256": "cb387f97078c6af304807b132a00d2400d7f10e6d2c39e050616e455542de523",
-    "schemaFingerprint": "895dadbcc49134d4fde59ddaacedf242"
+    "schemaFingerprint": "063c4645c92a84fc68b240a12d49c4a8",
+    "managedSchemas": [
+      "public",
+      "rh_academic",
+      "rh_admission",
+      "rh_ai",
+      "rh_analysis",
+      "rh_asset",
+      "rh_directory",
+      "rh_hub",
+      "rh_reference",
+      "rh_research",
+      "rh_source",
+      "rh_study_tasks",
+      "rh_hub_discovery"
+    ]
   },
   "seedControlSha256": "d347d18940568f6e1f32463f94a62dd1dd5f92dcbb2facca51b8adc6fdfcd52a",
   "coreSourceGuards": {
@@ -48,5 +63,11 @@
     "deploy/runtime-adaptations/private-material-admin.json": "695354319dc4d9214e751a06b4b57509d726dd1c40cad852b2e4a01a63e5210f",
     "deploy/opencode-runtime.json": "2c864ad8b9a81cd752a4ffa4fd414d75598f9567da3b36445fd71ed56c5f9919",
     "deploy/install-opencode.mjs": "fac08da8cc31b26912fb5c12aeaaef5f8eec20a7aaf6b1fc64a8360a240009c8"
+  },
+  "discoveryOriginMigration": {
+    "manifest": "deploy/migrations/researchhub-discovery-origin-20261130/manifest.json",
+    "sqlSha256": "76d43d4e2401d65e0e6d09f19f6fcc269b1945865ef61cb375447d28a1bda6c8",
+    "before": "895dadbcc49134d4fde59ddaacedf242",
+    "after": "063c4645c92a84fc68b240a12d49c4a8"
   }
 }

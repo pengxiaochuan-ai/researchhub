@@ -10,7 +10,7 @@ import './hub-source-responsive.css';
 const currentPage = window.location.pathname.match(/^\/pages\/([^/]+)/)?.[1];
 let explicitDemo=false;try{explicitDemo=sessionStorage.getItem('lingshu-demo-mode')==='true';}catch{}
 const realRouteState=realModeRouteState(currentPage,window.location.search,{configured:Boolean(import.meta.env.VITE_AUTH_TENANT_SLUG),explicitDemo});
-if(realRouteState==='live'&&['g02','e01','e02','h01','h05','c01','c03','h06','t01','t02','r01','r02','g03','g04','g01'].includes(currentPage))document.body.dataset.hubSourceReal='true';
+if(realRouteState==='live'&&['g02','e01','e02','h01','h05','c01','c03','h06','o01','o02','h07','t01','t02','r01','r02','g03','g04','g01'].includes(currentPage))document.body.dataset.hubSourceReal='true';
 if(realRouteState==='entry')document.body.dataset.realEntry='true';
 const realPageGated=realRouteState==='pending';
 if(realPageGated){

@@ -1,3 +1,5 @@
+import {createHubDiscoveryController} from '../hub-discovery/controller.mjs';
+import {readSessionToken} from '../auth/session.mjs';
 import {createHubStudyScopeGuard} from '../auth/study-scope-guard.mjs';
 import{closeRuntimeResources}from'./shutdown.mjs';
 import{runtimeBodyKind}from'./body-policy.mjs';
@@ -87,7 +89,7 @@ export async function bootResearchRuntime(env=process.env,options={}){
   const HubAssetsController=hubAssets?createHubAssetsController({require,service:hubAssets,origin:config.origin}):null;
   const materials=foundation?createRuntimeMaterials({foundation,config,load,require,getService:(path,name)=>app.get(load(path,name))}):null;
   class ResearchRuntimeModule{}
-  Module({controllers:[hubAuth.Controller,admission.Controller,...academic.Controllers,StudiesController,...(assets?.Controllers??[]),...(HubAssetsController?[HubAssetsController]:[]),...(materials?[materials.Controller]:[]),...(foundation?.Controllers??[]),...(accounts?.Controllers??[])],providers:foundation?.providers??[{provide:load('prisma/prisma.service','PrismaService'),useValue:prisma}]})(ResearchRuntimeModule);
+  Module({controllers:[...(foundation?[createHubDiscoveryController({env:foundation.transactionEnv,ids:foundation.ids,require,origin:config.origin,readPrincipal:req=>hubAuth.session.authenticate(readSessionToken(req,config.cookieName))})]:[]),hubAuth.Controller,admission.Controller,...academic.Controllers,StudiesController,...(assets?.Controllers??[]),...(HubAssetsController?[HubAssetsController]:[]),...(materials?[materials.Controller]:[]),...(foundation?.Controllers??[]),...(accounts?.Controllers??[])],providers:foundation?.providers??[{provide:load('prisma/prisma.service','PrismaService'),useValue:prisma}]})(ResearchRuntimeModule);
   app=await NestFactory.create(ResearchRuntimeModule,{logger:false,bodyParser:false,abortOnError:false});
   app.setGlobalPrefix('api');
   installHttpPolicy(app,config,require,foundation);

@@ -8,6 +8,8 @@ import {
   CheckCircle2, AlertTriangle, ArrowRight, BrainCircuit, History, Eye, Layers3
 } from "lucide-react";
 import "./style.css";
+import RealResearchOpportunities from "../../shared/RealResearchOpportunities.jsx";
+import {realModeRouteState} from "../../../src/real-mode-route.js";
 import "../../shared/layout-practice.css";
 
 const opportunities = [
@@ -145,4 +147,6 @@ function App(){
   </div>
  </main></>
 }
-createRoot(document.getElementById("root")).render(<App/>);
+let demo=false;try{demo=sessionStorage.getItem("lingshu-demo-mode")==="true";}catch{}
+const real=realModeRouteState("o01",location.search,{configured:Boolean(import.meta.env.VITE_AUTH_TENANT_SLUG),explicitDemo:demo})==="live";
+createRoot(document.getElementById("root")).render(real?<RealResearchOpportunities/>:<App/>);

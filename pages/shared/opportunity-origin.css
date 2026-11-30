@@ -1,0 +1,18 @@
+.rh-opportunity-origin {
+  min-width: 0;
+  padding: var(--space-4, 16px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card, 8px);
+  background: var(--surface);
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.rh-opportunity-origin summary { cursor: pointer; font-weight: 600; }
+.rh-opportunity-origin p,
+.rh-opportunity-origin dl,
+.rh-opportunity-origin ul { margin: 12px 0; font-size: 14px; line-height: 22px; }
+.rh-opportunity-origin h3 { margin: 12px 0 8px; font-size: 14px; line-height: 22px; }
+.rh-opportunity-origin dt { margin-top: 8px; font-weight: 600; }
+.rh-opportunity-origin dd { margin: 0; white-space: pre-wrap; }
+.rh-opportunity-origin a { font-size: 14px; line-height: 22px; }

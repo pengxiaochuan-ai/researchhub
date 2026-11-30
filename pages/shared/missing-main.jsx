@@ -1,3 +1,4 @@
+import RealResearchOpportunities from './RealResearchOpportunities.jsx';
 import FormalMethodsWorkspace from './FormalMethodsWorkspace.jsx';
 import {isMethodsRoute} from '../../src/formal-methods-session.js';
 import FormalAnalysisWorkspace from './FormalAnalysisWorkspace.jsx';
@@ -51,4 +52,4 @@ const Page = pageId==='g01'&&Boolean(import.meta.env.VITE_AUTH_TENANT_SLUG)&&!de
 
 document.documentElement.dataset.page = pageId;
 
-createRoot(document.getElementById('root')).render(isCatalogAssetRoute(pageId,location.search)?<ResearchAssetCatalogReadWorkspace/>:isResearchAssetRoute(pageId,location.search)?<ResearchAssetWorkspace/>:<Page/>);
+createRoot(document.getElementById('root')).render(pageId==='o02'&&realModeRouteState(pageId,location.search,{configured:Boolean(import.meta.env.VITE_AUTH_TENANT_SLUG),explicitDemo:demoMode})==='live'?<RealResearchOpportunities detail/>:isCatalogAssetRoute(pageId,location.search)?<ResearchAssetCatalogReadWorkspace/>:isResearchAssetRoute(pageId,location.search)?<ResearchAssetWorkspace/>:<Page/>);

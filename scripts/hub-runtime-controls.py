@@ -3,7 +3,8 @@
 import argparse,hashlib,json,os,pathlib,re,sys
 from importlib.util import spec_from_file_location,module_from_spec
 HERE=pathlib.Path(__file__).resolve().parent
-TARGET={'database':'researchhub','tenantId':'rh-kb-local-b0e2af9d-tenant','markerSha256':'cb387f97078c6af304807b132a00d2400d7f10e6d2c39e050616e455542de523','schemaFingerprint':'895dadbcc49134d4fde59ddaacedf242'}
+TARGET=json.loads((HERE.parent/'deploy/release-policy.json').read_text())['target']
+if TARGET.get('database')!='researchhub' or TARGET.get('tenantId')!='rh-kb-local-b0e2af9d-tenant' or TARGET.get('markerSha256')!='cb387f97078c6af304807b132a00d2400d7f10e6d2c39e050616e455542de523' or not re.fullmatch('[a-f0-9]{32}',TARGET.get('schemaFingerprint','')):raise ValueError('HUB_CONTROL_TARGET_REJECTED')
 
 def main():
  p=argparse.ArgumentParser();p.add_argument('--tag',required=True);p.add_argument('--manifest-sha',required=True);p.add_argument('--previous');a=p.parse_args()

@@ -3,6 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {isTenantAdmin,normalizeIntent,only,researchError,requestHash,selectCreationGroup,validateMutation} from './contract.mjs';
 import * as pg from './repository.mjs';
+import {captureOpportunityOrigin} from './opportunity-origin.mjs';
 import {createResearchDirectory} from './directory.mjs';
 const denied=()=>{throw researchError(403,'RESEARCH_FORBIDDEN','当前账号无权操作此研究。');};
 const missing=()=>{throw researchError(404,'RESEARCH_NOT_FOUND','研究不存在或当前账号无权查看。');};
@@ -91,7 +92,7 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
   await repo.saveReceipt(tx,user,{id,key:input.requestKey,hash:requestHash(input),action,target,result:out,auditId});return out;
  }
  const directory=createResearchDirectory({transact,legacyHints});
- const editableBody=body=>Object.fromEntries(Object.entries(body).filter(([k])=>!['requestKey','expectedVersion'].includes(k)));
+ const editableBody=body=>Object.fromEntries(Object.entries(body).filter(([k])=>!['requestKey','expectedVersion','sourceOpportunity'].includes(k)));
  return Object.freeze({
   directory:directory.list,reviewDirectory:directory.listForReview,executionDetail:directory.execution,
   // Internal composition: caller holds current authorization and the transaction.
@@ -117,9 +118,10 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
     return {...saved.result,current:await result(tx,u,row,auth)};
    });
   },
-  create:(user,body)=>{only(body,['requestKey','title','question','pico','researchType','hubKey']);validateMutation(body);const input=normalizeIntent(editableBody(body));return transact(user,async(tx,u)=>{
+  create:(user,body)=>{only(body,['requestKey','title','question','pico','researchType','hubKey','sourceOpportunity']);validateMutation(body);const input=normalizeIntent(editableBody(body));return transact(user,async(tx,u)=>{
    const prior=await repo.getReceipt(tx,u,body.requestKey);if(prior){const row=await repo.findIntent(tx,u,prior.target_id);await authorize(tx,u,row,true);return replay(tx,u,body.requestKey,requestHash(body),'intent.create',prior.target_id);}
    if(input.hubKey&&!((await contextIn(tx,u)).hubs.some(h=>h.hubKey===input.hubKey)))throw researchError(400,'RESEARCH_HUB_UNAVAILABLE','请选择当前可用的领域。');
+   if(Object.hasOwn(body,'sourceOpportunity'))input.opportunityOrigin=await captureOpportunityOrigin(tx,u,body.sourceOpportunity,input.hubKey);
    const id='rh-project-'+randomUUID();await repo.insertIntent(tx,u,id,input);const row=await repo.findIntent(tx,u,id);return receipt(tx,u,body,'intent.create',id,await result(tx,u,row,{study:null,manage:true}));
   });},
   update:(user,id,body)=>{only(body,['requestKey','expectedVersion','title','question','pico','researchType','hubKey']);validateMutation(body,true);const patch=normalizeIntent(editableBody(body),{partial:true});return transact(user,async(tx,u)=>{

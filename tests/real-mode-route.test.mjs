@@ -11,7 +11,7 @@ test('every registered page has an explicit real-mode classification',()=>{
 test('a configured real session never falls into fixed demo research without explicit demo choice',()=>{
   const real={configured:true,explicitDemo:false};
   for(const page of ['s01','s02','s08'])assert.equal(realModeRouteState(page,'',real),'pending',page);
-  for(const page of ['h01','h05','e01','e02','g02','c01','c03','h06'])assert.equal(realModeRouteState(page,'',real),'live',page);
+  for(const page of ['h01','h05','e01','e02','g02','c01','c03','h06','o01','o02','h07'])assert.equal(realModeRouteState(page,'',real),'live',page);
   for(const page of ['q01','s03','s06','s07','a02'])assert.equal(realModeRouteState(page,'',real),'pending',page);
   assert.equal(realModeRouteState('p01','',real),'live');
   assert.equal(realModeRouteState('k01','',real),'live');
@@ -30,3 +30,5 @@ test('public pages remain public and explicit demonstration remains available',(
   assert.equal(realModeRouteState('h01','',{configured:true,explicitDemo:true}),'demo');
   assert.equal(realModeRouteState('h01','',{configured:false,explicitDemo:false}),'demo');
 });
+
+test('discovery pages preserve the explicit demo boundary and never use local projects in real mode',()=>{for(const page of ['o01','o02','h07']){assert.equal(realModeRouteState(page,'',{configured:true,explicitDemo:false}),'live');assert.equal(realModeRouteState(page,'',{configured:true,explicitDemo:true}),'demo');}});

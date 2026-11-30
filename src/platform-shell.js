@@ -6,7 +6,7 @@ import {formalTasksHeader} from './formal-tasks-session.js';
 import {captureHeader} from './formal-capture-session.js';
 import {subjectHeader} from './research-subjects-session.js';
 import {formalHeader,readFormalRoute,formalBackHref} from './formal-preparation-session.js';
-import {isResearchProjectRoute,researchCreationHeader} from './research-projects-session.js';
+import {isResearchProjectRoute,researchCreationHeader,researchProjectUrl} from './research-projects-session.js';
 import {readContext} from './route-context.js';
 import {assetDraftHeader,isAssetDraftRoute} from './synthetic-asset-route.js';
 import {memberInvitationHeader} from './member-invitation-route.js';
@@ -430,7 +430,7 @@ function createContextHeader(config, pageId) {
       create.type = 'button';
       create.className = 'qiyan-context-primary';
       create.textContent = '＋ 新建研究';
-      create.addEventListener('click', () => goToPage('q01'));
+      create.addEventListener('click', () => realIdentityMode&&['o01','o02','h07'].includes(pageId)?location.assign(researchProjectUrl()):goToPage('q01'));
       nav.append(create);
     }
     section.append(nav);
@@ -513,6 +513,7 @@ function mountContextHeader(pageId) {
     if(entryCopy)config={...config,title:pageId==='a01'?'科研资产':pageId==='q02'?'我的课题与草稿':entryCopy[0],description:entryCopy[1],meta:'',nav:undefined,
       actions:pageId==='a01'?catalogEntryActions():[]};
   }
+  if(realIdentityMode&&['o01','o02','h07'].includes(pageId)){config={...config,meta:'',headerAside:undefined,navActions:false,actions:pageId==='o01'?[['我的关注']]:[],...(pageId==='h07'?{description:'浏览当前领域已授权公开的研究简介。'}:{}),...(pageId==='o02'?{title:'研究机会详情',description:'核对研究问题、证据来源与研究缺口。',crumbs:[['领域研究','h05'],['针灸治疗情志病','h01'],['研究机会','o01'],['机会详情']]}:{})};}
   if(realIdentityMode&&pageId==='g01')config={...config,description:'核对研究方案，完成内部审核并回查决定。',actions:[]};
   if(realIdentityMode)config=researchCreationHeader(config,pageId,window.location.search);
   const routeContext=readContext(window.location.search);
@@ -533,6 +534,7 @@ function mountContextHeader(pageId) {
 }
 
 function mountO02RightRail(pageId) {
+  if (document.body.dataset.hubSourceReal==='true') return null;
   if (pageId !== 'o02') return null;
   const rail = document.querySelector('html[data-page="o02"] .content > .main-grid > .stack:last-child');
   if (!rail || rail.dataset.opportunityRail === 'true') return rail;
