@@ -2,7 +2,7 @@
 """Exact single-use Hub migration transport. Render constants before invoking."""
 import base64,fcntl,hashlib,importlib.util,json,os,pathlib,re,shutil,subprocess,sys,tempfile,time,zlib
 OPS=pathlib.Path('/srv/researchhub/ops')
-MODE='apply'
+MODE='__MODE__'
 NODE_B64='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'
 SQL_SHA='76d43d4e2401d65e0e6d09f19f6fcc269b1945865ef61cb375447d28a1bda6c8'
 EXPECTED_BEFORE='895dadbcc49134d4fde59ddaacedf242'
@@ -11,6 +11,7 @@ EXPECTED_TAG='hub-runtime-68ad3ecf-46416354688001'
 EXPECTED_MANIFEST='9d12a38ef1fa0d8a260238d37cff054c1d7acf9d7954916b08c439e91070e102'
 MARKER='cb387f97078c6af304807b132a00d2400d7f10e6d2c39e050616e455542de523'
 TENANT='rh-kb-local-b0e2af9d-tenant'
+PG_CLIENT_IMAGE='postgres@sha256:1b13c640ae11f2f165d1e89667e5862b0017baf4c80fec2fb7377d86319859ba'
 class Stop(Exception):pass
 def need(ok,code):
  if not ok:raise Stop(code)
@@ -76,19 +77,32 @@ def node_result(api):
  if MODE=='apply':need(value.get('databaseCommitted') is True,'OP_DATABASE_COMMIT_UNCONFIRMED')
  return value
 
+def backup_client():
+ need(re.fullmatch(r'postgres@sha256:[a-f0-9]{64}',PG_CLIENT_IMAGE),'OP_BACKUP_IMAGE_NOT_PINNED')
+ try:raw=run(['docker','image','inspect',PG_CLIENT_IMAGE])
+ except Stop:
+  run(['docker','pull','--platform','linux/amd64',PG_CLIENT_IMAGE],timeout=240);raw=run(['docker','image','inspect',PG_CLIENT_IMAGE])
+ image=json.loads(raw);need(len(image)==1 and image[0].get('Architecture')=='amd64' and image[0].get('Os')=='linux' and PG_CLIENT_IMAGE in image[0].get('RepoDigests',[]),'OP_BACKUP_IMAGE_MISMATCH')
+ version=run(['docker','run','--rm','--network','none','--read-only','--entrypoint','pg_dump',PG_CLIENT_IMAGE,'--version'])
+ need(re.fullmatch(r'pg_dump \(PostgreSQL\) 18\.[0-9]+(?:[^\n]*)',version) is not None,'OP_BACKUP_CLIENT_VERSION_MISMATCH')
+ return version
+
 def private_backup(directory,saved,helper,m):
- binary=shutil.which('pg_dump');need(binary is not None,'OP_PG_DUMP_MISSING')
  cfg,password=helper.check_url(m.unquote(saved['DIRECT_URL']),'researchhub_demo_owner')
- size=helper.query('psql',cfg,'researchhub_demo_owner',password,"SELECT json_build_object('bytes',pg_database_size(current_database()));")[0]['bytes']
+ state=helper.query('psql',cfg,'researchhub_demo_owner',password,"SELECT json_build_object('bytes',pg_database_size(current_database()),'serverVersion',current_setting('server_version_num'));")[0]
+ size=state['bytes'];need(str(state['serverVersion']).startswith('18') and len(str(state['serverVersion']))==6,'OP_BACKUP_SERVER_VERSION_MISMATCH')
  need(isinstance(size,int) and size>0 and shutil.disk_usage(str(OPS)).free>max(8*1024**3,size+2*1024**3),'OP_BACKUP_DISK_LOW')
- cfg.update(user='researchhub_demo_owner',password=password)
+ version=backup_client();cfg.update(user='researchhub_demo_owner',password=password)
+ dump_dir=directory/'dump';dump_dir.mkdir(mode=0o700);controlled_directory(dump_dir)
  with tempfile.TemporaryDirectory(prefix='pgpass-',dir=str(directory)) as tmp:
-  env=helper.base.client_env(cfg,helper.base.write_passfile(pathlib.Path(tmp),cfg),True)
-  env['PGAPPNAME']='researchhub-discovery-origin-backup'
-  target=directory/'before.dump'
-  run([binary,'--no-password','--host',cfg['host'],'--port','5432','--username',cfg['user'],'--dbname','researchhub','--format=custom','--lock-wait-timeout=2s','--file',str(target)],env=env,timeout=240)
-  os.chmod(str(target),0o600);need(target.is_file() and not target.is_symlink() and target.stat().st_size>0,'OP_BACKUP_INCOMPLETE')
-  return {'sha256':digest(target),'bytes':target.stat().st_size}
+  helper.base.write_passfile(pathlib.Path(tmp),cfg)
+  target=dump_dir/'before.dump'
+  command=['docker','run','--rm','--network','host','--read-only','--mount','type=bind,src='+tmp+',dst=/pgpass,readonly','--mount','type=bind,src='+str(dump_dir)+',dst=/backup','--env','PGPASSFILE=/pgpass/pgpass','--env','PGSSLMODE=disable','--env','PGCONNECT_TIMEOUT=10','--env','PGAPPNAME=researchhub-discovery-origin-backup','--entrypoint','pg_dump',PG_CLIENT_IMAGE,'--no-password','--host',cfg['host'],'--port','5432','--username',cfg['user'],'--dbname','researchhub','--format=custom','--lock-wait-timeout=2s','--file','/backup/before.dump']
+  run(command,timeout=300);os.chmod(str(target),0o600);need(target.is_file() and not target.is_symlink() and target.stat().st_size>0,'OP_BACKUP_INCOMPLETE')
+ restore=['docker','run','--rm','--network','none','--read-only','--mount','type=bind,src='+str(dump_dir)+',dst=/backup,readonly','--entrypoint','pg_restore',PG_CLIENT_IMAGE]
+ listing=run(restore+['--list','/backup/before.dump']);need(re.search(r'^;[ \t]+dbname: researchhub[ \t]*$',listing,re.M) and re.search(r'TABLE DATA rh_research project_intent\b',listing),'OP_BACKUP_INDEX_INVALID')
+ run(restore+['--file=/dev/null','/backup/before.dump'],timeout=300)
+ return {'sha256':digest(target),'bytes':target.stat().st_size,'clientImage':PG_CLIENT_IMAGE,'clientVersion':version,'serverMajor':18,'readAllVerified':True}
 def other_state(items,api_id):
  return sorted((x['Id'],x['Image'],x['State']['Status']) for x in items if x['Id']!=api_id)
 def environment(item):
@@ -100,13 +114,28 @@ def preserved_environment(before,after,schemas):
  need(set(old)-changed==set(new)-changed and all(old[k]==new[k] for k in old if k not in changed),'OP_CONTAINER_ENV_UNEXPECTED_CHANGE')
  need(new.get('HUB_SCHEMA_FINGERPRINT')==EXPECTED_AFTER and new.get('HUB_MANAGED_SCHEMAS')==','.join(schemas+['rh_hub_discovery']),'OP_CONTAINER_SCHEMA_ENV_MISMATCH')
 
+def verify_old_attempt(parent):
+ old=parent/'discovery-origin-20261130';controlled_directory(old)
+ need(old.resolve()==parent.resolve()/'discovery-origin-20261130','OP_OLD_ATTEMPT_PATH_REJECTED')
+ files=list(old.iterdir());allowed={'intent.json','env.before','pair.before','before.dump'}
+ need(all(x.name in allowed or re.fullmatch(r'failure-[0-9]+\.json',x.name) for x in files),'OP_OLD_ATTEMPT_STATE_UNKNOWN')
+ for x in files:controlled_file(x)
+ intent=json.loads((old/'intent.json').read_text());pair=json.loads((old/'pair.before').read_text());pair_check(pair)
+ need(intent.get('sqlSha256')==SQL_SHA and intent.get('beforeFingerprint')==EXPECTED_BEFORE and intent.get('afterFingerprint')==EXPECTED_AFTER and intent.get('pair')==pair,'OP_OLD_ATTEMPT_BINDING_MISMATCH')
+ need((old/'before.dump').stat().st_size==0,'OP_OLD_BACKUP_NOT_EMPTY')
+ failures=[json.loads(x.read_text()) for x in files if x.name.startswith('failure-')]
+ need(failures and all(x.get('phase')=='guard' and x.get('code')=='OP_COMMAND_FAILED' and x.get('frontendRecovery',{}).get('state')=='not-paused' for x in failures),'OP_OLD_ATTEMPT_NOT_ZERO_DDL')
+ need(digest(old/'env.before')==digest(OPS/'.env.prod'),'OP_OLD_CONFIG_CHANGED')
+ return old
+
 def prepare_directory():
  parent=OPS/'migrations'
  if not parent.exists() and not parent.is_symlink():parent.mkdir(mode=0o700)
  controlled_directory(parent);need(parent.resolve()==OPS.resolve()/'migrations','OP_MIGRATION_PATH_ESCAPE')
- directory=parent/'discovery-origin-20261130'
+ verify_old_attempt(parent)
+ directory=parent/'discovery-origin-20261130-v2'
  need(not directory.exists() and not directory.is_symlink(),'OP_PREVIOUS_APPLY_MUST_BE_RECONCILED')
- need(shutil.which('pg_dump') is not None,'OP_PG_DUMP_MISSING');directory.mkdir(mode=0o700);controlled_directory(directory);return directory
+ directory.mkdir(mode=0o700);controlled_directory(directory);return directory
 
 def recover_frontend(m,components,pair_path,phase):
  if m is None or components is None or phase=='guard':return {'state':'not-paused','paused':False}
@@ -125,6 +154,11 @@ def recover_frontend(m,components,pair_path,phase):
   return {'state':'restored-original','paused':False,'apiStatus':401}
  except BaseException:return {'state':'ownership-or-restore-unconfirmed','paused':None}
 
+def reconcile_catalog(api):
+ source="""import{readResearchRuntimeConfig}from'./server/research-runtime/config.mjs';import{runtimeDependencies}from'./server/research-runtime/dependencies.mjs';import{bindRuntimeTransactions,withDeploymentTransaction}from'./server/database/transactions.mjs';import{catalogFingerprintSql}from'./deploy/migration-plan.mjs';let p;try{const c=readResearchRuntimeConfig(process.env),{load}=runtimeDependencies(c.core);p=new(load('prisma/prisma.service','PrismaService'))();await p.app.$connect();await p.elevated.$connect();const env=bindRuntimeTransactions({prisma:p,expected:c.identity});const r=await withDeploymentTransaction(env,'direct',async t=>{await t.$executeRawUnsafe('SET LOCAL search_path=pg_catalog');const [f]=await t.$queryRawUnsafe('SELECT ('+catalogFingerprintSql(process.env.HUB_MANAGED_SCHEMAS.split(','))+') AS fingerprint');const [o]=await t.$queryRaw`SELECT to_regnamespace('rh_hub_discovery') IS NOT NULL AS has_schema,EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='rh_research' AND table_name='project_intent' AND column_name='opportunity_origin') AS has_origin,to_regprocedure('rh_research.keep_opportunity_origin()') IS NOT NULL AS has_function`;return{...f,...o,database:c.identity.database,marker:c.identity.markerDigest};},{readOnly:true});console.log(JSON.stringify(r));}finally{await p?.app?.$disconnect();await p?.elevated?.$disconnect();}"""
+ value=json.loads(run(['docker','exec','-i',api['Id'],'node','--input-type=module','-'],source).splitlines()[-1])
+ need(value=={'fingerprint':EXPECTED_BEFORE,'has_schema':False,'has_origin':False,'has_function':False,'database':'researchhub','marker':MARKER},'OP_LIVE_ZERO_DDL_NOT_CONFIRMED')
+
 def main():
  need(os.geteuid()==0 and MODE in ('predict','apply'),'OP_MODE_REJECTED')
  need(re.fullmatch('[a-f0-9]{64}',SQL_SHA) and (MODE=='predict' and EXPECTED_AFTER=='' or re.fullmatch('[a-f0-9]{32}',EXPECTED_AFTER)),'OP_BINDING_REJECTED')
@@ -141,6 +175,7 @@ def main():
   need(all(live_env.get(k)==m.unquote(v) for k,v in saved.items() if k in ('HUB_SCHEMA_FINGERPRINT','HUB_MANAGED_SCHEMAS','DATABASE_URL','DIRECT_URL')),'OP_RUNNING_CONFIG_MISMATCH')
   if MODE=='predict':
    result=node_result(components['backend']);need(result.get('managedSchemasBefore')==schemas and result.get('managedSchemasAfter')==schemas+['rh_hub_discovery'],'OP_SCHEMA_LIST_CHANGED');need(other_state(m.containers(),components['backend']['Id'])==other_state(before,components['backend']['Id']),'OP_OTHER_SERVICES_CHANGED');print(json.dumps(result,sort_keys=True));return
+  parent=OPS/'migrations';controlled_directory(parent);verify_old_attempt(parent);reconcile_catalog(components['backend'])
   directory=prepare_directory()
   save(directory/'intent.json',{'sqlSha256':SQL_SHA,'pair':pair,'beforeFingerprint':EXPECTED_BEFORE,'afterFingerprint':EXPECTED_AFTER})
   # Open backups exclusively; never overwrite a prior migration attempt.

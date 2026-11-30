@@ -10,3 +10,7 @@ Single-use reviewed change for the independent researchhub database. No startup 
 Run only through the approved cloud command for this release. A prior attempt directory requires read-only reconciliation; do not replay DDL. Never restore the old fingerprint after a committed schema change. New business data and schema remain when rolling application images back. Preserve existing AI/mail/worker settings. Secrets and dump contents stay on the server, never in this repository or logs.
 
 Prediction run46421574138 succeeded with rollback; before895dadbcc49134d4fde59ddaacedf242, after063c4645c92a84fc68b240a12d49c4a8. Production apply and business verification are still pending at this commit.
+
+First apply46430968587 stopped in backup before frontend pause or DDL: host pg_dump13.23 versus server18.3. Read-only reconciliation46431827865 confirmed no schema/column, old fingerprint, zero-byte backup and no database-attempt. Preserve original directory. The reviewed second operator uses fixed -v2 directory only after exact old-attempt and live catalog checks, with an immutable official PG18 amd64 client plus offline full archive readability checks. This is explicit recovery of a proven pre-DDL failure, never an automatic replay of uncertain DDL.
+
+Client source: https://www.postgresql.org/docs/18/app-pgdump.html and Docker official library/postgres 18.3-alpine, linux/amd64 manifest sha256:1b13c640ae11f2f165d1e89667e5862b0017baf4c80fec2fb7377d86319859ba, resolved by CI46433107691.

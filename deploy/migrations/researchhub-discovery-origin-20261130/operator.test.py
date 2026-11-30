@@ -33,9 +33,9 @@ class Guard(unittest.TestCase):
   self.assertNotEqual(m.other_state([c('front'),c('old'),c('legacy')],'old'),m.other_state([c('front'),c('new')],'new'))
  def test_existing_attempt_blocks_before_mutation(self):
   with tempfile.TemporaryDirectory() as d:
-   ops=pathlib.Path(d);(ops/'paired-current.json').write_text(json.dumps({'tag':m.EXPECTED_TAG,'manifestSha256':m.EXPECTED_MANIFEST}));(ops/'migrations'/'discovery-origin-20261130').mkdir(parents=True)
+   ops=pathlib.Path(d);(ops/'paired-current.json').write_text(json.dumps({'tag':m.EXPECTED_TAG,'manifestSha256':m.EXPECTED_MANIFEST}));(ops/'migrations'/'discovery-origin-20261130-v2').mkdir(parents=True)
    saved=dict(self.saved(),HUB_BACKEND_IMAGE='synthetic-image',HUB_CORE_MANIFEST_SHA256='c'*64);api={'Id':'api','Config':{'Env':[k+'='+v for k,v in saved.items()]}};fake_m=types.SimpleNamespace(containers=lambda:[api],unquote=lambda x:x);helper=types.SimpleNamespace(read_config=lambda p:saved)
-   with patch.multiple(m,OPS=ops,MODE='apply',SQL_SHA='b'*64,EXPECTED_AFTER='a'*32),patch.object(m.os,'geteuid',return_value=0),patch.object(m,'controlled_file'),patch.object(m,'controlled_directory'),patch.object(m,'control',return_value=(ops,fake_m,helper,{'backendImage':'synthetic-image','coreDigest':'c'*64})),patch.object(m,'select_pair',return_value={'backend':api}),patch.object(m,'run') as run,patch.object(m,'private_backup') as backup,patch.object(m,'node_result') as node:
+   with patch.multiple(m,OPS=ops,MODE='apply',SQL_SHA='b'*64,EXPECTED_AFTER='a'*32),patch.object(m.os,'geteuid',return_value=0),patch.object(m,'controlled_file'),patch.object(m,'controlled_directory'),patch.object(m,'control',return_value=(ops,fake_m,helper,{'backendImage':'synthetic-image','coreDigest':'c'*64})),patch.object(m,'select_pair',return_value={'backend':api}),patch.object(m,'run') as run,patch.object(m,'private_backup') as backup,patch.object(m,'node_result') as node,patch.object(m,'verify_old_attempt'),patch.object(m,'reconcile_catalog'):
     with patch('builtins.print') as printed:
      with self.assertRaises(SystemExit):m.main()
      self.assertIn('OP_PREVIOUS_APPLY_MUST_BE_RECONCILED',str(printed.call_args))
@@ -72,4 +72,36 @@ class Guard(unittest.TestCase):
      result=m.recover_frontend(module,components,path,'database-result-unconfirmed');self.assertNotEqual(result['state'],'restored-original');run.assert_not_called()
  def test_native_api_status_returns_string(self):
   text=pathlib.Path('scripts/hub-runtime-server.py').read_text();source=text[text.index('def api_status():'):text.index('def diagnostic(',text.index('def api_status():'))];ns={'subprocess':types.SimpleNamespace(PIPE=-1,run=lambda *a,**kw:types.SimpleNamespace(returncode=0,stdout=b'401'))};exec(source,ns);self.assertEqual(ns['api_status'](),'401');self.assertIsInstance(ns['api_status'](),str)
+ def test_backup_client_refuses_old_pg_dump_even_if_image_digest_matches(self):
+  ref='postgres@sha256:'+'d'*64;meta=json.dumps([{'Architecture':'amd64','Os':'linux','RepoDigests':[ref]}])
+  with patch.object(m,'PG_CLIENT_IMAGE',ref),patch.object(m,'run',side_effect=[meta,'pg_dump (PostgreSQL) 13.23']):
+   with self.assertRaisesRegex(m.Stop,'OP_BACKUP_CLIENT_VERSION_MISMATCH'):m.backup_client()
+  with patch.object(m,'PG_CLIENT_IMAGE',ref),patch.object(m,'run',side_effect=[meta,'pg_dump (PostgreSQL) 18.3 (Debian fixture)']):self.assertIn('18.3',m.backup_client())
+ def test_failed_v1_is_preserved_and_only_known_zero_ddl_state_permits_v2(self):
+  with tempfile.TemporaryDirectory() as d:
+   ops=pathlib.Path(d);parent=ops/'migrations';old=parent/'discovery-origin-20261130';old.mkdir(parents=True);pair={'tag':m.EXPECTED_TAG,'manifestSha256':m.EXPECTED_MANIFEST};(ops/'.env.prod').write_bytes(b'synthetic-only');(old/'env.before').write_bytes(b'synthetic-only');(old/'pair.before').write_text(json.dumps(pair));(old/'before.dump').write_bytes(b'');(old/'intent.json').write_text(json.dumps({'sqlSha256':'b'*64,'pair':pair,'beforeFingerprint':m.EXPECTED_BEFORE,'afterFingerprint':'a'*32}));(old/'failure-1.json').write_text(json.dumps({'phase':'guard','code':'OP_COMMAND_FAILED','frontendRecovery':{'state':'not-paused'}}))
+   with patch.multiple(m,OPS=ops,SQL_SHA='b'*64,EXPECTED_AFTER='a'*32),patch.object(m,'controlled_directory'),patch.object(m,'controlled_file'):
+    self.assertEqual(m.verify_old_attempt(parent),old)
+    (old/'database-attempt.json').write_text('{}')
+    with self.assertRaisesRegex(m.Stop,'OP_OLD_ATTEMPT_STATE_UNKNOWN'):m.verify_old_attempt(parent)
+    (old/'database-attempt.json').unlink();(old/'before.dump').write_bytes(b'partial-backup')
+    with self.assertRaisesRegex(m.Stop,'OP_OLD_BACKUP_NOT_EMPTY'):m.verify_old_attempt(parent)
+ def test_readonly_reconcile_rejects_any_schema_or_catalog_drift(self):
+  valid={'fingerprint':m.EXPECTED_BEFORE,'has_schema':False,'has_origin':False,'has_function':False,'database':'researchhub','marker':m.MARKER}
+  with patch.object(m,'run',return_value=json.dumps(valid)):m.reconcile_catalog({'Id':'api'})
+  for drift in [dict(valid,has_schema=True),dict(valid,fingerprint='0'*32),dict(valid,database='aisci')]:
+   with patch.object(m,'run',return_value=json.dumps(drift)),self.assertRaisesRegex(m.Stop,'OP_LIVE_ZERO_DDL_NOT_CONFIRMED'):m.reconcile_catalog({'Id':'api'})
+ def test_backup_mounts_only_passfile_and_dump_then_restores_all_offline(self):
+  with tempfile.TemporaryDirectory() as d:
+   directory=pathlib.Path(d);commands=[]
+   def passfile(path,cfg):p=path/'pgpass';p.write_text('synthetic');return p
+   helper=types.SimpleNamespace(check_url=lambda *a:({'host':'synthetic.invalid'},'synthetic-pass'),query=lambda *a:[{'bytes':1024,'serverVersion':'180003'}],base=types.SimpleNamespace(write_passfile=passfile));module=types.SimpleNamespace(unquote=lambda x:x)
+   def run(args,**kwargs):
+    commands.append(args)
+    if 'pg_dump' in args:(directory/'dump'/'before.dump').write_bytes(b'custom-fixture')
+    if '--list' in args:return ';     dbname: researchhub\n1; 0 1 TABLE DATA rh_research project_intent owner'
+    return ''
+   with patch.object(m,'backup_client',return_value='pg_dump (PostgreSQL) 18.3'),patch.object(m,'controlled_directory'),patch.object(m.shutil,'disk_usage',return_value=types.SimpleNamespace(free=100*1024**3)),patch.object(m,'run',side_effect=run):
+    receipt=m.private_backup(directory,{'DIRECT_URL':'synthetic'},helper,module)
+   self.assertTrue(receipt['readAllVerified']);self.assertEqual(len(commands),3);self.assertIn('--network',commands[1]);self.assertIn('none',commands[1]);self.assertIn('--file=/dev/null',commands[2]);self.assertTrue(all('env.before' not in str(c) for c in commands));self.assertNotIn('synthetic-pass',str(commands))
 if __name__=='__main__':unittest.main()
