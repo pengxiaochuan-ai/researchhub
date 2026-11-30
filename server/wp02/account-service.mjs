@@ -43,6 +43,16 @@ export function createAccountAccess({config,db,mailer,bcrypt,secret,registerAdmi
   }
   return {...accepted};
  }
+ async function checkRegistration(_ctx,input){
+  strictInput(input,['token']);
+  let hash;
+  try{hash=tokenHash(input.token);}catch{throw invalid();}
+  return db.transaction(async tx=>{
+   const [challenge]=await tx.$queryRawUnsafe('SELECT "expiresAt","revokedAt","consumedAt","deliveryStatus" FROM account_action_challenge WHERE "tenantId"=$1 AND purpose=$2 AND "tokenHash"=$3',tenantId,'register',hash);
+   if(!challenge||challenge.revokedAt||challenge.consumedAt||challenge.expiresAt<=now()||challenge.deliveryStatus!=='captured')throw invalid();
+   return {valid:true};
+  });
+ }
  async function redeem(ctx,input,purpose){
   strictInput(input,purpose==='register'?['token','displayName','password','requestKey']:['token','password','requestKey']);
   const password=validatePassword(input.password),key=requestKey(input.requestKey),name=purpose==='register'?displayName(input.displayName):null,
@@ -89,6 +99,7 @@ export function createAccountAccess({config,db,mailer,bcrypt,secret,registerAdmi
   });
  }
  return {
+  checkRegistration,
   requestRegistration:(ctx,input)=>request(ctx,input,'register'),requestReset:(ctx,input)=>request(ctx,input,'reset'),
   confirmRegistration:(ctx,input)=>redeem(ctx,input,'register'),confirmReset:(ctx,input)=>redeem(ctx,input,'reset'),
   readProfile:ctx=>db.transaction(async tx=>profile(await currentAccount(tx,ctx.user))),

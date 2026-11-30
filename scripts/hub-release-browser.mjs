@@ -30,6 +30,12 @@ try{
   assert.equal(errors.length,0);
   await page.screenshot({path:out+'/registration.png',fullPage:true});
   checks.push('registration-and-confirmation-wired','password-reset-still-disabled');
+  await page.goto(base+'/pages/p004/#verify='+'a'.repeat(43));
+  await page.getByRole('button',{name:'重新申请验证邮件',exact:true}).waitFor();
+  assert.equal(await page.getByLabel('设置密码',{exact:true}).count(),0);
+  await page.screenshot({path:out+'/registration-link-invalid.png',fullPage:true});
+  checks.push('invalid-registration-link-stops-before-password');
+
  }
  passed=true;
 }finally{fs.writeFileSync(out+'/result.json',JSON.stringify({passed,checks,errors,requests,authenticatedLoginTested:false,modelsCalled:false,mailSent:false},null,2));await context.close();await browser.close();}

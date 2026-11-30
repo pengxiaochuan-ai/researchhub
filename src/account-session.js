@@ -27,6 +27,7 @@ export function createAccountAccessClient({enabled=false,fetchImpl=globalThis.fe
  const named=v=>{if(typeof v?.id!=='string'||!v.id||typeof v.name!=='string')throw failure('WP02_INVALID_RESPONSE');return{id:v.id,name:v.name};};
  return Object.freeze({configured:enabled,
   requestRegistration:value=>publicRequest(value,'account-access/registrations'),requestReset:value=>publicRequest(value,'account-access/password-resets'),
+  checkRegistration:async(token,{signal}={})=>done(await request('account-access/registration-link-checks','POST',{token},undefined,signal),'valid'),
   confirmRegistration:async value=>done(await request('account-access/registration-confirmations','POST',input(value,['token','displayName','password','requestKey'])),'created'),
   confirmReset:async value=>done(await request('account-access/password-reset-confirmations','POST',input(value,['token','password','requestKey'])),'reset'),
   readProfile:async()=>profile(await request('account-access/profile','GET')),
@@ -60,6 +61,10 @@ export function validateAccountForm(values,stage,{registration=false}={}){const 
   }else if(!/^[^\s@]+@(example\.test|example\.org)$/i.test(email))errors.email='请填写有效的合成邮箱。';
  }
  if(stage==='verify'&&(!values.displayName?.trim()||[...values.displayName.trim()].length>40))errors.displayName='请填写1–40字符的展示名称。';
- if(stage!=='request'&&(typeof values.password!=='string'||[...values.password].length<12||[...values.password].length>64||new TextEncoder().encode(values.password).length>72))errors.password='密码须为12–64字符，UTF-8不超过72字节。';
+ if(stage!=='request'){
+  const password=values.password??'';
+  if(typeof password!=='string'||[...password].length<12||[...password].length>64)errors.password='密码须为 12–64 个字符。';
+  else if(new TextEncoder().encode(password).length>72)errors.password='请减少中文或表情符号，或换用字母、数字。';
+ }
  return errors;
 }

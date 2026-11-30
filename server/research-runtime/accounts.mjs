@@ -11,7 +11,7 @@ import{createWp02Controllers}from'../wp02/controllers.mjs';
 export const runtimeReaderRoleAllowed=role=>role?.dataScope==='group'&&Array.isArray(role.menuPermissions)&&role.menuPermissions.every(k=>['workbench','knowledge','artifacts'].includes(k))&&Array.isArray(role.buttonPermissions)&&role.buttonPermissions.every(k=>k==='artifact.read');
 const mailUnavailable=()=>{throw Object.assign(Error('邮件服务尚未启用，请稍后重试或联系管理员。'),{status:503,code:'HUB_MAIL_NOT_CONFIGURED'});};
 export function disabledMailAccounts(accounts){
- return {...accounts,requestRegistration:mailUnavailable,requestReset:mailUnavailable,confirmRegistration:mailUnavailable,confirmReset:mailUnavailable};
+ return {...accounts,checkRegistration:mailUnavailable,requestRegistration:mailUnavailable,requestReset:mailUnavailable,confirmRegistration:mailUnavailable,confirmReset:mailUnavailable};
 }
 export const disabledMailInvitations=invitations=>({
  ...Object.fromEntries(['issue','revoke','resend','preview','accept'].map(key=>[key,mailUnavailable])),
@@ -59,7 +59,7 @@ export async function createRuntimeAccounts({env,config,transactionEnv,runtimePo
   };
   const invitations=createInvitationRouter({tenantId,db,targets:[],resolveTarget,resolveInvitationTarget:async row=>{const target=await resolveTarget(row.studyGroupId,row.researchProjectId);return target?.readerRoleId===row.targetRoleId?target:null;},makeService:target=>createMemberInvitations({db,mailer,secret:config.jwtSecret,target,config:settings,allowTenantAdmin:true,readerRoleAllowed:runtimeReaderRoleAllowed})});
   const accounts=captureMode?service:disabledMailAccounts(service);
-  if(smtpRegistration)Object.assign(accounts,{requestRegistration:service.requestRegistration,confirmRegistration:service.confirmRegistration});
+  if(smtpRegistration)Object.assign(accounts,{checkRegistration:service.checkRegistration,requestRegistration:service.requestRegistration,confirmRegistration:service.confirmRegistration});
   return{Controllers:createWp02Controllers({require,load,accounts,invitations:captureMode?invitations:disabledMailInvitations(invitations),origin:config.origin,apiHost:env.HUB_API_AUTHORITY,runtimePolicy}),close:async()=>capture?.close()};
  }catch(error){await capture?.close();throw error;}
 }
