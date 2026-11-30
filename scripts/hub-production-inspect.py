@@ -1,33 +1,44 @@
 #!/usr/bin/env python3
-"""Bounded, read-only incident metadata through the existing Hub API container."""
+"""Approved one-seat update through the existing Hub API container."""
 import json
 import re
 import subprocess
 
 NODE = r'''
-
-import{readResearchRuntimeConfig}from'./server/research-runtime/config.mjs';
-import{runtimeDependencies}from'./server/research-runtime/dependencies.mjs';
-import{bindRuntimeTransactions,withDeploymentTransaction}from'./server/database/transactions.mjs';
-import{storageSettings,createRuntimeStorage}from'./server/research-runtime/storage.mjs';
-import{createRuntimeArticle}from'./server/research-runtime/article-runtime.mjs';
-import{createPmcObjectReader}from'./server/research-runtime/pmc-storage.mjs';
-import{loadArticleEvidence}from'./server/hub-sources/article-evidence.mjs';
-const config=readResearchRuntimeConfig(process.env),tenant='rh-kb-local-b0e2af9d-tenant';let prisma;
-try{
- if(config.identity.database!=='researchhub'||config.identity.tenantId!==tenant)throw Error('INSPECT_TARGET_REJECTED');
- const{load,require}=runtimeDependencies(config.core);prisma=new(load('prisma/prisma.service','PrismaService'))();await prisma.app.$connect();await prisma.elevated.$connect();const env=bindRuntimeTransactions({prisma,expected:config.identity});
- const a=await withDeploymentTransaction(env,'direct',tx=>tx.account.findUnique({where:{id:tenant.replace(/-tenant$/,'-admin')},select:{id:true,role:true,isTenantAdmin:true,authVersion:true}}),{readOnly:true});
- const user={tenantId:tenant,accountId:a.id,role:a.role,isTenantAdmin:a.isTenantAdmin,authVersion:a.authVersion,studyGroupId:tenant.replace(/-tenant$/,'-group'),researchProjectId:tenant.replace(/-tenant$/,'-project')};
- const storage=createRuntimeStorage({load,require,settings:storageSettings(process.env)});await storage.onModuleInit();const readPmcAsset=createPmcObjectReader(storage,tenant),result={status:'hub-production-inspected',databaseWrites:0,modelCalls:0,workersStarted:0};
- for(const kind of['source','runtime'])try{
-  let pack;
-  if(kind==='source')pack=(await withDeploymentTransaction(env,'app',async tx=>{await tx.$executeRawUnsafe("SELECT set_config('app.tenant_id',$1,true),set_config('app.account_id',$2,true),set_config('app.auth_version',$3,true),set_config('app.study_group_id',$4,true),set_config('app.research_project_id',$5,true)",tenant,user.accountId,String(user.authVersion),user.studyGroupId,user.researchProjectId);return loadArticleEvidence({db:tx,tenantId:tenant,hubKey:'lingshu-xinyu',principal:user,recordId:'pmc-PMC13691533',readPmcAsset})},{readOnly:true})).pack;
-  else pack=(await createRuntimeArticle({config,prisma,load,services:{storage,pool:{},provider:{},billing:{},tools:{},grounding:{}},status:async()=>({enabled:true,quota:{canStart:true}}),readPmcAsset}).context(user,'pmc-PMC13691533')).evidence;
-  result[kind]={status:'current',binding:pack.binding,fragments:pack.fragments.length};
- }catch(e){result[kind]={status:'failed',code:/^[A-Za-z][A-Za-z0-9_:.-]{0,100}$/.test(e.code||e.message||'')?(e.code||e.message):e.name||'ARTICLE_READ_FAILED'};}
- console.log(JSON.stringify(result));
-}catch(e){console.log(JSON.stringify({status:'stopped',code:'INSPECT_ARTICLE_FAILED'}));process.exitCode=1;}finally{await prisma?.app?.$disconnect();await prisma?.elevated?.$disconnect();}
+import {readResearchRuntimeConfig} from './server/research-runtime/config.mjs';
+import {runtimeDependencies} from './server/research-runtime/dependencies.mjs';
+import {bindRuntimeTransactions,withDeploymentTransaction} from './server/database/transactions.mjs';
+const tenant='rh-kb-local-b0e2af9d-tenant';
+const change='f01-one-registration-seat-20261130';
+let prisma;
+try {
+ const config=readResearchRuntimeConfig(process.env);
+ if(config.identity.database!=='researchhub'||config.identity.tenantId!==tenant||process.env.HUB_MAIL_MODE!=='smtp-registration')throw Error('F01_TARGET_MISMATCH');
+ const {load}=runtimeDependencies(config.core);
+ prisma=new (load('prisma/prisma.service','PrismaService'))();
+ await prisma.app.$connect();await prisma.elevated.$connect();
+ const env=bindRuntimeTransactions({prisma,expected:config.identity});
+ const result=await withDeploymentTransaction(env,'direct',async tx=>{
+  await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended($1,0))','aisci-account-create:'+tenant);
+  const row=await tx.tenant.findUnique({where:{id:tenant},select:{quotaSeats:true}});
+  const used=await tx.account.count({where:{tenantId:tenant}});
+  const prior=await tx.auditLog.count({where:{tenantId:tenant,action:'update_tenant',target:change}});
+  if(row?.quotaSeats===21&&prior===1)return {alreadyApplied:true,quota:21,used};
+  if(row?.quotaSeats!==20||prior!==0||used>20)throw Error('F01_BASELINE_CHANGED');
+  const written=await tx.tenant.updateMany({where:{id:tenant,quotaSeats:20},data:{quotaSeats:21}});
+  if(written.count!==1)throw Error('F01_SEAT_WRITE_CONFLICT');
+  await tx.auditLog.createMany({data:[{tenantId:tenant,action:'update_tenant',target:change,meta:{quotaSeats:21,previousQuotaSeats:20,source:'approved-ops',scope:'F01-production-acceptance'}}]});
+  return {alreadyApplied:false,quota:21,used};
+ });
+ const readback=await withDeploymentTransaction(env,'direct',tx=>tx.tenant.findUnique({where:{id:tenant},select:{quotaSeats:true}}),{readOnly:true});
+ if(readback?.quotaSeats!==result.quota)throw Error('F01_SEAT_READBACK_MISMATCH');
+ console.log(JSON.stringify({status:'f01-seat-verified',...result}));
+} catch(error) {
+ console.log(JSON.stringify({status:'f01-seat-stopped',code:/^F01_[A-Z_]+$/.test(error?.message??'')?error.message:'F01_OPERATION_FAILED'}));
+ process.exitCode=1;
+} finally {
+ await prisma?.app?.$disconnect();await prisma?.elevated?.$disconnect();
+}
 
 '''
 
@@ -41,17 +52,6 @@ def run(args, stdin=None):
     return result.stdout.strip()
 
 
-def legacy_key_presence():
-    # Read only this already-authorized model field; do not source shell config.
-    try:
-        with open('/srv/aisci/ops/.env.prod', encoding='utf-8') as file:
-            matches = [line.partition('=')[2].strip().strip('"\'') for line in file
-                       if re.match(r'^(?:export\s+)?DEEPSEEK_API_KEY\s*=', line)]
-        return len(matches) == 1 and bool(matches[0])
-    except (IOError, OSError):
-        return False
-
-
 def main():
     ids = run(['docker', 'ps', '-q', '--filter', 'label=com.docker.compose.project=researchhub-backend',
                '--filter', 'label=com.docker.compose.service=researchhub-api']).splitlines()
@@ -60,13 +60,12 @@ def main():
     before = run(['docker', 'ps', '--format', '{{.ID}} {{.Image}} {{.Status}}'])
     raw = run(['docker', 'exec', '-i', ids[0], 'node', '--input-type=module', '-'], NODE)
     value = json.loads(raw.splitlines()[-1])
-    if value.get('status') != 'hub-production-inspected':
+    if value.get('status') != 'f01-seat-verified':
         raise ValueError('INSPECT_DATABASE_READ_FAILED')
     # Only identity/image/state, not uptime text, are relevant for a read-only probe.
     after_ids = run(['docker', 'ps', '--format', '{{.ID}} {{.Image}}'])
     if [' '.join(line.split()[:2]) for line in before.splitlines()] != after_ids.splitlines():
         raise ValueError('INSPECT_CONTAINER_IDENTITY_CHANGED')
-    value['legacyDeepSeekKeyPresent'] = legacy_key_presence()
     value['containerIdentitiesUnchanged'] = True
     print(json.dumps(value, sort_keys=True))
 
