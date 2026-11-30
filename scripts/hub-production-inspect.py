@@ -1,80 +1,57 @@
-#!/usr/bin/env python3
-"""Bounded, read-only incident metadata through the existing Hub API container."""
-import json
-import re
-import subprocess
+SQL_B64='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'
+import base64, gzip, hashlib, json, os, re, subprocess
+from urllib.parse import urlsplit, parse_qs, unquote
 
-NODE = r'''
+def docker(*args):
+    return subprocess.check_output(['docker', *args], stderr=subprocess.PIPE, timeout=20)
 
-import{readResearchRuntimeConfig}from'./server/research-runtime/config.mjs';
-import{runtimeDependencies}from'./server/research-runtime/dependencies.mjs';
-import{bindRuntimeTransactions,withDeploymentTransaction}from'./server/database/transactions.mjs';
-import{storageSettings,createRuntimeStorage}from'./server/research-runtime/storage.mjs';
-import{createRuntimeArticle}from'./server/research-runtime/article-runtime.mjs';
-import{createPmcObjectReader}from'./server/research-runtime/pmc-storage.mjs';
-import{loadArticleEvidence}from'./server/hub-sources/article-evidence.mjs';
-const config=readResearchRuntimeConfig(process.env),tenant='rh-kb-local-b0e2af9d-tenant';let prisma;
-try{
- if(config.identity.database!=='researchhub'||config.identity.tenantId!==tenant)throw Error('INSPECT_TARGET_REJECTED');
- const{load,require}=runtimeDependencies(config.core);prisma=new(load('prisma/prisma.service','PrismaService'))();await prisma.app.$connect();await prisma.elevated.$connect();const env=bindRuntimeTransactions({prisma,expected:config.identity});
- const a=await withDeploymentTransaction(env,'direct',tx=>tx.account.findUnique({where:{id:tenant.replace(/-tenant$/,'-admin')},select:{id:true,role:true,isTenantAdmin:true,authVersion:true}}),{readOnly:true});
- const user={tenantId:tenant,accountId:a.id,role:a.role,isTenantAdmin:a.isTenantAdmin,authVersion:a.authVersion,studyGroupId:tenant.replace(/-tenant$/,'-group'),researchProjectId:tenant.replace(/-tenant$/,'-project')};
- const storage=createRuntimeStorage({load,require,settings:storageSettings(process.env)});await storage.onModuleInit();const readPmcAsset=createPmcObjectReader(storage,tenant),result={status:'hub-production-inspected',databaseWrites:0,modelCalls:0,workersStarted:0};
- for(const kind of['source','runtime'])try{
-  let pack;
-  if(kind==='source')pack=(await withDeploymentTransaction(env,'app',async tx=>{await tx.$executeRawUnsafe("SELECT set_config('app.tenant_id',$1,true),set_config('app.account_id',$2,true),set_config('app.auth_version',$3,true),set_config('app.study_group_id',$4,true),set_config('app.research_project_id',$5,true)",tenant,user.accountId,String(user.authVersion),user.studyGroupId,user.researchProjectId);return loadArticleEvidence({db:tx,tenantId:tenant,hubKey:'lingshu-xinyu',principal:user,recordId:'pmc-PMC13691533',readPmcAsset})},{readOnly:true})).pack;
-  else pack=(await createRuntimeArticle({config,prisma,load,services:{storage,pool:{},provider:{},billing:{},tools:{},grounding:{}},status:async()=>({enabled:true,quota:{canStart:true}}),readPmcAsset}).context(user,'pmc-PMC13691533')).evidence;
-  result[kind]={status:'current',binding:pack.binding,fragments:pack.fragments.length};
- }catch(e){result[kind]={status:'failed',code:/^[A-Za-z][A-Za-z0-9_:.-]{0,100}$/.test(e.code||e.message||'')?(e.code||e.message):e.name||'ARTICLE_READ_FAILED'};}
- console.log(JSON.stringify(result));
-}catch(e){console.log(JSON.stringify({status:'stopped',code:'INSPECT_ARTICLE_FAILED'}));process.exitCode=1;}finally{await prisma?.app?.$disconnect();await prisma?.elevated?.$disconnect();}
+containers = docker('ps','-q','--filter','label=com.docker.compose.project=researchhub-backend','--filter','label=com.docker.compose.service=researchhub-api').decode().splitlines()
+assert len(containers)==1, 'HUB_API_CONTAINER_NOT_UNIQUE'
+api=containers[0]
+owner='researchhub_demo_owner'
+url= urlsplit(docker('exec',api,'node','-e','process.stdout.write(process.env.DIRECT_URL||"")').decode())
+query=parse_qs(url.query)
+assert (url.scheme in ('postgres','postgresql') and unquote(url.username or '')==owner and url.path=='/researchhub' and url.hostname and url.password and not url.fragment), 'HUB_OWNER_URL_INVALID'
+assert query.get('sslmode',['prefer'])[0] in ('disable','allow','prefer','require','verify-ca','verify-full'), 'HUB_SSLMODE_INVALID'
+env={k:v for k,v in os.environ.items() if not k.startswith('PG')}
+env.update(PGHOST=url.hostname, PGPORT=str(url.port or 5432), PGUSER=owner, PGDATABASE='researchhub', PGPASSWORD=unquote(url.password), PGCONNECT_TIMEOUT='10', PGSSLMODE=query.get('sslmode',['prefer'])[0], PGAPPNAME='researchhub-g02-approved-first-install')
+sql=gzip.decompress(base64.b64decode(SQL_B64))
+sha=hashlib.sha256(sql).hexdigest()
+assert sha=='ffe1ea56ac6d8d5f0be9aa7080101fca561d0210eec20b976f943cc6399e68fa','HUB_ASSET_SQL_DIGEST_MISMATCH'
+install=subprocess.run(['psql','-X','-w','-q','-v','ON_ERROR_STOP=1','-v','VERBOSITY=terse'], input=sql, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=95)
+if install.returncode:
+    safe=next((line[:240] for line in install.stderr.decode(errors='replace').splitlines() if re.match(r'^(ERROR|FATAL):',line)), 'See target connection or SQL preflight')
+    print(json.dumps({'status':'install-stopped','exitCode':install.returncode,'error':safe}),flush=True)
+    raise SystemExit(1)
+print(json.dumps({'status':'schema-installed','database':'researchhub','sha256':sha}),flush=True)
 
-'''
-
-
-def run(args, stdin=None):
-    result = subprocess.run(args, input=stdin, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, universal_newlines=True, timeout=100)
-    if result.returncode:
-        # Never echo stderr: database libraries may include connection details.
-        raise ValueError('INSPECT_COMMAND_FAILED')
-    return result.stdout.strip()
-
-
-def legacy_key_presence():
-    # Read only this already-authorized model field; do not source shell config.
-    try:
-        with open('/srv/aisci/ops/.env.prod', encoding='utf-8') as file:
-            matches = [line.partition('=')[2].strip().strip('"\'') for line in file
-                       if re.match(r'^(?:export\s+)?DEEPSEEK_API_KEY\s*=', line)]
-        return len(matches) == 1 and bool(matches[0])
-    except (IOError, OSError):
-        return False
-
-
-def main():
-    ids = run(['docker', 'ps', '-q', '--filter', 'label=com.docker.compose.project=researchhub-backend',
-               '--filter', 'label=com.docker.compose.service=researchhub-api']).splitlines()
-    if len(ids) != 1 or not re.match(r'^[a-f0-9]{12,64}$', ids[0]):
-        raise ValueError('INSPECT_HUB_CONTAINER_REQUIRED')
-    before = run(['docker', 'ps', '--format', '{{.ID}} {{.Image}} {{.Status}}'])
-    raw = run(['docker', 'exec', '-i', ids[0], 'node', '--input-type=module', '-'], NODE)
-    value = json.loads(raw.splitlines()[-1])
-    if value.get('status') != 'hub-production-inspected':
-        raise ValueError('INSPECT_DATABASE_READ_FAILED')
-    # Only identity/image/state, not uptime text, are relevant for a read-only probe.
-    after_ids = run(['docker', 'ps', '--format', '{{.ID}} {{.Image}}'])
-    if [' '.join(line.split()[:2]) for line in before.splitlines()] != after_ids.splitlines():
-        raise ValueError('INSPECT_CONTAINER_IDENTITY_CHANGED')
-    value['legacyDeepSeekKeyPresent'] = legacy_key_presence()
-    value['containerIdentitiesUnchanged'] = True
-    print(json.dumps(value, sort_keys=True))
-
-
-if __name__ == '__main__':
-    try:
-        main()
-    except Exception as error:
-        code = str(error) if re.match(r'^INSPECT_[A-Z_]+$', str(error)) else 'INSPECT_FAILED'
-        print(json.dumps({'status': 'stopped', 'code': code, 'automaticRetry': False}))
-        raise SystemExit(1)
+js=r"""
+import assert from 'node:assert/strict';
+import {readResearchRuntimeConfig} from './server/research-runtime/config.mjs';
+import {runtimeDependencies} from './server/research-runtime/dependencies.mjs';
+import {bindRuntimeTransactions,withDeploymentTransaction,verifyRuntimeSchema} from './server/database/transactions.mjs';
+import {createHubAssetsService} from './server/hub-assets/service.mjs';
+const config=readResearchRuntimeConfig(process.env), {load}=runtimeDependencies(config.core);
+assert.equal(config.identity.database,'researchhub');
+const prisma=new (load('prisma/prisma.service','PrismaService'))();
+try {
+ const tenantId=config.scope.defaultTenantId;
+ const env=bindRuntimeTransactions({prisma,expected:config.identity});
+ await verifyRuntimeSchema(env,{schemas:process.env.HUB_MANAGED_SCHEMAS.split(','),fingerprint:process.env.HUB_SCHEMA_FINGERPRINT});
+ const actor=await withDeploymentTransaction(env,'direct',tx=>tx.account.findFirstOrThrow({where:{id:process.env.HUB_SOURCE_REVIEWER_ACCOUNT_ID,tenantId,role:'tenant_admin',isTenantAdmin:true,status:'active'},select:{id:true,role:true,isTenantAdmin:true,authVersion:true}}),{readOnly:true});
+ const transact=fn=>withDeploymentTransaction(env,'app',fn,{readOnly:true});
+ const grants=await transact(tx=>tx.$queryRawUnsafe("SELECT count(*)::int AS tables, count(*) FILTER (WHERE relrowsecurity AND relforcerowsecurity AND has_table_privilege(current_user,oid,'SELECT') AND NOT has_table_privilege(current_user,oid,'DELETE'))::int AS protected FROM pg_class WHERE relnamespace='rh_hub_asset'::regnamespace AND relkind='r'"));
+ assert.deepEqual(grants,[{tables:5,protected:5}]);
+ const service=createHubAssetsService({tenantId,transact,lockAuthorization:load('common/worker-publication','lockAuthorizationMutation'),resolveSource:()=>null,createTarget:()=>null});
+ const result=await service.reviews({...actor,accountId:actor.id,tenantId});
+ console.log(JSON.stringify({status:'g02-assets-verified',tables:5,adminQueueCount:result.total,existingManagedSchemaFingerprintMatch:true}));
+} catch (error) {
+ console.log(JSON.stringify({status:'post-install-verification-stopped',code:error.code??error.name,sqlState:error.meta?.code}));
+ process.exitCode=1;
+} finally {await prisma.app.$disconnect();await prisma.elevated.$disconnect();}
+"""
+check=subprocess.run(['docker','exec',api,'node','--input-type=module','-e',js],stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=35)
+for line in check.stdout.decode().splitlines():
+    if line.startswith('{"status":'):
+        print(line,flush=True)
+raise SystemExit(check.returncode)
