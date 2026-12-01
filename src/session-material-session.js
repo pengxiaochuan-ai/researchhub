@@ -26,6 +26,11 @@ export function readPendingMaterialKeys(raw){
  try{const keys=JSON.parse(raw??'[]');if(!Array.isArray(keys)||keys.length>20||!keys.every(id))return [];return [...new Set(keys)];}catch{return [];}
 }
 export function materialStateLabel(item){
+ if(item.state==='importing'){
+  if(item.stage==='parsing'&&Number.isSafeInteger(item.parsedPages)&&Number.isSafeInteger(item.totalPages)&&item.parsedPages>0&&item.parsedPages<=item.totalPages)return `已解析 ${item.parsedPages} / ${item.totalPages} 页`;
+  if(item.stage==='indexing'||item.stage==='creating_draft')return '正在建立索引';
+ }
+
  return item.state==='ready'?'已保存，可查看':item.state==='blocked'?(item.decisionRequired?'需要确认保存':item.stage==='discarded'?'未保存':item.canReviewDoc?'已保存，需核对':'安全检查未通过'):item.state==='failed'?'无法使用':item.state==='removed'?'已移除':item.stage==='parsing'?'正在解析':'正在整理';
 }
 export function assertMaterialPage(value){

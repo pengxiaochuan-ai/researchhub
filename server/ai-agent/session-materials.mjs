@@ -21,7 +21,11 @@ export function projectSessionMaterial(row,{source,task,doc}){
   const unavailable=removed||state==='failed';
   const decisionRequired=state==='blocked'&&task?.status==='blocked'&&task.errorCode==='DIRECT_IDENTIFIER_CONFIRMATION_REQUIRED';
   const reviewDoc=state==='blocked'&&task?.status==='complete'&&doc?.id&&source?.docId===doc.id&&task.docId===doc.id&&doc.kbId===row.kb_id&&doc.trashedAt===null?doc.id:null;
-  return {id:row.id,version:row.version,state,stage:removed?'removed':unavailable?'unavailable':task?.stage??'uploaded',
+  const parsed=state==='importing'&&/^parsing:(\d{1,4}):(\d{1,4})$/.exec(task?.stage??'');
+  const parsedPages=Number(parsed?.[1]),totalPages=Number(parsed?.[2]);
+  const hasPageProgress=parsedPages>0&&parsedPages<=totalPages;
+  return {id:row.id,version:row.version,state,stage:removed?'removed':unavailable?'unavailable':hasPageProgress?'parsing':task?.stage??'uploaded',
+    ...(hasPageProgress?{parsedPages,totalPages}:{}),
     name:unavailable?'资料不可用':doc?.title||source?.filename||'上传资料',progress:unavailable?0:Math.min(100,Math.max(0,Number(task?.progress??0))),
     kbId:unavailable?null:row.kb_id,docId:state==='ready'?row.doc_id:reviewDoc,available:state==='ready',createdAt:row.created_at.toISOString(),
     ...(state==='blocked'?{decisionRequired,importTaskId:decisionRequired?row.import_task_id:null,canReviewDoc:Boolean(reviewDoc)}:{})};

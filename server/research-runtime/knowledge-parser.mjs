@@ -1,7 +1,7 @@
 const PDF_PAGE_LIMIT = 1000;
 const PDF_MARKDOWN_LIMIT = 5_000_000;
 
-async function extractPdfRanges(parserUrl, buffer, resolveMetadata) {
+async function extractPdfRanges(parserUrl, buffer, resolveMetadata, onPdfProgress) {
   const form = new FormData();
   form.append('file', new Blob([buffer]), 'document.pdf');
   const parts = [];
@@ -44,6 +44,7 @@ async function extractPdfRanges(parserUrl, buffer, resolveMetadata) {
       warnings.push(...range.warnings.filter(warning => typeof warning === 'string'));
     }
     usedOcr ||= range.usedOcr === true;
+    await onPdfProgress?.(range.endPage, pageCount);
     start = range.endPage + 1;
   }
   const contentMd = parts.join('\n\n');
@@ -57,11 +58,11 @@ async function extractPdfRanges(parserUrl, buffer, resolveMetadata) {
 
 // Reuse the already installed Node PDF parser. Page markers are deterministic
 // parser output consumed by native IngestionService, never invented by an LLM.
-export function createRuntimeDocExtractor({Native,PDFParse,resolveMetadata,parserConfigured,parserUrl}){
+export function createRuntimeDocExtractor({Native,PDFParse,resolveMetadata,parserConfigured,parserUrl,onPdfProgress}){
  return new(class extends Native{
   async extract(filename,buffer){
    if(!/\.pdf$/i.test(filename??''))return super.extract(filename,buffer);
-   if(parserUrl)return extractPdfRanges(parserUrl.replace(/\/$/,''),buffer,resolveMetadata);
+   if(parserUrl)return extractPdfRanges(parserUrl.replace(/\/$/,''),buffer,resolveMetadata,onPdfProgress);
    if(parserConfigured)return super.extract(filename,buffer);
    const parser=new PDFParse({data:buffer});
    try{

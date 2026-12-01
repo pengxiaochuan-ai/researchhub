@@ -13,6 +13,10 @@ test('material status projection hides storage paths and fails closed on missing
   const row={id:'material',state:'importing',version:2,deleted_at:null,kb_id:'base',source_file_id:'source',import_task_id:'task',doc_id:null,created_at:new Date(0)};
   const native={source:{id:'source',kbId:'base',filename:'knowledge_safe.txt'},task:{id:'task',sourceFileId:'source',status:'processing',stage:'parsing',progress:50},doc:null};
   assert.deepEqual(api.projectSessionMaterial(row,native),{id:'material',version:2,state:'importing',stage:'parsing',name:'knowledge_safe.txt',progress:50,kbId:'base',docId:null,available:false,createdAt:new Date(0).toISOString()});
+  const paged=api.projectSessionMaterial(row,{...native,task:{...native.task,stage:'parsing:192:452'}});
+  assert.equal(paged.stage,'parsing');assert.equal(paged.parsedPages,192);assert.equal(paged.totalPages,452);
+  const malformed=api.projectSessionMaterial(row,{...native,task:{...native.task,stage:'parsing:500:452'}});
+  assert.equal(malformed.parsedPages,undefined);
   const missing=api.projectSessionMaterial(row,{source:null,task:null,doc:null});assert.equal(missing.available,false);assert.equal(missing.state,'failed');
   const removed=api.projectSessionMaterial({...row,deleted_at:new Date(0)},native);assert.equal(removed.state,'removed');assert.equal(removed.available,false);
   assert(!JSON.stringify(missing).includes('storageKey'));

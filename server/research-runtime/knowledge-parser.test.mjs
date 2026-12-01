@@ -10,6 +10,7 @@ test('configured PDF parser assembles ranges in original order and preserves war
     {startPage:3,endPage:3,pageCount:3,contentMd:'## 第 3 页\n\n末页正文',usedOcr:true},
   ];
   const requested = [];
+  const reports = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     requested.push(Number(new URL(url).searchParams.get('start')));
     assert.equal(options.body.get('file').name,'document.pdf');
@@ -17,9 +18,11 @@ test('configured PDF parser assembles ranges in original order and preserves war
   });
   const extractor = createRuntimeDocExtractor({
     Native:class {},parserUrl:'http://parser:8200',resolveMetadata:({preferredTitle})=>({title:preferredTitle}),
+    onPdfProgress:(...pages)=>reports.push(pages),
   });
   const result = await extractor.extract('original.pdf',Buffer.from('fixture'));
   assert.deepEqual(requested,[1,3]);
+  assert.deepEqual(reports,[[2,3],[3,3]]);
   assert.equal(result.title,'原始题名');
   assert.equal(result.pageCount,3);
   assert.equal(result.usedOcr,true);
