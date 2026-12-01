@@ -1,80 +1,74 @@
-#!/usr/bin/env python3
-"""Bounded, read-only incident metadata through the existing Hub API container."""
-import json
-import re
-import subprocess
+import subprocess,json
 
-NODE = r'''
+def container(service):
+    ids=subprocess.check_output(['docker','ps','-q','--filter','label=com.docker.compose.project=researchhub-backend','--filter','label=com.docker.compose.service='+service],universal_newlines=True).splitlines()
+    assert len(ids)==1
+    return ids[0]
 
-import{readResearchRuntimeConfig}from'./server/research-runtime/config.mjs';
-import{runtimeDependencies}from'./server/research-runtime/dependencies.mjs';
-import{bindRuntimeTransactions,withDeploymentTransaction}from'./server/database/transactions.mjs';
-import{storageSettings,createRuntimeStorage}from'./server/research-runtime/storage.mjs';
-import{createRuntimeArticle}from'./server/research-runtime/article-runtime.mjs';
-import{createPmcObjectReader}from'./server/research-runtime/pmc-storage.mjs';
-import{loadArticleEvidence}from'./server/hub-sources/article-evidence.mjs';
-const config=readResearchRuntimeConfig(process.env),tenant='rh-kb-local-b0e2af9d-tenant';let prisma;
-try{
- if(config.identity.database!=='researchhub'||config.identity.tenantId!==tenant)throw Error('INSPECT_TARGET_REJECTED');
- const{load,require}=runtimeDependencies(config.core);prisma=new(load('prisma/prisma.service','PrismaService'))();await prisma.app.$connect();await prisma.elevated.$connect();const env=bindRuntimeTransactions({prisma,expected:config.identity});
- const a=await withDeploymentTransaction(env,'direct',tx=>tx.account.findUnique({where:{id:tenant.replace(/-tenant$/,'-admin')},select:{id:true,role:true,isTenantAdmin:true,authVersion:true}}),{readOnly:true});
- const user={tenantId:tenant,accountId:a.id,role:a.role,isTenantAdmin:a.isTenantAdmin,authVersion:a.authVersion,studyGroupId:tenant.replace(/-tenant$/,'-group'),researchProjectId:tenant.replace(/-tenant$/,'-project')};
- const storage=createRuntimeStorage({load,require,settings:storageSettings(process.env)});await storage.onModuleInit();const readPmcAsset=createPmcObjectReader(storage,tenant),result={status:'hub-production-inspected',databaseWrites:0,modelCalls:0,workersStarted:0};
- for(const kind of['source','runtime'])try{
-  let pack;
-  if(kind==='source')pack=(await withDeploymentTransaction(env,'app',async tx=>{await tx.$executeRawUnsafe("SELECT set_config('app.tenant_id',$1,true),set_config('app.account_id',$2,true),set_config('app.auth_version',$3,true),set_config('app.study_group_id',$4,true),set_config('app.research_project_id',$5,true)",tenant,user.accountId,String(user.authVersion),user.studyGroupId,user.researchProjectId);return loadArticleEvidence({db:tx,tenantId:tenant,hubKey:'lingshu-xinyu',principal:user,recordId:'pmc-PMC13691533',readPmcAsset})},{readOnly:true})).pack;
-  else pack=(await createRuntimeArticle({config,prisma,load,services:{storage,pool:{},provider:{},billing:{},tools:{},grounding:{}},status:async()=>({enabled:true,quota:{canStart:true}}),readPmcAsset}).context(user,'pmc-PMC13691533')).evidence;
-  result[kind]={status:'current',binding:pack.binding,fragments:pack.fragments.length};
- }catch(e){result[kind]={status:'failed',code:/^[A-Za-z][A-Za-z0-9_:.-]{0,100}$/.test(e.code||e.message||'')?(e.code||e.message):e.name||'ARTICLE_READ_FAILED'};}
- console.log(JSON.stringify(result));
-}catch(e){console.log(JSON.stringify({status:'stopped',code:'INSPECT_ARTICLE_FAILED'}));process.exitCode=1;}finally{await prisma?.app?.$disconnect();await prisma?.elevated?.$disconnect();}
+pdf="""import pymupdf,sys
+with pymupdf.open() as doc:
+ for number in range(1,26):
+  doc.new_page().insert_text((40,40),'Synthetic API progress sample page '+str(number))
+ sys.stdout.buffer.write(doc.tobytes())
+"""
+buffer=subprocess.check_output(['docker','exec',container('researchhub-doc-parser'),'python','-c',pdf],timeout=15)
+js=r'''
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {readResearchRuntimeConfig} from './server/research-runtime/config.mjs';
+import {runtimeDependencies} from './server/research-runtime/dependencies.mjs';
+import {bindRuntimeTransactions,withDeploymentTransaction} from './server/database/transactions.mjs';
+import {createRuntimeDocExtractor} from './server/research-runtime/knowledge-parser.mjs';
+import {createKnowledgeImportProgress} from './server/research-runtime/knowledge-import-progress.mjs';
+import {projectSessionMaterial} from './server/ai-agent/session-materials.mjs';
+import {materialStateLabel} from './src/session-material-session.js';
 
+const config=readResearchRuntimeConfig(process.env);
+assert.equal(config.identity.database,'researchhub');
+const {load}=runtimeDependencies(config.core);
+const prisma=new (load('prisma/prisma.service','PrismaService'))();
+try {
+ const env=bindRuntimeTransactions({prisma,expected:config.identity});
+ const rows=await withDeploymentTransaction(env,'direct',tx=>tx.$queryRawUnsafe(
+  `SELECT t.status,d.status AS document_status,d.reviewed,
+   (SELECT count(*)::int FROM public.knowledge_chunk c WHERE c."docId"=d.id AND c."tenantId"=m.tenant_id) AS indexed_chunks
+   FROM rh_ai.session_materials m JOIN public.knowledge_import_task t ON t.id=m.import_task_id
+   JOIN public.knowledge_doc d ON d.id=t."docId"
+   WHERE m.tenant_id=$1 AND m.session_id=$2 AND t.id=$3`,
+  config.identity.tenantId,'cmwz50kfe007fqg077gvbqz2l','cmx4eicio000bn107oqm3xe7f'),
+  {readOnly:true});
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].status,'complete');
+ assert(rows[0].indexed_chunks>0);
+ console.log(JSON.stringify({originalImport:rows[0]}));
+} finally {await prisma.app.$disconnect();await prisma.elevated.$disconnect();}
+
+const module=createKnowledgeImportProgress();
+const task={status:'processing',stage:'parsing',progress:45};
+const material={id:'synthetic',version:1,deleted_at:null,state:'importing',created_at:new Date(0)};
+const labels=[];
+const extract=createRuntimeDocExtractor({Native:class{},parserUrl:process.env.KB_DOC_PARSER_URL,resolveMetadata:()=>({}),onPdfProgress:module.report});
+const queue={
+ async status(){return [task];},
+ async process(id){
+  await this.progress({id},'parsing',45);
+  const result=await extract.extract('progress.pdf',readFileSync(0));
+  assert.equal(result.pageCount,25);
+  await this.progress({id},'creating_draft',85);
+ },
+ async progress(claim,stage,percent){
+  assert.equal(claim.id,'synthetic');
+  Object.assign(task,{stage,progress:percent});
+  labels.push(materialStateLabel(projectSessionMaterial(material,{source:{filename:'progress.pdf'},task})));
+ }
+};
+module.attach(queue);
+await queue.process('synthetic');
+assert.deepEqual(labels,['正在解析','已解析 12 / 25 页','已解析 24 / 25 页','已解析 25 / 25 页','正在建立索引']);
+console.log(JSON.stringify({actualParserHttp:true,syntheticProgressLabels:labels,databaseWrites:0,modelCalls:0}));
 '''
-
-
-def run(args, stdin=None):
-    result = subprocess.run(args, input=stdin, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, universal_newlines=True, timeout=100)
-    if result.returncode:
-        # Never echo stderr: database libraries may include connection details.
-        raise ValueError('INSPECT_COMMAND_FAILED')
-    return result.stdout.strip()
-
-
-def legacy_key_presence():
-    # Read only this already-authorized model field; do not source shell config.
-    try:
-        with open('/srv/aisci/ops/.env.prod', encoding='utf-8') as file:
-            matches = [line.partition('=')[2].strip().strip('"\'') for line in file
-                       if re.match(r'^(?:export\s+)?DEEPSEEK_API_KEY\s*=', line)]
-        return len(matches) == 1 and bool(matches[0])
-    except (IOError, OSError):
-        return False
-
-
-def main():
-    ids = run(['docker', 'ps', '-q', '--filter', 'label=com.docker.compose.project=researchhub-backend',
-               '--filter', 'label=com.docker.compose.service=researchhub-api']).splitlines()
-    if len(ids) != 1 or not re.match(r'^[a-f0-9]{12,64}$', ids[0]):
-        raise ValueError('INSPECT_HUB_CONTAINER_REQUIRED')
-    before = run(['docker', 'ps', '--format', '{{.ID}} {{.Image}} {{.Status}}'])
-    raw = run(['docker', 'exec', '-i', ids[0], 'node', '--input-type=module', '-'], NODE)
-    value = json.loads(raw.splitlines()[-1])
-    if value.get('status') != 'hub-production-inspected':
-        raise ValueError('INSPECT_DATABASE_READ_FAILED')
-    # Only identity/image/state, not uptime text, are relevant for a read-only probe.
-    after_ids = run(['docker', 'ps', '--format', '{{.ID}} {{.Image}}'])
-    if [' '.join(line.split()[:2]) for line in before.splitlines()] != after_ids.splitlines():
-        raise ValueError('INSPECT_CONTAINER_IDENTITY_CHANGED')
-    value['legacyDeepSeekKeyPresent'] = legacy_key_presence()
-    value['containerIdentitiesUnchanged'] = True
-    print(json.dumps(value, sort_keys=True))
-
-
-if __name__ == '__main__':
-    try:
-        main()
-    except Exception as error:
-        code = str(error) if re.match(r'^INSPECT_[A-Z_]+$', str(error)) else 'INSPECT_FAILED'
-        print(json.dumps({'status': 'stopped', 'code': code, 'automaticRetry': False}))
-        raise SystemExit(1)
+result=subprocess.run(['docker','exec','-i',container('researchhub-api'),'node','--input-type=module','-e',js],input=buffer,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=55)
+print(result.stdout.decode(),flush=True)
+if result.returncode:
+    print(result.stderr.decode().splitlines()[-8:],flush=True)
+raise SystemExit(result.returncode)
