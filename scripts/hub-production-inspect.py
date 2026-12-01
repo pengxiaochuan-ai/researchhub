@@ -11,7 +11,7 @@ result.environment={executionProfile:c.executionProfile,core:c.core,modelEnabled
 }catch(e){console.log(JSON.stringify({status:'stopped',code:/^[A-Z_]{1,80}$/.test(e.message)?e.message:'ARTICLE_TASK_READ_FAILED'}));process.exitCode=1;}finally{await p?.app?.$disconnect();await p?.elevated?.$disconnect();}
 '''
 def run(args,stdin=None):
- r=subprocess.run(args,input=stdin,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=100)
+ r=subprocess.run(args,input=stdin,universal_newlines=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=100)
  if r.returncode: raise ValueError('ARTICLE_TASK_COMMAND_FAILED')
  return r.stdout.strip()
 def main():
