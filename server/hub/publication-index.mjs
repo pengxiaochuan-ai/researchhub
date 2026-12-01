@@ -58,7 +58,9 @@ export async function readPublicationIndex({db,tenantId,hubKey}){
   const [coverage]=await db.$queryRaw`SELECT count(*)::integer AS total,count(DISTINCT pmcid)::integer AS distinct_ids FROM rh_source.pmc_candidate WHERE tenant_id=${tenantId} AND hub_key=${hubKey} AND campaign_key=${manifest.campaignKey}`;
   const args={db,tenantId,hubKey,principal:null,audience:'public'};
   const workbook=await listVisible({...args,limit:50});
+  const pmcRows=await listVisiblePmc(args);
   if(coverage.total>20||coverage.distinct_ids!==coverage.total||workbook.nextCursor||workbook.matchedRecords!==workbook.items.length)
-    return {value:null,unit:'篇',scope,basis:'INCOMPLETE_PILOT_INDEX',status:'unverified_scope_or_entity',reason:'论文来源集合已变化，需核验完整口径',ruleVersion:manifest.ruleVersion};
-  return projectPublicationIndex([...await listVisiblePmc(args),...workbook.items]);
+    return {value:null,unit:'篇',scope,basis:'INCOMPLETE_PILOT_INDEX',status:'unverified_scope_or_entity',reason:'论文来源集合已变化，需核验完整口径',ruleVersion:manifest.ruleVersion,
+      publicCatalogRecordCount:workbook.matchedRecords+pmcRows.length};
+  return projectPublicationIndex([...pmcRows,...workbook.items]);
 }

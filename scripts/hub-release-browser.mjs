@@ -13,6 +13,19 @@ try{
  const overview=await context.request.get(base+'/api/hubs/lingshu-xinyu/overview');assert.equal(overview.status(),200);const data=await overview.json();assert.equal(data.hub?.key,'lingshu-xinyu');assert(Array.isArray(data.clinicalRegistries)&&data.clinicalRegistries.length>0,'Approved registry rows are missing');
  await page.goto(base+'/pages/h01/',{waitUntil:'domcontentloaded'});await page.getByText('针灸治疗情志病',{exact:true}).first().waitFor();await page.waitForTimeout(1500);
  assert(requests.some(r=>r.path==='/api/hubs/lingshu-xinyu/overview'&&r.status===200));assert(!requests.some(r=>r.status>=500));assert.equal(errors.length,0);await page.screenshot({path:out+'/domain.png',fullPage:true});
+ const publications=data.metrics?.publications;
+ if(publications?.basis==='INCOMPLETE_PILOT_INDEX'&&Object.hasOwn(publications,'publicCatalogRecordCount')){
+  const catalog=await context.request.get(base+'/api/hub-sources/publications?limit=1');
+  assert.equal(catalog.status(),200);
+  const listings=await catalog.json();
+  assert.equal(publications.value,null);
+  assert.equal(publications.publicCatalogRecordCount,listings.counts.matchedRecords);
+  const card=page.locator('.hub-kpi').filter({hasText:'研究论文'});
+  assert.equal(await card.locator('b').textContent(),publications.publicCatalogRecordCount.toLocaleString('zh-CN')+'条');
+  await card.getByText('公开目录记录 · 论文去重待核验',{exact:true}).waitFor();
+  await card.screenshot({path:out+'/h01-publication-count.png'});
+  checks.push('h01-public-catalog-count-matches-list');
+ }
  if(process.env.HUB_REGISTRATION_MAIL_SMOKE==='true'){
   await page.goto(base+'/pages/p004/',{waitUntil:'domcontentloaded'});
   await page.getByRole('heading',{name:'加入灵枢心域',exact:true}).waitFor();

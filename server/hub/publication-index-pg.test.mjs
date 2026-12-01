@@ -50,5 +50,14 @@ test('real PG a duplicate PMC identifier beyond the current pilot projection fai
  const run='h01-paper-test-'+randomUUID();
  await tx.$executeRaw`INSERT INTO rh_source.pmc_run(id,tenant_id,hub_key,campaign_key,query_sha256,query_text,keyword_version) VALUES(${run},${t},${h},'pmc-first-2099-12-31',${'0'.repeat(64)},'synthetic only; no requests','h01-test')`;
  await tx.$executeRaw`INSERT INTO rh_source.pmc_candidate(id,tenant_id,hub_key,run_id,campaign_key,pmcid,selected_rank) VALUES(${'h01-paper-candidate-'+randomUUID()},${t},${h},${run},'pmc-first-2026-10-31','PMC13691533',1)`;
- const m=await readPublicationIndex({db:tx,tenantId:t,hubKey:h});assert.equal(m.value,null);assert.equal(m.basis,'INCOMPLETE_PILOT_INDEX');
+ const args={db:tx,tenantId:t,hubKey:h};
+ const m=await readPublicationIndex(args);
+ assert.equal(m.value,null);
+ assert.equal(m.basis,'INCOMPLETE_PILOT_INDEX');
+ const {listVisible}=await import('../hub-sources/visible-repository.mjs');
+ const {listVisiblePmc}=await import('../hub-sources/pmc-visible.mjs');
+ const workbook=await listVisible({...args,limit:1});
+ const pmc=await listVisiblePmc(args);
+ assert(m.publicCatalogRecordCount>0);
+ assert.equal(m.publicCatalogRecordCount,workbook.matchedRecords+pmc.length);
 })));

@@ -13,9 +13,11 @@ export default function HubMetrics({metrics,loading=false,error=false}){
     {cards.map(([key,label,unit,caption])=>{
       const metric=metrics?.[key];
       const ready=!loading&&!error&&metric?.status==='approved_public_indexed'&&metric.scope==='CURRENT_HUB_APPROVED_PUBLIC_INDEXED'&&Number.isSafeInteger(metric.value)&&metric.value>=0;
+      const catalogCount=metric?.publicCatalogRecordCount;
+      const hasCatalogCount=!loading&&!error&&key==='publications'&&metric?.basis==='INCOMPLETE_PILOT_INDEX'&&metric.scope==='CURRENT_HUB_APPROVED_PUBLIC_INDEXED'&&Number.isSafeInteger(catalogCount)&&catalogCount>=0;
       const paperCaption=Number.isSafeInteger(metric?.pendingVisibleCount)&&metric.pendingVisibleCount>0?`规则纳入 · 待核验${metric.pendingVisibleCount}项`:'按已确认领域规则纳入';
-      const reason=loading?'正在读取统计…':error?'读取失败，请重试。':ready?(key==='publications'?paperCaption:caption):metric?.status==='unverified_scope_or_entity'?(key==='publications'?'论文去重与领域纳入待核验':'此项统计口径待核验'):'统计暂不可用';
-      return <article className="hub-kpi" key={key}><header><span><FileText size={16}/></span><small>{label}</small></header><b>{ready?<>{metric.value}<em>{unit}</em></>:'—'}</b><p><span>{reason}</span></p></article>;
+      const reason=loading?'正在读取统计…':error?'读取失败，请重试。':ready?(key==='publications'?paperCaption:caption):hasCatalogCount?'公开目录记录 · 论文去重待核验':metric?.status==='unverified_scope_or_entity'?(key==='publications'?'论文去重与领域纳入待核验':'此项统计口径待核验'):'统计暂不可用';
+      return <article className="hub-kpi" key={key}><header><span><FileText size={16}/></span><small>{label}</small></header><b>{ready?<>{metric.value}<em>{unit}</em></>:hasCatalogCount?<>{catalogCount.toLocaleString('zh-CN')}<em>条</em></>:'—'}</b><p><span>{reason}</span></p></article>;
     })}
   </section>;
 }
