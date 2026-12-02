@@ -1,0 +1,32 @@
+{
+  "schema": "article-reference-navigation-release.v1",
+  "sourceGit": "9abf36555cfabdf7f65d195f4461dc05a185b840",
+  "pair": "hub-runtime-9abf3655-46923130844001",
+  "manifestSha256": "e7874e95da4f6d8234529813cd80b6b551577bb3877f89d4e23a115a8609e682",
+  "releaseRun": 46923130844,
+  "readonlyRun": 46924835974,
+  "releaseConclusion": "success",
+  "memoryLimit": 3221225472,
+  "oomKilled": false,
+  "restartCount": 0,
+  "coreDigest": "5ae81a684c60472a31a71bdfbde1f2b7b22f2ac7b5f7132ca278d51ded6f7222",
+  "previousPair": "hub-runtime-cf012fe9-46884519771001",
+  "previousManifestSha256": "dc7e7349a9ec6d5e540e3c37dff14fafca7e92ad8a4fee8e6b81b65aeba5a99d",
+  "newModelCalls": 0,
+  "databaseChanged": false,
+  "nativeBrowser": {
+    "origin": "https://hub.pengxc.com",
+    "articleId": "pmc-PMC13485508",
+    "taskId": "cmx63gfap0003oc07s870ow7h",
+    "role": "existing synthetic tenant admin",
+    "renamedButton": true,
+    "expanded": true,
+    "focusedFragment": "fragment-1",
+    "visibleHighlight": true,
+    "repeatedClickAfterCollapse": true,
+    "keyboardTabToOriginalLink": true,
+    "newQuestionSubmitted": false,
+    "modelCalls": 0,
+    "screenshotPrivateLocalOnly": true
+  }
+}
