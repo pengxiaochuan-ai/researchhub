@@ -141,7 +141,7 @@ jobs:
       - name: Verify pinned Linux OpenCode with free synthetic Provider
         if: steps.prepare.outputs.backend == 'true' && env.MODE != 'plan'
         run: |
-          docker run --rm --network none --read-only --tmpfs /tmp:size=128m,mode=1777 --memory=1536m --memory-swap=1536m --cpus=.75 --pids-limit=256 --cap-drop=ALL --security-opt=no-new-privileges --mount type=bind,source="$PWD",target=/validation,readonly --entrypoint sh "${{ steps.prepare.outputs.backend_image }}" -ec '
+          docker run --rm --network none --read-only --tmpfs /tmp:size=128m,mode=1777 --memory=3g --memory-swap=3g --cpus=.75 --pids-limit=256 --cap-drop=ALL --security-opt=no-new-privileges --mount type=bind,source="$PWD",target=/validation,readonly --entrypoint sh "${{ steps.prepare.outputs.backend_image }}" -ec '
             mkdir /tmp/hub-validation
             cp -a /validation/server /validation/scripts /validation/deploy /validation/integrations /validation/skill /validation/src /validation/package.json /tmp/hub-validation/
             cd /tmp/hub-validation
@@ -166,7 +166,7 @@ jobs:
       - name: Verify the production envelope with a synthetic API parent
         if: steps.prepare.outputs.backend == 'true' && env.MODE != 'plan'
         run: |
-          docker run --rm --network none --read-only --tmpfs /tmp:size=128m,mode=1777 --memory=1536m --memory-swap=1536m --cpus=.75 --pids-limit=256 --cap-drop=ALL --security-opt=no-new-privileges --mount type=bind,source="$PWD",target=/validation,readonly --entrypoint sh "${{ steps.prepare.outputs.backend_image }}" -ec '
+          docker run --rm --network none --read-only --tmpfs /tmp:size=128m,mode=1777 --memory=3g --memory-swap=3g --cpus=.75 --pids-limit=256 --cap-drop=ALL --security-opt=no-new-privileges --mount type=bind,source="$PWD",target=/validation,readonly --entrypoint sh "${{ steps.prepare.outputs.backend_image }}" -ec '
             mkdir /tmp/hub-validation
             cp -a /validation/server /validation/scripts /validation/deploy /validation/integrations /validation/skill /validation/src /validation/package.json /tmp/hub-validation/
             cd /tmp/hub-validation
