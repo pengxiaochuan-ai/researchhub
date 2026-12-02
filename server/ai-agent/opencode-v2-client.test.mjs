@@ -19,3 +19,13 @@ test('concurrent sends on the same owned session dispatch only one prompt',async
  assert.equal(results.filter(result=>result.status==='fulfilled').length,1);
  assert.match(results.find(result=>result.status==='rejected').reason.message,/HUB_OPENCODE_PROMPT_SCOPE/);
 });
+
+test('owned OpenCode socket loss has a safe transport code and operation without retry or secret reflection',async()=>{
+ const original=globalThis.fetch;let calls=0;
+ globalThis.fetch=async()=>{calls++;throw new TypeError('fetch failed',{cause:Object.assign(Error('synthetic connection closed'),{code:'ECONNREFUSED'})});};
+ try{const c=new HubOpenCodeClient(33333,{password:'never-reflect-this',directory:'/private-not-for-output'});await assert.rejects(c.getInfo(),e=>{assert.equal(e.code,'HUB_OPENCODE_TRANSPORT_FAILED');assert.deepEqual(e.opencodeDiagnostic,{operation:'GET_info',causeCode:'ECONNREFUSED'});assert(!JSON.stringify(e.opencodeDiagnostic).includes('private'));return true;});assert.equal(calls,1);}finally{globalThis.fetch=original;}
+});
+test('outbound policy denial is not relabeled as an OpenCode network failure',async()=>{
+ const original=globalThis.fetch,reason=Error('LOCAL_OUTBOUND_HTTP_DENIED');globalThis.fetch=async()=>{throw reason};
+ try{const c=new HubOpenCodeClient(33333,{password:'synthetic',directory:'/synthetic'});await assert.rejects(c.getInfo(),e=>e===reason);}finally{globalThis.fetch=original;}
+});
