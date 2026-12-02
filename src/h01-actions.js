@@ -2,7 +2,7 @@ export function hubShareUrl(href) {
  const current=new URL(href),url=new URL('/pages/h01/',current.origin),key=current.searchParams.get('hubKey')||'lingshu-xinyu';
  if(!/^[a-z0-9-]{1,64}$/.test(key))throw Error('HUB_KEY_INVALID');
  url.searchParams.set('hubKey',key);
- const section=current.searchParams.get('section');if(['assets','registries','papers','guidelines','teams','researchers'].includes(section))url.searchParams.set('section',section);
+ const section=current.searchParams.get('section');if(['assets','updates'].includes(section))url.searchParams.set('section',section);
  return url.href;
 }
 const identityKey=p=>p?`${p.tenantId}:${p.accountId}:${p.authVersion}`:null;
