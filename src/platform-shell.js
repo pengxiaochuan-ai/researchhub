@@ -1,3 +1,6 @@
+import {mountHubHeaderActions} from './h01-actions.js';
+import {hubRequest} from './hub-api.js';
+import {createAuthClient} from './auth-session.js';
 import {reportsHeader} from './formal-reports-session.js';
 import {governanceNavTarget} from './governance-overview.js';
 import {methodsHeader} from './formal-methods-session.js';
@@ -500,7 +503,7 @@ function mountContextHeader(pageId) {
   if(realIdentityMode&&['h05','h01','c01','c03','e01','e02','ai01'].includes(pageId)&&['live','entry'].includes(realModeRouteState(pageId,window.location.search,{configured:Boolean(import.meta.env.VITE_AUTH_TENANT_SLUG),explicitDemo}))){
     const original=pageContexts[pageId];
     config={...config,crumbs:original.crumbs,title:original.title,nav:original.nav,active:pageId==='h01'&&new URLSearchParams(location.search).get('section')==='assets'?'科研资产':original.active,
-      actions:(original.actions??[]).map(([label,target,primary])=>pageId==='ai01'?[label,target,primary]:[pageId==='h01'&&label==='已关注'?'关注（此处状态未核验）':label,null,primary,pageId==='h01'&&label==='已关注'?'请在领域目录中查看关注状态并操作。':"此操作暂不可用或未获授权。"])};
+      actions:(original.actions??[]).map(([label,target,primary])=>pageId==='ai01'?[label,target,primary]:pageId==='h01'?[label==='已关注'?'关注':label,null,primary]:[label,null,primary,"此操作暂不可用或未获授权。"])};
   }
   if(realIdentityMode&&isStudyOverviewRoute(pageId,window.location.search))config=studyOverviewHeader(pageContexts.s01);
   if(realIdentityMode&&isStudyTaskRoute(pageId,window.location.search))config=studyTasksHeader(pageContexts.s08,window.location.search);
@@ -530,6 +533,7 @@ function mountContextHeader(pageId) {
   hideLegacyContext(main, config.hide || []);
   const context = createContextHeader(config, pageId);
   main.prepend(context);
+  if(realIdentityMode&&pageId==='h01')mountHubHeaderActions(context,{auth:createAuthClient({tenantSlug:import.meta.env.VITE_AUTH_TENANT_SLUG}),hubRequest});
   return context;
 }
 

@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import{HUB_ASSET_SUBMISSION_HREF,hubAssetSubmissionState}from'../src/hub-asset-presentation.js';
+test('submission entry opens the existing approved catalog without selecting or publishing an asset',()=>{const u=new URL(HUB_ASSET_SUBMISSION_HREF,'https://hub.pengxc.com');assert.equal(u.pathname,'/pages/a01/');assert.deepEqual([...u.searchParams],[['status','approved']]);});
+test('only owners see submission; missing study binding explains why instead of granting inclusion',()=>{const a={family:'business',ownerAccountId:'owner'},u={accountId:'owner'};assert.equal(hubAssetSubmissionState(a,u),'unbound');assert.equal(hubAssetSubmissionState({...a,hubSourceStudyId:'study'},u),'ready');for(const user of [null,{accountId:'admin'},{accountId:'other'}])assert.equal(hubAssetSubmissionState(a,user),'hidden');assert.equal(hubAssetSubmissionState({...a,family:'legacy'},u),'hidden');});
