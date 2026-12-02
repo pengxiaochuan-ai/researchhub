@@ -1,0 +1,21 @@
+{
+  "schema": "hub-article-incident-resources.v1",
+  "taskId": "cmx5zvdft0006qr07s7l4g8fs",
+  "memoryLimit": 805306368,
+  "nanoCpus": 750000000,
+  "pidsLimit": 256,
+  "readOnlyRootfs": true,
+  "restartCount": 0,
+  "mainProcessOOMKilled": true,
+  "resourceRead": {
+    "memory.failcnt": "1423",
+    "tmp": {
+      "blockSize": 4096,
+      "totalBytes": 134217728,
+      "availableBytes": 109506560
+    }
+  },
+  "oomEvents": [],
+  "writes": 0,
+  "modelCalls": 0
+}

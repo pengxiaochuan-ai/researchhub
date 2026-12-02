@@ -1,5 +1,17 @@
 # 生产单篇方案解读失败排查 · 2026-12-02
 
+## 最终限定交付结果
+
+**连接故障已修补并发布；本次单次生产问答返回可用方法解读，仍为partial，用户本人待签收。** 修补源60b7a202，成对版本hub-runtime-60b7a202-46878165632001；发布GHA46878165632、完整只读回执GHA46881664232通过。实际API限额1536MiB、OOM计数0；本次真实运行后峰值897560576字节，不等于多并发容量认证。
+
+[查看新回答](https://hub.pengxc.com/pages/ai01/?articleId=pmc-PMC13485508&requestKey=hub-command-298f7f79-d50f-49cc-8ad0-b6a68ede0e57&inputHash=b773053687954b05be1671ee5a8dc8e267dd08b6ad37f5e9d5a87879e13cbe82)。新任务cmx63gfap0003oc07s870ow7h，24.114秒完成；原失败cmx5zvdft0006qr07s7l4g8fs仍failed、无助手，未改写。
+
+实际医学文献解读Skill → OpenCode 2.4.3 persisted-final → DeepSeek V4 Pro，1个新任务、1次真实请求、8009输入＋497输出＝8506 Token、usedMock=false、预留settled。按[DeepSeek官方最高公开价](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)保守0.0855元＜0.50元；平台costEstimate为0.018631元估算，不冒称Provider账单实际扣款。旧13次账本SHA未变，未充值、未自动续额或重试。
+
+实际输入messagesHash与费用准入的固定消息完全一致；article:432、packHash、十段fragment hash及2份原文数值回执均已重新验证。原区域来源展开及刷新恢复同一任务通过。公开Playwright9项、截图和录屏已下载保留于public-browser；原生整窗截图含个人浏览器界面，仅本机保留，不上传Git/Notion。
+
+独立专业复核未见P1，认可本轮“连接恢复＋可用方法解读”，不把partial称完整交付或用户签收。PCOS人群、假针对照局限、研究设计评价及预设把握度措辞列为后续P2；本次不扩大修补或追加模型调用。技术及专业证据见同目录evidence/article-protocol-incident-20261202/。
+
 当前主线：用户报告PMC13485508.1／article:432，“解读本篇重点结论”，任务cmx5zvdft0006qr07s7l4g8fs失败。仅处理该执行故障、必要诊断和相同页面的失败反馈，不恢复其他历史计划，不放松来源／科学数值规则。
 
 ## 已核事实
@@ -66,6 +78,18 @@ GHA46878165632按release模式从准确60b7a202分支执行，先前队列已清
 实际工作目录仍保留此前未提交、与本轮无关的改动。发布候选均用独立Git index和精确Git归档生成，不reset/clean/stash，不修改真实index；其SHA仍05ba0d89f0dc10d804c856bc8712e6884c8a2390d082497b764c4ee7be630579。工作目录workflow仅补入本轮三个相关Linux门禁，保留原有其他设置；本轮发布以已核准候选为准，不宣称整个脏工作区已与远端同步。
 
 未新增或修改DB表/权限、旧项目、模型额度、历史任务或账本；未创建云资源、充值或自动续额。
+
+## 单次生产回答与完整回执取证
+
+原admin在真实Chrome仅点击发送一次，新增任务cmx63gfap0003oc07s870ow7h，问题仍“解读本篇重点结论”，原失败任务保留。新回答已返回partial，正确说明方案性质、COR/超声确认、LMM角色和未有实际疗效证据；数值转述未交付的提示保留。展开本次证据显示article:432、10段3326字符；刷新恢复同一新任务。原布局保留，整窗本机截图不对外发布。
+
+独立专业复核有条件通过本轮“连接恢复＋可用方法解读”，不代签用户验收；人群/假针对照中文范围、作者研究设计评价和样本量依据有P2改进，登记后续，不额外调用。见independent-review.md。
+
+首次长JSON只读取证46881186872被输出通道截断，未将不完整JSON作为验收证据。改为在owned容器外先验证JSON再gzip传输，同一任务免费重读；不会重新执行任务、结算或模型。
+
+完整回执46881664232通过，取得JSON后按实际v11的verifyArticleResponse回放原持久回答，partial、固定输入hash、数值回执2份与原样正文全部相符。初次离线核对误用旧版verifyArticleNumericEvidence，因其摘要生成契约不同而拒绝；随后改用生产实际v11入口通过，不改任何业务校验或数据。未将该旧版辅助校验的失败归因生产故障。
+
+main在本轮间隙新增H01文档提交aad4de4e，首次正常推送被非快进拒绝，未force；交付记录以合并保留该文档及证据为前提，只用[skip ci]同步记录，不触发第二次生产发布。
 
 ## 生产修补已发布，真实问答待本次单次复验
 

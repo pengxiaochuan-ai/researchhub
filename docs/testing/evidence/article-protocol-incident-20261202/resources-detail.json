@@ -1,0 +1,43 @@
+{
+  "schema": "hub-article-incident-resources.v1",
+  "taskId": "cmx5zvdft0006qr07s7l4g8fs",
+  "memoryLimit": 805306368,
+  "nanoCpus": 750000000,
+  "pidsLimit": 256,
+  "readOnlyRootfs": true,
+  "restartCount": 0,
+  "mainProcessOOMKilled": true,
+  "resourceRead": {
+    "memory.failcnt": "1423",
+    "memory.oom_control": "oom_kill_disable 0\nunder_oom 0\noom_kill 1",
+    "memory.max_usage_in_bytes": "805306368",
+    "memory.usage_in_bytes": "355807232",
+    "memory.limit_in_bytes": "805306368",
+    "tmp": {
+      "blockSize": 4096,
+      "totalBytes": 134217728,
+      "availableBytes": 109506560
+    }
+  },
+  "oomEvents": [],
+  "hostMemory": {
+    "MemTotalKB": 15562640,
+    "MemAvailableKB": 13636776
+  },
+  "ownedKernelEvents": [
+    {
+      "timestampUs": "1796208020709409",
+      "matchesOwnedContainer": true,
+      "oom": false,
+      "process": null
+    },
+    {
+      "timestampUs": "1796208020709581",
+      "matchesOwnedContainer": true,
+      "oom": true,
+      "process": "opencode"
+    }
+  ],
+  "writes": 0,
+  "modelCalls": 0
+}

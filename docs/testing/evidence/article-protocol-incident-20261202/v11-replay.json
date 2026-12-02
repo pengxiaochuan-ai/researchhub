@@ -1,0 +1,9 @@
+{
+  "schema": "hub-article-v11-offline-replay.v1",
+  "responsePolicy": "rh-article-response.v11",
+  "status": "partial",
+  "packHash": "c0f79c283bc12b7f5bee35549581924874decefcf5f78e41c6e9a996abcc320f",
+  "numericReceipts": 2,
+  "storedAnswerUnchanged": true,
+  "paidCalls": 0
+}

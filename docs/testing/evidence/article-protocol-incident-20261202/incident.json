@@ -1,0 +1,38 @@
+{
+  "schema": "hub-single-article-incident.v1",
+  "sourceGit": "13aa5bb767dadd5d96b5cf3b2ebc270fe27a2161",
+  "readOnly": true,
+  "writes": 0,
+  "modelCalls": 0,
+  "job": {
+    "id": "cmx5zvdft0006qr07s7l4g8fs",
+    "status": "failed",
+    "errorCode": "KNOWLEDGE_CHAT_FAILED",
+    "errorMessage": "fetch failed",
+    "attempts": 1,
+    "createdAt": "2026-12-02T10:40:08.393Z",
+    "startedAt": "2026-12-02T18:40:08.436Z",
+    "completedAt": "2026-12-02T10:40:20.817Z",
+    "hasAssistant": false,
+    "responsePolicy": "rh-article-response.v11",
+    "packPolicy": "rh-article-evidence-v4",
+    "binding": {
+      "recordId": "pmc-PMC13485508",
+      "rawSha256": "e802214e3e868b3f2800e3d1bd10c2987fcfc21c50672236ab341a5450ab7353",
+      "reviewVersion": "article:432",
+      "articleVersion": "PMC13485508.1"
+    },
+    "hasSkillMarker": true,
+    "hasSkillRoute": true
+  },
+  "reservation": {
+    "status": "released",
+    "reservedTokens": "12288",
+    "actualTokens": "0",
+    "usedMock": false,
+    "createdAt": "2026-12-02T10:40:09.041Z",
+    "settledAt": "2026-12-02T10:40:20.796Z"
+  },
+  "events": [],
+  "usage": []
+}

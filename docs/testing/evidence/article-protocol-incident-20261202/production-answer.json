@@ -1,0 +1,684 @@
+{
+  "schema": "hub-article-incident-production-proof.v1",
+  "sourceGit": "60b7a202dddb9e92e2014ec4e3c44c24700c5f31",
+  "readOnly": true,
+  "writes": 0,
+  "modelCalls": 0,
+  "old": {
+    "id": "cmx5zvdft0006qr07s7l4g8fs",
+    "status": "failed",
+    "hasAssistant": false
+  },
+  "job": {
+    "id": "cmx63gfap0003oc07s870ow7h",
+    "status": "completed",
+    "errorCode": null,
+    "createdAt": "2026-12-02T12:20:29.425Z",
+    "completedAt": "2026-12-02T12:20:53.539Z",
+    "responsePolicy": "rh-article-response.v11",
+    "binding": {
+      "recordId": "pmc-PMC13485508",
+      "rawSha256": "e802214e3e868b3f2800e3d1bd10c2987fcfc21c50672236ab341a5450ab7353",
+      "reviewVersion": "article:432",
+      "articleVersion": "PMC13485508.1"
+    },
+    "packHash": "c0f79c283bc12b7f5bee35549581924874decefcf5f78e41c6e9a996abcc320f"
+  },
+  "answer": {
+    "content": "\u4ee5\u4e0b\u4e3aAI\u57fa\u4e8e\u672c\u6b21\u9009\u6bb5\u7684\u89e3\u91ca\uff0c\u4e0d\u4ee3\u8868\u539f\u6587\u7ed3\u8bba\u5df2\u88ab\u72ec\u7acb\u8bc1\u5b9e\uff1b\u5f85\u6838\u5bf9\u9879\u5728\u76f8\u5e94\u6bb5\u843d\u8bf4\u660e\u3002\n\n## \u7ed3\u8bba\n\n\u672c\u7bc7\u4e3a\u524d\u77bb\u6027\u3001\u591a\u4e2d\u5fc3\u3001\u968f\u673a\u3001\u5047\u9488\u5bf9\u7167\u8bd5\u9a8c\u65b9\u6848\uff0c\u6bd4\u8f83\u624b\u52a8\u9488\u523a\u4e0e\u5047\u9488\u523a\u5bf9\u591a\u56ca\u5375\u5de2\u7efc\u5408\u5f81\u7279\u5b9a\u4e9a\u7ec4\u6392\u5375\u7684\u7597\u6548\u3002\n\n\u4f9d\u636e\u7247\u6bb5\uff1afragment-1\u3001fragment-3 [1]\n\n\u5f85\u6838\u5bf9\uff1a\u76f8\u5173\u53e5\u542b\u5c1a\u672a\u6838\u5b9e\u7684\u6570\u91cf\u3001\u6d4b\u91cf\u503c\u6216\u8ba1\u7b97\uff0c\u672a\u4f5c\u4e3a\u7ed3\u8bba\u4ea4\u4ed8\uff1b\u8bf7\u5bf9\u7167\u53f3\u4fa7\u539f\u6587\u3002\u672c\u8f6e\u672a\u6267\u884c\u65b0\u589e\u8ba1\u7b97\u3002\n\n\u539f\u6587\u6570\u503c\u4f9d\u636e\uff08\u539f\u6587\u5f15\u7528\uff0c\u975e\u72ec\u7acb\u9a8c\u8bc1\uff09\uff1a\n\n> Methods and analysis This is a prospective, multicenter, randomized, sham-controlled trial. A total of 156 participants with PCOS will be randomly assigned at a 1:1 ratio to receive either manual acupuncture \\(MA\\) or sham acupuncture \\(SA\\). Eligible participants present with spontaneous menstrual cycles lasting 35\u201360 days and a body mass index \\(BMI\\) below 28.0 kg/m\u00b2, and this trial targets a subgroup of patients with mild-to-moderate ovulatory dysfunction. The intervention lasts 12 weeks and comprises 36 treatment sessions \\(three sessions weekly\\), after which participants will enter a 12-week follow-up phase. The primary outcome is the cycle ovulation rate \\(COR\\) at Week 12, verified via transvaginal ultrasound. Secondary outcomes include menstrual cycle characteristics, reproductive hormone profile, metabolic parameters, anthropometric measures, quality of life, anxiety and depression, patient global impression of change, and safety outcomes. Intention-to-treat analysis will be performed, and a p-value \\<0.05 \\(two-sided\\) will be defined as the threshold for statistical significance.\n\n[1]\n\n## \u4f9d\u636e\u4e0e\u6765\u6e90\n\n\u8ba1\u5212\u91c7\u7528\u91cd\u590d\u6d4b\u91cf\u7ebf\u6027\u6df7\u5408\u6548\u5e94\u6a21\u578b\uff0c\u5c06\u7ec4\u522b\u3001\u65f6\u95f4\u70b9\u53ca\u5176\u4ea4\u4e92\u4f5c\u7528\u4f5c\u4e3a\u56fa\u5b9a\u6548\u5e94\uff0c\u7814\u7a76\u4e2d\u5fc3\u548c\u53d7\u8bd5\u8005\u4f5c\u4e3a\u968f\u673a\u6548\u5e94\uff0c\u4ee5\u8bc4\u4f30\u6cbb\u7597\u6548\u679c\u7684\u6301\u7eed\u6027\u3002\u8be5\u65b9\u6848\u901a\u8fc7\u4e25\u683c\u7eb3\u6392\u3001\u53ef\u4fe1\u5047\u9488\u5bf9\u7167\u3001\u4e2d\u592e\u968f\u673a\u548c\u76f2\u6cd5\u8bbe\u8ba1\uff0c\u65e8\u5728\u51cf\u5c11\u4e34\u5e8a\u5f02\u8d28\u6027\uff0c\u63d0\u9ad8\u5e72\u9884\u7279\u5f02\u6027\u7597\u6548\u7684\u89e3\u91ca\u529b\u3002\n\n\u4f9d\u636e\u7247\u6bb5\uff1afragment-2\u3001fragment-3 [1]\n\n\u539f\u6587\u6570\u503c\u4f9d\u636e\uff08\u539f\u6587\u5f15\u7528\uff0c\u975e\u72ec\u7acb\u9a8c\u8bc1\uff09\uff1a\n\n> To assess the sustainability of the treatment effect, the COR at Week 12 and Week 24 will be analyzed together using a linear mixed-effects model for repeated measures, including group, time point \\(Week 12, Week 24\\), and group-by-time interaction as fixed effects, with study center and participant as random effects \\( 36 \\).\n\n[1]\n\n### \u539f\u6587\u65b9\u6cd5\u8981\u70b9\n\n\u8ba1\u5212\u7684\u4e3b\u8981\u7ed3\u5c40\u4e3a cycle ovulation rate \\(COR\\)\uff0c\u901a\u8fc7 transvaginal ultrasound \u786e\u8ba4\uff1b\u65f6\u70b9\u4e0e\u5b8c\u6574\u5b9a\u4e49\u8bf7\u6838\u5bf9\u539f\u6587\u3002\n\n\u6765\u6e90\u7247\u6bb5\uff1afragment-1 [1]\n\n\u8ba1\u5212\u91c7\u7528\u91cd\u590d\u6d4b\u91cf\u7ebf\u6027\u6df7\u5408\u6548\u5e94\u6a21\u578b\uff1a\u7ec4\u522b\u3001\u65f6\u95f4\u70b9\u53ca\u5176\u4ea4\u4e92\u4f5c\u7528\u4e3a\u56fa\u5b9a\u6548\u5e94\uff0c\u7814\u7a76\u4e2d\u5fc3\u548c\u53d7\u8bd5\u8005\u4e3a\u968f\u673a\u6548\u5e94\u3002\u5177\u4f53\u65f6\u70b9\u4e0e\u5b8c\u6574\u5b9a\u4e49\u8bf7\u6838\u5bf9\u539f\u6587\uff1b\u8fd9\u662f\u8ba1\u5212\u7684\u5206\u6790\u65b9\u6cd5\uff0c\u4e0d\u4ee3\u8868\u7597\u6548\u5df2\u5f97\u5230\u9a8c\u8bc1\u3002\n\n\u6765\u6e90\u7247\u6bb5\uff1afragment-2 [1]\n\n## \u5c40\u9650\u4e0e\u4e0b\u4e00\u6b65\n\n\u4f5c\u8005\u62a5\u544a\u8be5\u65b9\u6848\u901a\u8fc7\u53ef\u4fe1\u5047\u9488\u5bf9\u7167\u3001\u4e2d\u592e\u968f\u673a\u3001\u4e25\u683c\u76f2\u6cd5\u548c\u9884\u5148\u6ce8\u518c\u7684\u5ba2\u89c2\u7ec8\u70b9\uff0c\u89e3\u51b3\u65e2\u5f80\u7814\u7a76\u7684\u65b9\u6cd5\u5b66\u5c40\u9650\u3002AI\u65b9\u6cd5\u5b66\u5224\u65ad\uff1a\u6240\u9009\u8bc1\u636e\u672a\u5305\u542b\u5b9e\u9645\u7ed3\u679c\u6570\u636e\uff0c\u65e0\u6cd5\u8bc4\u4ef7\u6548\u5e94\u5927\u5c0f\u6216\u4e34\u5e8a\u91cd\u8981\u6027\uff1b\u6837\u672c\u91cf\u662f\u5426\u8db3\u591f\u9700\u7ed3\u5408\u6700\u7ec8\u5206\u6790\u786e\u8ba4\u3002\n\n\u4f9d\u636e\u7247\u6bb5\uff1afragment-3 [1]\n\n### \u539f\u6587\u8868\u8ff0\u6838\u5bf9\n\n\u672c\u6b21\u9009\u6bb5\u672a\u68c0\u51fa\u53ef\u786e\u8ba4\u7684\u5e72\u9884\u7ec4\u6210\u6216\u6bd4\u8f83\u5bf9\u8c61\u5dee\u5f02\uff1b\u8fd9\u4e0d\u4ee3\u8868\u5168\u6587\u4e00\u81f4\u3002\n\n## \u7814\u7a76\u53c2\u8003\u4ef7\u503c\n\nAI\u63a8\u65ad\uff08\u539f\u6587\u672a\u76f4\u63a5\u8bc1\u5b9e\uff09\uff1a\n\nAI\u79d1\u7814\u5efa\u8bae\uff1a\u540e\u7eed\u5e94\u6838\u67e5\u4e3b\u8981\u7ed3\u5c40\u7684\u5b8c\u6574\u5b9a\u4e49\u3001\u7f3a\u5931\u6570\u636e\u5904\u7406\u548c\u76f2\u6cd5\u8bc4\u4f30\u7ec6\u8282\uff1b\u5f85\u8bd5\u9a8c\u5b8c\u6210\u540e\uff0c\u7ed3\u5408\u6548\u5e94\u91cf\u3001\u7f6e\u4fe1\u533a\u95f4\u548c\u5b89\u5168\u6027\u6570\u636e\u5224\u65ad\u624b\u52a8\u9488\u523a\u7684\u4e34\u5e8a\u4ef7\u503c\u3002\n\n\u4f9d\u636e\u7247\u6bb5\uff1afragment-1\u3001fragment-2\u3001fragment-3 [1]",
+    "createdAt": "2026-12-02T12:20:53.511Z",
+    "provenance": {
+      "hubSources": [
+        {
+          "doi": "10.3389/fendo.2026.1893429",
+          "index": 1,
+          "title": "Acupuncture for ovulation induction in polycystic ovary syndrome: study protocol for a multicenter, randomized, sham-controlled trial",
+          "rawSha256": "e802214e3e868b3f2800e3d1bd10c2987fcfc21c50672236ab341a5450ab7353",
+          "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13485508/",
+          "sourceName": "PubMed Central",
+          "pmcRecordId": "pmc-PMC13485508",
+          "snippetHash": "2521fb12f0ded9079bac85a599a8835d6dc15751b12f09c569d30632b2be4fd2",
+          "snippetField": "title",
+          "reviewVersion": "article:432",
+          "snippetOffset": 0,
+          "articleVersion": "PMC13485508.1",
+          "aiReviewVersion": "article:432",
+          "bodyDisplayVersion": "article:432",
+          "bodyAiReviewVersion": "article:432",
+          "tableDisplayVersion": "article:432",
+          "tableAiReviewVersion": "article:432",
+          "abstractDisplayVersion": "article:432",
+          "abstractAiReviewVersion": "article:432"
+        }
+      ],
+      "hubTools": [
+        {
+          "at": "2026-12-02T12:20:31.442Z",
+          "tool": "hub_source_search",
+          "query": "\u89e3\u8bfb\u672c\u7bc7\u91cd\u70b9\u7ed3\u8bba",
+          "sources": [
+            {
+              "doi": "10.3389/fendo.2026.1893429",
+              "index": 1,
+              "title": "Acupuncture for ovulation induction in polycystic ovary syndrome: study protocol for a multicenter, randomized, sham-controlled trial",
+              "rawSha256": "e802214e3e868b3f2800e3d1bd10c2987fcfc21c50672236ab341a5450ab7353",
+              "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13485508/",
+              "sourceName": "PubMed Central",
+              "pmcRecordId": "pmc-PMC13485508",
+              "snippetHash": "2521fb12f0ded9079bac85a599a8835d6dc15751b12f09c569d30632b2be4fd2",
+              "snippetField": "title",
+              "reviewVersion": "article:432",
+              "snippetOffset": 0,
+              "articleVersion": "PMC13485508.1",
+              "aiReviewVersion": "article:432",
+              "bodyDisplayVersion": "article:432",
+              "bodyAiReviewVersion": "article:432",
+              "tableDisplayVersion": "article:432",
+              "tableAiReviewVersion": "article:432",
+              "abstractDisplayVersion": "article:432",
+              "abstractAiReviewVersion": "article:432"
+            }
+          ],
+          "actualRetrieval": "ResearchHub-fixed-article-PG"
+        }
+      ],
+      "articleEvidence": {
+        "source": {
+          "doi": "10.3389/fendo.2026.1893429",
+          "index": 1,
+          "title": "Acupuncture for ovulation induction in polycystic ovary syndrome: study protocol for a multicenter, randomized, sham-controlled trial",
+          "rawSha256": "e802214e3e868b3f2800e3d1bd10c2987fcfc21c50672236ab341a5450ab7353",
+          "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13485508/",
+          "sourceName": "PubMed Central",
+          "pmcRecordId": "pmc-PMC13485508",
+          "snippetHash": "2521fb12f0ded9079bac85a599a8835d6dc15751b12f09c569d30632b2be4fd2",
+          "snippetField": "title",
+          "reviewVersion": "article:432",
+          "snippetOffset": 0,
+          "articleVersion": "PMC13485508.1",
+          "aiReviewVersion": "article:432",
+          "bodyDisplayVersion": "article:432",
+          "bodyAiReviewVersion": "article:432",
+          "tableDisplayVersion": "article:432",
+          "tableAiReviewVersion": "article:432",
+          "abstractDisplayVersion": "article:432",
+          "abstractAiReviewVersion": "article:432"
+        },
+        "binding": {
+          "recordId": "pmc-PMC13485508",
+          "rawSha256": "e802214e3e868b3f2800e3d1bd10c2987fcfc21c50672236ab341a5450ab7353",
+          "reviewVersion": "article:432",
+          "articleVersion": "PMC13485508.1"
+        },
+        "coverage": {
+          "fields": [
+            "abstract",
+            "body",
+            "table"
+          ],
+          "notice": "\u57fa\u4e8e\u9488\u5bf9\u672c\u6b21\u95ee\u9898\u9009\u53d6\u7684\u539f\u6587\u8bc1\u636e\uff0c\u975e\u5168\u6587\u9010\u5b57\u5ba1\u9605",
+          "locator": "jats-and-field-offset",
+          "mapping": {
+            "total": 48,
+            "matched": 48,
+            "failedAnchors": []
+          },
+          "sections": {
+            "methods": "Statistical analysis",
+            "results": null,
+            "discussion": "Discussion"
+          },
+          "selection": {
+            "intent": "overview",
+            "question": "\u89e3\u8bfb\u672c\u7bc7\u91cd\u70b9\u7ed3\u8bba",
+            "questionHash": "46b45ddf96e353bb58e8ce3f3caec0578b86041b14e3e931aa27c25e9bb8e97d"
+          },
+          "characters": 3326
+        },
+        "packHash": "c0f79c283bc12b7f5bee35549581924874decefcf5f78e41c6e9a996abcc320f",
+        "fragments": [
+          {
+            "id": "fragment-1",
+            "role": "abstract",
+            "text": "Methods and analysis This is a prospective, multicenter, randomized, sham-controlled trial. A total of 156 participants with PCOS will be randomly assigned at a 1:1 ratio to receive either manual acupuncture (MA) or sham acupuncture (SA). Eligible participants present with spontaneous menstrual cycles lasting 35\u201360 days and a body mass index (BMI) below 28.0 kg/m\u00b2, and this trial targets a subgroup of patients with mild-to-moderate ovulatory dysfunction. The intervention lasts 12 weeks and comprises 36 treatment sessions (three sessions weekly), after which participants will enter a 12-week follow-up phase. The primary outcome is the cycle ovulation rate (COR) at Week 12, verified via transvaginal ultrasound. Secondary outcomes include menstrual cycle characteristics, reproductive hormone profile, metabolic parameters, anthropometric measures, quality of life, anxiety and depression, patient global impression of change, and safety outcomes. Intention-to-treat analysis will be performed, and a p-value <0.05 (two-sided) will be defined as the threshold for statistical significance.",
+            "field": "abstract",
+            "length": 1096,
+            "offset": 621,
+            "locator": {
+              "kind": "field-offset"
+            },
+            "complete": true,
+            "textHash": "58c2b158e4e814d1b082d3d688fe84c7f24fdc611e1de901802c3e98e7dabb55"
+          },
+          {
+            "id": "fragment-2",
+            "role": "methods",
+            "text": "To assess the sustainability of the treatment effect, the COR at Week 12 and Week 24 will be analyzed together using a linear mixed-effects model for repeated measures, including group, time point (Week 12, Week 24), and group-by-time interaction as fixed effects, with study center and participant as random effects ( 36 ).",
+            "field": "body",
+            "length": 324,
+            "offset": 25545,
+            "locator": {
+              "kind": "jats",
+              "anchor": "part-69",
+              "section": "Statistical analysis"
+            },
+            "complete": true,
+            "textHash": "4fce60281509549786e3a5524d73e40ef97e88a9034a23ac2413944f089159f8"
+          },
+          {
+            "id": "fragment-3",
+            "role": "discussion",
+            "text": "This protocol details a prospective, multicenter, randomized, sham-controlled trial designed to evaluate the efficacy of manual acupuncture for improving ovulation in a precisely defined subgroup of women with polycystic ovary syndrome (PCOS). Adhering to international guidelines (CONSORT, STRICTA, SPIRIT), the trial addresses key methodological limitations of previous studies through a credible sham control, central randomization, stringent blinding, and a pre-registered, objectively defined primary endpoint (ultrasound-confirmed ovulation). The sample size (156 participants) is adequately powered to detect a clinically meaningful difference in cycle ovulation rate between groups. A central and innovative design feature is the strategic refinement of the study population via stringent criteria. This approach aims to reduce confounding from clinical heterogeneity, thereby providing a clearer test of the intervention\u2019s specific efficacy and enhancing the interpretability of the treatment effect.",
+            "field": "body",
+            "length": 1009,
+            "offset": 26425,
+            "locator": {
+              "kind": "jats",
+              "anchor": "part-72",
+              "section": "Discussion"
+            },
+            "complete": true,
+            "textHash": "15195ac5d7bb08606532197734ca3e860bcecbd66dfbe961c1349f899141dec2"
+          },
+          {
+            "id": "fragment-4",
+            "role": "table",
+            "text": "[\"Enrollment\"]",
+            "field": "table",
+            "length": 14,
+            "offset": 136,
+            "locator": {
+              "kind": "table",
+              "caption": "Schedule of enrollment, interventions, and assessments.",
+              "columns": [
+                [
+                  "Study period",
+                  "Screening",
+                  "Baseline (Week 0)",
+                  "Intervention (Weeks 1-12)",
+                  "Post-treatment (Week 12)",
+                  "Follow-up (Week 24)"
+                ]
+              ],
+              "tableId": null,
+              "footnote": "BMI, body mass index; FAI, free androgen index; FSH, follicle-stimulating hormone; HC, hip circumference; LH, luteinizing hormone; PCOSQ, Polycystic Ovary Syndrome Quality of Life Questionnaire; PGIC, Patient Global Impression of Change; SAS, Self-Rating Anxiety Scale; SDS, Self-Rating Depression Scale; WC, waist circumference; WHR, waist-to-hip ratio. *At Screening, participants recall their menstrual patterns over the prior 12 months to confirm eligibility (cycle length consistently between 35 and 60 days). At Baseline (Week 0), a paper calendar is provided for prospective daily recording thereafter.",
+              "rowIndex": 1,
+              "rowsTotal": 19
+            },
+            "complete": true,
+            "textHash": "603e5c554e3283d24a291500820ec66659d96419ce9835edcd12a02f6e7e1814"
+          },
+          {
+            "id": "fragment-5",
+            "role": "table",
+            "text": "[\"Eligibility Screening\",\"X\",\"\",\"\",\"\",\"\"]",
+            "field": "table",
+            "length": 41,
+            "offset": 151,
+            "locator": {
+              "kind": "table",
+              "caption": "Schedule of enrollment, interventions, and assessments.",
+              "columns": [
+                [
+                  "Study period",
+                  "Screening",
+                  "Baseline (Week 0)",
+                  "Intervention (Weeks 1-12)",
+                  "Post-treatment (Week 12)",
+                  "Follow-up (Week 24)"
+                ]
+              ],
+              "tableId": null,
+              "footnote": "BMI, body mass index; FAI, free androgen index; FSH, follicle-stimulating hormone; HC, hip circumference; LH, luteinizing hormone; PCOSQ, Polycystic Ovary Syndrome Quality of Life Questionnaire; PGIC, Patient Global Impression of Change; SAS, Self-Rating Anxiety Scale; SDS, Self-Rating Depression Scale; WC, waist circumference; WHR, waist-to-hip ratio. *At Screening, participants recall their menstrual patterns over the prior 12 months to confirm eligibility (cycle length consistently between 35 and 60 days). At Baseline (Week 0), a paper calendar is provided for prospective daily recording thereafter.",
+              "rowIndex": 2,
+              "rowsTotal": 19
+            },
+            "complete": true,
+            "textHash": "093d41656d1646c95e7a15b1311ec4bce31951666629b5a403ce40b9ffb79eb8"
+          },
+          {
+            "id": "fragment-6",
+            "role": "table",
+            "text": "[\"A. Core prescription (fixed, alternated by session)\"]",
+            "field": "table",
+            "length": 55,
+            "offset": 2292,
+            "locator": {
+              "kind": "table",
+              "caption": "Intervention protocol for MA group.",
+              "columns": [
+                [
+                  "Group & component",
+                  "Acupoint name (code)",
+                  "Location (based on WHO standard)",
+                  "Needling details"
+                ]
+              ],
+              "tableId": null,
+              "footnote": "",
+              "rowIndex": 1,
+              "rowsTotal": 21
+            },
+            "complete": true,
+            "textHash": "bc806fb0deee8a02cd4e3ae2f1c2d2e4ba50c4875a5e375e7522c29c4ad9ef37"
+          },
+          {
+            "id": "fragment-7",
+            "role": "table",
+            "text": "[\"Set A (Supine)\",\"Zhongwan (CV12)\",\"On the anterior midline, 4 cun superior to the umbilicus.\",\"Perpendicular insertion, 0.5\u20131.0 cun.\"]",
+            "field": "table",
+            "length": 136,
+            "offset": 2348,
+            "locator": {
+              "kind": "table",
+              "caption": "Intervention protocol for MA group.",
+              "columns": [
+                [
+                  "Group & component",
+                  "Acupoint name (code)",
+                  "Location (based on WHO standard)",
+                  "Needling details"
+                ]
+              ],
+              "tableId": null,
+              "footnote": "",
+              "rowIndex": 2,
+              "rowsTotal": 21
+            },
+            "complete": true,
+            "textHash": "8932114879ebe8c43e3ab9444938869996e6cb090d23b6df5ea99dd7a13ea741"
+          },
+          {
+            "id": "fragment-8",
+            "role": "table",
+            "text": "[\"Set A (Supine)\",\"NA-1\",\"1.0 cun lateral to the left of CV12.\",\"Needle: \u03a60.25\u00d725 mm sterile needle. Depth: Superficial insertion of 2\u20133 mm.\"]",
+            "field": "table",
+            "length": 142,
+            "offset": 5752,
+            "locator": {
+              "kind": "table",
+              "caption": "Intervention protocol for SA group.",
+              "columns": [
+                [
+                  "Component",
+                  "Acupoint / sham point name",
+                  "Location",
+                  "Needling details"
+                ]
+              ],
+              "tableId": null,
+              "footnote": "",
+              "rowIndex": 1,
+              "rowsTotal": 10
+            },
+            "complete": true,
+            "textHash": "67a02b21b77c47d46b5fe8e770a31e96037061dd82e38e92bcd051970aac29cd"
+          },
+          {
+            "id": "fragment-9",
+            "role": "table",
+            "text": "[\"\",\"NA-2\",\"1.0 cun lateral to KI16.\",\"Same as above.\"]",
+            "field": "table",
+            "length": 55,
+            "offset": 5895,
+            "locator": {
+              "kind": "table",
+              "caption": "Intervention protocol for SA group.",
+              "columns": [
+                [
+                  "Component",
+                  "Acupoint / sham point name",
+                  "Location",
+                  "Needling details"
+                ]
+              ],
+              "tableId": null,
+              "footnote": "",
+              "rowIndex": 2,
+              "rowsTotal": 10
+            },
+            "complete": true,
+            "textHash": "787e0185d2d8d43093f6df6c0e31c1624c04177fcd6117ad2271f1bc40869241"
+          },
+          {
+            "id": "fragment-10",
+            "role": "methods",
+            "text": "Non-acupoint shallow needling was selected as the sham control to provide a credible blinding experience without specialized devices, while minimizing specific therapeutic effects by avoiding de qi and deep insertion. To minimize unblinding risk, the insertion depth (2\u20133 mm) and needle type were standardized across all sham sessions. All participants are informed that \u201cacupuncture sensations may vary from person to person\u201d to reduce expectation bias.",
+            "field": "body",
+            "length": 454,
+            "offset": 13922,
+            "locator": {
+              "kind": "jats",
+              "anchor": "part-40",
+              "section": "Sham acupuncture group"
+            },
+            "complete": true,
+            "textHash": "5a80d742b030455ce7be24f4637f71e63593653df931ed23a1e7cbc00eb14668"
+          }
+        ],
+        "omissions": [
+          "image-pixels",
+          "supplement-content",
+          "unselected-text",
+          "results-not-selected",
+          "limitations-not-selected"
+        ],
+        "policyVersion": "rh-article-evidence-v4"
+      },
+      "articleModelInput": {
+        "schema": "rh-article-response-input.v11",
+        "packHash": "c0f79c283bc12b7f5bee35549581924874decefcf5f78e41c6e9a996abcc320f",
+        "fragments": [
+          {
+            "id": "fragment-1",
+            "textHash": "58c2b158e4e814d1b082d3d688fe84c7f24fdc611e1de901802c3e98e7dabb55"
+          },
+          {
+            "id": "fragment-2",
+            "textHash": "4fce60281509549786e3a5524d73e40ef97e88a9034a23ac2413944f089159f8"
+          },
+          {
+            "id": "fragment-3",
+            "textHash": "15195ac5d7bb08606532197734ca3e860bcecbd66dfbe961c1349f899141dec2"
+          },
+          {
+            "id": "fragment-4",
+            "textHash": "603e5c554e3283d24a291500820ec66659d96419ce9835edcd12a02f6e7e1814"
+          },
+          {
+            "id": "fragment-5",
+            "textHash": "093d41656d1646c95e7a15b1311ec4bce31951666629b5a403ce40b9ffb79eb8"
+          },
+          {
+            "id": "fragment-6",
+            "textHash": "bc806fb0deee8a02cd4e3ae2f1c2d2e4ba50c4875a5e375e7522c29c4ad9ef37"
+          },
+          {
+            "id": "fragment-7",
+            "textHash": "8932114879ebe8c43e3ab9444938869996e6cb090d23b6df5ea99dd7a13ea741"
+          },
+          {
+            "id": "fragment-8",
+            "textHash": "67a02b21b77c47d46b5fe8e770a31e96037061dd82e38e92bcd051970aac29cd"
+          },
+          {
+            "id": "fragment-9",
+            "textHash": "787e0185d2d8d43093f6df6c0e31c1624c04177fcd6117ad2271f1bc40869241"
+          },
+          {
+            "id": "fragment-10",
+            "textHash": "5a80d742b030455ce7be24f4637f71e63593653df931ed23a1e7cbc00eb14668"
+          }
+        ],
+        "messagesHash": "e8465f26985927f667dd410e619fd603d004742ff61fb59df17c301d42188265",
+        "questionHash": "46b45ddf96e353bb58e8ce3f3caec0578b86041b14e3e931aa27c25e9bb8e97d",
+        "policyVersion": "rh-article-evidence-v4",
+        "numericFactsHash": "1087f75dbb5c5c3386ed19e1ecb2031a667a195d5547e54414959417a704503d",
+        "numericPolicyVersion": "rh-article-numeric-evidence.v1",
+        "responsePolicyVersion": "rh-article-response.v11"
+      },
+      "articleNumericEvidence": [
+        {
+          "id": "numeric-8b90a2f4ef94694545b473ab",
+          "text": "Methods and analysis This is a prospective, multicenter, randomized, sham-controlled trial. A total of 156 participants with PCOS will be randomly assigned at a 1:1 ratio to receive either manual acupuncture (MA) or sham acupuncture (SA). Eligible participants present with spontaneous menstrual cycles lasting 35\u201360 days and a body mass index (BMI) below 28.0 kg/m\u00b2, and this trial targets a subgroup of patients with mild-to-moderate ovulatory dysfunction. The intervention lasts 12 weeks and comprises 36 treatment sessions (three sessions weekly), after which participants will enter a 12-week follow-up phase. The primary outcome is the cycle ovulation rate (COR) at Week 12, verified via transvaginal ultrasound. Secondary outcomes include menstrual cycle characteristics, reproductive hormone profile, metabolic parameters, anthropometric measures, quality of life, anxiety and depression, patient global impression of change, and safety outcomes. Intention-to-treat analysis will be performed, and a p-value <0.05 (two-sided) will be defined as the threshold for statistical significance.",
+          "field": "abstract",
+          "length": 1096,
+          "offset": 621,
+          "binding": {
+            "recordId": "pmc-PMC13485508",
+            "rawSha256": "e802214e3e868b3f2800e3d1bd10c2987fcfc21c50672236ab341a5450ab7353",
+            "reviewVersion": "article:432",
+            "articleVersion": "PMC13485508.1"
+          },
+          "packHash": "c0f79c283bc12b7f5bee35549581924874decefcf5f78e41c6e9a996abcc320f",
+          "textHash": "58c2b158e4e814d1b082d3d688fe84c7f24fdc611e1de901802c3e98e7dabb55",
+          "fragmentId": "fragment-1",
+          "policyVersion": "rh-article-numeric-evidence.v1"
+        },
+        {
+          "id": "numeric-fe6ff44687e9f9260042140b",
+          "text": "To assess the sustainability of the treatment effect, the COR at Week 12 and Week 24 will be analyzed together using a linear mixed-effects model for repeated measures, including group, time point (Week 12, Week 24), and group-by-time interaction as fixed effects, with study center and participant as random effects ( 36 ).",
+          "field": "body",
+          "length": 324,
+          "offset": 25545,
+          "binding": {
+            "recordId": "pmc-PMC13485508",
+            "rawSha256": "e802214e3e868b3f2800e3d1bd10c2987fcfc21c50672236ab341a5450ab7353",
+            "reviewVersion": "article:432",
+            "articleVersion": "PMC13485508.1"
+          },
+          "packHash": "c0f79c283bc12b7f5bee35549581924874decefcf5f78e41c6e9a996abcc320f",
+          "textHash": "4fce60281509549786e3a5524d73e40ef97e88a9034a23ac2413944f089159f8",
+          "fragmentId": "fragment-2",
+          "policyVersion": "rh-article-numeric-evidence.v1"
+        }
+      ],
+      "articleResponseValidation": {
+        "schema": "rh-article-response.v11",
+        "delivery": {
+          "status": "partial",
+          "withheld": []
+        },
+        "packHash": "c0f79c283bc12b7f5bee35549581924874decefcf5f78e41c6e9a996abcc320f",
+        "response": {
+          "relevance": {
+            "kind": "hypothesis",
+            "text": "AI\u79d1\u7814\u5efa\u8bae\uff1a\u540e\u7eed\u5e94\u6838\u67e5\u4e3b\u8981\u7ed3\u5c40\u7684\u5b8c\u6574\u5b9a\u4e49\u3001\u7f3a\u5931\u6570\u636e\u5904\u7406\u548c\u76f2\u6cd5\u8bc4\u4f30\u7ec6\u8282\uff1b\u5f85\u8bd5\u9a8c\u5b8c\u6210\u540e\uff0c\u7ed3\u5408\u6548\u5e94\u91cf\u3001\u7f6e\u4fe1\u533a\u95f4\u548c\u5b89\u5168\u6027\u6570\u636e\u5224\u65ad\u624b\u52a8\u9488\u523a\u7684\u4e34\u5e8a\u4ef7\u503c\u3002",
+            "fragmentIds": [
+              "fragment-1",
+              "fragment-2",
+              "fragment-3"
+            ],
+            "numericFactIds": []
+          },
+          "limitations": {
+            "kind": "interpretation",
+            "text": "\u4f5c\u8005\u62a5\u544a\u8be5\u65b9\u6848\u901a\u8fc7\u53ef\u4fe1\u5047\u9488\u5bf9\u7167\u3001\u4e2d\u592e\u968f\u673a\u3001\u4e25\u683c\u76f2\u6cd5\u548c\u9884\u5148\u6ce8\u518c\u7684\u5ba2\u89c2\u7ec8\u70b9\uff0c\u89e3\u51b3\u65e2\u5f80\u7814\u7a76\u7684\u65b9\u6cd5\u5b66\u5c40\u9650\u3002AI\u65b9\u6cd5\u5b66\u5224\u65ad\uff1a\u6240\u9009\u8bc1\u636e\u672a\u5305\u542b\u5b9e\u9645\u7ed3\u679c\u6570\u636e\uff0c\u65e0\u6cd5\u8bc4\u4ef7\u6548\u5e94\u5927\u5c0f\u6216\u4e34\u5e8a\u91cd\u8981\u6027\uff1b\u6837\u672c\u91cf\u662f\u5426\u8db3\u591f\u9700\u7ed3\u5408\u6700\u7ec8\u5206\u6790\u786e\u8ba4\u3002",
+            "fragmentIds": [
+              "fragment-3"
+            ],
+            "numericFactIds": [
+              "numeric-ab3a7668cf610b5ba841039a"
+            ],
+            "sourceComparison": {
+              "pairs": [],
+              "status": "not_identified",
+              "checkedFragmentIds": [
+                "fragment-1",
+                "fragment-3"
+              ]
+            }
+          },
+          "observations": {
+            "kind": "interpretation",
+            "text": "\u8ba1\u5212\u91c7\u7528\u91cd\u590d\u6d4b\u91cf\u7ebf\u6027\u6df7\u5408\u6548\u5e94\u6a21\u578b\uff0c\u5c06\u7ec4\u522b\u3001\u65f6\u95f4\u70b9\u53ca\u5176\u4ea4\u4e92\u4f5c\u7528\u4f5c\u4e3a\u56fa\u5b9a\u6548\u5e94\uff0c\u7814\u7a76\u4e2d\u5fc3\u548c\u53d7\u8bd5\u8005\u4f5c\u4e3a\u968f\u673a\u6548\u5e94\uff0c\u4ee5\u8bc4\u4f30\u6cbb\u7597\u6548\u679c\u7684\u6301\u7eed\u6027\u3002\u8be5\u65b9\u6848\u901a\u8fc7\u4e25\u683c\u7eb3\u6392\u3001\u53ef\u4fe1\u5047\u9488\u5bf9\u7167\u3001\u4e2d\u592e\u968f\u673a\u548c\u76f2\u6cd5\u8bbe\u8ba1\uff0c\u65e8\u5728\u51cf\u5c11\u4e34\u5e8a\u5f02\u8d28\u6027\uff0c\u63d0\u9ad8\u5e72\u9884\u7279\u5f02\u6027\u7597\u6548\u7684\u89e3\u91ca\u529b\u3002",
+            "fragmentIds": [
+              "fragment-2",
+              "fragment-3"
+            ],
+            "numericFactIds": [
+              "numeric-fe6ff44687e9f9260042140b"
+            ]
+          },
+          "researchType": {
+            "kind": "interpretation",
+            "text": "\u672c\u7bc7\u4e3a\u524d\u77bb\u6027\u3001\u591a\u4e2d\u5fc3\u3001\u968f\u673a\u3001\u5047\u9488\u5bf9\u7167\u8bd5\u9a8c\u65b9\u6848\uff0c\u6bd4\u8f83\u624b\u52a8\u9488\u523a\u4e0e\u5047\u9488\u523a\u5bf9\u591a\u56ca\u5375\u5de2\u7efc\u5408\u5f81\u7279\u5b9a\u4e9a\u7ec4\u6392\u5375\u7684\u7597\u6548\u3002\u4e3b\u8981\u7ed3\u5c40\u4e3a\u7b2c12\u5468\u7ecf\u9634\u9053\u8d85\u58f0\u786e\u8ba4\u7684\u5468\u671f\u6392\u5375\u7387\u3002",
+            "fragmentIds": [
+              "fragment-1",
+              "fragment-3"
+            ],
+            "numericFactIds": [
+              "numeric-8b90a2f4ef94694545b473ab"
+            ]
+          }
+        },
+        "sections": [
+          {
+            "key": "researchType",
+            "action": "annotated",
+            "checks": [],
+            "issues": [
+              {
+                "code": "NUMBER_UNVERIFIED"
+              }
+            ]
+          },
+          {
+            "key": "observations",
+            "action": "continue",
+            "checks": [],
+            "issues": []
+          },
+          {
+            "key": "limitations",
+            "action": "continue",
+            "checks": [],
+            "issues": [
+              {
+                "code": "NUMERIC_REFERENCE_LIMITED"
+              }
+            ]
+          },
+          {
+            "key": "relevance",
+            "action": "continue",
+            "checks": [],
+            "issues": []
+          }
+        ],
+        "textHash": "8147c40fd19ea72096a3e41d3267d2ceefec22308ff09596947fb2f60f529923",
+        "packTextHash": "db8a61bd991ea66cd2a72e277b5bd67bc9c6c8bcc24c74bafdf6d36493583e5c",
+        "sourceReview": {
+          "items": [
+            {
+              "id": "review-efc484acfda932f586ecb661",
+              "kind": "planned-primary-outcome",
+              "text": "\u8ba1\u5212\u7684\u4e3b\u8981\u7ed3\u5c40\u4e3a cycle ovulation rate (COR)\uff0c\u901a\u8fc7 transvaginal ultrasound \u786e\u8ba4\uff1b\u65f6\u70b9\u4e0e\u5b8c\u6574\u5b9a\u4e49\u8bf7\u6838\u5bf9\u539f\u6587\u3002",
+              "state": "source-fact",
+              "sources": [
+                {
+                  "field": "abstract",
+                  "quote": "The primary outcome is the cycle ovulation rate (COR) at Week 12, verified via transvaginal ultrasound.",
+                  "locator": {
+                    "kind": "field-offset"
+                  },
+                  "textHash": "8ccf853c337979bfd36f6401fd09c4680e9330fedcef416cb1c10d0ab8c2aea3",
+                  "fragmentId": "fragment-1",
+                  "fieldOffset": 1236,
+                  "fragmentOffset": 615
+                }
+              ]
+            },
+            {
+              "id": "review-39067c5b116003cdf1885ef1",
+              "kind": "planned-mixed-model",
+              "text": "\u8ba1\u5212\u91c7\u7528\u91cd\u590d\u6d4b\u91cf\u7ebf\u6027\u6df7\u5408\u6548\u5e94\u6a21\u578b\uff1a\u7ec4\u522b\u3001\u65f6\u95f4\u70b9\u53ca\u5176\u4ea4\u4e92\u4f5c\u7528\u4e3a\u56fa\u5b9a\u6548\u5e94\uff0c\u7814\u7a76\u4e2d\u5fc3\u548c\u53d7\u8bd5\u8005\u4e3a\u968f\u673a\u6548\u5e94\u3002\u5177\u4f53\u65f6\u70b9\u4e0e\u5b8c\u6574\u5b9a\u4e49\u8bf7\u6838\u5bf9\u539f\u6587\uff1b\u8fd9\u662f\u8ba1\u5212\u7684\u5206\u6790\u65b9\u6cd5\uff0c\u4e0d\u4ee3\u8868\u7597\u6548\u5df2\u5f97\u5230\u9a8c\u8bc1\u3002",
+              "state": "source-fact",
+              "sources": [
+                {
+                  "field": "body",
+                  "quote": "To assess the sustainability of the treatment effect, the COR at Week 12 and Week 24 will be analyzed together using a linear mixed-effects model for repeated measures, including group, time point (Week 12, Week 24), and group-by-time interaction as fixed effects, with study center and participant as random effects ( 36 ).",
+                  "locator": {
+                    "kind": "jats",
+                    "anchor": "part-69",
+                    "section": "Statistical analysis"
+                  },
+                  "textHash": "4fce60281509549786e3a5524d73e40ef97e88a9034a23ac2413944f089159f8",
+                  "fragmentId": "fragment-2",
+                  "fieldOffset": 25545,
+                  "fragmentOffset": 0
+                }
+              ]
+            }
+          ],
+          "scope": "selected-complete-source-sentences",
+          "schema": "rh-article-source-review.v1",
+          "packHash": "c0f79c283bc12b7f5bee35549581924874decefcf5f78e41c6e9a996abcc320f",
+          "truncated": false
+        },
+        "sourceComparison": {
+          "pairs": [],
+          "scope": "selected-interventions-and-comparators",
+          "status": "not_identified",
+          "checkedFragmentIds": [
+            "fragment-1",
+            "fragment-3"
+          ],
+          "semanticVerification": "researcher-review-required"
+        }
+      },
+      "articleSkillExecution": {
+        "schema": "hub-article-skill.v1",
+        "skill": {
+          "scope": "fixed-article",
+          "skill": {
+            "id": "hub-skill-4ebdd8705899ad8356500f1ba2f8ba2c",
+            "key": "doubao-medical-literature-interpretation",
+            "version": 1,
+            "sourceHash": "3b1c1d16d77f3306abd56ecc96b4f6357e48082f4a3d1fe061dd5c0d9c0420d6"
+          },
+          "schema": "hub-medical-router.v1",
+          "adapter": "existing-fixed-article",
+          "runtime": "existing-hub-kb-adapter",
+          "snapshotHash": "cee13b9e74db9fd1a7341e0a990788206cbacab56438ec3d9bb6f8f499fb2e99"
+        },
+        "instructionHash": "08f59022aba7e368c52423339c69c0985e66dd9a5796573a7dd171823de72186",
+        "tool": "hub_article_evidence",
+        "packHash": "c0f79c283bc12b7f5bee35549581924874decefcf5f78e41c6e9a996abcc320f",
+        "selection": {
+          "intent": "overview",
+          "question": "\u89e3\u8bfb\u672c\u7bc7\u91cd\u70b9\u7ed3\u8bba",
+          "questionHash": "46b45ddf96e353bb58e8ce3f3caec0578b86041b14e3e931aa27c25e9bb8e97d"
+        },
+        "runtimeEvidence": {
+          "runtime": "hub-opencode",
+          "version": "2.4.3",
+          "completionMode": "persisted-final",
+          "providerCalls": 1,
+          "promptHash": "e1ff32c68681cb1108bf3abea9f47df314f52b53cb8a7a4d351f607de50aa980",
+          "responseHash": "0e26ce0e9cfebb3af3061884a0093b618a53da3eca90bbee6a6db8ac283fefb8"
+        }
+      }
+    }
+  },
+  "reservation": {
+    "status": "settled",
+    "reservedTokens": "12288",
+    "actualTokens": "8506",
+    "usedMock": false,
+    "settledAt": "2026-12-02T12:20:53.524Z"
+  },
+  "events": [
+    {
+      "action": "hub.token.attempt.started",
+      "at": "2026-12-02T12:20:42.715Z",
+      "model": "deepseek-v4-pro"
+    },
+    {
+      "action": "hub.token.attempt.completed",
+      "at": "2026-12-02T12:20:51.629Z",
+      "model": "deepseek-v4-pro",
+      "httpStatus": 200,
+      "usage": {
+        "totalTokens": 8506,
+        "promptTokens": 8009,
+        "completionTokens": 497
+      }
+    },
+    {
+      "action": "hub.token.execution.sealed",
+      "at": "2026-12-02T12:20:53.523Z"
+    }
+  ],
+  "usage": [
+    {
+      "model": "deepseek-v4-pro",
+      "promptTokens": 8009,
+      "completionTokens": 497,
+      "totalTokens": 8506,
+      "callCount": 1,
+      "costEstimate": "0.018631",
+      "usedMock": false
+    }
+  ]
+}

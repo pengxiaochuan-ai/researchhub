@@ -1,0 +1,61 @@
+{
+  "schema": "hub-article-incident-paid-proof.v1",
+  "approvedBy": "user-explicit-2026-12-02",
+  "failedTaskId": "cmx5zvdft0006qr07s7l4g8fs",
+  "recordId": "pmc-PMC13485508",
+  "articleVersion": "PMC13485508.1",
+  "reviewVersion": "article:432",
+  "actor": "same-account-as-failed-task",
+  "maxNewTasks": 1,
+  "maxActualRequests": 1,
+  "maxMicroCny": 500000,
+  "noAutomaticRetry": true,
+  "noTopup": true,
+  "priorLedgerSha256": "b424d04d58485a5d93e83656e3dafb753789d80aa237d9199d6afd5e8f458a4a",
+  "pricing": {
+    "source": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+    "model": "deepseek-v4-pro",
+    "inputCacheMissMicroCnyPerToken": 9,
+    "outputMicroCnyPerToken": 27,
+    "checkedAt": "2026-12-02T12:07:14.431186+00:00",
+    "validUntil": "2026-12-02T13:07:14.431186+00:00"
+  },
+  "createdTasks": [
+    {
+      "id": "cmx63gfap0003oc07s870ow7h",
+      "requestKey": "hub-command-298f7f79-d50f-49cc-8ad0-b6a68ede0e57",
+      "url": "https://hub.pengxc.com/pages/ai01/?articleId=pmc-PMC13485508&requestKey=hub-command-298f7f79-d50f-49cc-8ad0-b6a68ede0e57&inputHash=b773053687954b05be1671ee5a8dc8e267dd08b6ad37f5e9d5a87879e13cbe82",
+      "acknowledgedAt": "2026-12-02T12:21:02.910Z"
+    }
+  ],
+  "actualRequests": 1,
+  "conservativeMicroCny": 85500,
+  "pricingHistory": [
+    {
+      "source": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+      "model": "deepseek-v4-pro",
+      "inputCacheMissMicroCnyPerToken": 9,
+      "outputMicroCnyPerToken": 27,
+      "checkedAt": "2026-12-02T11:09:11.126435+00:00",
+      "validUntil": "2026-12-02T12:09:11.126435+00:00"
+    }
+  ],
+  "priorLedgerPath": "docs/testing/evidence/article-capability-diagnosis-20261201/fee-ledger.json",
+  "preflightSourceGit": "60b7a202dddb9e92e2014ec4e3c44c24700c5f31",
+  "preflightVerifiedAt": "2026-12-02T12:18:56.675413+00:00",
+  "newTaskSlotsReserved": 1,
+  "submitIntentAt": "2026-12-02T12:20:28.761Z",
+  "conservativePendingMicroCny": 0,
+  "providerUsage": {
+    "model": "deepseek-v4-pro",
+    "promptTokens": 8009,
+    "completionTokens": 497,
+    "totalTokens": 8506,
+    "callCount": 1,
+    "costEstimate": "0.018631",
+    "usedMock": false
+  },
+  "settlementStatus": "settled",
+  "proofRun": 46881664232,
+  "deliveryStatus": "partial"
+}

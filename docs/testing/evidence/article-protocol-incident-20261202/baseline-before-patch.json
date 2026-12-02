@@ -1,0 +1,32 @@
+{
+  "schema": "hub-incident-release-baseline.v1",
+  "tag": "hub-runtime-a54dc7fb-46874722715001",
+  "manifestSha256": "3314c23ea1f33fcdefc59c0568727bc50e9fed17c380b51e1d41216b299f8833",
+  "releaseGit": "a54dc7fb710da583bd52cf34be0c0b419afc6642",
+  "components": {
+    "frontend": {
+      "sourceGit": "a54dc7fb710da583bd52cf34be0c0b419afc6642",
+      "built": true,
+      "reusedFrom": null
+    },
+    "backend": {
+      "sourceGit": "a54dc7fb710da583bd52cf34be0c0b419afc6642",
+      "built": true,
+      "reusedFrom": null
+    }
+  },
+  "ownedApi": {
+    "sourceGit": "a54dc7fb710da583bd52cf34be0c0b419afc6642",
+    "coreDigest": "5ae81a684c60472a31a71bdfbde1f2b7b22f2ac7b5f7132ca278d51ded6f7222",
+    "counters": {
+      "memory.oom_control": "oom_kill_disable 0\nunder_oom 0\noom_kill 0",
+      "memory.max_usage_in_bytes": "508399616"
+    }
+  },
+  "memoryLimit": 805306368,
+  "mainProcessOOMKilled": false,
+  "restartCount": 0,
+  "writes": 0,
+  "modelCalls": 0,
+  "credentialsPrinted": false
+}
