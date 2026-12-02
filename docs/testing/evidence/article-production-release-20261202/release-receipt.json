@@ -1,0 +1,25 @@
+{
+  "schema": "hub-article-production-release.v1",
+  "releasedAt": "2026-12-02T15:05:02+08:00",
+  "sourceGit": "13aa5bb767dadd5d96b5cf3b2ebc270fe27a2161",
+  "tag": "hub-runtime-13aa5bb7-46828484939001",
+  "manifestSha256": "a1cc3ff5cd6fa9530700cfacfced899d73ce2bd30541037e256d3e84aa997491",
+  "previousRelease": {
+    "tag": "hub-runtime-bddb640a-46660141322001",
+    "manifestSha256": "d81afeb8752dc7c59e79c305e71445c4b474f71e2f7f36821e78de80d7d1096e"
+  },
+  "workflow": {
+    "plan": 46827037267,
+    "rehearse": 46827385471,
+    "release": 46828484939,
+    "readiness": 46829994561
+  },
+  "finalized": true,
+  "oldServicesUnchanged": true,
+  "historicalTasksUnchanged": true,
+  "databaseMigrationExecuted": false,
+  "modelCalls": 0,
+  "feesAddedCny": 0,
+  "authenticatedBusinessBrowserTested": false,
+  "browserArtifactId": 15580115365
+}

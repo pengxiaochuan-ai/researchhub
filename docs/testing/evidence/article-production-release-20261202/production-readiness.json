@@ -1,0 +1,20 @@
+{
+  "schema": "hub-article-release-readiness.v1",
+  "sourceGit": "13aa5bb767dadd5d96b5cf3b2ebc270fe27a2161",
+  "database": "researchhub",
+  "executionProfile": "standard",
+  "paidAiEnabled": true,
+  "openCodeVersion": "2.4.3",
+  "binaryIntegrityVerified": true,
+  "allDefaultSkillsEquipped": false,
+  "medicalInterpretationEquipped": true,
+  "singleTenantDefaultMedicalAssignment": true,
+  "reviewed": true,
+  "currentSourceMatches": true,
+  "defaultSkillReadAuthorizationVerified": true,
+  "accountIdsPrinted": false,
+  "credentialsPrinted": false,
+  "readOnly": true,
+  "modelCalls": 0,
+  "writes": 0
+}

@@ -1,0 +1,60 @@
+{
+  "passed": true,
+  "checks": [
+    "login-form",
+    "anonymous-401",
+    "database-overview-200",
+    "domain-render",
+    "h01-public-catalog-count-matches-list",
+    "registration-and-confirmation-wired",
+    "password-reset-wired",
+    "invalid-registration-link-stops-before-password",
+    "invalid-reset-link-stops-before-password"
+  ],
+  "errors": [],
+  "requests": [
+    {
+      "path": "/api/auth/me",
+      "status": 401
+    },
+    {
+      "path": "/api/auth/me",
+      "status": 401
+    },
+    {
+      "path": "/api/hub-sources/external-documents",
+      "status": 200
+    },
+    {
+      "path": "/api/hubs/lingshu-xinyu/overview",
+      "status": 200
+    },
+    {
+      "path": "/api/public/hubs/lingshu-xinyu/academic-content",
+      "status": 200
+    },
+    {
+      "path": "/api/hubs/lingshu-xinyu/teams/map",
+      "status": 200
+    },
+    {
+      "path": "/api/hubs/lingshu-xinyu/public-activity",
+      "status": 200
+    },
+    {
+      "path": "/api/auth/me",
+      "status": 401
+    },
+    {
+      "path": "/api/account-access/registration-link-checks",
+      "status": 400
+    },
+    {
+      "path": "/api/account-access/password-reset-link-checks",
+      "status": 400
+    }
+  ],
+  "authenticatedLoginTested": false,
+  "modelsCalled": false,
+  "mailSent": false
+}

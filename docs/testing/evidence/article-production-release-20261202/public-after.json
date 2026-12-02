@@ -1,0 +1,10 @@
+{
+  "status": 200,
+  "hubKey": "lingshu-xinyu",
+  "samePublicPayload": false,
+  "sha256": "e16d22b45eb52507867a19c4bf419cd762f07990b601f70661344a8e62f90033",
+  "registryCount": 2,
+  "recordedAt": "2026-12-02T07:11:21.050299+00:00",
+  "onlyChangedField": "metricsCalculatedAt",
+  "sameBusinessPayload": true
+}

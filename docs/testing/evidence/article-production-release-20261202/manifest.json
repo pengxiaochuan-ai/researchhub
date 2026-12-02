@@ -1,0 +1,60 @@
+{
+  "schema": "article-release-evidence.v1",
+  "files": [
+    {
+      "path": "docs/testing/evidence/article-production-release-20261202/notion-sync.json",
+      "sha256": "4730ea0d6b995932c18d5d307d39e24c45423cc3eecb2451646de9df53e21e80"
+    },
+    {
+      "path": "docs/testing/evidence/article-production-release-20261202/playwright-domain.png",
+      "sha256": "7958d0f5551653c403b751f6dd4086335a41f51e818d6c58f141548a0660e5bb"
+    },
+    {
+      "path": "docs/testing/evidence/article-production-release-20261202/playwright-h01-publication-count.png",
+      "sha256": "9294cfa56e0933feb7f79bbee609d2efc9bdb12c469ecf54735ddda3c618c0b0"
+    },
+    {
+      "path": "docs/testing/evidence/article-production-release-20261202/playwright-login.png",
+      "sha256": "82768c56c92216738c20a588671ab6f043e2bf6197f29eb8acbfe27773747e3b"
+    },
+    {
+      "path": "docs/testing/evidence/article-production-release-20261202/playwright-password-reset-invalid.png",
+      "sha256": "bf27a7fd33acaa8400fff8a011dfc4b9b97ecb7274f1d5be0dee4e5168ceb117"
+    },
+    {
+      "path": "docs/testing/evidence/article-production-release-20261202/playwright-registration-link-invalid.png",
+      "sha256": "0b7f726a9d1e91152e02dc03bb557c79a26115fff10cdfa4ca25ee50bfc93e50"
+    },
+    {
+      "path": "docs/testing/evidence/article-production-release-20261202/playwright-registration.png",
+      "sha256": "82bf0717897707eb2a92657a3167fe2b68734d1ef0e904f988907d6796fc092a"
+    },
+    {
+      "path": "docs/testing/evidence/article-production-release-20261202/playwright-result.json",
+      "sha256": "cc4a85b393cda9bdba0707a8c02135b23bb7b237ed4be416724a99a087564806"
+    },
+    {
+      "path": "docs/testing/evidence/article-production-release-20261202/preflight.json",
+      "sha256": "a2cd26658ec9ec6d37305d87133d42bcc7a3cc6dfd217fe94e5307b6f214f3ed"
+    },
+    {
+      "path": "docs/testing/evidence/article-production-release-20261202/production-readiness.json",
+      "sha256": "eb91deb83203ffdedded247e14b4ccf900a5e67a6c210e84879cadb9bdc15832"
+    },
+    {
+      "path": "docs/testing/evidence/article-production-release-20261202/public-after.json",
+      "sha256": "ac543ef3df90b86332ecb632a885cf7be1505394162a0e8384902cf67f7716a1"
+    },
+    {
+      "path": "docs/testing/evidence/article-production-release-20261202/public-browser.webm",
+      "sha256": "b4b0c4b42a9bf0d97a4f8935d50b4a68652a127c5dfa49dfe2480ba8e1a8ed58"
+    },
+    {
+      "path": "docs/testing/evidence/article-production-release-20261202/release-receipt.json",
+      "sha256": "6d5ccae6784f5e50856d559698048a5c6e97295b428103362791e8caed642338"
+    }
+  ],
+  "nativeChromeEvidence": "retained locally only; browser chrome and personal tabs excluded from Git",
+  "modelCalls": 0,
+  "feesAddedCny": 0
+}

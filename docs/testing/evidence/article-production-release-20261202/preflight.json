@@ -1,0 +1,32 @@
+{
+  "schema": "article-production-admission.v1",
+  "base": "bddb640a9169820ad7e5be8f3a333db4bc8c6e8b",
+  "commit": "13aa5bb767dadd5d96b5cf3b2ebc270fe27a2161",
+  "branch": "codex/article-production-20261202",
+  "coreDigest": "5ae81a684c60472a31a71bdfbde1f2b7b22f2ac7b5f7132ca278d51ded6f7222",
+  "privateGuardsVerified": true,
+  "mailMode": "smtp-registration",
+  "realIndexUnchanged": true,
+  "targetedTests": 108,
+  "nativeGateLocal": 3,
+  "modelsCalled": 0,
+  "planRun": 46827037267,
+  "rehearseRun": 46827385471,
+  "productionApplied": false,
+  "linuxTests": {
+    "passed": 17,
+    "failed": 0,
+    "actualBinary": "OpenCode 2.4.3 Linux x64",
+    "network": "none",
+    "provider": "synthetic callback",
+    "realProviderCalls": 0
+  },
+  "rehearsePassed": true,
+  "rehearseCases": [
+    "broken-new-backend-template-restores-old-API-and-frontend",
+    "broken-new-frontend-restores-both-components",
+    "successful-real-paired-upgrade",
+    "exited-new-API-can-roll-back-the-whole-pair",
+    "sentinel-projects-and-six-real-PG-task-tables-unchanged"
+  ]
+}
