@@ -20,7 +20,15 @@ export class HubOpenCodeClient{
    const response=await fetch(`http://127.0.0.1:${this.port}${path}`,{method,headers:{authorization:'Basic '+Buffer.from('opencode:'+this.password).toString('base64'),'content-type':'application/json'},...(body!==undefined?{body:JSON.stringify(body)}:{}),signal:combined});
    if(!response.ok)throw Object.assign(Error('HUB_OPENCODE_REQUEST_FAILED'),{status:response.status,path});
    return response.status===204?null:await response.json();
-  }catch(error){if(signal?.aborted)throw cancelled();if(timeout.aborted)throw Object.assign(Error('HUB_OPENCODE_REQUEST_TIMEOUT'),{code:'OPENCODE_REQUEST_TIMEOUT',path});throw error;}
+  }catch(error){
+   if(signal?.aborted)throw cancelled();if(timeout.aborted)throw Object.assign(Error('HUB_OPENCODE_REQUEST_TIMEOUT'),{code:'OPENCODE_REQUEST_TIMEOUT',path});
+   if(error instanceof TypeError&&error.message==='fetch failed'){
+    const pathname=path.split('?')[0],operation=/^\/api\/(info|location|agent|mcp)$/.exec(pathname)?.[1]??/^\/api\/session(?:\/[^/]+)?(?:\/(prompt|message|interrupt))?$/.exec(pathname)?.[1]??(/^\/api\/session(?:\/[^/]+)?$/.test(pathname)?'session':'other');
+    const causeCode=['ECONNREFUSED','ECONNRESET','EPIPE','UND_ERR_SOCKET','UND_ERR_CONNECT_TIMEOUT','ETIMEDOUT'].includes(error.cause?.code)?error.cause.code:'NETWORK_ERROR';
+    throw Object.assign(new Error('HUB_OPENCODE_TRANSPORT_FAILED',{cause:error}),{code:'HUB_OPENCODE_TRANSPORT_FAILED',opencodeDiagnostic:{operation:method+'_'+operation,causeCode}});
+   }
+   throw error;
+  }
  }
  locationPath(path){return path+'?'+new URLSearchParams({'location[directory]':this.directory});}
  async getInfo(){return this.json('/api/info');}

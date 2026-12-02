@@ -1,0 +1,26 @@
+# 生产单篇方案解读失败排查 · 2026-12-02
+
+当前主线：用户报告PMC13485508.1／article:432，“解读本篇重点结论”，任务cmx5zvdft0006qr07s7l4g8fs失败。仅处理该执行故障、必要诊断和相同页面的失败反馈，不恢复其他历史计划，不放松来源／科学数值规则。
+
+## 已核事实
+
+生产源码13aa5bb；任务v11、v4证据、文章版本与Skill marker/route齐全，无助手回答。实际错误KNOWLEDGE_CHAT_FAILED／fetch failed。原生预留released，实际0 Token，无该预留的hub.token.attempt.started或usage；受控Provider派发必须先写started，因此本次尚未进入该派发阶段，不将队列attempts=1当成一次模型调用。未重跑、未对账改写、未新增费用。
+
+生产owned Hub API限额768MiB、0.75CPU、256PID、只读根文件系统、128MiB tmpfs；只读State.OOMKilled=true、memory.failcnt=1423，当前tmp仍有空间。尚需核对当前任务时间窗口的内核／cgroup证据，不能只凭fetch failed或当前空余空间判定具体根因。先前Linux17项门禁没有套生产资源约束；其成功不能替代完整生产进程内存预算验证。
+
+## 最小后续与验收
+
+1. 只读核对该owned容器、确切时间窗口及主机可用容量，不读取旧项目配置或启动生产测试Harness。
+2. 若确定资源因果，以同版本Linux内核和单次合成Provider做有界免费复现及单变量对照；只调整证据支持的必要配置，不创建云资源、改变旧服务或扩权。
+3. 为owned OpenCode连接中断保留安全的阶段／cause枚举；原文章页给出可理解的失败和恢复提示，旧任务、布局、来源和计费不变，不自动重试。
+4. 针对性测试、构建、同资源Linux验证、独立总评及真实浏览器／发布门禁。未取得新生产模型实际回答，不冒称业务验收通过。新增付费试跑另核准确授权，不自动续额。
+
+证据在[evidence/article-protocol-incident-20261202](evidence/article-protocol-incident-20261202)，初次只读GHA46863995210，资源GHA46864560936。
+
+## 根因已确认及准确修补范围
+
+对应任务结束前的内核记录仅匹配owned Hub容器，明确oom-kill的task=opencode；时间2026-12-02T10:40:20.709581Z，任务失败10:40:20.817Z。cgroup最大使用805306368恰为768MiB上限，oom_kill=1；API当前约356MB，主机约13GiB可用。因此确认为同容器的OpenCode子进程被限额杀死，引发loopback fetch failed，而不是模型拒绝研究方案或原文缺结论。
+
+仅调整Hub API mem_limit 768m→1536m；CPU/PID/tmpfs/只读根、旧服务、DB、授权及历史任务不改，不创建云资源。补充相同Linux镜像／生产限制下的单并发合成Provider门禁：768m旧限额反例、1536m对照，保留合理API常驻内存的合成压力；只证明该负载下预算，不冒称真实生产多并发或DeepSeek专业验收。
+
+代码最小清单：deploy/backend-demo.compose.yml；既有deploy workflow中Linux门禁的资源参数与小型合成资源测试；opencode-v2-client及共同synthesis安全诊断；local-article-ai的只读失败码投影和article-ai-session原区域文案；相应测试及产品/验收记录。先以test-driven-development补失败用例，保持单次派发、已知用量传播、不重试和当前权限/来源校验。

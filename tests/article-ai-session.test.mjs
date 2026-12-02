@@ -120,3 +120,9 @@ test('generic session recovery is separate from article recovery and rejects mix
  assert.deepEqual(readArticleAiRoute('?sessionId=owned-123'),{kind:'hub',sessionId:'owned-123'});
  for(const value of ['?sessionId=a&articleId=pmc-PMC99001001','?sessionId=a&requestKey=abcdefgh','?sessionId=a&sessionId=b','?sessionId=../../x'])assert.equal(readArticleAiRoute(value).kind,'invalid');
 });
+
+test('article connection failure keeps the question and readonly recovery instead of an opaque generic failure',async()=>{
+ const question='解读本篇重点结论',requestKey='article-connection-failed',inputHash=await articleInputHash(binding,question),job={id:'connection-failed',status:'failed',requestKey,inputHash,errorCode:'ARTICLE_EXECUTION_CONNECTION_FAILED',userMessageId:'u'};
+ const s=setup({recovery:{requestKey,inputHash}});s.setContext({...article(),existingSessionId:'session-1',latestTask:job});s.setResult({articleContext:{binding},jobs:[job],messages:[{id:'u',role:'user',content:question}]});
+ await s.machine.open();assert.equal(s.view.phase,'failed');assert.match(s.view.error,/连接中断/);assert.match(s.view.error,/不会自动重试/);assert.equal(s.view.question,question);await s.machine.refresh();assert(s.calls.every(c=>c[0]==='GET'));
+});

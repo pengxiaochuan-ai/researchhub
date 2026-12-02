@@ -141,11 +141,36 @@ jobs:
       - name: Verify pinned Linux OpenCode with free synthetic Provider
         if: steps.prepare.outputs.backend == 'true' && env.MODE != 'plan'
         run: |
-          docker run --rm --network none --mount type=bind,source="$PWD",target=/validation,readonly --entrypoint sh "${{ steps.prepare.outputs.backend_image }}" -ec '
+          docker run --rm --network none --read-only --tmpfs /tmp:size=128m,mode=1777 --memory=1536m --memory-swap=1536m --cpus=.75 --pids-limit=256 --cap-drop=ALL --security-opt=no-new-privileges --mount type=bind,source="$PWD",target=/validation,readonly --entrypoint sh "${{ steps.prepare.outputs.backend_image }}" -ec '
             mkdir /tmp/hub-validation
             cp -a /validation/server /validation/scripts /validation/deploy /validation/integrations /validation/skill /validation/src /validation/package.json /tmp/hub-validation/
             cd /tmp/hub-validation
-            node --test server/ai-agent/opencode-release-native.test.mjs server/ai-agent/opencode-persisted-final.test.mjs server/ai-agent/opencode-runtime.test.mjs server/ai-agent/opencode-v2-client.test.mjs server/ai-agent/opencode-synthesis.test.mjs
+            node --test --test-concurrency=1 server/ai-agent/opencode-release-native.test.mjs server/ai-agent/opencode-persisted-final.test.mjs server/ai-agent/opencode-runtime.test.mjs server/ai-agent/opencode-v2-client.test.mjs server/ai-agent/opencode-synthesis.test.mjs
+          '
+      - name: Reproduce the old API memory limit with a synthetic parent
+        if: steps.prepare.outputs.backend == 'true' && env.MODE == 'rehearse'
+        run: |
+          set +e
+          docker run --name hub-old-envelope-${{ github.run_id }} --network none --read-only --tmpfs /tmp:size=128m,mode=1777 --memory=768m --memory-swap=768m --cpus=.75 --pids-limit=256 --cap-drop=ALL --security-opt=no-new-privileges --mount type=bind,source="$PWD",target=/validation,readonly --entrypoint sh "${{ steps.prepare.outputs.backend_image }}" -ec '
+            mkdir /tmp/hub-validation
+            cp -a /validation/server /validation/scripts /validation/deploy /validation/integrations /validation/skill /validation/src /validation/package.json /tmp/hub-validation/
+            cd /tmp/hub-validation
+            node --test --test-concurrency=1 server/ai-agent/opencode-resource-envelope.test.mjs
+          '
+          result=$?
+          set -e
+          oom=$(docker inspect --format '{{.State.OOMKilled}}' hub-old-envelope-${{ github.run_id }})
+          docker rm hub-old-envelope-${{ github.run_id }}
+          test "$result" -ne 0
+          test "$oom" = true
+      - name: Verify the production envelope with a synthetic API parent
+        if: steps.prepare.outputs.backend == 'true' && env.MODE != 'plan'
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp:size=128m,mode=1777 --memory=1536m --memory-swap=1536m --cpus=.75 --pids-limit=256 --cap-drop=ALL --security-opt=no-new-privileges --mount type=bind,source="$PWD",target=/validation,readonly --entrypoint sh "${{ steps.prepare.outputs.backend_image }}" -ec '
+            mkdir /tmp/hub-validation
+            cp -a /validation/server /validation/scripts /validation/deploy /validation/integrations /validation/skill /validation/src /validation/package.json /tmp/hub-validation/
+            cd /tmp/hub-validation
+            node --test --test-concurrency=1 server/ai-agent/opencode-resource-envelope.test.mjs
           '
       - name: Seal and upload a single pair manifest
         id: artifacts
