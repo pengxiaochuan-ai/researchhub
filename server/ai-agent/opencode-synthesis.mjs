@@ -67,7 +67,12 @@ export async function runOpenCodeSynthesis({root,tenantId,instruction,text,autho
   return{...known,runtimeEvidence:{runtime:'hub-opencode',version:runtime.version,...(completionMode==='persisted-final'?{completionMode}:{}),sessionId:session.id,workspace:paths.workspace,providerCalls:calls,promptHash:routeDigest({instruction,text}),responseHash:routeDigest(response)}};
  }catch(error){
   if(providerPending)try{known??=await providerPending;}catch(cause){proxyError??=cause;}
-  const reason=proxyError??error;if(known)reason.knownProviderResult=known;throw reason;
+  const reason=proxyError??error;if(known)reason.knownProviderResult=known;
+  if(reason.code==='HUB_OPENCODE_TRANSPORT_FAILED'){
+   const d=reason.opencodeDiagnostic;
+   if(/^(GET|POST|PATCH)_(info|location|agent|mcp|session|prompt|message|interrupt|other)$/.test(d?.operation??'')&&['ECONNREFUSED','ECONNRESET','EPIPE','UND_ERR_SOCKET','UND_ERR_CONNECT_TIMEOUT','ETIMEDOUT','NETWORK_ERROR'].includes(d?.causeCode))console.warn(JSON.stringify({event:'hub.opencode.transport.failure',operation:d.operation,causeCode:d.causeCode,providerResultKnown:Boolean(known)}));
+  }
+  throw reason;
  }
  finally{await runtime?.stop();proxy.closeAllConnections();await new Promise(resolve=>proxy.close(resolve));await rm(workspaceRoot,{recursive:true,force:true});}
 }
