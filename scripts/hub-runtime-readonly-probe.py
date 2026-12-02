@@ -1,16 +1,27 @@
-"""One release only: Hub container metadata and existing default Skill, read-only."""
-import subprocess,json
-def command(args):
- return subprocess.check_output(args,stderr=subprocess.DEVNULL,timeout=30).decode()
+import json,pathlib,itertools
 def main():
- ids=command(['docker','ps','-q','--filter','label=com.docker.compose.project=researchhub-backend','--filter','label=com.docker.compose.service=researchhub-api']).split()
- if len(ids)!=1:raise ValueError('ARTICLE_OWNED_API_REQUIRED')
- items=json.loads(command(['docker','inspect',ids[0]]))
- own=[x for x in items if (x['Config'].get('Labels') or {}).get('com.docker.compose.project')=='researchhub-backend' and (x['Config'].get('Labels') or {}).get('com.docker.compose.service')=='researchhub-api']
- if len(own)!=1:raise ValueError('ARTICLE_OWNED_API_REQUIRED')
- code='import{createRequire}from\'node:module\';const require=createRequire(\'/opt/researchhub/hub/package.json\');const root=\'/opt/researchhub/hub\';\nconst release=JSON.parse(require(\'node:fs\').readFileSync(\'/opt/researchhub/release.json\',\'utf8\'));\nif(release.sourceGit!==\'13aa5bb767dadd5d96b5cf3b2ebc270fe27a2161\')throw Error(\'INCIDENT_DEPLOYMENT_REJECTED\');\nconst tenant=\'rh-kb-local-b0e2af9d-tenant\',id=\'cmx5zvdft0006qr07s7l4g8fs\';if(process.env.DEFAULT_TENANT_ID!==tenant||new URL(process.env.DIRECT_URL).pathname!==\'/researchhub\')throw Error(\'INCIDENT_TARGET_REJECTED\');\nconst {runtimeDependencies}=await import(root+\'/server/research-runtime/dependencies.mjs\');const dep=runtimeDependencies({coreRoot:process.env.HUB_CORE_DIR,digest:process.env.HUB_CORE_MANIFEST_SHA256,requirePrivate:true});const {PrismaClient}=dep.require(\'@prisma/client\'),db=new PrismaClient({datasources:{db:{url:process.env.DIRECT_URL}}});\nconst safe=s=>typeof s===\'string\'?s.replace(/(?:postgres(?:ql)?|https?):\\/\\/\\S+/g,\'[redacted-url]\').replace(/(?:sk-|Bearer\\s+)[\\w.-]{8,}/g,\'[redacted]\').slice(0,1200):null;\ntry{const data=await db.$transaction(async tx=>{await tx.$executeRawUnsafe(\'SET TRANSACTION READ ONLY\');await tx.$executeRawUnsafe("SET LOCAL statement_timeout=\'5000ms\'");\nconst j=await tx.knowledgeChatJob.findFirst({where:{id,tenantId:tenant},select:{id:true,status:true,accountId:true,sessionId:true,text:true,requestKey:true,errorCode:true,errorMessage:true,payload:true,assistantMessageId:true,attempts:true,createdAt:true,startedAt:true,completedAt:true}});if(!j||j.text!==\'解读本篇重点结论\'||j.payload.articleEvidence?.binding?.recordId!==\'pmc-PMC13485508\')throw Error(\'INCIDENT_JOB_BINDING_REJECTED\');\nconst actor=await tx.account.findFirst({where:{id:j.accountId,tenantId:tenant,status:\'active\'},select:{id:true,role:true,authVersion:true,emailNormalized:true}});if(!actor)throw Error(\'PROOF_ACTOR_UNAVAILABLE\');\nconst configs=await tx.agentConfig.findMany({where:{tenantId:tenant,agentId:tenant+\'-kb-research\',active:true,archivedAt:null},orderBy:{version:\'desc\'},take:2,select:{version:true,model:true}});if(configs.length!==1)throw Error(\'PROOF_MODEL_CONFIG_UNAVAILABLE\');\nconst route=await dep.load(\'common/model-route-resolver\',\'resolveConfiguredDeepSeekModelRoute\')(tx,tenant,configs[0].model);if(route.provider!==\'deepseek\'||route.model!==\'deepseek-v4-pro\'||(route.baseUrl||\'https://api.deepseek.com\').replace(/\\/+$/,\'\')!==\'https://api.deepseek.com\')throw Error(\'PROOF_MODEL_ROUTE_REJECTED\');\nconst proof={actorIsSeedAdmin:actor.id===tenant.replace(/-tenant$/,\'-admin\'),actorIsSeedOwner:actor.id===tenant.replace(/-tenant$/,\'-owner\'),authVersion:actor.authVersion,role:actor.role,configVersion:configs[0].version,model:route.model,maxTokens:Number(route.maxTokens??4096),fallbackCount:route.fallbacks?.length??0};\nconst packGzipBase64=(await import(\'node:zlib\')).gzipSync(Buffer.from(JSON.stringify(j.payload.articleEvidence))).toString(\'base64\');\nconst reservation=await tx.tokenQuotaReservation.findFirst({where:{tenantId:tenant,accountId:j.accountId,requestKey:\'chat:\'+j.sessionId+\':\'+j.requestKey},select:{id:true,status:true,reservedTokens:true,actualTokens:true,usedMock:true,createdAt:true,settledAt:true}});\nconst events=reservation?await tx.auditLog.findMany({where:{tenantId:tenant,target:reservation.id,action:{startsWith:\'hub.token.\'}},select:{action:true,meta:true,createdAt:true},orderBy:{createdAt:\'asc\'},take:30}):[];\nconst usage=j.assistantMessageId?await tx.usageRecord.findMany({where:{tenantId:tenant,accountId:j.accountId,sessionId:j.sessionId,messageId:j.assistantMessageId},select:{model:true,promptTokens:true,completionTokens:true,totalTokens:true,callCount:true,costEstimate:true,usedMock:true}}):[];\nreturn{proof,packGzipBase64,job:{id:j.id,status:j.status,errorCode:j.errorCode,errorMessage:safe(j.errorMessage),attempts:j.attempts,createdAt:j.createdAt,startedAt:j.startedAt,completedAt:j.completedAt,hasAssistant:!!j.assistantMessageId,responsePolicy:j.payload.articleResponsePolicy,packPolicy:j.payload.articleEvidence?.policyVersion,binding:j.payload.articleEvidence?.binding,hasSkillMarker:!!j.payload.hubArticleExecution,hasSkillRoute:!!j.payload.hubSkillRoute},reservation:reservation?{status:reservation.status,reservedTokens:reservation.reservedTokens,actualTokens:reservation.actualTokens,usedMock:reservation.usedMock,createdAt:reservation.createdAt,settledAt:reservation.settledAt}:null,events:events.map(e=>({action:e.action,at:e.createdAt,phase:e.meta?.phase,model:e.meta?.model,httpStatus:e.meta?.httpStatus,errorCode:e.meta?.errorCode,usage:e.meta?.usage})),usage};},{timeout:15000,isolationLevel:\'RepeatableRead\'});console.log(JSON.stringify({schema:\'hub-single-article-incident.v1\',sourceGit:release.sourceGit,readOnly:true,writes:0,modelCalls:0,...data},(k,v)=>typeof v===\'bigint\'?String(v):v));}finally{await db.$disconnect();}'
- result=json.loads(command(['docker','exec',own[0]['Id'],'node','--input-type=module','-e',code]));print(json.dumps(result))
+ import oss2
+ path=pathlib.Path('/srv/researchhub/ops/.env.release')
+ if path.is_symlink() or not path.is_file() or path.stat().st_size>65536:raise ValueError('UPLOAD_CONFIG_REJECTED')
+ values={}
+ for line in path.read_text().splitlines():
+  key,sep,value=line.partition('=')
+  if sep and key in ['S3_ACCESS_KEY','S3_SECRET_KEY','S3_ENDPOINT','S3_BUCKET']:values[key]=value
+ if len(values)!=4:raise ValueError('UPLOAD_KEYS_UNAVAILABLE')
+ store=oss2.Bucket(oss2.Auth(values['S3_ACCESS_KEY'],values['S3_SECRET_KEY']),values['S3_ENDPOINT'],values['S3_BUCKET'],connect_timeout=10)
+ tag='hub-runtime-7b4820dc-46868347347001';prefix='releases/researchhub/'+tag+'/'
+ current=json.loads(store.get_object('releases/researchhub/current-release.json').read())
+ objects=[]
+ for name in ['researchhub.tar.gz','backend-image.tar.gz','runtime-release.json']:
+  try:
+   h=store.head_object(prefix+name);objects.append({'name':name,'complete':True,'bytes':h.content_length})
+  except Exception as e:objects.append({'name':name,'complete':False,'status':getattr(e,'status',None)})
+ uploads=[]
+ try:
+  for u in itertools.islice(oss2.MultipartUploadIterator(store,prefix=prefix,max_uploads=10),3):
+   parts=list(itertools.islice(oss2.PartIterator(store,u.key,u.upload_id,max_parts=1000),512));uploads.append({'name':u.key[len(prefix):],'parts':len(parts),'uploadedBytes':sum(p.size for p in parts)})
+ except Exception as e:uploads=[{'listStatus':getattr(e,'status',None),'kind':type(e).__name__}]
+ print(json.dumps({'schema':'hub-incident-upload-readonly.v1','candidateTag':tag,'productionTag':current.get('tag'),'productionGit':current.get('releaseGit'),'objects':objects,'multipart':uploads,'writes':0,'modelCalls':0,'credentialsPrinted':False}))
 if __name__=='__main__':
  try:main()
- except Exception as e:
-  print(json.dumps({'schema':'hub-single-article-incident.v1','status':'stopped','kind':type(e).__name__,'writes':0,'modelCalls':0}));raise SystemExit(1)
+ except Exception as e:print(json.dumps({'status':'stopped','kind':type(e).__name__,'httpStatus':getattr(e,'status',None),'writes':0}));raise SystemExit(1)
