@@ -1,0 +1,37 @@
+{
+  "schema": "hub-api-memory-3g-readonly.v1",
+  "host": {
+    "logicalCpus": 8,
+    "MemTotalKB": 15562640,
+    "MemAvailableKB": 13557456
+  },
+  "tag": "hub-runtime-cf012fe9-46884519771001",
+  "manifestSha256": "dc7e7349a9ec6d5e540e3c37dff14fafca7e92ad8a4fee8e6b81b65aeba5a99d",
+  "releaseGit": "cf012fe994bcd9bdf119a32defe5147f09e0536f",
+  "components": {
+    "frontend": {
+      "sourceGit": "cf012fe994bcd9bdf119a32defe5147f09e0536f",
+      "built": true,
+      "reusedFrom": null
+    },
+    "backend": {
+      "sourceGit": "cf012fe994bcd9bdf119a32defe5147f09e0536f",
+      "built": true,
+      "reusedFrom": null
+    }
+  },
+  "ownedApi": {
+    "sourceGit": "cf012fe994bcd9bdf119a32defe5147f09e0536f",
+    "coreDigest": "5ae81a684c60472a31a71bdfbde1f2b7b22f2ac7b5f7132ca278d51ded6f7222",
+    "counters": {
+      "memory.oom_control": "oom_kill_disable 0\nunder_oom 0\noom_kill 0",
+      "memory.max_usage_in_bytes": "656453632"
+    }
+  },
+  "memoryLimit": 3221225472,
+  "mainProcessOOMKilled": false,
+  "restartCount": 0,
+  "writes": 0,
+  "modelCalls": 0,
+  "credentialsPrinted": false
+}

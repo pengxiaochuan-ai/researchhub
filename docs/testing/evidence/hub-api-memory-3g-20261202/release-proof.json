@@ -1,0 +1,78 @@
+{
+  "schema": "hub-api-memory-3g-release-proof.v1",
+  "candidate": "cf012fe994bcd9bdf119a32defe5147f09e0536f",
+  "run": 46884519771,
+  "jobs": [
+    {
+      "id": 143472021164,
+      "name": "release",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Verify pinned Linux OpenCode with free synthetic Provider",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14
+        },
+        {
+          "name": "Verify the production envelope with a synthetic API parent",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 16
+        },
+        {
+          "name": "Apply both components with paired rollback",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 22
+        },
+        {
+          "name": "Read-only real browser smoke",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 23
+        },
+        {
+          "name": "Finalize the successful pair after browser verification",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 25
+        }
+      ]
+    },
+    {
+      "id": 143472023574,
+      "name": "cache",
+      "status": "completed",
+      "conclusion": "skipped"
+    }
+  ],
+  "envelope": {
+    "event": "synthetic-envelope-measurement",
+    "before": {
+      "limit": "3221225472",
+      "peak": "65286144",
+      "oom": "low 0\\nhigh 0\\nmax 0\\noom 0\\noom_kill 0\\noom_group_kill 0\\nsock_throttled 0"
+    },
+    "after": {
+      "limit": "3221225472",
+      "peak": "941068288",
+      "oom": "low 0\\nhigh 0\\nmax 0\\noom 0\\noom_kill 0\\noom_group_kill 0\\nsock_throttled 0"
+    },
+    "parentTargetBytes": 402653184,
+    "parentRssBytes": 327499776,
+    "pressureBytes": 129630208,
+    "syntheticCallbackCalls": 1,
+    "realProviderCalls": 0,
+    "dbConnections": 0
+  },
+  "notionPages": [
+    "41d56479-ab58-8173-b157-dede86d48cdf",
+    "3fe56479-ab58-81da-98e7-cf8c8e14ffb8",
+    "3fe56479-ab58-81ae-b313-deb757612283",
+    "40956479-ab58-81b3-b349-da6baa71221a",
+    "42a56479-ab58-817c-b0a3-c5977ea65322"
+  ],
+  "newRealProviderCalls": 0
+}

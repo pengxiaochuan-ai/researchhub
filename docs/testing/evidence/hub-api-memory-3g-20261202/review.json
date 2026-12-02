@@ -1,0 +1,19 @@
+{
+  "scope": "API memory only",
+  "candidate": "cf012fe994bcd9bdf119a32defe5147f09e0536f",
+  "parent": "f2ab75903ce40a5e392b982f09e2c2dc23b6656a",
+  "review": "independent read only",
+  "result": "no blocking findings",
+  "codeConfigFiles": 2,
+  "apiMemoryBytes": 3221225472,
+  "unchanged": [
+    "other services",
+    "CPU",
+    "PIDs",
+    "tmpfs",
+    "mail",
+    "old 768MiB counterexample",
+    "business/model/source/permissions"
+  ],
+  "realProviderCalls": 0
+}

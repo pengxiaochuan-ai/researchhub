@@ -1,3 +1,9 @@
+## 2026-12-02 · 当前Hub API内存预算3 GiB
+
+用户确认云主机8vCPU／16GiB。本次仅将researchhub-api的mem_limit调整为3g（3221225472字节），API及其OpenCode子进程共用该cgroup预算；对应两处Linux免费门禁的memory/memory-swap均3g。CPU仍0.75、PID256、tmpfs128MiB；parser/embed及历史768MiB反例不改。不是只调Node堆，也不创建云资源。
+
+生产cf012fe9／hub-runtime-cf012fe9-46884519771001已成对发布，真实HostConfig.Memory为3221225472、OOM0，公开浏览器与原生已有回答只读回看通过，新增模型0。历史manifest保持原样；回退旧版本时须核对其当时资源预算，不改写旧摘要。该单次负载验证不等于多并发容量认证。[完整记录](../testing/hub-api-memory-3g-2026-12-02.md)。
+
 ## 2026-11-24 · 发布缓存留存
 
 发布下载前按实际空间缺口回收旧安装包；成功指针确认后清理超过 24 小时的旧缓存和闲置 ResearchHub 镜像。保留当前、上一回滚、本次候选、未完成切换及容器使用的版本和镜像。引用较旧镜像的复用版本同样受保护。
