@@ -14,8 +14,38 @@ export {fitAgentQuestion as fitArticleQuestion} from './AgentQuestion.jsx';
 const phaseLabel={idle:'尚未发送',ensuring:'正在准备本篇会话',sending:'正在确认提交',uncertain:'提交结果待核对',running:'正在执行',completed:'本次解读已完成',failed:'本次未交付解读'};
 const fields={abstract:'摘要',body:'正文',table:'表格文字'};
 const omitted={ 'image-pixels':'图片像素未参与解读','supplement-content':'补充材料内容未参与解读','unselected-text':'未选取的原文未参与解读' };
-function ArticleContext({article}){
-  return <section className="contextCard article-context" aria-label="固定文章与证据">
+export function articleCitedFragmentIds(message){
+  const p=message?.meta?.provenance;
+  if(message?.meta?.sourceStatus!=='current'||!Array.isArray(p?.articleEvidence?.fragments))return [];
+  const ids=new Set();
+  for(const section of Object.values(p.articleResponseValidation?.response??{}))
+    if(Array.isArray(section?.fragmentIds))for(const id of section.fragmentIds)ids.add(id);
+  const comparisons=[p.articleResponseValidation?.sourceComparison,...Object.values(p.articleResponseValidation?.response??{}).map(s=>s?.sourceComparison)];
+  for(const comparison of comparisons)for(const pair of Array.isArray(comparison?.pairs)?comparison.pairs:[])
+    for(const side of [pair?.abstract,pair?.body])if(side?.fragmentId)ids.add(side.fragmentId);
+  for(const fact of Array.isArray(p.articleNumericEvidence)?p.articleNumericEvidence:[])if(fact?.fragmentId)ids.add(fact.fragmentId);
+  const review=p.articleResponseValidation?.sourceReview?.items;
+  for(const item of Array.isArray(review)?review:[])
+    for(const source of Array.isArray(item?.sources)?item.sources:[])if(source?.fragmentId)ids.add(source.fragmentId);
+  return p.articleEvidence.fragments.filter(f=>ids.has(f.id)).map(f=>f.id);
+}
+export function revealArticleEvidence(root,fragmentIds=[]){
+  const details=root?.querySelector('details');if(!details)return;
+  details.open=true;
+  const fragments=Array.from(root.querySelectorAll('[data-evidence-fragment]'));
+  const target=fragments.find(f=>fragmentIds.includes(f.getAttribute('data-evidence-fragment')))??fragments[0]??details.querySelector?.('summary')??details;
+  target.focus?.({preventScroll:true});
+  const view=root.ownerDocument.defaultView;
+  let container=target.parentElement;
+  while(container&&!(/auto|scroll/.test(view.getComputedStyle(container).overflowY)&&container.scrollHeight>container.clientHeight))container=container.parentElement;
+  if(container)container.scrollTop+=target.getBoundingClientRect().top-container.getBoundingClientRect().top-8;
+  else target.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:'auto'});
+}
+function ArticleContext({article,revealRequest}){
+  const root=useRef(null),active=revealRequest&&revealRequest.packHash===article.evidence.packHash;
+  const referenced=new Set(active?revealRequest.fragmentIds:[]);
+  useEffect(()=>{if(active)revealArticleEvidence(root.current,revealRequest.fragmentIds);},[revealRequest,article.evidence.packHash]);
+  return <section ref={root} className="contextCard article-context" aria-label="固定文章与证据">
     <b>本次固定文章</b>{!article?<p>文章版本与授权核验后显示。</p>:<>
       <h3>{article.title}</h3><p>版本 {article.binding.articleVersion}<br/>审核 {article.binding.reviewVersion}</p>
       <a href={articleEvidenceHref(article.binding)}>返回这篇原文</a>
@@ -23,7 +53,7 @@ function ArticleContext({article}){
       <p>选取 {article.evidence.fragments.length} 段，共 {article.coverage.characters??article.evidence.fragments.reduce((n,f)=>n+f.length,0)} 字符；不是全文审阅。</p>
       {article.coverage.sections&&<p>方法／结果／讨论：{['methods','results','discussion'].map(k=>article.coverage.sections[k]?'已定位选段':'未选取或未定位').join('／')}；未定位不等于原文不存在。</p>}
       <details><summary>核对原文与选段</summary><dl><dt>原文 SHA-256</dt><dd>{article.binding.rawSha256}</dd></dl>
-        {article.evidence.fragments.map(f=><section className="article-fragment" key={f.id}>
+        {article.evidence.fragments.map(f=><section className="article-fragment" key={f.id} data-evidence-fragment={f.id} data-referenced={referenced.has(f.id)?'true':undefined} tabIndex={-1} aria-label={`${fields[f.field]??'原文'}引用依据 ${f.id}`}>
           <b>{fields[f.field]} · {f.id}</b><p>{f.locator?.kind==='jats'?'原文章节／段落定位：'+(f.locator.section||'未命名章节'):'原文字段定位'} · 偏移 {f.offset}，长度 {f.length}（字符）</p>
           <p className="article-reading">{f.text}</p><a href={articleEvidenceHref(article.binding,f)}>核对这段原文</a>
         </section>)}
@@ -38,9 +68,9 @@ export function ArticleWorkspace({view,actions={},contextRail,renderContext,user
   const threadRef=useLatestAgentMessage(view.messages,view.paused);
   const busy=['ensuring','sending','running'].includes(view.phase),unavailable=view.kind!=='ready'||view.paused;
   const article=!unavailable&&view.article?.status!=='restricted'?view.article:null;
-  const selected=(view.messages??[]).find(m=>m.id===selectedEvidence)??view.answer;
+  const selected=(view.messages??[]).find(m=>m.id===selectedEvidence?.messageId)??view.answer;
   const sealed=selected?.meta?.sourceStatus==='current'?selected.meta.provenance?.articleEvidence:null;
-  const context=article?<ArticleContext article={sealed?{...article,evidence:sealed,coverage:sealed.coverage,omissions:sealed.omissions}:article}/>:null;
+  const context=article?<ArticleContext article={sealed?{...article,evidence:sealed,coverage:sealed.coverage,omissions:sealed.omissions}:article} revealRequest={sealed&&selected?.id===selectedEvidence?.messageId?selectedEvidence:null}/>:null;
   const rail=context?(renderContext?renderContext(context):<aside className="contextRail" aria-label="本次参考资料">{context}{contextRail}</aside>):null;
   const allowed=!unavailable&&article?.execution.canStart&&!view.quota?.blocked;
   return <div className={'workspace article-workspace'+(rail?' workspace-with-context':'')}>
@@ -58,7 +88,10 @@ export function ArticleWorkspace({view,actions={},contextRail,renderContext,user
       {article&&!article.execution.canStart&&<p role="status">{article.execution.message}</p>}
       {view.error&&<p role="alert">{view.error}</p>}
       {view.nextCursor&&<Button onClick={actions.loadOlder} disabled={unavailable||view.loadingOlder}>加载更早消息</Button>}
-      {!view.paused&&view.messages?.length?<AgentMessages messages={view.messages} jobs={view.jobs} onEvidence={m=>setSelectedEvidence(m.id)}/>:view.answer&&<article className="hub-agent-answer article-reading" aria-label="本次解读"><Markdown allowImages={false} headingOffset={2}>{articleReadingText(view.answer)}</Markdown><p><a href={articleEvidenceHref(article.binding)}>［1］核对本篇来源</a></p></article>}
+      {!view.paused&&view.messages?.length?<AgentMessages messages={view.messages} jobs={view.jobs} onEvidence={m=>{
+        if(m.meta?.sourceStatus!=='current'||!m.meta.provenance?.articleEvidence)return;
+        setSelectedEvidence({messageId:m.id,packHash:m.meta.provenance.articleEvidence.packHash,fragmentIds:articleCitedFragmentIds(m)});
+      }}/>:view.answer&&<article className="hub-agent-answer article-reading" aria-label="本次解读"><Markdown allowImages={false} headingOffset={2}>{articleReadingText(view.answer)}</Markdown><p><a href={articleEvidenceHref(article.binding)}>［1］核对本篇来源</a></p></article>}
       {!unavailable&&article&&<AgentPendingMessage command={pendingCommand} messages={view.messages}/>}
       {view.task&&<p>任务 {view.task.id} · {(view.phase==='completed'&&articleDeliveryStatus(view.messages?.find(m=>m.id===view.task?.assistantMessageId)??view.answer)==='partial'?'本次解读部分完成':phaseLabel[view.phase])}</p>}
       {view.error&&<Button onClick={actions.refresh} disabled={view.paused||view.kind==='loading'||view.refreshing} loading={view.refreshing}>重新获取状态</Button>}

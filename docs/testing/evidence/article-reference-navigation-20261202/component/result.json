@@ -1,0 +1,29 @@
+{
+  "results": [
+    {
+      "width": 1440,
+      "role": "researcher",
+      "passed": true,
+      "noApiRequests": true
+    },
+    {
+      "width": 1440,
+      "role": "admin",
+      "passed": true,
+      "noApiRequests": true
+    },
+    {
+      "width": 390,
+      "role": "researcher",
+      "passed": true,
+      "noApiRequests": true
+    },
+    {
+      "width": 390,
+      "role": "admin",
+      "passed": true,
+      "noApiRequests": true
+    }
+  ],
+  "modelsCalled": false
+}

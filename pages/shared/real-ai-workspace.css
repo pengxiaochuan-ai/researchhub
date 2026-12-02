@@ -40,6 +40,8 @@
 .real-ai-workspace .article-context dd{margin:0;font-size:12px;line-height:18px;overflow-wrap:anywhere}
 .real-ai-workspace .article-context .article-reading,.real-ai-workspace .article-reading{font-size:16px;line-height:28px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:48rem}
 .real-ai-workspace .article-fragment{border-top:1px solid var(--border);padding:12px 0}
+.real-ai-workspace .article-fragment[data-referenced="true"]{background:var(--brand-soft)}
+.real-ai-workspace .article-fragment:focus{outline:2px solid var(--brand-primary);outline-offset:2px}
 .real-ai-workspace .article-workspace .thread>.ui-button{margin:8px 8px 8px 0;min-height:40px;padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text-secondary);font-size:14px;line-height:22px;cursor:pointer}
 .real-ai-workspace .article-workspace .composer{margin:0 12px 12px;padding:8px}
 .real-ai-workspace .article-workspace .composer textarea{font-size:14px;line-height:22px;min-height:60px;max-height:148px;width:100%;box-sizing:border-box;resize:none;overflow-y:hidden}
