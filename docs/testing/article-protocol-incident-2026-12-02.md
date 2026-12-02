@@ -24,3 +24,7 @@
 仅调整Hub API mem_limit 768m→1536m；CPU/PID/tmpfs/只读根、旧服务、DB、授权及历史任务不改，不创建云资源。补充相同Linux镜像／生产限制下的单并发合成Provider门禁：768m旧限额反例、1536m对照，保留合理API常驻内存的合成压力；只证明该负载下预算，不冒称真实生产多并发或DeepSeek专业验收。
 
 代码最小清单：deploy/backend-demo.compose.yml；既有deploy workflow中Linux门禁的资源参数与小型合成资源测试；opencode-v2-client及共同synthesis安全诊断；local-article-ai的只读失败码投影和article-ai-session原区域文案；相应测试及产品/验收记录。先以test-driven-development补失败用例，保持单次派发、已知用量传播、不重试和当前权限/来源校验。
+
+## 首轮免费门禁装配纠正
+
+GHA46866907662：生产限额下基础Linux19项已通过；旧768m压力对照在导入core前因CORE_MANIFEST_MISMATCH停止（expectedDigest为空，未进入内存试跑），不是旧768m已复现OOM，更没有发布生产。修正测试装配：读取镜像封存release.json的coreDigest并与Git release-policy.coreDigest严格相等，再执行原verifyCoreBundle；不绕过manifest检查、不改生产core或其摘要。保留失败记录，重做同一免费门禁。

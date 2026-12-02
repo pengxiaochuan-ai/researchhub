@@ -4,7 +4,7 @@ import{runtimeDependencies}from'../research-runtime/dependencies.mjs';import{run
 const read=paths=>{for(const path of paths)try{return readFileSync(path,'utf8').trim()}catch{}return null};
 function resources(){return{limit:read(['/sys/fs/cgroup/memory.max','/sys/fs/cgroup/memory/memory.limit_in_bytes']),peak:read(['/sys/fs/cgroup/memory.peak','/sys/fs/cgroup/memory/memory.max_usage_in_bytes']),oom:read(['/sys/fs/cgroup/memory.events','/sys/fs/cgroup/memory/memory.oom_control'])};}
 test('one native synthesis fits the declared production envelope with a representative API parent footprint',{timeout:120000},async()=>{
- const before=resources(),dep=runtimeDependencies({coreRoot:process.env.HUB_CORE_DIR,digest:process.env.HUB_CORE_MANIFEST_SHA256,requirePrivate:true});
+ const before=resources(),release=JSON.parse(readFileSync('/opt/researchhub/release.json','utf8')),policy=JSON.parse(readFileSync(new URL('../../deploy/release-policy.json',import.meta.url),'utf8'));assert.equal(release.coreDigest,policy.coreDigest);const dep=runtimeDependencies({coreRoot:process.env.HUB_CORE_DIR,digest:release.coreDigest,requirePrivate:true});
  // Import the real frozen classes without constructing services or connecting a DB.
  dep.load('sessions/sessions.service','SessionsService');dep.load('orchestrator/orchestrator.service','OrchestratorService');
  // Observed production idle cgroup was 355807232 bytes. This explicit 384MiB
