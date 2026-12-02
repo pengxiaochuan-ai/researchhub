@@ -1,0 +1,588 @@
+{
+  "role": "owner",
+  "pmcid": "PMC13672493",
+  "sessionId": "cmw0ll49t0002luwvbinw6kdd",
+  "task": {
+    "id": "cmw0ll4kg0007luwvb46qneps",
+    "status": "completed",
+    "requestKey": "article-7cb535fd-b392-4813-83bc-8135f12812b3",
+    "inputHash": "07861a47980cf3e3c406b995f201a2b86710fcd1db1fa4df96b658aea9f49b71",
+    "userMessageId": "cmw0ll4j40005luwvk7nvlv4l",
+    "assistantMessageId": "cmw0llidv000cluwv4kn09c70",
+    "errorCode": null,
+    "createdAt": "2026-11-03T11:21:42.496Z"
+  },
+  "answer": {
+    "id": "cmw0llidv000cluwv4kn09c70",
+    "tenantId": "rh-kb-local-b0e2af9d-tenant",
+    "sessionId": "cmw0ll49t0002luwvbinw6kdd",
+    "role": "assistant",
+    "content": "# 结论\n\n本文是一篇病例报告，报告了1例34岁女性慢性产后失眠共病情志障碍患者，在接受4周针刺联合经皮耳迷走神经刺激（taVNS）治疗后，客观睡眠质量与焦虑症状显著改善，主观失眠感知与抑郁症状亦有缓解；作者认为该联合方案是一种有前景的非药物身心调节干预。[1]\n\n# 依据与来源\n\n**研究问题**  \n文章旨在探讨：针对产后起病、持续2年且拒绝药物治疗的慢性失眠共病焦虑/抑郁患者，针刺联合taVNS作为独立身心调节干预是否可行并产生临床获益。[1] fragment-2\n\n**研究设计与对象**  \n- 设计类型：单病例报告（case report），非对照试验。[1] fragment-1、fragment-2  \n- 对象：1例34岁女性，产后慢性失眠共病情志障碍，病程在产后持续2年，并因职业压力与社会隔离加重；患者书面知情同意发表去标识化临床数据，并明确拒绝药物治疗。[1] fragment-1、fragment-2  \n- 干预：针刺联合taVNS，共4周；基于心肾不交与心脾两虚的中医证型选穴。[1] fragment-2  \n- 评估时点：基线、第2周、第4周（治疗结束）、第8周（治疗后4周随访）。[1] fragment-1  \n- 评估工具：PSQI、ISI、HAMA等经验证量表；讨论部分另提及CES-D。[1] fragment-1、fragment-2  \n- 选穴：主穴为神门（HT7）、少海（HT3）、阴谷（KI10）、足三里（ST36）；第3周起加用百会（DU20）、四神聪（EX-HN1）。[1] fragment-3\n\n**主要发现**  \n- 治疗4周后，患者客观睡眠质量与焦虑症状显著改善；主观失眠感知与抑郁症状缓解（摘要原文在“rem”处截断，后续文字未提供）。[1] fragment-1  \n- 基线PSQI、CES-D、HAMA评分升高，提示存在“失眠—情绪”自我维持循环；经联合干预后获得改善。[1] fragment-2  \n- 量表数值方面：PSQI总分由基线14降至第2周9、第4周8、第8周8；睡眠质量、睡眠时长、睡眠效率等分项亦有变化（表格证据在“Sleep disord”处截断，其余分项及ISI、HAMA、CES-D数值未提供）。[1] fragment-3\n\n**局限**  \n- 本文为单病例报告，样本量为1，无对照组，无法推断因果关系或推广至更广泛产后人群。[1] fragment-1、fragment-2  \n- 证据包中未定位到独立的“方法（Methods）”与“结果（Results）”章节文本，亦未提供补充材料内容；因此干预参数细节（如taVNS频率、强度、每次时长、针刺手法与留针时间等）及完整结局数据在本轮证据中缺失，无法进一步核验。[1] 覆盖与未提供项  \n- 图像像素与补充材料内容未作为本轮输入，无法分析。[1] 覆盖与未提供项\n\n**对针灸情志病研究的参考价值**  \n- 提供了一例“针刺+taVNS”联合干预产后慢性失眠共病焦虑/抑郁的临床思路，提示该非药物联合方案在拒绝药物治疗的情志病共病人群中可能具有应用潜力。[1] fragment-1、fragment-2  \n- 选穴体现了心肾不交、心脾两虚证型的辨证思路，可为针灸治疗情志病相关失眠的穴位方案提供个案参考。[1] fragment-2、fragment-3  \n- 采用PSQI、ISI、HAMA、CES-D等多维度量表并在治疗后4周随访，提示针灸情志病研究可关注主观/客观睡眠与情绪症状的同步评估及短期随访。[1] fragment-1、fragment-2\n\n# 建议\n\n- 若需进一步判断该方案的可重复性，建议补充获取原文的Methods与Results章节，重点核验：taVNS刺激参数、针刺操作细节、治疗频率、合并用药/非药物干预情况，以及ISI、HAMA、CES-D在各时点的完整数值。[1] 覆盖与未提供项  \n- 若用于系统综述或证据综合，应将本文定位为低级别证据（病例报告），仅作线索生成，不宜单独支撑疗效结论。[1]\n\n# 局限与下一步\n\n- 本轮证据仅覆盖摘要、讨论、表格片段及Highlights片段，未提供完整全文；摘要与表格均在关键处截断，部分结局数据无法读取。[1] 覆盖与未提供项  \n- 下一步可补充问题示例：“请定位本文Methods部分中taVNS的刺激参数与针刺操作细节”“请提取Table 2中ISI、HAMA、CES-D的完整数值”“请说明随访期是否出现不良事件”。[1]",
+    "meta": {
+      "usage": {
+        "byModel": {
+          "deepseek-v4-pro": {
+            "cost": 0.010464,
+            "calls": 1,
+            "total": 2651,
+            "prompt": 1560,
+            "completion": 1091
+          }
+        },
+        "callCount": 1,
+        "totalTokens": 2651,
+        "costEstimate": 0.010464,
+        "primaryModel": "deepseek-v4-pro",
+        "promptTokens": 1560,
+        "completionTokens": 1091
+      },
+      "events": [
+        {
+          "meta": {
+            "seq": 1,
+            "sub": "检索知识库",
+            "status": "completed",
+            "stepId": "skill-1",
+            "taskId": "b035e0e5-b119-485c-a03d-9e163991645b",
+            "fastPath": true,
+            "skillKey": "kb_search",
+            "agentRole": "检索知识库",
+            "timestamp": "2026-11-03T11:21:43.334Z"
+          },
+          "role": "tool",
+          "phase": "skill",
+          "content": "KB · 检索知识库"
+        },
+        {
+          "meta": {
+            "seq": 2,
+            "status": "completed",
+            "stepId": "final-2",
+            "taskId": "b035e0e5-b119-485c-a03d-9e163991645b",
+            "agentRole": "Reporter",
+            "timestamp": "2026-11-03T11:22:00.123Z",
+            "dataBoundaryBlocked": false,
+            "rejectedNumericTokens": [],
+            "numericBoundaryBlocked": false,
+            "numericBoundaryChecked": true
+          },
+          "role": "assistant",
+          "phase": "final",
+          "content": "# 结论\n\n本文是一篇病例报告，报告了1例34岁女性慢性产后失眠共病情志障碍患者，在接受4周针刺联合经皮耳迷走神经刺激（taVNS）治疗后，客观睡眠质量与焦虑症状显著改善，主观失眠感知与抑郁症状亦有缓解；作者认为该联合方案是一种有前景的非药物身心调节干预。[1]\n\n# 依据与来源\n\n**研究问题**  \n文章旨在探讨：针对产后起病、持续2年且拒绝药物治疗的慢性失眠共病焦虑/抑郁患者，针刺联合taVNS作为独立身心调节干预是否可行并产生临床获益。[1] fragment-2\n\n**研究设计与对象**  \n- 设计类型：单病例报告（case report），非对照试验。[1] fragment-1、fragment-2  \n- 对象：1例34岁女性，产后慢性失眠共病情志障碍，病程在产后持续2年，并因职业压力与社会隔离加重；患者书面知情同意发表去标识化临床数据，并明确拒绝药物治疗。[1] fragment-1、fragment-2  \n- 干预：针刺联合taVNS，共4周；基于心肾不交与心脾两虚的中医证型选穴。[1] fragment-2  \n- 评估时点：基线、第2周、第4周（治疗结束）、第8周（治疗后4周随访）。[1] fragment-1  \n- 评估工具：PSQI、ISI、HAMA等经验证量表；讨论部分另提及CES-D。[1] fragment-1、fragment-2  \n- 选穴：主穴为神门（HT7）、少海（HT3）、阴谷（KI10）、足三里（ST36）；第3周起加用百会（DU20）、四神聪（EX-HN1）。[1] fragment-3\n\n**主要发现**  \n- 治疗4周后，患者客观睡眠质量与焦虑症状显著改善；主观失眠感知与抑郁症状缓解（摘要原文在“rem”处截断，后续文字未提供）。[1] fragment-1  \n- 基线PSQI、CES-D、HAMA评分升高，提示存在“失眠—情绪”自我维持循环；经联合干预后获得改善。[1] fragment-2  \n- 量表数值方面：PSQI总分由基线14降至第2周9、第4周8、第8周8；睡眠质量、睡眠时长、睡眠效率等分项亦有变化（表格证据在“Sleep disord”处截断，其余分项及ISI、HAMA、CES-D数值未提供）。[1] fragment-3\n\n**局限**  \n- 本文为单病例报告，样本量为1，无对照组，无法推断因果关系或推广至更广泛产后人群。[1] fragment-1、fragment-2  \n- 证据包中未定位到独立的“方法（Methods）”与“结果（Results）”章节文本，亦未提供补充材料内容；因此干预参数细节（如taVNS频率、强度、每次时长、针刺手法与留针时间等）及完整结局数据在本轮证据中缺失，无法进一步核验。[1] 覆盖与未提供项  \n- 图像像素与补充材料内容未作为本轮输入，无法分析。[1] 覆盖与未提供项\n\n**对针灸情志病研究的参考价值**  \n- 提供了一例“针刺+taVNS”联合干预产后慢性失眠共病焦虑/抑郁的临床思路，提示该非药物联合方案在拒绝药物治疗的情志病共病人群中可能具有应用潜力。[1] fragment-1、fragment-2  \n- 选穴体现了心肾不交、心脾两虚证型的辨证思路，可为针灸治疗情志病相关失眠的穴位方案提供个案参考。[1] fragment-2、fragment-3  \n- 采用PSQI、ISI、HAMA、CES-D等多维度量表并在治疗后4周随访，提示针灸情志病研究可关注主观/客观睡眠与情绪症状的同步评估及短期随访。[1] fragment-1、fragment-2\n\n# 建议\n\n- 若需进一步判断该方案的可重复性，建议补充获取原文的Methods与Results章节，重点核验：taVNS刺激参数、针刺操作细节、治疗频率、合并用药/非药物干预情况，以及ISI、HAMA、CES-D在各时点的完整数值。[1] 覆盖与未提供项  \n- 若用于系统综述或证据综合，应将本文定位为低级别证据（病例报告），仅作线索生成，不宜单独支撑疗效结论。[1]\n\n# 局限与下一步\n\n- 本轮证据仅覆盖摘要、讨论、表格片段及Highlights片段，未提供完整全文；摘要与表格均在关键处截断，部分结局数据无法读取。[1] 覆盖与未提供项  \n- 下一步可补充问题示例：“请定位本文Methods部分中taVNS的刺激参数与针刺操作细节”“请提取Table 2中ISI、HAMA、CES-D的完整数值”“请说明随访期是否出现不良事件”。[1]"
+        }
+      ],
+      "taskId": "b035e0e5-b119-485c-a03d-9e163991645b",
+      "uiBlocks": [
+        {
+          "id": "b035e0e5-b119-485c-a03d-9e163991645b:progress",
+          "kind": "agent_progress",
+          "items": [
+            {
+              "status": "completed",
+              "stepId": "skill-1",
+              "summary": "KB · 检索知识库",
+              "agentRole": "检索知识库"
+            }
+          ],
+          "taskId": "b035e0e5-b119-485c-a03d-9e163991645b"
+        },
+        {
+          "id": "b035e0e5-b119-485c-a03d-9e163991645b:skill:1",
+          "kind": "skill_result",
+          "status": "completed",
+          "summary": "KB · 检索知识库",
+          "skillKey": "kb_search"
+        },
+        {
+          "id": "b035e0e5-b119-485c-a03d-9e163991645b:follow-up",
+          "kind": "follow_up",
+          "actions": [
+            {
+              "id": "explain",
+              "label": "解释本次结果",
+              "value": "请解释本次结果、数据来源与局限。",
+              "action": "send_prompt"
+            },
+            {
+              "id": "next-step",
+              "label": "建议下一步",
+              "value": "请基于本次结果建议下一步科研操作。",
+              "action": "send_prompt"
+            }
+          ]
+        }
+      ],
+      "usedMock": false,
+      "citations": [],
+      "provenance": {
+        "taskId": "b035e0e5-b119-485c-a03d-9e163991645b",
+        "runtime": "kb-agent",
+        "hubTools": [
+          {
+            "at": "2026-11-03T11:21:43.390Z",
+            "tool": "hub_article_evidence",
+            "query": "请仅依据这篇文章，说明研究问题、研究设计与对象、主要发现、局限及对针灸情志病研究的参考价值；缺失的信息明确标注。",
+            "binding": {
+              "recordId": "pmc-PMC13672493",
+              "rawSha256": "8c3cfc913c19cea2405fbd056b969be6b8bdb2112b3ae53d2f1f35b5a5e34c4a",
+              "reviewVersion": "article:76",
+              "articleVersion": "PMC13672493.1"
+            },
+            "sources": [
+              {
+                "doi": "10.3389/fmed.2026.1918028",
+                "index": 1,
+                "title": "Acupuncture combined with transcutaneous auricular vagus nerve stimulation for chronic postpartum insomnia comorbid with emotional disorders: a case report",
+                "rawSha256": "8c3cfc913c19cea2405fbd056b969be6b8bdb2112b3ae53d2f1f35b5a5e34c4a",
+                "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13672493/",
+                "sourceName": "PubMed Central",
+                "pmcRecordId": "pmc-PMC13672493",
+                "snippetHash": "1cef16cd724c085ef75a11e600763e69798bc29b5aa598af71d3abc9e7f9d98d",
+                "snippetField": "title",
+                "reviewVersion": "article:76",
+                "snippetOffset": 0,
+                "articleVersion": "PMC13672493.1",
+                "aiReviewVersion": "article:76",
+                "bodyDisplayVersion": "article:76",
+                "bodyAiReviewVersion": "article:76",
+                "tableDisplayVersion": "article:76",
+                "tableAiReviewVersion": "article:76",
+                "abstractDisplayVersion": "article:76",
+                "abstractAiReviewVersion": "article:76"
+              }
+            ],
+            "packHash": "7155b204a426ddadbfb8faa9a0d7f38b088bac70f3bd9e56473e915de32bc574",
+            "sourceType": "hub-reviewed-source",
+            "actualRetrieval": "ResearchHub-fixed-article-PG"
+          }
+        ],
+        "kbMutated": false,
+        "toolCalls": 1,
+        "hubSources": [
+          {
+            "doi": "10.3389/fmed.2026.1918028",
+            "index": 1,
+            "title": "Acupuncture combined with transcutaneous auricular vagus nerve stimulation for chronic postpartum insomnia comorbid with emotional disorders: a case report",
+            "rawSha256": "8c3cfc913c19cea2405fbd056b969be6b8bdb2112b3ae53d2f1f35b5a5e34c4a",
+            "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13672493/",
+            "sourceName": "PubMed Central",
+            "pmcRecordId": "pmc-PMC13672493",
+            "snippetHash": "1cef16cd724c085ef75a11e600763e69798bc29b5aa598af71d3abc9e7f9d98d",
+            "snippetField": "title",
+            "reviewVersion": "article:76",
+            "snippetOffset": 0,
+            "articleVersion": "PMC13672493.1",
+            "aiReviewVersion": "article:76",
+            "bodyDisplayVersion": "article:76",
+            "bodyAiReviewVersion": "article:76",
+            "tableDisplayVersion": "article:76",
+            "tableAiReviewVersion": "article:76",
+            "abstractDisplayVersion": "article:76",
+            "abstractAiReviewVersion": "article:76"
+          }
+        ],
+        "sourceType": "hub-reviewed-pmc-article",
+        "answerScope": "fixed-reviewed-article",
+        "modelRoutes": [
+          {
+            "calls": 1,
+            "model": "deepseek-v4-pro",
+            "fallbackIndex": 0
+          }
+        ],
+        "performance": {
+          "totalMs": 16790,
+          "modelCalls": 1,
+          "toolLoopMs": 0,
+          "retrievalMs": 56,
+          "synthesisMs": 16728
+        },
+        "sourcePolicy": "rh-hub-reviewed-source-v1",
+        "syntheticOnly": true,
+        "articleEvidence": {
+          "source": {
+            "doi": "10.3389/fmed.2026.1918028",
+            "index": 1,
+            "title": "Acupuncture combined with transcutaneous auricular vagus nerve stimulation for chronic postpartum insomnia comorbid with emotional disorders: a case report",
+            "rawSha256": "8c3cfc913c19cea2405fbd056b969be6b8bdb2112b3ae53d2f1f35b5a5e34c4a",
+            "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13672493/",
+            "sourceName": "PubMed Central",
+            "pmcRecordId": "pmc-PMC13672493",
+            "snippetHash": "1cef16cd724c085ef75a11e600763e69798bc29b5aa598af71d3abc9e7f9d98d",
+            "snippetField": "title",
+            "reviewVersion": "article:76",
+            "snippetOffset": 0,
+            "articleVersion": "PMC13672493.1",
+            "aiReviewVersion": "article:76",
+            "bodyDisplayVersion": "article:76",
+            "bodyAiReviewVersion": "article:76",
+            "tableDisplayVersion": "article:76",
+            "tableAiReviewVersion": "article:76",
+            "abstractDisplayVersion": "article:76",
+            "abstractAiReviewVersion": "article:76"
+          },
+          "binding": {
+            "recordId": "pmc-PMC13672493",
+            "rawSha256": "8c3cfc913c19cea2405fbd056b969be6b8bdb2112b3ae53d2f1f35b5a5e34c4a",
+            "reviewVersion": "article:76",
+            "articleVersion": "PMC13672493.1"
+          },
+          "coverage": {
+            "fields": [
+              "abstract",
+              "body",
+              "table"
+            ],
+            "notice": "基于本次选取的原文片段，非全文逐字审阅",
+            "locator": "jats-and-field-offset",
+            "sections": {
+              "methods": null,
+              "results": null,
+              "discussion": "Discussion"
+            },
+            "characters": 3479
+          },
+          "packHash": "7155b204a426ddadbfb8faa9a0d7f38b088bac70f3bd9e56473e915de32bc574",
+          "fragments": [
+            {
+              "id": "fragment-1",
+              "text": "Postpartum women constitute a vulnerable population in whom insomnia comorbid with emotional disorders such as anxiety and depression is disproportionately prevalent, attributable to hormonal fluctuations, environmental changes, and social role transitions. This comorbidity significantly increases their long-term risk of mental health disorders. Given the safety concerns of sedative-hypnotic medications, non-pharmacological therapies are the first-line treatment for this population. We report the case of a 34-year-old woman with chronic postpartum insomnia comorbid with emotional disorders, who provided written informed consent for the publication of her de-identified clinical data and received 4 weeks of combined acupuncture and transcutaneous auricular vagus nerve stimulation (taVNS) treatment. Clinical assessments were performed at baseline, week 2, week 4 (end of treatment), and week 8 (4-week post-treatment follow-up) using validated scales including the PSQI, ISI, and HAMA, among others. After 4 weeks of treatment, the patient demonstrated significant improvements in objective sleep quality and anxiety symptoms, while subjective insomnia perception and depressive symptoms rem",
+              "field": "abstract",
+              "length": 1200,
+              "offset": 0,
+              "locator": {
+                "kind": "field-offset"
+              },
+              "textHash": "fb882e55e79a7ec8aa2c44e9fa3a6ef4ac3350125ec02b7a3dbd1fdd6027e17e"
+            },
+            {
+              "id": "fragment-2",
+              "text": "This case report presents a promising non-pharmacological treatment outcome in a patient with long-standing postpartum-onset chronic insomnia complicated by persistent anxiety and depressive symptoms. The patient's sleep disturbance persisted for 2 years after delivery and was further aggravated by occupational stress and social isolation, forming a self-sustaining insomnia-emotion cycle evidenced by elevated baseline PSQI, CES-D, and HAMA scores. Given the patient's explicit refusal of pharmacotherapy, combined acupuncture and taVNS was implemented as a standalone mind-body regulatory intervention based on TCM patterns of heart-kidney disharmony and heart-spleen deficiency.",
+              "field": "body",
+              "length": 683,
+              "offset": 17527,
+              "locator": {
+                "kind": "jats",
+                "anchor": "part-45",
+                "section": "Discussion"
+              },
+              "textHash": "ea16d4723b46fa205207dd2854e1de97d1cd4b09d460a44219c30023ee27e8a7"
+            },
+            {
+              "id": "fragment-3",
+              "text": "[{\"rows\":[[\"Category\",\"Acupuncture Point\",\"Meridian\",\"Needle Direction\",\"Insertion Angle\"],[\"Main Points\",\"Shenmen (HT7)\",\"Heart Meridian of Hand-Shaoyin (Yin)\",\"Toward the head\",\"45° oblique\"],[\"Shaohai (HT3)\",\"Heart Meridian of Hand-Shaoyin (Yin)\",\"Toward the hand\",\"45° oblique\"],[\"Yingu (KI10)\",\"Kidney Meridian of Foot-Shaoyin (Yin)\",\"Toward the head\",\"45° oblique\"],[\"Zusanli (ST36)\",\"Stomach Meridian of Foot-Yangming (Yang)\",\"Toward the head\",\"45° oblique\"],[\"Adjunctive Points (added from Week 3)\",\"Baihui (DU20)\",\"Governor Vessel\",\"Transverse (horizontal)\",\"15° transverse\"],[\"Sishencong (EX-HN1)\",\"Extraordinary Point\",\"Transverse (horizontal)\",\"15° transverse\"]],\"label\":\"Table 1\",\"spans\":[[1,1],[1,1],[1,1],[1,1],[1,1],[4,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[2,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1]],\"ref_id\":\"T1\",\"caption\":\"Point selection.\",\"footnote\":null},{\"rows\":[[\"Measure\",\"Baseline\",\"Week 2\",\"Week 4\",\"Week 8\"],[\"PSQI total score\",\"14\",\"9\",\"8\",\"8\"],[\"Sleep quality\",\"2\",\"1\",\"1\",\"1\"],[\"Sleep latency\",\"2\",\"2\",\"2\",\"2\"],[\"Sleep duration\",\"3\",\"2\",\"2\",\"1\"],[\"Sleep efficiency\",\"2\",\"1\",\"0\",\"1\"],[\"Sleep disord",
+              "field": "table",
+              "length": 1200,
+              "offset": 0,
+              "locator": {
+                "kind": "field-offset"
+              },
+              "textHash": "322683111134175d2f6a0dab813994848b6a18716d7df93753eb01e9e2fc48d7"
+            },
+            {
+              "id": "fragment-4",
+              "text": "Four-week combined acupuncture and taVNS improved sleep, emotional symptoms and quality of life in a patient with chronic postpartum insomnia comorbid with emotional disorders.",
+              "field": "body",
+              "length": 176,
+              "offset": 0,
+              "locator": {
+                "kind": "jats",
+                "anchor": "part-3",
+                "section": "Highlights"
+              },
+              "textHash": "0035561bd2c9fea9bdc9d031173c0c062dcd01e5334bd1204e05c42af57c2e0e"
+            },
+            {
+              "id": "fragment-5",
+              "text": "The acupuncture prescription was formulated based on TCM syndromes of heart-kidney disharmony and heart-spleen deficiency.",
+              "field": "body",
+              "length": 122,
+              "offset": 177,
+              "locator": {
+                "kind": "jats",
+                "anchor": "part-4",
+                "section": "Highlights"
+              },
+              "textHash": "ada6fdeaabfe22f8fffe9c2428fe38ff4e80b93b5f4991a3fe9b47f24c5d229f"
+            },
+            {
+              "id": "fragment-6",
+              "text": "taVNS exerts synergistic effects with acupuncture by modulating autonomic nervous system function.",
+              "field": "body",
+              "length": 98,
+              "offset": 300,
+              "locator": {
+                "kind": "jats",
+                "anchor": "part-5",
+                "section": "Highlights"
+              },
+              "textHash": "d51faa56b4924a7f4e634eb37d77aa94bd31680234a09b704a947d0f4dcd87cf"
+            }
+          ],
+          "omissions": [
+            "image-pixels",
+            "supplement-content",
+            "methods-section-not-located",
+            "results-section-not-located",
+            "unselected-text"
+          ],
+          "policyVersion": "rh-article-evidence-v1"
+        },
+        "forcedSynthesis": true,
+        "kbAnswerFastPath": true,
+        "knowledgeActions": [
+          {
+            "sources": [
+              {
+                "doi": "10.3389/fmed.2026.1918028",
+                "index": 1,
+                "title": "Acupuncture combined with transcutaneous auricular vagus nerve stimulation for chronic postpartum insomnia comorbid with emotional disorders: a case report",
+                "rawSha256": "8c3cfc913c19cea2405fbd056b969be6b8bdb2112b3ae53d2f1f35b5a5e34c4a",
+                "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13672493/",
+                "sourceName": "PubMed Central",
+                "pmcRecordId": "pmc-PMC13672493",
+                "snippetHash": "1cef16cd724c085ef75a11e600763e69798bc29b5aa598af71d3abc9e7f9d98d",
+                "snippetField": "title",
+                "reviewVersion": "article:76",
+                "snippetOffset": 0,
+                "articleVersion": "PMC13672493.1",
+                "aiReviewVersion": "article:76",
+                "bodyDisplayVersion": "article:76",
+                "bodyAiReviewVersion": "article:76",
+                "tableDisplayVersion": "article:76",
+                "tableAiReviewVersion": "article:76",
+                "abstractDisplayVersion": "article:76",
+                "abstractAiReviewVersion": "article:76"
+              }
+            ],
+            "toolName": "hub_source_search",
+            "actualRetrieval": "ResearchHub-fixed-article-PG",
+            "articleEvidence": {
+              "source": {
+                "doi": "10.3389/fmed.2026.1918028",
+                "index": 1,
+                "title": "Acupuncture combined with transcutaneous auricular vagus nerve stimulation for chronic postpartum insomnia comorbid with emotional disorders: a case report",
+                "rawSha256": "8c3cfc913c19cea2405fbd056b969be6b8bdb2112b3ae53d2f1f35b5a5e34c4a",
+                "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13672493/",
+                "sourceName": "PubMed Central",
+                "pmcRecordId": "pmc-PMC13672493",
+                "snippetHash": "1cef16cd724c085ef75a11e600763e69798bc29b5aa598af71d3abc9e7f9d98d",
+                "snippetField": "title",
+                "reviewVersion": "article:76",
+                "snippetOffset": 0,
+                "articleVersion": "PMC13672493.1",
+                "aiReviewVersion": "article:76",
+                "bodyDisplayVersion": "article:76",
+                "bodyAiReviewVersion": "article:76",
+                "tableDisplayVersion": "article:76",
+                "tableAiReviewVersion": "article:76",
+                "abstractDisplayVersion": "article:76",
+                "abstractAiReviewVersion": "article:76"
+              },
+              "binding": {
+                "recordId": "pmc-PMC13672493",
+                "rawSha256": "8c3cfc913c19cea2405fbd056b969be6b8bdb2112b3ae53d2f1f35b5a5e34c4a",
+                "reviewVersion": "article:76",
+                "articleVersion": "PMC13672493.1"
+              },
+              "coverage": {
+                "fields": [
+                  "abstract",
+                  "body",
+                  "table"
+                ],
+                "notice": "基于本次选取的原文片段，非全文逐字审阅",
+                "locator": "jats-and-field-offset",
+                "sections": {
+                  "methods": null,
+                  "results": null,
+                  "discussion": "Discussion"
+                },
+                "characters": 3479
+              },
+              "packHash": "7155b204a426ddadbfb8faa9a0d7f38b088bac70f3bd9e56473e915de32bc574",
+              "fragments": [
+                {
+                  "id": "fragment-1",
+                  "text": "Postpartum women constitute a vulnerable population in whom insomnia comorbid with emotional disorders such as anxiety and depression is disproportionately prevalent, attributable to hormonal fluctuations, environmental changes, and social role transitions. This comorbidity significantly increases their long-term risk of mental health disorders. Given the safety concerns of sedative-hypnotic medications, non-pharmacological therapies are the first-line treatment for this population. We report the case of a 34-year-old woman with chronic postpartum insomnia comorbid with emotional disorders, who provided written informed consent for the publication of her de-identified clinical data and received 4 weeks of combined acupuncture and transcutaneous auricular vagus nerve stimulation (taVNS) treatment. Clinical assessments were performed at baseline, week 2, week 4 (end of treatment), and week 8 (4-week post-treatment follow-up) using validated scales including the PSQI, ISI, and HAMA, among others. After 4 weeks of treatment, the patient demonstrated significant improvements in objective sleep quality and anxiety symptoms, while subjective insomnia perception and depressive symptoms rem",
+                  "field": "abstract",
+                  "length": 1200,
+                  "offset": 0,
+                  "locator": {
+                    "kind": "field-offset"
+                  },
+                  "textHash": "fb882e55e79a7ec8aa2c44e9fa3a6ef4ac3350125ec02b7a3dbd1fdd6027e17e"
+                },
+                {
+                  "id": "fragment-2",
+                  "text": "This case report presents a promising non-pharmacological treatment outcome in a patient with long-standing postpartum-onset chronic insomnia complicated by persistent anxiety and depressive symptoms. The patient's sleep disturbance persisted for 2 years after delivery and was further aggravated by occupational stress and social isolation, forming a self-sustaining insomnia-emotion cycle evidenced by elevated baseline PSQI, CES-D, and HAMA scores. Given the patient's explicit refusal of pharmacotherapy, combined acupuncture and taVNS was implemented as a standalone mind-body regulatory intervention based on TCM patterns of heart-kidney disharmony and heart-spleen deficiency.",
+                  "field": "body",
+                  "length": 683,
+                  "offset": 17527,
+                  "locator": {
+                    "kind": "jats",
+                    "anchor": "part-45",
+                    "section": "Discussion"
+                  },
+                  "textHash": "ea16d4723b46fa205207dd2854e1de97d1cd4b09d460a44219c30023ee27e8a7"
+                },
+                {
+                  "id": "fragment-3",
+                  "text": "[{\"rows\":[[\"Category\",\"Acupuncture Point\",\"Meridian\",\"Needle Direction\",\"Insertion Angle\"],[\"Main Points\",\"Shenmen (HT7)\",\"Heart Meridian of Hand-Shaoyin (Yin)\",\"Toward the head\",\"45° oblique\"],[\"Shaohai (HT3)\",\"Heart Meridian of Hand-Shaoyin (Yin)\",\"Toward the hand\",\"45° oblique\"],[\"Yingu (KI10)\",\"Kidney Meridian of Foot-Shaoyin (Yin)\",\"Toward the head\",\"45° oblique\"],[\"Zusanli (ST36)\",\"Stomach Meridian of Foot-Yangming (Yang)\",\"Toward the head\",\"45° oblique\"],[\"Adjunctive Points (added from Week 3)\",\"Baihui (DU20)\",\"Governor Vessel\",\"Transverse (horizontal)\",\"15° transverse\"],[\"Sishencong (EX-HN1)\",\"Extraordinary Point\",\"Transverse (horizontal)\",\"15° transverse\"]],\"label\":\"Table 1\",\"spans\":[[1,1],[1,1],[1,1],[1,1],[1,1],[4,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[2,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1]],\"ref_id\":\"T1\",\"caption\":\"Point selection.\",\"footnote\":null},{\"rows\":[[\"Measure\",\"Baseline\",\"Week 2\",\"Week 4\",\"Week 8\"],[\"PSQI total score\",\"14\",\"9\",\"8\",\"8\"],[\"Sleep quality\",\"2\",\"1\",\"1\",\"1\"],[\"Sleep latency\",\"2\",\"2\",\"2\",\"2\"],[\"Sleep duration\",\"3\",\"2\",\"2\",\"1\"],[\"Sleep efficiency\",\"2\",\"1\",\"0\",\"1\"],[\"Sleep disord",
+                  "field": "table",
+                  "length": 1200,
+                  "offset": 0,
+                  "locator": {
+                    "kind": "field-offset"
+                  },
+                  "textHash": "322683111134175d2f6a0dab813994848b6a18716d7df93753eb01e9e2fc48d7"
+                },
+                {
+                  "id": "fragment-4",
+                  "text": "Four-week combined acupuncture and taVNS improved sleep, emotional symptoms and quality of life in a patient with chronic postpartum insomnia comorbid with emotional disorders.",
+                  "field": "body",
+                  "length": 176,
+                  "offset": 0,
+                  "locator": {
+                    "kind": "jats",
+                    "anchor": "part-3",
+                    "section": "Highlights"
+                  },
+                  "textHash": "0035561bd2c9fea9bdc9d031173c0c062dcd01e5334bd1204e05c42af57c2e0e"
+                },
+                {
+                  "id": "fragment-5",
+                  "text": "The acupuncture prescription was formulated based on TCM syndromes of heart-kidney disharmony and heart-spleen deficiency.",
+                  "field": "body",
+                  "length": 122,
+                  "offset": 177,
+                  "locator": {
+                    "kind": "jats",
+                    "anchor": "part-4",
+                    "section": "Highlights"
+                  },
+                  "textHash": "ada6fdeaabfe22f8fffe9c2428fe38ff4e80b93b5f4991a3fe9b47f24c5d229f"
+                },
+                {
+                  "id": "fragment-6",
+                  "text": "taVNS exerts synergistic effects with acupuncture by modulating autonomic nervous system function.",
+                  "field": "body",
+                  "length": 98,
+                  "offset": 300,
+                  "locator": {
+                    "kind": "jats",
+                    "anchor": "part-5",
+                    "section": "Highlights"
+                  },
+                  "textHash": "d51faa56b4924a7f4e634eb37d77aa94bd31680234a09b704a947d0f4dcd87cf"
+                }
+              ],
+              "omissions": [
+                "image-pixels",
+                "supplement-content",
+                "methods-section-not-located",
+                "results-section-not-located",
+                "unselected-text"
+              ],
+              "policyVersion": "rh-article-evidence-v1"
+            }
+          }
+        ],
+        "dataBoundaryBlocked": false,
+        "terminologyManifest": {
+          "entries": [],
+          "purpose": "formal_research",
+          "manifestHash": "a30570b1a2cf676f573676302cd0b23ed7a306a0285a9cf5b8c8ae0d6af10f52",
+          "manifestVersion": "terminology-reference.v1"
+        },
+        "usedTerminologyRefs": [],
+        "rejectedNumericTokens": [],
+        "numericBoundaryBlocked": false,
+        "deterministicSynthesisFallback": false
+      },
+      "sourceStatus": "current"
+    },
+    "createdAt": "2026-11-03T11:22:00.404Z"
+  },
+  "binding": {
+    "recordId": "pmc-PMC13672493",
+    "articleVersion": "PMC13672493.1",
+    "rawSha256": "8c3cfc913c19cea2405fbd056b969be6b8bdb2112b3ae53d2f1f35b5a5e34c4a",
+    "reviewVersion": "article:76"
+  },
+  "packHash": "7155b204a426ddadbfb8faa9a0d7f38b088bac70f3bd9e56473e915de32bc574",
+  "requestKey": "article-7cb535fd-b392-4813-83bc-8135f12812b3",
+  "inputHash": "07861a47980cf3e3c406b995f201a2b86710fcd1db1fa4df96b658aea9f49b71",
+  "toolTrace": [
+    {
+      "at": "2026-11-03T11:21:43.390Z",
+      "tool": "hub_article_evidence",
+      "query": "请仅依据这篇文章，说明研究问题、研究设计与对象、主要发现、局限及对针灸情志病研究的参考价值；缺失的信息明确标注。",
+      "binding": {
+        "recordId": "pmc-PMC13672493",
+        "rawSha256": "8c3cfc913c19cea2405fbd056b969be6b8bdb2112b3ae53d2f1f35b5a5e34c4a",
+        "reviewVersion": "article:76",
+        "articleVersion": "PMC13672493.1"
+      },
+      "sources": [
+        {
+          "doi": "10.3389/fmed.2026.1918028",
+          "index": 1,
+          "title": "Acupuncture combined with transcutaneous auricular vagus nerve stimulation for chronic postpartum insomnia comorbid with emotional disorders: a case report",
+          "rawSha256": "8c3cfc913c19cea2405fbd056b969be6b8bdb2112b3ae53d2f1f35b5a5e34c4a",
+          "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13672493/",
+          "sourceName": "PubMed Central",
+          "pmcRecordId": "pmc-PMC13672493",
+          "snippetHash": "1cef16cd724c085ef75a11e600763e69798bc29b5aa598af71d3abc9e7f9d98d",
+          "snippetField": "title",
+          "reviewVersion": "article:76",
+          "snippetOffset": 0,
+          "articleVersion": "PMC13672493.1",
+          "aiReviewVersion": "article:76",
+          "bodyDisplayVersion": "article:76",
+          "bodyAiReviewVersion": "article:76",
+          "tableDisplayVersion": "article:76",
+          "tableAiReviewVersion": "article:76",
+          "abstractDisplayVersion": "article:76",
+          "abstractAiReviewVersion": "article:76"
+        }
+      ],
+      "packHash": "7155b204a426ddadbfb8faa9a0d7f38b088bac70f3bd9e56473e915de32bc574",
+      "sourceType": "hub-reviewed-source",
+      "actualRetrieval": "ResearchHub-fixed-article-PG"
+    }
+  ],
+  "provider": {
+    "model": "deepseek-v4-pro",
+    "usage": {
+      "prompt_tokens": 1560,
+      "completion_tokens": 1091,
+      "total_tokens": 2651,
+      "prompt_tokens_details": {
+        "cached_tokens": 256
+      },
+      "prompt_cache_hit_tokens": 256,
+      "prompt_cache_miss_tokens": 1304
+    },
+    "startedAt": "2026-11-03T11:21:43.539Z",
+    "endedAt": "2026-11-03T11:21:59.979Z",
+    "finishReason": "stop"
+  },
+  "budgetCharge": {
+    "id": "bf133e2e-5bb9-4d91-aef1-c35991a9a91f",
+    "status": "known",
+    "startedAt": "2026-11-03T11:21:43.538Z",
+    "inputBytes": 6820,
+    "maxTokens": 1536,
+    "inputTokensUpper": 35472,
+    "reservedMicroCny": 360720,
+    "usage": {
+      "promptTokens": 1560,
+      "completionTokens": 1091,
+      "totalTokens": 2651
+    },
+    "costMicroCny": 43497,
+    "endedAt": "2026-11-03T11:21:59.982Z"
+  },
+  "citationReadback": 200
+}

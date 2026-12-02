@@ -8,7 +8,7 @@ const limitation=/limitation|no control|absence of|lack(?:ing|ed|s)?|cannot|unco
 
 // Both supported projections are exact. The saved import separates XML text
 // nodes; the reading view joins them. Never invent an approximate field offset.
-function paragraphs(reading,body){
+export function paragraphs(reading,body){
   const found=[],failedAnchors=[];let cursor=0,total=0;
   const inline=(nodes,separator)=>(nodes??[]).map(n=>n.content?inline(n.content,separator):n.text??'').join(separator);
   function walk(nodes,path=[]){for(const n of nodes??[]){

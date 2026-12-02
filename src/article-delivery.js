@@ -1,0 +1,15 @@
+// Read-only presentation of the server-verified receipt, not a model status field.
+export function articleDeliveryStatus(message){
+ if(message?.meta?.sourceStatus!=='current')return null;
+ const v=message.meta.provenance?.articleResponseValidation;
+ if(!['rh-article-response.v3','rh-article-response.v4','rh-article-response.v5','rh-article-response.v6','rh-article-response.v7','rh-article-response.v8','rh-article-response.v9','rh-article-response.v10','rh-article-response.v11'].includes(v?.schema)||!Array.isArray(v.sections))return null;
+ const keys=['researchType','observations','limitations','relevance'];if(v.sections.length!==4||keys.some(k=>v.sections.filter(s=>s.key===k).length!==1))return null;
+ return v.sections.some(s=>s.action==='withheld'||s.action==='annotated')?'partial':'complete';
+}
+
+// Only the current server projection may alter presentation. It never supplies
+// authority or changes the stored answer/delivery state.
+export function articleReadingText(message){
+ const reading=message?.meta?.articleReading,receipt=message?.meta?.provenance?.articleResponseValidation;
+ return message?.role==='assistant'&&message.meta?.sourceStatus==='current'&&receipt?.schema==='rh-article-response.v11'&&reading?.schema==='rh-article-reading.v1'&&reading.sourceTextHash===receipt.textHash&&/^[a-f0-9]{64}$/.test(reading.sourceTextHash??'')&&['partial','complete'].includes(reading.deliveryStatus)&&reading.deliveryStatus===articleDeliveryStatus(message)&&typeof reading.text==='string'&&reading.text.length>0&&reading.text.length<=60000?reading.text:message?.content??'';
+}

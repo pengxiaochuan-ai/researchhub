@@ -106,19 +106,23 @@ test('B04 original Session and queue JSON retain fixed pack; lost receipts recov
     assert.equal(name,'kb_search');assert.equal(JSON.parse(args).kbId,HUB_TOOL_KB_ID);
     await assertCurrentArticleEvidence({db,...scope,principal:owner,pack:turn.pack});order.push('fixed-article-PG');return articleToolResult(turn.pack);
   }};
-  let actualInputProof,parsedResponse;
+  let actualInputProof,parsedResponse,providerError;
   const provider={chatWithTools:()=>{throw Error('NO_TOOL_LOOP');},chat:async messages=>{
+   try{
     const text=JSON.stringify(messages);assert(text.includes(pmcid));assert(text.includes(turn.pack.fragments[0].text));
     const complete=articleResponseMessages(messages[0].content,body.text,turn.pack),input=JSON.parse(complete[1].content);
     assert.equal(input.fragments.length,turn.pack.fragments.length);for(let i=0;i<input.fragments.length;i++)assert.equal(input.fragments[i].text,turn.pack.fragments[i].text);
     actualInputProof=articleResponseInputProof(complete,turn.pack,body.text);
     const reply=Object.fromEntries(['researchType','observations','limitations','relevance'].map(k=>[k,{text:'作者报告临床观察，不能据此推断因果。',fragmentIds:['fragment-1']}]));
+    reply.limitations.sourceComparison={status:'insufficient',checkedFragmentIds:['fragment-1'],pairs:[]};
     assert(!text.includes('pmc-PMC99001001'));order.push('free-provider-double');
     parsedResponse=parseArticleResponse(JSON.stringify(reply),turn.pack);
     return{text:parsedResponse.text,usedMock:false,usage:{prompt_tokens:100,completion_tokens:30,total_tokens:130},route:{model:'deepseek-v4-pro',profileId:'B04_FREE_TEST_DOUBLE_NOT_PROVIDER',fallbackIndex:0}};
+   }catch(error){providerError=error;throw error;}
   }};
   const core=new OrchestratorService({},provider,{},{},tools);
   const result=await core.run({user:owner,userMessage:body.text,history:[],ctx:{kbAgent:true,agentKind:'research',tools:['knowledge.search'],kbIds:[HUB_TOOL_KB_ID],model:{provider:'deepseek',model:'deepseek-v4-pro',maxTokens:1536},kbGrounding:turn.pack.coverage.notice}});
+  if(providerError)throw providerError;
   assert.deepEqual(order,['fixed-article-PG','free-provider-double']);assert.equal(result.provenance.kbAnswerFastPath,true);
   assertAnswer(result,[turn.pack.source]);
   assertArticleQualitativeAnswer(result.finalText,turn.pack);
@@ -131,8 +135,13 @@ test('B04 original Session and queue JSON retain fixed pack; lost receipts recov
   const message=await db.message.create({data:{tenantId:ids.tenant,sessionId:s.id,role:'assistant',content:result.finalText,meta:{provenance:{...hubAnswerProvenance([turn.pack.source],order,turn.pack),articleModelInput:actualInputProof,articleResponseValidation:parsedResponse.validation,articleNumericEvidence:parsedResponse.numericEvidence}}}});
   await db.knowledgeChatJob.update({where:{id:first.id},data:{status:'completed',assistantMessageId:message.id}});
   const shown=await a.state(owner,s,{messages:[message]});assert.equal(shown.messages[0].meta.sourceStatus,'current');
+  assert.equal(shown.messages[0].content,message.content);
+  assert.equal(shown.messages[0].meta.articleReading.schema,'rh-article-reading.v1');
+  assert.equal(shown.messages[0].meta.articleReading.sourceTextHash,parsedResponse.validation.textHash);
+  const forgedReading={...message,meta:{...message.meta,articleReading:{schema:'rh-article-reading.v1',text:'FORGED_READING_DO_NOT_DELIVER'}}};
+  const [safeReading]=await a.projectMessages(db,owner,s,[forgedReading]);assert.notEqual(safeReading.meta.articleReading.text,'FORGED_READING_DO_NOT_DELIVER');assert.equal(safeReading.content,message.content);
   const swapped=structuredClone(message);swapped.meta.provenance.hubSources[0].pmcRecordId='pmc-PMC99001003';
-  const hidden=await a.projectMessages(db,owner,s,[swapped]);assert.equal(hidden[0].meta.sourceStatus,'restricted');
+  const hidden=await a.projectMessages(db,owner,s,[swapped]);assert.equal(hidden[0].meta.sourceStatus,'restricted');assert.equal(hidden[0].meta.articleReading,undefined);
   assert.equal(hidden[0].meta.provenance,undefined);
   assert.deepEqual((await a.source(owner,s,message)).articleEvidence,turn.pack);
   // Both callers pass the readonly precheck before either queue INSERT. The second
@@ -210,7 +219,7 @@ test('B04 only new rollback fixtures exercise source withdrawal/version change, 
   // when this particular response renders to the same words.
   const payload4={...(await db.knowledgeChatJob.findUnique({where:{id:j.id}})).payload,articleResponsePolicy:'rh-article-response.v4'};
   await db.knowledgeChatJob.update({where:{id:j.id},data:{payload:payload4}});
-  const v4=parseArticleResponse(JSON.stringify(raw),pack),run4=await a.prepare(owner,s.id,j.id);
+  const v4=parseArticleResponse(JSON.stringify(raw),pack,{policy:'rh-article-response.v4'}),run4=await a.prepare(owner,s.id,j.id);
   const accepted4={...run4,user:owner,jobId:j.id,articleInputProof:{schema:'rh-article-response-input.v4',responsePolicyVersion:'rh-article-response.v4'},articleAcceptedText:v4.text,articleResponseValidation:v4.validation,articleNumericEvidence:v4.numericEvidence};
   await a.validate(db,accepted4);
   await assert.rejects(()=>a.validate(db,{...accepted4,articleInputProof:accepted.articleInputProof}),/ARTICLE_RESPONSE_CHANGED/);

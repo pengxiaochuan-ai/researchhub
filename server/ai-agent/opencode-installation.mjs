@@ -1,5 +1,6 @@
 import{readFile,stat,realpath}from'node:fs/promises';import{createHash}from'node:crypto';import{fileURLToPath}from'node:url';
 const policy=JSON.parse(await readFile(new URL('../../deploy/opencode-runtime.json',import.meta.url),'utf8'));
+export const HUB_OPENCODE_VERSION=policy.version;
 let cached;
 export async function hubOpenCodeBinary(){
  const platform=process.platform+'-'+process.arch,expected=policy.platforms[platform];if(!expected)throw Error('HUB_OPENCODE_PLATFORM_UNSUPPORTED');

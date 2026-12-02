@@ -61,8 +61,8 @@
     "deploy/private-material-core-upgrade.mjs": "a210ef556feb249681b49d25f247c25b2a977bc27c427390835d09600f7be6ac",
     "deploy/runtime-adaptations/hub-private-materials.ts": "c6e86c495af069468ba62be91ceddede61174702adac14d19928f510e36787e0",
     "deploy/runtime-adaptations/private-material-admin.json": "695354319dc4d9214e751a06b4b57509d726dd1c40cad852b2e4a01a63e5210f",
-    "deploy/opencode-runtime.json": "2c864ad8b9a81cd752a4ffa4fd414d75598f9567da3b36445fd71ed56c5f9919",
-    "deploy/install-opencode.mjs": "fac08da8cc31b26912fb5c12aeaaef5f8eec20a7aaf6b1fc64a8360a240009c8"
+    "deploy/opencode-runtime.json": "d778c9d53f310be741ed3e38514c310bd2261eead8403a71e5d63b39947e3ea4",
+    "deploy/install-opencode.mjs": "5b3ee0cbebc5f2d9de0de72049fa7481fba2e0a49213aa41cb8abb1fe05c48c2"
   },
   "discoveryOriginMigration": {
     "manifest": "deploy/migrations/researchhub-discovery-origin-20261130/manifest.json",

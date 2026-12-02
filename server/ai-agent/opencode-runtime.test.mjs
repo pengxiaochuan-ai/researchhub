@@ -24,9 +24,9 @@ test('workspace partitions deployment and tenant without using an old project wo
   const config = JSON.parse(await readFile(one.configPath, 'utf8'));
   assert.deepEqual(config.enabled_providers, ['deepseek']);
   assert.equal(config.default_agent, 'qiyan');
-  assert.equal(config.permission['*'], 'deny');
-  assert.equal(config.agent.qiyan.permission['*'], 'deny');
-  assert.equal(config.agent.qiyan.mode, 'primary');
+  assert.deepEqual(config.permissions,[{action:'*',resource:'*',effect:'deny'}]);
+  assert.deepEqual(config.agents.qiyan.permissions,config.permissions);
+  assert.equal(config.agents.qiyan.mode, 'primary');
   assert.equal(config.share, 'disabled');
   assert.equal((await stat(one.configPath)).mode & 0o777, 0o600);
 });
@@ -37,7 +37,7 @@ test('preflight cannot point a dummy credential at a real model provider', async
 });
 test('literature runtime accepts only an ephemeral loopback capability, never a provider key or external endpoint',async()=>{
  const input=await options();const config={...input,mode:'literature',instruction:'Only explain the supplied public evidence.',provider:{...input.provider,apiKey:'a'.repeat(64)}};
- const paths=await prepareHubWorkspace(config);assert.equal(JSON.parse(await readFile(paths.configPath,'utf8')).agent.qiyan.prompt,config.instruction);
+ const paths=await prepareHubWorkspace(config);assert.equal(JSON.parse(await readFile(paths.configPath,'utf8')).agents.qiyan.system,config.instruction);
  await assert.rejects(prepareHubWorkspace({...config,provider:{...config.provider,baseURL:'https://api.deepseek.com'}}));
  await assert.rejects(prepareHubWorkspace({...config,provider:{...config.provider,apiKey:'real-provider-key'}}));
 });
@@ -64,4 +64,7 @@ test('OpenCode child does not inherit database, provider or desktop credentials'
   assert.equal(env.HTTPS_PROXY, undefined);
   assert.equal(env.OPENCODE_CONFIG, paths.configPath);
   assert.ok(env.XDG_DATA_HOME.startsWith(paths.workspace));
+  assert.equal(env.OPENCODE_PASSWORD,paths.password,'only the owned child control capability is passed');
+  assert.equal(env.HUB_OPENCODE_CAPABILITY,paths.providerCapability);
+  assert.equal(env.OPENCODE_PURE,undefined,'removed V1 flags must not silently pretend to configure V2');
 });

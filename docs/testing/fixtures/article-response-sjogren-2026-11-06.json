@@ -1,0 +1,185 @@
+{
+  "taskId": "cmw4be3ik000olu1myuwxobk3",
+  "publicArticleOnly": true,
+  "pack": {
+    "source": {
+      "doi": "10.3389/fimmu.2026.1831496",
+      "index": 1,
+      "title": "Acupuncture treatment for Sjögren’s syndrome: a narrative review on mechanism of treatment and clinical application",
+      "rawSha256": "5abe81e8c0e0105047b8c1fde28cfa6b7618432abd2a9672ca9b4161ba0f2fa5",
+      "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13522945/",
+      "sourceName": "PubMed Central",
+      "pmcRecordId": "pmc-PMC13522945",
+      "snippetHash": "7ee2f0f40e3f6ddf71b09dad3cb62979b1e62f5e24ef5d703300de4e9f6523d1",
+      "snippetField": "title",
+      "reviewVersion": "article:83",
+      "snippetOffset": 0,
+      "articleVersion": "PMC13522945.1",
+      "aiReviewVersion": "article:83",
+      "bodyDisplayVersion": "article:83",
+      "bodyAiReviewVersion": "article:83",
+      "tableDisplayVersion": "article:83",
+      "tableAiReviewVersion": "article:83",
+      "abstractDisplayVersion": "article:83",
+      "abstractAiReviewVersion": "article:83"
+    },
+    "binding": {
+      "recordId": "pmc-PMC13522945",
+      "rawSha256": "5abe81e8c0e0105047b8c1fde28cfa6b7618432abd2a9672ca9b4161ba0f2fa5",
+      "reviewVersion": "article:83",
+      "articleVersion": "PMC13522945.1"
+    },
+    "coverage": {
+      "fields": [
+        "abstract",
+        "body",
+        "table"
+      ],
+      "notice": "基于本次选取的原文片段，非全文逐字审阅",
+      "locator": "jats-and-field-offset",
+      "mapping": {
+        "total": 47,
+        "matched": 47,
+        "failedAnchors": []
+      },
+      "sections": {
+        "methods": "Search methods",
+        "results": "Practical clinical application of acupuncture in managing Sjögren’s syndrome",
+        "discussion": "Discussion"
+      },
+      "characters": 4903,
+      "articleType": "review"
+    },
+    "packHash": "7eb8b6ea352e6caaece6fb09664e050823c109f8bbfdc02252853ef93f185687",
+    "fragments": [
+      {
+        "id": "fragment-1",
+        "role": "abstract",
+        "text": "Nevertheless, most available relevant clinical studies are flawed by single-center design, small sample sizes and insufficient blinding, resulting in poor overall methodological quality and limited credibility of the clinical evidence. Furthermore, one randomized controlled study found that acupuncture yielded no superior effects on core symptom relief relative to sham acupuncture, with the between-group difference failing to reach statistical significance. This narrative review comprehensively synthesizes the available evidence, sorts out the potential mechanisms underlying acupuncture for Sjögren’s syndrome — including regulating pro-inflammatory factors such as TNF-α and IL-17, modulating immunoglobulin levels, and restoring Th17/Treg balance — and summarizes relevant clinical studies. Meanwhile, it identifies common limitations of current research, namely insufficient sample sizes, non-standard trial protocol design, and poor methodological rigor. This review aims to provide references for future clinical trials, as well as novel insights and strategic directions for the clinical application of acupuncture in the treatment of Sjögren’s syndrome.",
+        "field": "abstract",
+        "length": 1167,
+        "offset": 565,
+        "locator": {
+          "kind": "field-offset"
+        },
+        "complete": true,
+        "textHash": "00736c465c4176f5e1701aee54e4a89eb6d35cf338565bd3a44a3d81df5237db"
+      },
+      {
+        "id": "fragment-2",
+        "role": "methods",
+        "text": "This paper is a narrative review. To synthesize evidence rigorously in the section discussing the clinical application of acupuncture for Sjögren’s syndrome (SS), literature retrieval for this part shall be performed in accordance with the PRISMA guidelines. The detailed search flow is illustrated in Figure 2 .",
+        "field": "body",
+        "length": 312,
+        "offset": 22829,
+        "locator": {
+          "kind": "jats",
+          "anchor": "part-28",
+          "section": "Search methods"
+        },
+        "complete": true,
+        "textHash": "7cb9636894675255fb3238fd67bf8068427a9efa2a456de958f7b3fc6fd23404"
+      },
+      {
+        "id": "fragment-3",
+        "role": "results",
+        "text": "Acupuncture, as a traditional non-pharmacological therapy in traditional Chinese medicine (TCM), is widely used in the clinical intervention of SS. A 2025 meta-analysis showed that acupuncture provides better clinical efficacy for Sjögren’s syndrome than conventional treatment methods ( 132 ).",
+        "field": "body",
+        "length": 294,
+        "offset": 24909,
+        "locator": {
+          "kind": "jats",
+          "anchor": "part-38",
+          "section": "Practical clinical application of acupuncture in managing Sjögren’s syndrome"
+        },
+        "complete": true,
+        "textHash": "5dfad896fdfb00c844960ac790e7db5ff5bf3db7839467031ae4606dfc77c867"
+      },
+      {
+        "id": "fragment-4",
+        "role": "limitations",
+        "text": "By reviewing current “ Practical Clinical Application of Acupuncture in Managing Sjögren’s Syndrome.,” the following characteristics are summarized:①Most studies are domestic research without ethics approval and clinical trial registration. They failed to conduct sample size calculation, adopt blinding methods, or clearly describe allocation concealment, and some studies carry a high risk of bias; ② Most current trials comparing acupuncture groups with blank control groups are prospective studies, while randomized controlled trials remain insufficient. The absence of rigorous randomization and controlled designs weakens the strength of their evidence. ③ Some studies have treatment courses of 4 weeks, 8 weeks, or 1 month, which are relatively short; ④Most studies lack a follow-up process, making it impossible to observe and evaluate long-term efficacy; ⑤ The vast majority of studies lack standardized and appropriate primary efficacy indicators, and when primary efficacy indicators mention the clinical efficacy of TCM syndromes, they are devoid of internationally recognized professional evaluation and valid evidence.",
+        "field": "body",
+        "length": 1132,
+        "offset": 65746,
+        "locator": {
+          "kind": "jats",
+          "anchor": "part-74",
+          "section": "Discussion"
+        },
+        "complete": true,
+        "textHash": "6e6a77784851cfbcb06301d822c31c19d9490f6103e420617c8df098517942ff"
+      },
+      {
+        "id": "fragment-5",
+        "role": "topic",
+        "text": "To systematically clarify the mechanisms underlying acupuncture therapy for pSS, this paper integrates all relevant research evidence in this field and grades the evidence in accordance with unified criteria (see Table 1 for evidence classification). As shown in Table 1 , the mechanisms described in Sections 2.1, 2.2 and 2.3 — improvement of inflammatory markers, regulation of immunoglobulins, and modulation of the Th17/Treg balance — are supported by clinical trial data from patients with pSS. In contrast, the mechanisms covered in Sections 2.4 and 2.5, including the regulation of innate immune signaling pathways and immune modulation mediated by the gut-brain axis and intestinal flora, are currently backed mainly by theoretical hypotheses and indirect evidence such as animal studies from other disease areas, corresponding to a relatively low level of evidence. Their complete regulatory networks and core molecular targets remain to be verified by further in-depth research.",
+        "field": "body",
+        "length": 988,
+        "offset": 8615,
+        "locator": {
+          "kind": "jats",
+          "anchor": "part-8",
+          "section": "Mechanistic studies of acupuncture in treating Sjögren’s syndrome"
+        },
+        "complete": true,
+        "textHash": "0d583f6c07fc49f5bf5f227cf2a11ddb668fe5f61740aa8351cd037fd035272c"
+      },
+      {
+        "id": "fragment-6",
+        "role": "table",
+        "text": "[\"Included study\",\"Groups\",\"Sample size\",\"Primary outcome indicators\",\"Effect size\",\"P-value\",\"Study type\"],[\"List, T. ( 10 )\",\"Acupuncture group/Blank control group\",\"21 (10 in acupuncture group, 11 in blank control group)\",\"①Unstimulated whole saliva flow;②Paraffin-stimulated whole saliva flow; ③ Xerostomia visual analogue scale (VAS)\",\"①Unstimulated whole saliva flow: Acupuncture group: baseline 0.0 (0.0–0.2), post-treatment 0.0 (0.0–0.6); Control group: baseline 0.0 (0.0–0.7), post-treatment 0.0 (0–0.2) ②Paraffin-stimulated whole saliva flow: Acupuncture group: baseline 0.6 (0.0–1.2), post-treatment 1.2 (0.05–2.6); Control group: baseline 0.5 (0.0–2.4), post-treatment 0.6 (0.1–2.5) ③Xerostomia VAS: Acupuncture group: baseline 7.2 (4.5–10.0), post-treatment 5.5 (3.2–10.0); Control group: baseline 6.3 (0.0–9.5), post-treatment 6.8 (0.0–9.5)\",\"①No statistical significance; ②Intra-group P ≤ 0.05 in acupuncture group;③Intra-group P ≤ 0.05 in acupuncture group\",\"Randomized controlled trial (RCT)\"]",
+        "field": "table",
+        "length": 1010,
+        "offset": 1118,
+        "locator": {
+          "kind": "field-offset"
+        },
+        "complete": true,
+        "textHash": "40b7ca6bb5b9accbf64e0d93cb47d4c0c074f10726fcb6604fff28a39e0d77d4"
+      }
+    ],
+    "omissions": [
+      "image-pixels",
+      "supplement-content",
+      "table-rows-not-selected",
+      "unselected-text"
+    ],
+    "policyVersion": "rh-article-evidence-v2"
+  },
+  "response": {
+    "researchType": {
+      "text": "本文为叙述性综述，综合现有证据梳理针灸治疗干燥综合征的潜在机制与临床应用，并指出当前研究局限。",
+      "fragmentIds": [
+        "fragment-1",
+        "fragment-2"
+      ]
+    },
+    "observations": {
+      "text": "研究问题聚焦针灸治疗干燥综合征的机制与临床证据。机制方面，炎症标志物、免疫球蛋白调节及Th17/Treg平衡有临床试验数据支持；固有免疫信号通路和肠脑轴调节主要基于理论假设与间接证据。临床方面，一篇2025年meta分析显示针灸疗效优于常规治疗，但一项RCT未发现针灸优于假针灸。",
+      "fragmentIds": [
+        "fragment-1",
+        "fragment-3",
+        "fragment-5"
+      ],
+      "numericFactIds": [
+        "numeric-ef384d097d7ff5eb2a9d5a86"
+      ]
+    },
+    "limitations": {
+      "text": "现有研究多为单中心、小样本、盲法不足，方法学质量低；多数国内研究缺乏伦理审批和注册，未计算样本量，随机对照试验不足，疗程短且缺乏随访，主要疗效指标不标准。",
+      "fragmentIds": [
+        "fragment-1",
+        "fragment-4"
+      ]
+    },
+    "relevance": {
+      "text": "对针灸情志病研究的参考价值在于：该综述提示针灸机制研究需区分临床证据与理论假设，并强调试验设计规范（如随机、盲法、随访、标准化指标）对证据可信度的重要性，可为情志病领域针灸研究设计提供方法学借鉴。",
+      "fragmentIds": [
+        "fragment-1",
+        "fragment-4",
+        "fragment-5"
+      ]
+    }
+  }
+}

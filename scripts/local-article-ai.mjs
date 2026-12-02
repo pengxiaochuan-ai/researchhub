@@ -6,12 +6,13 @@ import {agentQuestionError} from '../src/agent-question.js';
 import {articleContextKey,parseArticleContext,loadArticleEvidence,assertCurrentArticleEvidence,articleToolResult} from '../server/hub-sources/article-evidence.mjs';
 import {verifyArticleNumericEvidence} from './article-numeric-evidence.mjs';
 import {ARTICLE_RESPONSE_POLICY,isArticleResponsePolicy,articleInputSchema,verifyArticleResponse} from './article-response-policy.mjs';
+import {articleReadingProjection} from './article-reading-presentation.mjs';
 
 const fail=(code,status=409)=>{throw Object.assign(new Error(code),{code,status});};
 const inputHash=(binding,text)=>createHash('sha256').update(JSON.stringify({binding:articleContextKey(binding),text:text.trim(),kbIds:[]})).digest('hex');
 const active=['queued','processing'];
-const publicFailures=new Set(['ARTICLE_AI_NUMERIC_REJECTED','ARTICLE_AI_NUMERIC_EVIDENCE_REJECTED','ARTICLE_EVIDENCE_CHANGED','QA_MODEL_TRUNCATED','ARTICLE_NO_DELIVERABLE_SECTIONS','ARTICLE_RESPONSE_CHANGED','ARTICLE_AI_JSON_INVALID','ARTICLE_AI_SCHEMA_REJECTED']);
-export function createArticleAi({ids,prisma,sessionsInTx,lockAuthorizationMutation,admission,readPmcAsset,transaction,executionStatus=()=>({canStart:false,code:'TOKEN_QUOTA_UNAVAILABLE',message:'暂时无法核对 Token 额度；已有结果仍可查看。'})}){
+const publicFailures=new Set(['ARTICLE_AI_NUMERIC_REJECTED','ARTICLE_AI_NUMERIC_EVIDENCE_REJECTED','ARTICLE_EVIDENCE_CHANGED','QA_MODEL_TRUNCATED','ARTICLE_NO_DELIVERABLE_SECTIONS','ARTICLE_RESPONSE_CHANGED','ARTICLE_AI_JSON_INVALID','ARTICLE_AI_SCHEMA_REJECTED','ARTICLE_SOURCE_COMPARISON_UNVERIFIED']);
+export function createArticleAi({ids,prisma,sessionsInTx,lockAuthorizationMutation,admission,readPmcAsset,transaction,executionAdapter,executionStatus=()=>({canStart:false,code:'TOKEN_QUOTA_UNAVAILABLE',message:'暂时无法核对 Token 额度；已有结果仍可查看。'})}){
   const pending=new AsyncLocalStorage(),agentId=ids.tenant+'-kb-research';
   const scope=(db,user)=>({db,tenantId:ids.tenant,hubKey:'lingshu-xinyu',principal:user,...(readPmcAsset?{readPmcAsset}:{})});
   const transact=(user,fn)=>transaction?transaction(user,fn):prisma.withTenantTransaction(user.tenantId,user.studyGroupId,user.researchProjectId,fn);
@@ -80,10 +81,10 @@ export function createArticleAi({ids,prisma,sessionsInTx,lockAuthorizationMutati
     const {binding}=await own(db,a.user,session.id);
     const prior=await findPrior(db,a.user,session.id,a.input,binding);
     if(prior)throw Object.assign(new Error('ARTICLE_PENDING'),{code:'ARTICLE_PENDING',job:prior});
-    const {pack}=await loadArticleEvidence({...scope(db,a.user),recordId:binding.recordId,binding});
+    const {pack}=await loadArticleEvidence({...scope(db,a.user),recordId:binding.recordId,binding,...(executionAdapter?{policyVersion:'rh-article-evidence-v4',question:args.data.text}:{})});
     if(!admission)fail('TOKEN_QUOTA_UNAVAILABLE',503);
     await admission(db,a.user,pack.binding);
-    return next({...args,data:{...args.data,payload:{...args.data.payload,articleEvidence:pack,articleInputHash:inputHash(binding,args.data.text),articleResponsePolicy:ARTICLE_RESPONSE_POLICY}}});
+    let payload={...args.data.payload,articleEvidence:pack,articleInputHash:inputHash(binding,args.data.text),articleResponsePolicy:ARTICLE_RESPONSE_POLICY};if(executionAdapter)payload=await executionAdapter.bindInTx(db,a.user,{...args.data,payload});return next({...args,data:{...args.data,payload}});
   }
   async function prepareInTx(db,user,sessionId,jobId,lock=false){
     const {binding}=await own(db,user,sessionId);
@@ -91,7 +92,7 @@ export function createArticleAi({ids,prisma,sessionsInTx,lockAuthorizationMutati
     if(!j||j.status!=='processing'||!pack||articleContextKey(pack.binding)!==articleContextKey(binding)||
       j.payload?.kbIds?.length!==0||j.payload?.attachments?.length||j.payload.articleInputHash!==inputHash(binding,j.text))fail('ARTICLE_JOB_CHANGED');
     const responsePolicyVersion=j.payload.articleResponsePolicy??null;if(responsePolicyVersion!==null&&!isArticleResponsePolicy(responsePolicyVersion))fail('ARTICLE_RESPONSE_CHANGED');
-    await assertCurrentArticleEvidence({...scope(db,user),pack,lock});return {pack,sessionId,hubResult:articleToolResult(pack),responsePolicyVersion};
+    await assertCurrentArticleEvidence({...scope(db,user),pack,lock});const skillExecution=executionAdapter?await executionAdapter.prepareInTx(db,user,j):null;return {pack,sessionId,hubResult:articleToolResult(pack),responsePolicyVersion,skillExecution};
   }
   const prepare=(user,sid,jid)=>transact(user,db=>prepareInTx(db,user,sid,jid));
   async function validate(db,turn){
@@ -109,12 +110,12 @@ export function createArticleAi({ids,prisma,sessionsInTx,lockAuthorizationMutati
         if(!isDeepStrictEqual(m.meta.provenance.hubSources,[pack.source]))fail('ARTICLE_EVIDENCE_CHANGED');
         const j=await db.knowledgeChatJob.findFirst({where:{...where(user),sessionId:session.id,assistantMessageId:m.id,status:'completed'}});
         if(!j||!isDeepStrictEqual(j.payload?.articleEvidence,pack)||j.payload?.articleInputHash!==inputHash(binding,j.text))fail('ARTICLE_JOB_CHANGED');
-        await assertCurrentArticleEvidence({...scope(db,user),pack});
-        const policy=j.payload.articleResponsePolicy??null;
-        if(isArticleResponsePolicy(policy)){if(m.meta.provenance.articleModelInput?.schema!==articleInputSchema(policy)||m.meta.provenance.articleModelInput?.responsePolicyVersion!==policy||m.meta.provenance.articleResponseValidation?.schema!==policy)fail('ARTICLE_RESPONSE_CHANGED');const rebuilt=verifyArticleResponse(m.meta.provenance.articleResponseValidation,pack,m.content);if(!isDeepStrictEqual(rebuilt.numericEvidence,m.meta.provenance.articleNumericEvidence))fail('ARTICLE_RESPONSE_CHANGED');}
+        await assertCurrentArticleEvidence({...scope(db,user),pack});if(executionAdapter){const skill=await executionAdapter.prepareInTx(db,user,j,true);executionAdapter.assertReceipt(m.meta.provenance.articleSkillExecution,skill,pack);}else if(j.payload?.hubArticleExecution||['rh-article-evidence-v3','rh-article-evidence-v4'].includes(pack.policyVersion)||m.meta.provenance.articleSkillExecution)fail('HUB_SKILL_RUNTIME_UNAVAILABLE');
+        const policy=j.payload.articleResponsePolicy??null;let articleReading=null;
+        if(isArticleResponsePolicy(policy)){if(m.meta.provenance.articleModelInput?.schema!==articleInputSchema(policy)||m.meta.provenance.articleModelInput?.responsePolicyVersion!==policy||m.meta.provenance.articleResponseValidation?.schema!==policy)fail('ARTICLE_RESPONSE_CHANGED');const rebuilt=verifyArticleResponse(m.meta.provenance.articleResponseValidation,pack,m.content);if(!isDeepStrictEqual(rebuilt.numericEvidence,m.meta.provenance.articleNumericEvidence))fail('ARTICLE_RESPONSE_CHANGED');articleReading=articleReadingProjection(rebuilt);}
         else if(policy!==null||m.meta.provenance.articleResponseValidation||m.meta.provenance.articleModelInput?.responsePolicyVersion)fail('ARTICLE_RESPONSE_CHANGED');
         else if(Object.hasOwn(m.meta.provenance,'articleNumericEvidence'))verifyArticleNumericEvidence(m.meta.provenance.articleNumericEvidence,pack);
-        result.push({...m,meta:{...m.meta,sourceStatus:'current'}});
+        result.push({...m,meta:{...m.meta,sourceStatus:'current',articleReading}});
       }catch{result.push({...m,content:'该单篇回答的文章版本、来源或授权已失效，原回答与来源不再交付。',meta:{sourceStatus:'restricted'}});}
     }return result;
   }
@@ -134,9 +135,9 @@ export function createArticleAi({ids,prisma,sessionsInTx,lockAuthorizationMutati
   }
   async function stagePendingInTx(db,user,job){
     const {binding}=await own(db,user,job.sessionId);
-    const {pack}=await loadArticleEvidence({...scope(db,user),recordId:binding.recordId,binding});
+    const {pack}=await loadArticleEvidence({...scope(db,user),recordId:binding.recordId,binding,...(executionAdapter?{policyVersion:'rh-article-evidence-v4',question:job.text}:{})});
     if(!admission)fail('TOKEN_QUOTA_UNAVAILABLE',503);await admission(db,user,pack.binding);
-    return {...job.payload,articleEvidence:pack,articleInputHash:inputHash(binding,job.text),articleResponsePolicy:ARTICLE_RESPONSE_POLICY};
+    const payload={...job.payload,articleEvidence:pack,articleInputHash:inputHash(binding,job.text),articleResponsePolicy:ARTICLE_RESPONSE_POLICY};return executionAdapter?executionAdapter.bindInTx(db,user,{...job,payload}):payload;
   }
   return {context,ensure,enqueue,onJobCreate,prepare,current:(user,sid,jid,tx)=>tx?prepareInTx(tx,user,sid,jid):prepare(user,sid,jid),validate,state,source,projectMessages,stagePendingInTx};
 }

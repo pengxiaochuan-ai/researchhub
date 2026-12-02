@@ -3,17 +3,28 @@ import {randomBytes,randomUUID} from 'node:crypto';
 import {mkdtemp,rm,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {runtimeDependencies} from '../research-runtime/dependencies.mjs';
 import {hubOpenCodeBinary} from './opencode-installation.mjs';
 import {prepareHubWorkspace,startHubPreflightRuntime} from './opencode-runtime.mjs';
 import {routeDigest} from './skill-routing.mjs';
 
+export function verifiedOpenCodeFinal(messages,known,sessionId){
+ if(typeof known?.text!=='string'||!Array.isArray(messages))return null;
+ return messages.findLast(m=>m.info?.role==='assistant'&&!m.info.error&&m.info.finish==='stop'&&m.info.sessionID===sessionId&&m.info.providerID==='deepseek'&&m.info.modelID==='deepseek-v4-pro'&&Array.isArray(m.parts)&&!m.parts.some(p=>p.type==='tool')&&m.parts.filter(p=>p.type==='text').map(p=>p.text).join('').trim()===known.text.trim())??null;
+}
+async function persistedFinal(client,sessionId,options,knownResult,authorize){
+ // Dispatch exactly once, then verify the stored final message. A failed
+ // harness never falls back to its Provider response or dispatches a retry.
+ await client.sendMessage(sessionId,options);
+ options.signal?.throwIfAborted();
+ if(await authorize()!==true)throw Error('HUB_OPENCODE_ACCESS_DENIED');
+ return verifiedOpenCodeFinal(await client.listMessages(sessionId),knownResult(),sessionId);
+}
 // One fixed-evidence synthesis, not an autonomous tool loop. Real BYOK remains
 // in the Hub provider; the child receives only a per-run loopback capability.
-export async function runOpenCodeSynthesis({root,tenantId,instruction,text,authorize,providerCall,signal}){
+export async function runOpenCodeSynthesis({root,tenantId,instruction,text,authorize,providerCall,signal,completionMode='request'}){
  if(typeof authorize!=='function'||await authorize()!==true)throw Error('HUB_OPENCODE_ACCESS_DENIED');
  signal?.throwIfAborted();
- const binary=await hubOpenCodeBinary(),{load}=runtimeDependencies({coreRoot:process.env.HUB_CORE_DIR,digest:process.env.HUB_CORE_MANIFEST_SHA256,requirePrivate:process.env.NODE_ENV==='production'}),Client=load('orchestrator/opencode/opencode-client','OpencodeClient');
+ const binary=await hubOpenCodeBinary();
  const workspaceRoot=await realpath(await mkdtemp(join(tmpdir(),'researchhub-opencode-')));
  const token=randomBytes(32).toString('hex');let calls=0,known,runtime,paths,proxyError,providerPending;
  const proxy=createServer(async(req,res)=>{
@@ -41,15 +52,19 @@ export async function runOpenCodeSynthesis({root,tenantId,instruction,text,autho
  await new Promise((resolve,reject)=>{proxy.once('error',reject);proxy.listen(0,'127.0.0.1',resolve);});
  try{
   paths=await prepareHubWorkspace({root:workspaceRoot,tenantId,deploymentId:'hub-literature',mode:'literature',instruction,provider:{baseURL:`http://127.0.0.1:${proxy.address().port}/v1`,apiKey:token,model:'deepseek-v4-pro'}});
-  runtime=await startHubPreflightRuntime({bin:binary,paths,Client});
+  runtime=await startHubPreflightRuntime({bin:binary,paths});
   const session=await runtime.client.createSession('Hub fixed public literature synthesis');
-  const response=await runtime.client.sendMessage(session.id,{agent:'qiyan',providerID:'deepseek',modelID:'deepseek-v4-pro',text,timeoutMs:100000,signal,tools:{}});
+  const options={agent:'qiyan',providerID:'deepseek',modelID:'deepseek-v4-pro',text,timeoutMs:100000,signal,tools:{}};
+  const response=completionMode==='persisted-final'
+   ?await persistedFinal(runtime.client,session.id,options,()=>known,authorize)
+   :await runtime.client.sendMessage(session.id,options);
+  if(!response)throw Error('HUB_OPENCODE_FINAL_NOT_PERSISTED');
   if(proxyError)throw proxyError;
   if(response.info?.error||calls!==1||!known)throw Error('HUB_OPENCODE_EXECUTION_FAILED');
   const output=response.parts.filter(p=>p.type==='text').map(p=>p.text).join('');
   if(output.trim()!==known.text.trim())throw Error('HUB_OPENCODE_RESULT_CHANGED');
   if(await authorize()!==true)throw Error('HUB_OPENCODE_ACCESS_DENIED');signal?.throwIfAborted();
-  return{...known,runtimeEvidence:{runtime:'hub-opencode',sessionId:session.id,workspace:paths.workspace,providerCalls:calls,promptHash:routeDigest({instruction,text}),responseHash:routeDigest(response)}};
+  return{...known,runtimeEvidence:{runtime:'hub-opencode',version:runtime.version,...(completionMode==='persisted-final'?{completionMode}:{}),sessionId:session.id,workspace:paths.workspace,providerCalls:calls,promptHash:routeDigest({instruction,text}),responseHash:routeDigest(response)}};
  }catch(error){
   if(providerPending)try{known??=await providerPending;}catch(cause){proxyError??=cause;}
   const reason=proxyError??error;if(known)reason.knownProviderResult=known;throw reason;

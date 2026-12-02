@@ -1,3 +1,5 @@
+import{coreDependencyRequire}from'../research-runtime/dependencies.mjs';
+const HubPrisma=coreDependencyRequire()('@prisma/client').Prisma;
 // Characterization probes for B01, not the new article-AI implementation.
 // Only new, uncommitted test rows are written; every write transaction rolls back.
 import test, {after} from 'node:test';
@@ -29,7 +31,10 @@ const guarded=async(fn,{readOnly=true,kind='app'}={})=>{
     await db.$executeRaw`SELECT set_config('app.tenant_id',${ids.tenant},true)`;
     await db.$executeRaw`SELECT set_config('app.study_group_id',${ids.group},true)`;
     await db.$executeRaw`SELECT set_config('app.research_project_id',${ids.project},true)`;
-    return fn(db);
+    // This historical fixture uses another Prisma copy. Execute the exact Hub
+    // SQL/parameters through its unsafe transport rather than encoding Sql as JSON.
+    const current=new Proxy(db,{get(target,key){if(key==='$queryRaw'||key==='$executeRaw')return(strings,...values)=>{const sql=Array.isArray(strings)?HubPrisma.sql(strings,...values):strings;return target[key==='$queryRaw'?'$queryRawUnsafe':'$executeRawUnsafe'](sql.text,...sql.values);};const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
+    return fn(current);
   },{readOnly});
 };
 const account=async(db,id=ids.owner)=>{

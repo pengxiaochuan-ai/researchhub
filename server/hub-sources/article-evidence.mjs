@@ -1,3 +1,4 @@
+import{selectArticleEvidenceV3}from'./article-selection-v3.mjs';
 import {readArticleOriginal} from './article-asset-reader.mjs';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -89,13 +90,13 @@ function buildArticleEvidenceV1(item,reading=null){
     fields:[...new Set(fragments.map(f=>f.field))],characters:6000-remaining,sections,locator:paragraphs.length?'jats-and-field-offset':'field-offset'},omissions,fragments};
   return {...pack,packHash:seal(pack)};
 }
-export function buildArticleEvidencePack(item,reading=null,{policyVersion='rh-article-evidence-v2'}={}){
-  if(!['rh-article-evidence-v1','rh-article-evidence-v2'].includes(policyVersion))fail('ARTICLE_POLICY_INVALID');
+export function buildArticleEvidencePack(item,reading=null,{policyVersion='rh-article-evidence-v2',question}={}){
+  if(!['rh-article-evidence-v1','rh-article-evidence-v2','rh-article-evidence-v3','rh-article-evidence-v4'].includes(policyVersion))fail('ARTICLE_POLICY_INVALID');
   const legacy=buildArticleEvidenceV1(item,reading);
-  return policyVersion==='rh-article-evidence-v1'?legacy:selectArticleEvidenceV2(item,reading,legacy);
+  return policyVersion==='rh-article-evidence-v1'?legacy:['rh-article-evidence-v3','rh-article-evidence-v4'].includes(policyVersion)?selectArticleEvidenceV3(item,reading,legacy,question,{selectionVersion:policyVersion==='rh-article-evidence-v4'?4:3}):selectArticleEvidenceV2(item,reading,legacy);
 }
 export function assertArticlePackMatches(pack,item,reading=null){
-  try{if(canonical(pack)!==canonical(buildArticleEvidencePack(item,reading,{policyVersion:pack.policyVersion})))fail('ARTICLE_EVIDENCE_CHANGED');}
+  try{if(canonical(pack)!==canonical(buildArticleEvidencePack(item,reading,{policyVersion:pack.policyVersion,question:pack.coverage?.selection?.question})))fail('ARTICLE_EVIDENCE_CHANGED');}
   catch{fail('ARTICLE_EVIDENCE_CHANGED');}return pack;
 }
 export function articleToolResult(pack){
@@ -120,7 +121,7 @@ async function loadReading(args,item){
 }
 export async function loadArticleEvidence(args){
   const item=await getCurrentPmcAiHit(args);if(!item)fail('ARTICLE_SOURCE_UNAVAILABLE');
-  const reading=await loadReading(args,item),pack=buildArticleEvidencePack(item,reading,{policyVersion:args.policyVersion});
+  const reading=await loadReading(args,item),pack=buildArticleEvidencePack(item,reading,{policyVersion:args.policyVersion,question:args.question});
   if(args.binding&&articleContextKey(args.binding)!==articleContextKey(pack.binding))fail('ARTICLE_VERSION_CONFLICT');
   // Filesystem I/O must not let a withdrawn/newly-reviewed source escape the final read check.
   const current=await getCurrentPmcAiHit(args);if(!current)fail('ARTICLE_SOURCE_UNAVAILABLE');
@@ -130,7 +131,7 @@ export async function loadArticleEvidence(args){
 export async function assertCurrentArticleEvidence(args){
   if(!args.pack?.binding)fail('ARTICLE_EVIDENCE_CHANGED');
   if(args.lock)await assertHubPublicationSources({...args,sources:[args.pack.source]});
-  const {pack}=await loadArticleEvidence({...args,recordId:args.pack.binding.recordId,binding:args.pack.binding,policyVersion:args.pack.policyVersion});
+  const {pack}=await loadArticleEvidence({...args,recordId:args.pack.binding.recordId,binding:args.pack.binding,policyVersion:args.pack.policyVersion,question:args.pack.coverage?.selection?.question});
   // JSONB reorders keys; compare canonical data, including every fragment, rather than property insertion order.
   if(canonical(pack)!==canonical(args.pack))fail('ARTICLE_EVIDENCE_CHANGED');return pack;
 }

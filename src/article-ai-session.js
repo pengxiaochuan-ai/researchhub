@@ -86,7 +86,7 @@ export function createArticleAiSession({recordId,client,onChange=()=>{},onRecove
       else if(answer.meta?.sourceStatus!=='current'||canonical(answer.meta?.provenance?.articleEvidence?.binding)!==canonical(binding)){phase='failed';answer=null;error='完成回执与当前获准来源尚不能对应，请核对状态；不展示旧回答。';}
     }else if(t.status==='failed'){
       const reasons={ARTICLE_AI_NUMERIC_REJECTED:'回答中的数值未通过来源与语境核验，未交付解读。问题已保留；可核对右侧原文，不会自动重试。',ARTICLE_AI_NUMERIC_EVIDENCE_REJECTED:'数值引用与当前文章片段或版本不一致，未交付解读。问题已保留，请核对来源；不会自动重试。',ARTICLE_EVIDENCE_CHANGED:'文章版本或来源已变化，未交付解读。请返回原文核对；不会自动重试。',QA_MODEL_TRUNCATED:'模型回答达到长度限制，未交付解读。问题已保留，可缩小范围后主动发送；不会自动重试。'};
-      Object.assign(reasons,{ARTICLE_NO_DELIVERABLE_SECTIONS:'本次没有可交付的解释段落，未生成解读。问题已保留，请对照原文缩小问题范围；不会自动重试。',ARTICLE_RESPONSE_CHANGED:'回答与当前核验记录无法对应，未交付解读。问题已保留，请核对状态；不会自动重试。',ARTICLE_AI_JSON_INVALID:'模型返回格式无法读取，未交付解读。问题已保留，不会自动重试。',ARTICLE_AI_SCHEMA_REJECTED:'模型返回格式不完整，未交付解读。问题已保留，不会自动重试。'});
+      Object.assign(reasons,{ARTICLE_NO_DELIVERABLE_SECTIONS:'本次没有可交付的解释段落，未生成解读。问题已保留，请对照原文缩小问题范围；不会自动重试。',ARTICLE_RESPONSE_CHANGED:'回答与当前核验记录无法对应，未交付解读。问题已保留，请核对状态；不会自动重试。',ARTICLE_AI_JSON_INVALID:'模型返回格式无法读取，未交付解读。问题已保留，不会自动重试。',ARTICLE_AI_SCHEMA_REJECTED:'模型返回格式不完整，未交付解读。问题已保留，不会自动重试。',ARTICLE_SOURCE_COMPARISON_UNVERIFIED:'摘要与正文核对未能对应到本篇原句，未交付解读。问题已保留，请核对原文；不会自动重试。'});
       error=reasons[t.errorCode]??'本次任务执行失败，未交付解读。问题已保留，请核对状态；不会自动重试。';
     }
     emit({task:t,answer,phase,error,...(original&&(!questionDirty||running(t))?{question:original.content}:{})});

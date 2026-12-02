@@ -6,7 +6,7 @@ export {buildArticleNumericFacts} from './article-numeric-evidence.mjs';
 const hash=v=>createHash('sha256').update(v).digest('hex');
 const fail=code=>{throw Object.assign(new Error(code),{code,status:422});};
 export function articleOutputInstructions(pack){
-  if(pack?.policyVersion!=='rh-article-evidence-v2')fail('ARTICLE_AI_POLICY_REJECTED');
+  if(!['rh-article-evidence-v2','rh-article-evidence-v3','rh-article-evidence-v4'].includes(pack?.policyVersion))fail('ARTICLE_AI_POLICY_REJECTED');
   if(!pack.fragments?.length||pack.fragments.some(f=>f.complete!==true))fail('ARTICLE_AI_EVIDENCE_INCOMPLETE');
   return '【单篇定性解释】只写研究类型、作者定性观察、适用范围、测量与因果局限。禁止自行计算、推算或自由改写科学数值；原文数值由系统绑定完整语境逐字引用，不以数字相同代替语义核验。保留作者的弱推荐、适用人群、治疗阶段、残余症状和不确定性；作者报告不等于Hub已独立核验。不得把主观量表或睡眠日记称作已证实的客观监测。缺章节仅指本次包没有选入，综述无需假定有独立Results；不要向用户索要本站已提供的片段。合法引用编号不等于支持度合格，每个实质结论仍须有原片段依据，不从残句、标题或其他论文补结论。';
 }

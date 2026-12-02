@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {parseArticleResponse,verifyArticleResponse} from './article-response-policy.mjs';
+import {parseArticleResponse as parsePolicy,verifyArticleResponse} from './article-response-policy.mjs';
+const parseArticleResponse=(raw,pack,options={policy:'rh-article-response.v7'})=>parsePolicy(raw,pack,options);
 const saved=JSON.parse(readFileSync('docs/testing/fixtures/article-response-sjogren-2026-11-06.json'));
 saved.pack.fragments[0].text='This single-center RCT was approved by the ethics committee.';
 const raw=text=>({...structuredClone(saved.response),researchType:{text,fragmentIds:['fragment-1'],kind:'interpretation'}});

@@ -138,6 +138,15 @@ jobs:
       - name: Reuse unchanged frontend
         if: steps.prepare.outputs.frontend == 'false' && steps.prepare.outputs.release_required == 'true' && env.MODE != 'plan'
         run: python3 scripts/hub-release.py reuse --directory "$RUNNER_TEMP/hub-release" --component frontend
+      - name: Verify pinned Linux OpenCode with free synthetic Provider
+        if: steps.prepare.outputs.backend == 'true' && env.MODE != 'plan'
+        run: |
+          docker run --rm --network none --mount type=bind,source="$PWD",target=/validation,readonly --entrypoint sh "${{ steps.prepare.outputs.backend_image }}" -ec '
+            mkdir /tmp/hub-validation
+            cp -a /validation/server /validation/scripts /validation/deploy /validation/integrations /validation/skill /validation/src /validation/package.json /tmp/hub-validation/
+            cd /tmp/hub-validation
+            node --test server/ai-agent/opencode-release-native.test.mjs server/ai-agent/opencode-persisted-final.test.mjs server/ai-agent/opencode-runtime.test.mjs server/ai-agent/opencode-v2-client.test.mjs server/ai-agent/opencode-synthesis.test.mjs
+          '
       - name: Seal and upload a single pair manifest
         id: artifacts
         if: steps.prepare.outputs.release_required == 'true' && env.MODE != 'plan' && env.MODE != 'rollback'

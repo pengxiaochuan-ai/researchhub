@@ -51,3 +51,5 @@ test('trusted article labels cannot be mistaken for outcome quantities across co
  const old=output.acceptInterpretationOutput(JSON.stringify(v),e,{policy:'hub-interpretation-output.v2'});assert(old.validation.comparison.issues.includes('NUMBER_UNVERIFIED'));
  v.comparison.text='文献三证明治疗有效。';assert.throws(()=>output.acceptInterpretationOutput(JSON.stringify(v),e));
 });
+
+test('single-article upgrade preserves the multi-document production v4 contract',()=>{const r=output.acceptInterpretationOutput(JSON.stringify(value()),e);assert.equal(r.validation.responsePolicyVersion,'rh-article-response.v4');});

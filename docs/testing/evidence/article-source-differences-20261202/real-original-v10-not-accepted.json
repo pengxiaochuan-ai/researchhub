@@ -1,0 +1,1181 @@
+{
+  "job": {
+    "id": "cmx520nye0005luutlatvlcw0",
+    "status": "completed",
+    "accountId": "rh-kb-local-b0e2af9d-owner",
+    "sessionId": "cmx4jf1tz0003lum57903x00v",
+    "text": "解读下研究结果",
+    "requestKey": "hub-command-baf752b5-bbbb-4b1c-a418-bfeb620fde03",
+    "errorCode": null,
+    "errorMessage": null,
+    "payload": {
+      "kbIds": [],
+      "attachments": [],
+      "displayText": "解读下研究结果",
+      "hubSkillRoute": {
+        "skill": {
+          "id": "hub-skill-4ebdd8705899ad8356500f1ba2f8ba2c",
+          "key": "doubao-medical-literature-interpretation",
+          "version": 1,
+          "sourceHash": "3b1c1d16d77f3306abd56ecc96b4f6357e48082f4a3d1fe061dd5c0d9c0420d6"
+        },
+        "schema": "hub-medical-router.v1",
+        "session": {
+          "id": "cmx4jf1tz0003lum57903x00v",
+          "agentId": "rh-kb-local-b0e2af9d-tenant-kb-research",
+          "contextHash": "25569c0e25386b5be881c749d5de53a4e0c9b3408f4f1be86b45073f7473e5d1"
+        },
+        "decision": {
+          "mode": "existing-fixed-article",
+          "scope": "fixed-article",
+          "status": "selected",
+          "skillKey": "doubao-medical-literature-interpretation",
+          "requiredTools": [
+            "hub_article_evidence"
+          ],
+          "anchorQuestion": "解读下研究结果"
+        },
+        "inputHash": "03f26bfb1528e1fa8460a457103417f3bcb3f4291d2ab1f5d41c4bb6176e1c39",
+        "principal": {
+          "tenantId": "rh-kb-local-b0e2af9d-tenant",
+          "accountId": "rh-kb-local-b0e2af9d-owner",
+          "authVersion": 5,
+          "studyGroupId": "rh-kb-local-b0e2af9d-group",
+          "researchProjectId": "rh-kb-local-b0e2af9d-project"
+        },
+        "snapshotHash": "8c6cdf1adbf669792e777c651615c2a73812917302d1fb82def2259e2eafc41e",
+        "sourceBinding": "d0178293fcef76f276dcfe54dbbd9f12dabd8e4697ee0b564ee0f9a2139cc3ee"
+      },
+      "articleEvidence": {
+        "source": {
+          "doi": "10.1097/MD.0000000000050081",
+          "index": 1,
+          "title": "Effectiveness of acupuncture and related therapies for post-stroke insomnia: A systematic review and Bayesian network analysis",
+          "rawSha256": "dbca96470e62a4cb0fc68a933c6360a4be1ade74c4079614d34606a928fd1638",
+          "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13456779/",
+          "sourceName": "PubMed Central",
+          "pmcRecordId": "pmc-PMC13456779",
+          "snippetHash": "307802408adb80b67d12ab24534875c8b0a69785137299840e84258ae03d2543",
+          "snippetField": "title",
+          "reviewVersion": "article:433",
+          "snippetOffset": 0,
+          "articleVersion": "PMC13456779.1",
+          "aiReviewVersion": "article:433",
+          "bodyDisplayVersion": "article:433",
+          "bodyAiReviewVersion": "article:433",
+          "tableDisplayVersion": null,
+          "tableAiReviewVersion": null,
+          "abstractDisplayVersion": "article:433",
+          "abstractAiReviewVersion": "article:433"
+        },
+        "binding": {
+          "recordId": "pmc-PMC13456779",
+          "rawSha256": "dbca96470e62a4cb0fc68a933c6360a4be1ade74c4079614d34606a928fd1638",
+          "reviewVersion": "article:433",
+          "articleVersion": "PMC13456779.1"
+        },
+        "coverage": {
+          "fields": [
+            "abstract",
+            "body"
+          ],
+          "notice": "基于针对本次问题选取的原文证据，非全文逐字审阅",
+          "locator": "jats-and-field-offset",
+          "mapping": {
+            "total": 47,
+            "matched": 47,
+            "failedAnchors": []
+          },
+          "sections": {
+            "methods": "2.5. Statistical analysis",
+            "results": "3.1. Study search and description",
+            "discussion": "4. Discussion"
+          },
+          "selection": {
+            "intent": "results",
+            "question": "解读下研究结果",
+            "questionHash": "f8bcd83aa9ceb90587a53fce486475028bc627d1efe12e4ec88fab267be15da5"
+          },
+          "characters": 7938
+        },
+        "packHash": "0fc4d63a841e34b1269a24132f9d5b7ac2b31a7425fcae9fed235cc9f493803b",
+        "fragments": [
+          {
+            "id": "fragment-1",
+            "role": "abstract",
+            "text": "Results: A total of 107 articles were included, involving 8062 patients and 14 Acu related therapies. Network meta-analysis revealed that in terms of Pittsburgh Sleep Quality Index total score, Acu related therapies were superior to western medicine and conventional rehabilitation therapy. The combined therapy, Acu + auriculotherapy + electroacupuncture had the best outcomes. Acu alone, Acu + auriculotherapy + point embedding and Acu + western medicine had better effects on prolonging sleep duration and shortening sleep latency. For subjective sleep quality, point embedding achieved the best outcomes. Warm acupuncture demonstrated the best results in improving daily functional dysfunction, while Acu ranked the as the best in reducing the degree of sleep disorder. Conclusion: Acu and related therapies have a positive effect in ameliorating poststroke insomnia, with the combined therapy having a more significant effect. However, different Acu regimens should be considered for poststroke insomnia patients with different clinical manifestations. More standardized clinical trials are needed to provide higher quality evidence and optimal treatment regimen.",
+            "field": "abstract",
+            "length": 1168,
+            "offset": 693,
+            "locator": {
+              "kind": "field-offset"
+            },
+            "complete": true,
+            "textHash": "56c9c308c47b8a15aba4a7f39b767d3e3200590c32f8e49e31740e2f1d9844ec"
+          },
+          {
+            "id": "fragment-2",
+            "role": "results",
+            "text": "A total of 2094 scientific publications were retrieved from databases. Of these, 1144 and 704 were excluded for being duplicate and irrelevant literatures, respectively, leaving 246 literatures that met the threshold for initial screening. Upon rescreening, the full texts of 2 literatures were unobtainable, 95 were found to be inconsistent with this study’s objectives, while 42 had no relevant data (see Table S3 , Supplemental Digital Content 3). Finally, 107 RCTs [ 12 – 118 ] were included. The basic characteristics of the included studies are summarized in Table S4 , Supplemental Digital Content 4.",
+            "field": "body",
+            "length": 607,
+            "offset": 6467,
+            "locator": {
+              "kind": "jats",
+              "anchor": "part-37",
+              "section": "3.1. Study search and description"
+            },
+            "complete": true,
+            "textHash": "80645f80b64c092ba9401308d1873cda976cf6393a131a666ef865f56e7b2c87"
+          },
+          {
+            "id": "fragment-3",
+            "role": "results",
+            "text": "The 107 RCTs, had a total of 8062 patients, of whom 54% were males and 46% females, with a mean age of 62.10 ± 9.60 years. There were 16 interventions, including 5 single Acu therapies – Acu, Electro, WA, AT, and PE – and 10 kinds of comprehensive Acu therapies, including Acu + AT, Acu + Electro, Acu + Med, Acu + PE, Acu + Electro + AT, Acu + AT + Med, AT + Med, Electro + Med, WA + AT, and WA + Med.",
+            "field": "body",
+            "length": 402,
+            "offset": 7075,
+            "locator": {
+              "kind": "jats",
+              "anchor": "part-38",
+              "section": "3.1. Study search and description"
+            },
+            "complete": true,
+            "textHash": "77cb4bb195b556d9a30ddddd91368599b97a65403b3db055c783a33644f1453b"
+          },
+          {
+            "id": "fragment-4",
+            "role": "results",
+            "text": "Of the 107 studies, 1 (0.9%) had a low risk for overall bias, 6 (5.6%) had a high risk and 100 (93.5%) were found to be having “some concerns” (Fig. 1 ).",
+            "field": "body",
+            "length": 153,
+            "offset": 7478,
+            "locator": {
+              "kind": "jats",
+              "anchor": "part-40",
+              "section": "3.2. Results of bias risk assessment"
+            },
+            "complete": true,
+            "textHash": "4e3504193729f00a90c84b963224473332b46fa36c59809810367994804c5bbd"
+          },
+          {
+            "id": "fragment-5",
+            "role": "results",
+            "text": "The nodes in the network plots represent the different interventions, the size represents the sample size, the lines between the nodes represent the comparison of the interventions, and the width represents the number of included RCTS.",
+            "field": "body",
+            "length": 235,
+            "offset": 7632,
+            "locator": {
+              "kind": "jats",
+              "anchor": "part-44",
+              "section": "3.3.1. PSQI total scores"
+            },
+            "complete": true,
+            "textHash": "4cc3d01566d327b297a2159b7cf68d840f3729b2d906d4e10dc0b292fb114f2a"
+          },
+          {
+            "id": "fragment-6",
+            "role": "methods",
+            "text": "Network meta-analysis was performed using R version 4.4.1 and Stata version 18.0. The mean difference was used as the effect index for the PSQI score, and its 95% confidence interval was calculated. The overall consistency was examined by testing the closed-loop consistency. When P > .05, there was inconsistency, however the inconsistency factor and 95% starting point were both 0, indicating better consistency. The splitting node method was used to test the regional consistency, with P > .05 indicated that there was no local inconsistency. If there was inconsistency, the inconsistency model was applied; otherwise, the consistency model was applied. Treatment effects were ranked using as the surface under the cumulative ranking curve, where higher values indicated better intervention effects. The closer the surface under the cumulative ranking curve value is to 100%, the better the effect of the intervention. Funnel plots were used to identify small sample effects between studies and test for publication bias. A P -value < 0.05 was deemed statistically significant.",
+            "field": "body",
+            "length": 1080,
+            "offset": 5253,
+            "locator": {
+              "kind": "jats",
+              "anchor": "part-34",
+              "section": "2.5. Statistical analysis"
+            },
+            "complete": true,
+            "textHash": "63f57b47e4508a4bac159de800e228783bbc082cb70c7253bbbf6500c9ceb6b7"
+          },
+          {
+            "id": "fragment-7",
+            "role": "discussion",
+            "text": "Compared with previously published studies, this database search was more comprehensive and included a larger number of articles, covered almost all Acu related therapies, including combinations of different measures. A comprehensive analysis was conducted to verify the therapeutic effects of Acu and related therapies on PSQI total score and different dimension scores of poststroke insomnia. It should be noted that this study was not without limitations: First, although more than 100 articles were included, only one was in English, and the quality of the articles varied. Furthermore, based on the network’s topological structure, we observed that some connections between certain measures were very thin or located at the periphery of the network. This suggests the possibility of small sample benefits and indicates a certain publication bias in the included studies. Second, almost all the participants in the studies were Chinese, which limits the scientific validity of the results. Third, this study did not further the long-term benefits of Acu for insomnia after stroke patients.",
+            "field": "body",
+            "length": 1093,
+            "offset": 22020,
+            "locator": {
+              "kind": "jats",
+              "anchor": "part-73",
+              "section": "4. Discussion"
+            },
+            "complete": true,
+            "textHash": "3a817b6291175f40efa65873d557a65aef2275c3fe18635298c85cc538d7fa21"
+          },
+          {
+            "id": "fragment-8",
+            "role": "results",
+            "text": "A total of 100 [ 12 – 25 , 27 – 34 , 36 – 38 , 41 – 69 , 71 – 109 , 112 – 118 ] studies reported PSQI total scores, involving 14 treatment methods, such as Acu, Electro, AT, WA, Acu + AT, Acu + Electro, Acu + Med, Acu + PE, Acu + Electro + AT, Acu + AT + Med, AT + Med, Electro + Med, WA + AT, and WA + Med. Most studies compared Acu with Med, followed by Acu + Med with Med and Acu + AT with Med. A total of 27 direct comparisons as well as 10 closed loops were formed, indicating that both direct and indirect comparison of interventions were involved (Fig. 2 A). The results showed that the PSQI scores of Acu, Acu + AT, Acu + Electro, Acu + Electro + AT, Acu + Med, Acu + PE, Electro and WA were significantly lower than those of Med ( P < .05; Fig. 3 ). This indicated that these treatments had better outcomes compared with Med in the treatment of poststroke insomnia. The ranking results revealed the 6 most effective interventions in reducing the PSQI total scores, they included Acu + Electro + AT (91.47%), Acu + PE (86.07%), Acu + Electro (81.2%), Acu + AT (69.49%), WA (65.88%), and Electro (57.55%, Fig. 4 A).",
+            "field": "body",
+            "length": 1122,
+            "offset": 7868,
+            "locator": {
+              "kind": "jats",
+              "anchor": "part-45",
+              "section": "3.3.1. PSQI total scores"
+            },
+            "complete": true,
+            "textHash": "fc2743e03281e83069077ba3594fe8b75690e5fed060aeee2eaccc132a1ddee6"
+          },
+          {
+            "id": "fragment-9",
+            "role": "results",
+            "text": "A total of 34 studies investigated sleep duration [ 17 , 23 , 26 , 27 , 29 , 31 , 32 , 36 , 39 – 44 , 50 , 60 , 63 , 64 , 66 , 70 , 71 , 73 , 76 – 78 , 88 , 89 , 95 , 98 , 101 , 105 , 110 – 112 ] and sleep latency [ 17 , 23 , 26 , 27 , 29 , 31 , 32 , 36 , 39 – 44 , 50 , 60 , 63 , 64 , 66 , 70 , 73 , 76 – 78 , 88 , 89 , 91 , 95 , 98 , 101 , 105 , 110 – 112 ] encompassing 9 interventions, such as Acu, AT, Electro, WA, Acu + AT, Acu + AT + Med, Acu + Electro, Acu + Med, and Acu + PE. The majority of these studies compared Acu with Med, Acu + Med with Med and Acu + AT with Med (Fig. 2 B and C). Eighteen direct comparisons as well as 7 closed loops were formed. The results indicated that Acu, Acu + AT, and Acu + Med prolonged sleep duration (Fig. 5 A) and shortened sleep latency (Fig. 5 B) more than Med alone. Acu, Acu + AT, Acu + Electro, and Electro prolonged sleep duration more than conventional treatment (CT). The differences were statistically significant ( P < .05).",
+            "field": "body",
+            "length": 981,
+            "offset": 8991,
+            "locator": {
+              "kind": "jats",
+              "anchor": "part-50",
+              "section": "3.3.2. Sleep duration and sleep latency"
+            },
+            "complete": true,
+            "textHash": "3b6965d72c1edc87f512d8ab32aa78cd6e389ecf870e0792ef7558c2812bc358"
+          },
+          {
+            "id": "fragment-10",
+            "role": "results",
+            "text": "Sleep efficiency and subjective sleep quality were reported in 36 studies, [ 17 , 23 , 26 , 27 , 29 , 31 , 32 , 36 , 39 – 44 , 50 , 60 , 63 , 64 , 66 , 70 , 71 , 73 , 76 – 78 , 88 , 89 , 91 , 95 , 98 , 101 , 105 , 110 – 112 ] involving 10 interventions, such as Acu, AT, Electro, PE, WA, Acu + AT, Acu + AT + Med, Acu + Electro, Acu + Med, and Acu + PE (Fig. 2 D). Majority of the studies compared between Acu and Med, followed by Acu + Med and Med, and Acu + AT and Med. These formed 19 direct comparisons and 7 closed loops. Acu, Acu + AT and PE were better than Med in the improvement of subjective sleep quality, and the difference was statistically significant ( P < .05, Fig. 6 A). The top 6 interventions were PE (86.94%), Acu + Electro (72.39%), Acu + PE (67.63%), WA (65.82%), AT (53.43%), and Acu + AT (52.58%, Fig. 4 E). The interventions did not show any significant differences in improving sleep efficacy (Fig. 6 B). The 6 most effective interventions were Acu + PE (73.78%), PE (66.76%), Acu + Med (62.99%), Electro (60.89%), Acu + Electro (60.97%), and Acu + AT (60.76%, Fig. 4 D).",
+            "field": "body",
+            "length": 1097,
+            "offset": 10415,
+            "locator": {
+              "kind": "jats",
+              "anchor": "part-53",
+              "section": "3.3.3. Sleep efficiency and subjective sleep quality"
+            },
+            "complete": true,
+            "textHash": "6a98a441538ba17944f7f4310fe1a85ede85a49f5bb1c957e2401d3bba53be0e"
+          }
+        ],
+        "omissions": [
+          "image-pixels",
+          "supplement-content",
+          "unselected-text",
+          "limitations-not-selected"
+        ],
+        "policyVersion": "rh-article-evidence-v4"
+      },
+      "articleInputHash": "93848f8715c373f34fe9824fa8a65765efb8c90c698b5baddf7a36f2de7195a5",
+      "hubArticleExecution": {
+        "schema": "hub-article-skill.v1",
+        "instructionHash": "08f59022aba7e368c52423339c69c0985e66dd9a5796573a7dd171823de72186"
+      },
+      "articleResponsePolicy": "rh-article-response.v10"
+    },
+    "result": {
+      "kbMutated": false
+    },
+    "assistantMessageId": "cmx520uqm000cluutalhj8e70"
+  },
+  "message": {
+    "id": "cmx520uqm000cluutalhj8e70",
+    "content": "以下为AI基于本次选段的解释，不代表原文结论已被独立证实；待核对项在相应段落说明。\n\n## 结论\n\n本研究为系统综述与贝叶斯网络荟萃分析，主要比较针刺及相关疗法与西药、常规康复治疗对卒中后失眠的疗效，关键结局包括匹兹堡睡眠质量指数总分及各维度评分。\n\n依据片段：fragment-1、fragment-6 [1]\n\n原文数值依据（原文引用，非独立验证）：\n\n> Results: A total of 107 articles were included, involving 8062 patients and 14 Acu related therapies. Network meta-analysis revealed that in terms of Pittsburgh Sleep Quality Index total score, Acu related therapies were superior to western medicine and conventional rehabilitation therapy. The combined therapy, Acu \\+ auriculotherapy \\+ electroacupuncture had the best outcomes. Acu alone, Acu \\+ auriculotherapy \\+ point embedding and Acu \\+ western medicine had better effects on prolonging sleep duration and shortening sleep latency. For subjective sleep quality, point embedding achieved the best outcomes. Warm acupuncture demonstrated the best results in improving daily functional dysfunction, while Acu ranked the as the best in reducing the degree of sleep disorder. Conclusion: Acu and related therapies have a positive effect in ameliorating poststroke insomnia, with the combined therapy having a more significant effect. However, different Acu regimens should be considered for poststroke insomnia patients with different clinical manifestations. More standardized clinical trials are needed to provide higher quality evidence and optimal treatment regimen.\n\n[1]\n\n## 依据与来源\n\n网络荟萃分析同时纳入直接与间接比较。在PSQI总分上，多种针刺相关疗法显著优于西药；排名最高的联合方案为针刺加耳穴加电针。睡眠时长与潜伏期方面，针刺单用、针刺加耳穴、针刺加西药优于单用西药。主观睡眠质量以穴位埋线排名最佳，但排名不代表效应量或临床重要性。\n\n依据片段：fragment-8、fragment-9、fragment-10 [1]\n\n原文数值依据（原文引用，非独立验证）：\n\n> A total of 100 \\[ 12 – 25 , 27 – 34 , 36 – 38 , 41 – 69 , 71 – 109 , 112 – 118 \\] studies reported PSQI total scores, involving 14 treatment methods, such as Acu, Electro, AT, WA, Acu \\+ AT, Acu \\+ Electro, Acu \\+ Med, Acu \\+ PE, Acu \\+ Electro \\+ AT, Acu \\+ AT \\+ Med, AT \\+ Med, Electro \\+ Med, WA \\+ AT, and WA \\+ Med. Most studies compared Acu with Med, followed by Acu \\+ Med with Med and Acu \\+ AT with Med. A total of 27 direct comparisons as well as 10 closed loops were formed, indicating that both direct and indirect comparison of interventions were involved \\(Fig. 2 A\\). The results showed that the PSQI scores of Acu, Acu \\+ AT, Acu \\+ Electro, Acu \\+ Electro \\+ AT, Acu \\+ Med, Acu \\+ PE, Electro and WA were significantly lower than those of Med \\( P \\< .05; Fig. 3 \\). This indicated that these treatments had better outcomes compared with Med in the treatment of poststroke insomnia. The ranking results revealed the 6 most effective interventions in reducing the PSQI total scores, they included Acu \\+ Electro \\+ AT \\(91.47%\\), Acu \\+ PE \\(86.07%\\), Acu \\+ Electro \\(81.2%\\), Acu \\+ AT \\(69.49%\\), WA \\(65.88%\\), and Electro \\(57.55%, Fig. 4 A\\).\n\n[1]\n\n## 局限与下一步\n\n作者报告纳入研究质量参差，多数存在一些顾虑；网络拓扑显示部分连接薄弱或位于边缘，提示小样本效应和发表偏倚可能。参与者几乎均为中国人，且未评估长期获益。AI方法学判断：本次选段未提供效应量置信区间，无法评价效应大小或临床重要性。\n\n依据片段：fragment-4、fragment-7 [1]\n\n### 原文表述核对\n\n本次选段未检出可确认的干预组成或比较对象差异；这不代表全文一致。\n\n## 研究参考价值\n\nAI推断（原文未直接证实）：\n\nAI科研建议：后续可核查各比较的效应量及置信区间，区分排名与临床获益；补充非中国人群和长期随访数据，并针对联合方案成分开展头对头试验以验证最优组合。\n\n依据片段：fragment-7 [1]",
+    "meta": {
+      "usage": {
+        "byModel": {
+          "deepseek-v4-pro": {
+            "cost": 0.025222,
+            "calls": 1,
+            "total": 10282,
+            "prompt": 9745,
+            "completion": 537
+          }
+        },
+        "callCount": 1,
+        "totalTokens": 10282,
+        "costEstimate": 0.025222,
+        "primaryModel": "deepseek-v4-pro",
+        "promptTokens": 9745,
+        "completionTokens": 537
+      },
+      "events": [
+        {
+          "meta": {
+            "seq": 1,
+            "sub": "检索知识库",
+            "status": "completed",
+            "stepId": "skill-1",
+            "taskId": "1371f67a-bd15-474b-be27-e8db6470b14e",
+            "fastPath": true,
+            "skillKey": "kb_search",
+            "agentRole": "检索知识库",
+            "timestamp": "2026-12-01T18:52:29.012Z"
+          },
+          "role": "tool",
+          "phase": "skill",
+          "content": "KB · 检索知识库"
+        },
+        {
+          "meta": {
+            "seq": 2,
+            "status": "completed",
+            "stepId": "final-2",
+            "taskId": "1371f67a-bd15-474b-be27-e8db6470b14e",
+            "agentRole": "Reporter",
+            "timestamp": "2026-12-01T18:52:36.896Z",
+            "dataBoundaryBlocked": false,
+            "rejectedNumericTokens": [],
+            "numericBoundaryBlocked": false,
+            "numericBoundaryChecked": true
+          },
+          "role": "assistant",
+          "phase": "final",
+          "content": "以下为AI基于本次选段的解释，不代表原文结论已被独立证实；待核对项在相应段落说明。\n\n## 结论\n\n本研究为系统综述与贝叶斯网络荟萃分析，主要比较针刺及相关疗法与西药、常规康复治疗对卒中后失眠的疗效，关键结局包括匹兹堡睡眠质量指数总分及各维度评分。\n\n依据片段：fragment-1、fragment-6 [1]\n\n\n\n## 依据与来源\n\n网络荟萃分析同时纳入直接与间接比较。在PSQI总分上，多种针刺相关疗法显著优于西药；排名最高的联合方案为针刺加耳穴加电针。睡眠时长与潜伏期方面，针刺单用、针刺加耳穴、针刺加西药优于单用西药。主观睡眠质量以穴位埋线排名最佳，但排名不代表效应量或临床重要性。\n\n依据片段：fragment-8、fragment-9、fragment-10 [1]\n\n\n\n## 局限与下一步\n\n作者报告纳入研究质量参差，多数存在一些顾虑；网络拓扑显示部分连接薄弱或位于边缘，提示小样本效应和发表偏倚可能。参与者几乎均为中国人，且未评估长期获益。AI方法学判断：本次选段未提供效应量置信区间，无法评价效应大小或临床重要性。\n\n依据片段：fragment-4、fragment-7 [1]\n\n### 原文表述核对\n\n本次选段未检出可确认的干预组成或比较对象差异；这不代表全文一致。\n\n## 研究参考价值\n\nAI推断（原文未直接证实）：\n\nAI科研建议：后续可核查各比较的效应量及置信区间，区分排名与临床获益；补充非中国人群和长期随访数据，并针对联合方案成分开展头对头试验以验证最优组合。\n\n依据片段：fragment-7 [1]"
+        }
+      ],
+      "taskId": "1371f67a-bd15-474b-be27-e8db6470b14e",
+      "uiBlocks": [
+        {
+          "id": "1371f67a-bd15-474b-be27-e8db6470b14e:progress",
+          "kind": "agent_progress",
+          "items": [
+            {
+              "status": "completed",
+              "stepId": "skill-1",
+              "summary": "KB · 检索知识库",
+              "agentRole": "检索知识库"
+            }
+          ],
+          "taskId": "1371f67a-bd15-474b-be27-e8db6470b14e"
+        },
+        {
+          "id": "1371f67a-bd15-474b-be27-e8db6470b14e:skill:1",
+          "kind": "skill_result",
+          "status": "completed",
+          "summary": "KB · 检索知识库",
+          "skillKey": "kb_search"
+        },
+        {
+          "id": "1371f67a-bd15-474b-be27-e8db6470b14e:follow-up",
+          "kind": "follow_up",
+          "actions": [
+            {
+              "id": "explain",
+              "label": "解释本次结果",
+              "value": "请解释本次结果、数据来源与局限。",
+              "action": "send_prompt"
+            },
+            {
+              "id": "next-step",
+              "label": "建议下一步",
+              "value": "请基于本次结果建议下一步科研操作。",
+              "action": "send_prompt"
+            }
+          ]
+        }
+      ],
+      "usedMock": false,
+      "citations": [],
+      "provenance": {
+        "taskId": "1371f67a-bd15-474b-be27-e8db6470b14e",
+        "runtime": "kb-agent",
+        "hubTools": [
+          {
+            "at": "2026-12-01T18:52:29.283Z",
+            "tool": "hub_source_search",
+            "query": "解读下研究结果",
+            "sources": [
+              {
+                "doi": "10.1097/MD.0000000000050081",
+                "index": 1,
+                "title": "Effectiveness of acupuncture and related therapies for post-stroke insomnia: A systematic review and Bayesian network analysis",
+                "rawSha256": "dbca96470e62a4cb0fc68a933c6360a4be1ade74c4079614d34606a928fd1638",
+                "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13456779/",
+                "sourceName": "PubMed Central",
+                "pmcRecordId": "pmc-PMC13456779",
+                "snippetHash": "307802408adb80b67d12ab24534875c8b0a69785137299840e84258ae03d2543",
+                "snippetField": "title",
+                "reviewVersion": "article:433",
+                "snippetOffset": 0,
+                "articleVersion": "PMC13456779.1",
+                "aiReviewVersion": "article:433",
+                "bodyDisplayVersion": "article:433",
+                "bodyAiReviewVersion": "article:433",
+                "tableDisplayVersion": null,
+                "tableAiReviewVersion": null,
+                "abstractDisplayVersion": "article:433",
+                "abstractAiReviewVersion": "article:433"
+              }
+            ],
+            "actualRetrieval": "ResearchHub-fixed-article-PG"
+          }
+        ],
+        "kbMutated": false,
+        "toolCalls": 1,
+        "hubSources": [
+          {
+            "doi": "10.1097/MD.0000000000050081",
+            "index": 1,
+            "title": "Effectiveness of acupuncture and related therapies for post-stroke insomnia: A systematic review and Bayesian network analysis",
+            "rawSha256": "dbca96470e62a4cb0fc68a933c6360a4be1ade74c4079614d34606a928fd1638",
+            "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13456779/",
+            "sourceName": "PubMed Central",
+            "pmcRecordId": "pmc-PMC13456779",
+            "snippetHash": "307802408adb80b67d12ab24534875c8b0a69785137299840e84258ae03d2543",
+            "snippetField": "title",
+            "reviewVersion": "article:433",
+            "snippetOffset": 0,
+            "articleVersion": "PMC13456779.1",
+            "aiReviewVersion": "article:433",
+            "bodyDisplayVersion": "article:433",
+            "bodyAiReviewVersion": "article:433",
+            "tableDisplayVersion": null,
+            "tableAiReviewVersion": null,
+            "abstractDisplayVersion": "article:433",
+            "abstractAiReviewVersion": "article:433"
+          }
+        ],
+        "sourceType": "hub-reviewed-pmc-article",
+        "answerScope": "fixed-reviewed-article",
+        "modelRoutes": [
+          {
+            "calls": 1,
+            "model": "deepseek-v4-pro",
+            "fallbackIndex": 0
+          }
+        ],
+        "performance": {
+          "totalMs": 7885,
+          "modelCalls": 1,
+          "toolLoopMs": 0,
+          "retrievalMs": 271,
+          "synthesisMs": 7608
+        },
+        "sourcePolicy": "rh-hub-reviewed-source-v1",
+        "articleEvidence": {
+          "source": {
+            "doi": "10.1097/MD.0000000000050081",
+            "index": 1,
+            "title": "Effectiveness of acupuncture and related therapies for post-stroke insomnia: A systematic review and Bayesian network analysis",
+            "rawSha256": "dbca96470e62a4cb0fc68a933c6360a4be1ade74c4079614d34606a928fd1638",
+            "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13456779/",
+            "sourceName": "PubMed Central",
+            "pmcRecordId": "pmc-PMC13456779",
+            "snippetHash": "307802408adb80b67d12ab24534875c8b0a69785137299840e84258ae03d2543",
+            "snippetField": "title",
+            "reviewVersion": "article:433",
+            "snippetOffset": 0,
+            "articleVersion": "PMC13456779.1",
+            "aiReviewVersion": "article:433",
+            "bodyDisplayVersion": "article:433",
+            "bodyAiReviewVersion": "article:433",
+            "tableDisplayVersion": null,
+            "tableAiReviewVersion": null,
+            "abstractDisplayVersion": "article:433",
+            "abstractAiReviewVersion": "article:433"
+          },
+          "binding": {
+            "recordId": "pmc-PMC13456779",
+            "rawSha256": "dbca96470e62a4cb0fc68a933c6360a4be1ade74c4079614d34606a928fd1638",
+            "reviewVersion": "article:433",
+            "articleVersion": "PMC13456779.1"
+          },
+          "coverage": {
+            "fields": [
+              "abstract",
+              "body"
+            ],
+            "notice": "基于针对本次问题选取的原文证据，非全文逐字审阅",
+            "locator": "jats-and-field-offset",
+            "mapping": {
+              "total": 47,
+              "matched": 47,
+              "failedAnchors": []
+            },
+            "sections": {
+              "methods": "2.5. Statistical analysis",
+              "results": "3.1. Study search and description",
+              "discussion": "4. Discussion"
+            },
+            "selection": {
+              "intent": "results",
+              "question": "解读下研究结果",
+              "questionHash": "f8bcd83aa9ceb90587a53fce486475028bc627d1efe12e4ec88fab267be15da5"
+            },
+            "characters": 7938
+          },
+          "packHash": "0fc4d63a841e34b1269a24132f9d5b7ac2b31a7425fcae9fed235cc9f493803b",
+          "fragments": [
+            {
+              "id": "fragment-1",
+              "role": "abstract",
+              "text": "Results: A total of 107 articles were included, involving 8062 patients and 14 Acu related therapies. Network meta-analysis revealed that in terms of Pittsburgh Sleep Quality Index total score, Acu related therapies were superior to western medicine and conventional rehabilitation therapy. The combined therapy, Acu + auriculotherapy + electroacupuncture had the best outcomes. Acu alone, Acu + auriculotherapy + point embedding and Acu + western medicine had better effects on prolonging sleep duration and shortening sleep latency. For subjective sleep quality, point embedding achieved the best outcomes. Warm acupuncture demonstrated the best results in improving daily functional dysfunction, while Acu ranked the as the best in reducing the degree of sleep disorder. Conclusion: Acu and related therapies have a positive effect in ameliorating poststroke insomnia, with the combined therapy having a more significant effect. However, different Acu regimens should be considered for poststroke insomnia patients with different clinical manifestations. More standardized clinical trials are needed to provide higher quality evidence and optimal treatment regimen.",
+              "field": "abstract",
+              "length": 1168,
+              "offset": 693,
+              "locator": {
+                "kind": "field-offset"
+              },
+              "complete": true,
+              "textHash": "56c9c308c47b8a15aba4a7f39b767d3e3200590c32f8e49e31740e2f1d9844ec"
+            },
+            {
+              "id": "fragment-2",
+              "role": "results",
+              "text": "A total of 2094 scientific publications were retrieved from databases. Of these, 1144 and 704 were excluded for being duplicate and irrelevant literatures, respectively, leaving 246 literatures that met the threshold for initial screening. Upon rescreening, the full texts of 2 literatures were unobtainable, 95 were found to be inconsistent with this study’s objectives, while 42 had no relevant data (see Table S3 , Supplemental Digital Content 3). Finally, 107 RCTs [ 12 – 118 ] were included. The basic characteristics of the included studies are summarized in Table S4 , Supplemental Digital Content 4.",
+              "field": "body",
+              "length": 607,
+              "offset": 6467,
+              "locator": {
+                "kind": "jats",
+                "anchor": "part-37",
+                "section": "3.1. Study search and description"
+              },
+              "complete": true,
+              "textHash": "80645f80b64c092ba9401308d1873cda976cf6393a131a666ef865f56e7b2c87"
+            },
+            {
+              "id": "fragment-3",
+              "role": "results",
+              "text": "The 107 RCTs, had a total of 8062 patients, of whom 54% were males and 46% females, with a mean age of 62.10 ± 9.60 years. There were 16 interventions, including 5 single Acu therapies – Acu, Electro, WA, AT, and PE – and 10 kinds of comprehensive Acu therapies, including Acu + AT, Acu + Electro, Acu + Med, Acu + PE, Acu + Electro + AT, Acu + AT + Med, AT + Med, Electro + Med, WA + AT, and WA + Med.",
+              "field": "body",
+              "length": 402,
+              "offset": 7075,
+              "locator": {
+                "kind": "jats",
+                "anchor": "part-38",
+                "section": "3.1. Study search and description"
+              },
+              "complete": true,
+              "textHash": "77cb4bb195b556d9a30ddddd91368599b97a65403b3db055c783a33644f1453b"
+            },
+            {
+              "id": "fragment-4",
+              "role": "results",
+              "text": "Of the 107 studies, 1 (0.9%) had a low risk for overall bias, 6 (5.6%) had a high risk and 100 (93.5%) were found to be having “some concerns” (Fig. 1 ).",
+              "field": "body",
+              "length": 153,
+              "offset": 7478,
+              "locator": {
+                "kind": "jats",
+                "anchor": "part-40",
+                "section": "3.2. Results of bias risk assessment"
+              },
+              "complete": true,
+              "textHash": "4e3504193729f00a90c84b963224473332b46fa36c59809810367994804c5bbd"
+            },
+            {
+              "id": "fragment-5",
+              "role": "results",
+              "text": "The nodes in the network plots represent the different interventions, the size represents the sample size, the lines between the nodes represent the comparison of the interventions, and the width represents the number of included RCTS.",
+              "field": "body",
+              "length": 235,
+              "offset": 7632,
+              "locator": {
+                "kind": "jats",
+                "anchor": "part-44",
+                "section": "3.3.1. PSQI total scores"
+              },
+              "complete": true,
+              "textHash": "4cc3d01566d327b297a2159b7cf68d840f3729b2d906d4e10dc0b292fb114f2a"
+            },
+            {
+              "id": "fragment-6",
+              "role": "methods",
+              "text": "Network meta-analysis was performed using R version 4.4.1 and Stata version 18.0. The mean difference was used as the effect index for the PSQI score, and its 95% confidence interval was calculated. The overall consistency was examined by testing the closed-loop consistency. When P > .05, there was inconsistency, however the inconsistency factor and 95% starting point were both 0, indicating better consistency. The splitting node method was used to test the regional consistency, with P > .05 indicated that there was no local inconsistency. If there was inconsistency, the inconsistency model was applied; otherwise, the consistency model was applied. Treatment effects were ranked using as the surface under the cumulative ranking curve, where higher values indicated better intervention effects. The closer the surface under the cumulative ranking curve value is to 100%, the better the effect of the intervention. Funnel plots were used to identify small sample effects between studies and test for publication bias. A P -value < 0.05 was deemed statistically significant.",
+              "field": "body",
+              "length": 1080,
+              "offset": 5253,
+              "locator": {
+                "kind": "jats",
+                "anchor": "part-34",
+                "section": "2.5. Statistical analysis"
+              },
+              "complete": true,
+              "textHash": "63f57b47e4508a4bac159de800e228783bbc082cb70c7253bbbf6500c9ceb6b7"
+            },
+            {
+              "id": "fragment-7",
+              "role": "discussion",
+              "text": "Compared with previously published studies, this database search was more comprehensive and included a larger number of articles, covered almost all Acu related therapies, including combinations of different measures. A comprehensive analysis was conducted to verify the therapeutic effects of Acu and related therapies on PSQI total score and different dimension scores of poststroke insomnia. It should be noted that this study was not without limitations: First, although more than 100 articles were included, only one was in English, and the quality of the articles varied. Furthermore, based on the network’s topological structure, we observed that some connections between certain measures were very thin or located at the periphery of the network. This suggests the possibility of small sample benefits and indicates a certain publication bias in the included studies. Second, almost all the participants in the studies were Chinese, which limits the scientific validity of the results. Third, this study did not further the long-term benefits of Acu for insomnia after stroke patients.",
+              "field": "body",
+              "length": 1093,
+              "offset": 22020,
+              "locator": {
+                "kind": "jats",
+                "anchor": "part-73",
+                "section": "4. Discussion"
+              },
+              "complete": true,
+              "textHash": "3a817b6291175f40efa65873d557a65aef2275c3fe18635298c85cc538d7fa21"
+            },
+            {
+              "id": "fragment-8",
+              "role": "results",
+              "text": "A total of 100 [ 12 – 25 , 27 – 34 , 36 – 38 , 41 – 69 , 71 – 109 , 112 – 118 ] studies reported PSQI total scores, involving 14 treatment methods, such as Acu, Electro, AT, WA, Acu + AT, Acu + Electro, Acu + Med, Acu + PE, Acu + Electro + AT, Acu + AT + Med, AT + Med, Electro + Med, WA + AT, and WA + Med. Most studies compared Acu with Med, followed by Acu + Med with Med and Acu + AT with Med. A total of 27 direct comparisons as well as 10 closed loops were formed, indicating that both direct and indirect comparison of interventions were involved (Fig. 2 A). The results showed that the PSQI scores of Acu, Acu + AT, Acu + Electro, Acu + Electro + AT, Acu + Med, Acu + PE, Electro and WA were significantly lower than those of Med ( P < .05; Fig. 3 ). This indicated that these treatments had better outcomes compared with Med in the treatment of poststroke insomnia. The ranking results revealed the 6 most effective interventions in reducing the PSQI total scores, they included Acu + Electro + AT (91.47%), Acu + PE (86.07%), Acu + Electro (81.2%), Acu + AT (69.49%), WA (65.88%), and Electro (57.55%, Fig. 4 A).",
+              "field": "body",
+              "length": 1122,
+              "offset": 7868,
+              "locator": {
+                "kind": "jats",
+                "anchor": "part-45",
+                "section": "3.3.1. PSQI total scores"
+              },
+              "complete": true,
+              "textHash": "fc2743e03281e83069077ba3594fe8b75690e5fed060aeee2eaccc132a1ddee6"
+            },
+            {
+              "id": "fragment-9",
+              "role": "results",
+              "text": "A total of 34 studies investigated sleep duration [ 17 , 23 , 26 , 27 , 29 , 31 , 32 , 36 , 39 – 44 , 50 , 60 , 63 , 64 , 66 , 70 , 71 , 73 , 76 – 78 , 88 , 89 , 95 , 98 , 101 , 105 , 110 – 112 ] and sleep latency [ 17 , 23 , 26 , 27 , 29 , 31 , 32 , 36 , 39 – 44 , 50 , 60 , 63 , 64 , 66 , 70 , 73 , 76 – 78 , 88 , 89 , 91 , 95 , 98 , 101 , 105 , 110 – 112 ] encompassing 9 interventions, such as Acu, AT, Electro, WA, Acu + AT, Acu + AT + Med, Acu + Electro, Acu + Med, and Acu + PE. The majority of these studies compared Acu with Med, Acu + Med with Med and Acu + AT with Med (Fig. 2 B and C). Eighteen direct comparisons as well as 7 closed loops were formed. The results indicated that Acu, Acu + AT, and Acu + Med prolonged sleep duration (Fig. 5 A) and shortened sleep latency (Fig. 5 B) more than Med alone. Acu, Acu + AT, Acu + Electro, and Electro prolonged sleep duration more than conventional treatment (CT). The differences were statistically significant ( P < .05).",
+              "field": "body",
+              "length": 981,
+              "offset": 8991,
+              "locator": {
+                "kind": "jats",
+                "anchor": "part-50",
+                "section": "3.3.2. Sleep duration and sleep latency"
+              },
+              "complete": true,
+              "textHash": "3b6965d72c1edc87f512d8ab32aa78cd6e389ecf870e0792ef7558c2812bc358"
+            },
+            {
+              "id": "fragment-10",
+              "role": "results",
+              "text": "Sleep efficiency and subjective sleep quality were reported in 36 studies, [ 17 , 23 , 26 , 27 , 29 , 31 , 32 , 36 , 39 – 44 , 50 , 60 , 63 , 64 , 66 , 70 , 71 , 73 , 76 – 78 , 88 , 89 , 91 , 95 , 98 , 101 , 105 , 110 – 112 ] involving 10 interventions, such as Acu, AT, Electro, PE, WA, Acu + AT, Acu + AT + Med, Acu + Electro, Acu + Med, and Acu + PE (Fig. 2 D). Majority of the studies compared between Acu and Med, followed by Acu + Med and Med, and Acu + AT and Med. These formed 19 direct comparisons and 7 closed loops. Acu, Acu + AT and PE were better than Med in the improvement of subjective sleep quality, and the difference was statistically significant ( P < .05, Fig. 6 A). The top 6 interventions were PE (86.94%), Acu + Electro (72.39%), Acu + PE (67.63%), WA (65.82%), AT (53.43%), and Acu + AT (52.58%, Fig. 4 E). The interventions did not show any significant differences in improving sleep efficacy (Fig. 6 B). The 6 most effective interventions were Acu + PE (73.78%), PE (66.76%), Acu + Med (62.99%), Electro (60.89%), Acu + Electro (60.97%), and Acu + AT (60.76%, Fig. 4 D).",
+              "field": "body",
+              "length": 1097,
+              "offset": 10415,
+              "locator": {
+                "kind": "jats",
+                "anchor": "part-53",
+                "section": "3.3.3. Sleep efficiency and subjective sleep quality"
+              },
+              "complete": true,
+              "textHash": "6a98a441538ba17944f7f4310fe1a85ede85a49f5bb1c957e2401d3bba53be0e"
+            }
+          ],
+          "omissions": [
+            "image-pixels",
+            "supplement-content",
+            "unselected-text",
+            "limitations-not-selected"
+          ],
+          "policyVersion": "rh-article-evidence-v4"
+        },
+        "forcedSynthesis": true,
+        "kbAnswerFastPath": true,
+        "knowledgeActions": [
+          {
+            "sources": [
+              {
+                "doi": "10.1097/MD.0000000000050081",
+                "index": 1,
+                "title": "Effectiveness of acupuncture and related therapies for post-stroke insomnia: A systematic review and Bayesian network analysis",
+                "rawSha256": "dbca96470e62a4cb0fc68a933c6360a4be1ade74c4079614d34606a928fd1638",
+                "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13456779/",
+                "sourceName": "PubMed Central",
+                "pmcRecordId": "pmc-PMC13456779",
+                "snippetHash": "307802408adb80b67d12ab24534875c8b0a69785137299840e84258ae03d2543",
+                "snippetField": "title",
+                "reviewVersion": "article:433",
+                "snippetOffset": 0,
+                "articleVersion": "PMC13456779.1",
+                "aiReviewVersion": "article:433",
+                "bodyDisplayVersion": "article:433",
+                "bodyAiReviewVersion": "article:433",
+                "tableDisplayVersion": null,
+                "tableAiReviewVersion": null,
+                "abstractDisplayVersion": "article:433",
+                "abstractAiReviewVersion": "article:433"
+              }
+            ],
+            "toolName": "hub_source_search",
+            "actualRetrieval": "ResearchHub-fixed-article-PG",
+            "articleEvidence": {
+              "source": {
+                "doi": "10.1097/MD.0000000000050081",
+                "index": 1,
+                "title": "Effectiveness of acupuncture and related therapies for post-stroke insomnia: A systematic review and Bayesian network analysis",
+                "rawSha256": "dbca96470e62a4cb0fc68a933c6360a4be1ade74c4079614d34606a928fd1638",
+                "sourceUrl": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13456779/",
+                "sourceName": "PubMed Central",
+                "pmcRecordId": "pmc-PMC13456779",
+                "snippetHash": "307802408adb80b67d12ab24534875c8b0a69785137299840e84258ae03d2543",
+                "snippetField": "title",
+                "reviewVersion": "article:433",
+                "snippetOffset": 0,
+                "articleVersion": "PMC13456779.1",
+                "aiReviewVersion": "article:433",
+                "bodyDisplayVersion": "article:433",
+                "bodyAiReviewVersion": "article:433",
+                "tableDisplayVersion": null,
+                "tableAiReviewVersion": null,
+                "abstractDisplayVersion": "article:433",
+                "abstractAiReviewVersion": "article:433"
+              },
+              "binding": {
+                "recordId": "pmc-PMC13456779",
+                "rawSha256": "dbca96470e62a4cb0fc68a933c6360a4be1ade74c4079614d34606a928fd1638",
+                "reviewVersion": "article:433",
+                "articleVersion": "PMC13456779.1"
+              },
+              "coverage": {
+                "fields": [
+                  "abstract",
+                  "body"
+                ],
+                "notice": "基于针对本次问题选取的原文证据，非全文逐字审阅",
+                "locator": "jats-and-field-offset",
+                "mapping": {
+                  "total": 47,
+                  "matched": 47,
+                  "failedAnchors": []
+                },
+                "sections": {
+                  "methods": "2.5. Statistical analysis",
+                  "results": "3.1. Study search and description",
+                  "discussion": "4. Discussion"
+                },
+                "selection": {
+                  "intent": "results",
+                  "question": "解读下研究结果",
+                  "questionHash": "f8bcd83aa9ceb90587a53fce486475028bc627d1efe12e4ec88fab267be15da5"
+                },
+                "characters": 7938
+              },
+              "packHash": "0fc4d63a841e34b1269a24132f9d5b7ac2b31a7425fcae9fed235cc9f493803b",
+              "fragments": [
+                {
+                  "id": "fragment-1",
+                  "role": "abstract",
+                  "text": "Results: A total of 107 articles were included, involving 8062 patients and 14 Acu related therapies. Network meta-analysis revealed that in terms of Pittsburgh Sleep Quality Index total score, Acu related therapies were superior to western medicine and conventional rehabilitation therapy. The combined therapy, Acu + auriculotherapy + electroacupuncture had the best outcomes. Acu alone, Acu + auriculotherapy + point embedding and Acu + western medicine had better effects on prolonging sleep duration and shortening sleep latency. For subjective sleep quality, point embedding achieved the best outcomes. Warm acupuncture demonstrated the best results in improving daily functional dysfunction, while Acu ranked the as the best in reducing the degree of sleep disorder. Conclusion: Acu and related therapies have a positive effect in ameliorating poststroke insomnia, with the combined therapy having a more significant effect. However, different Acu regimens should be considered for poststroke insomnia patients with different clinical manifestations. More standardized clinical trials are needed to provide higher quality evidence and optimal treatment regimen.",
+                  "field": "abstract",
+                  "length": 1168,
+                  "offset": 693,
+                  "locator": {
+                    "kind": "field-offset"
+                  },
+                  "complete": true,
+                  "textHash": "56c9c308c47b8a15aba4a7f39b767d3e3200590c32f8e49e31740e2f1d9844ec"
+                },
+                {
+                  "id": "fragment-2",
+                  "role": "results",
+                  "text": "A total of 2094 scientific publications were retrieved from databases. Of these, 1144 and 704 were excluded for being duplicate and irrelevant literatures, respectively, leaving 246 literatures that met the threshold for initial screening. Upon rescreening, the full texts of 2 literatures were unobtainable, 95 were found to be inconsistent with this study’s objectives, while 42 had no relevant data (see Table S3 , Supplemental Digital Content 3). Finally, 107 RCTs [ 12 – 118 ] were included. The basic characteristics of the included studies are summarized in Table S4 , Supplemental Digital Content 4.",
+                  "field": "body",
+                  "length": 607,
+                  "offset": 6467,
+                  "locator": {
+                    "kind": "jats",
+                    "anchor": "part-37",
+                    "section": "3.1. Study search and description"
+                  },
+                  "complete": true,
+                  "textHash": "80645f80b64c092ba9401308d1873cda976cf6393a131a666ef865f56e7b2c87"
+                },
+                {
+                  "id": "fragment-3",
+                  "role": "results",
+                  "text": "The 107 RCTs, had a total of 8062 patients, of whom 54% were males and 46% females, with a mean age of 62.10 ± 9.60 years. There were 16 interventions, including 5 single Acu therapies – Acu, Electro, WA, AT, and PE – and 10 kinds of comprehensive Acu therapies, including Acu + AT, Acu + Electro, Acu + Med, Acu + PE, Acu + Electro + AT, Acu + AT + Med, AT + Med, Electro + Med, WA + AT, and WA + Med.",
+                  "field": "body",
+                  "length": 402,
+                  "offset": 7075,
+                  "locator": {
+                    "kind": "jats",
+                    "anchor": "part-38",
+                    "section": "3.1. Study search and description"
+                  },
+                  "complete": true,
+                  "textHash": "77cb4bb195b556d9a30ddddd91368599b97a65403b3db055c783a33644f1453b"
+                },
+                {
+                  "id": "fragment-4",
+                  "role": "results",
+                  "text": "Of the 107 studies, 1 (0.9%) had a low risk for overall bias, 6 (5.6%) had a high risk and 100 (93.5%) were found to be having “some concerns” (Fig. 1 ).",
+                  "field": "body",
+                  "length": 153,
+                  "offset": 7478,
+                  "locator": {
+                    "kind": "jats",
+                    "anchor": "part-40",
+                    "section": "3.2. Results of bias risk assessment"
+                  },
+                  "complete": true,
+                  "textHash": "4e3504193729f00a90c84b963224473332b46fa36c59809810367994804c5bbd"
+                },
+                {
+                  "id": "fragment-5",
+                  "role": "results",
+                  "text": "The nodes in the network plots represent the different interventions, the size represents the sample size, the lines between the nodes represent the comparison of the interventions, and the width represents the number of included RCTS.",
+                  "field": "body",
+                  "length": 235,
+                  "offset": 7632,
+                  "locator": {
+                    "kind": "jats",
+                    "anchor": "part-44",
+                    "section": "3.3.1. PSQI total scores"
+                  },
+                  "complete": true,
+                  "textHash": "4cc3d01566d327b297a2159b7cf68d840f3729b2d906d4e10dc0b292fb114f2a"
+                },
+                {
+                  "id": "fragment-6",
+                  "role": "methods",
+                  "text": "Network meta-analysis was performed using R version 4.4.1 and Stata version 18.0. The mean difference was used as the effect index for the PSQI score, and its 95% confidence interval was calculated. The overall consistency was examined by testing the closed-loop consistency. When P > .05, there was inconsistency, however the inconsistency factor and 95% starting point were both 0, indicating better consistency. The splitting node method was used to test the regional consistency, with P > .05 indicated that there was no local inconsistency. If there was inconsistency, the inconsistency model was applied; otherwise, the consistency model was applied. Treatment effects were ranked using as the surface under the cumulative ranking curve, where higher values indicated better intervention effects. The closer the surface under the cumulative ranking curve value is to 100%, the better the effect of the intervention. Funnel plots were used to identify small sample effects between studies and test for publication bias. A P -value < 0.05 was deemed statistically significant.",
+                  "field": "body",
+                  "length": 1080,
+                  "offset": 5253,
+                  "locator": {
+                    "kind": "jats",
+                    "anchor": "part-34",
+                    "section": "2.5. Statistical analysis"
+                  },
+                  "complete": true,
+                  "textHash": "63f57b47e4508a4bac159de800e228783bbc082cb70c7253bbbf6500c9ceb6b7"
+                },
+                {
+                  "id": "fragment-7",
+                  "role": "discussion",
+                  "text": "Compared with previously published studies, this database search was more comprehensive and included a larger number of articles, covered almost all Acu related therapies, including combinations of different measures. A comprehensive analysis was conducted to verify the therapeutic effects of Acu and related therapies on PSQI total score and different dimension scores of poststroke insomnia. It should be noted that this study was not without limitations: First, although more than 100 articles were included, only one was in English, and the quality of the articles varied. Furthermore, based on the network’s topological structure, we observed that some connections between certain measures were very thin or located at the periphery of the network. This suggests the possibility of small sample benefits and indicates a certain publication bias in the included studies. Second, almost all the participants in the studies were Chinese, which limits the scientific validity of the results. Third, this study did not further the long-term benefits of Acu for insomnia after stroke patients.",
+                  "field": "body",
+                  "length": 1093,
+                  "offset": 22020,
+                  "locator": {
+                    "kind": "jats",
+                    "anchor": "part-73",
+                    "section": "4. Discussion"
+                  },
+                  "complete": true,
+                  "textHash": "3a817b6291175f40efa65873d557a65aef2275c3fe18635298c85cc538d7fa21"
+                },
+                {
+                  "id": "fragment-8",
+                  "role": "results",
+                  "text": "A total of 100 [ 12 – 25 , 27 – 34 , 36 – 38 , 41 – 69 , 71 – 109 , 112 – 118 ] studies reported PSQI total scores, involving 14 treatment methods, such as Acu, Electro, AT, WA, Acu + AT, Acu + Electro, Acu + Med, Acu + PE, Acu + Electro + AT, Acu + AT + Med, AT + Med, Electro + Med, WA + AT, and WA + Med. Most studies compared Acu with Med, followed by Acu + Med with Med and Acu + AT with Med. A total of 27 direct comparisons as well as 10 closed loops were formed, indicating that both direct and indirect comparison of interventions were involved (Fig. 2 A). The results showed that the PSQI scores of Acu, Acu + AT, Acu + Electro, Acu + Electro + AT, Acu + Med, Acu + PE, Electro and WA were significantly lower than those of Med ( P < .05; Fig. 3 ). This indicated that these treatments had better outcomes compared with Med in the treatment of poststroke insomnia. The ranking results revealed the 6 most effective interventions in reducing the PSQI total scores, they included Acu + Electro + AT (91.47%), Acu + PE (86.07%), Acu + Electro (81.2%), Acu + AT (69.49%), WA (65.88%), and Electro (57.55%, Fig. 4 A).",
+                  "field": "body",
+                  "length": 1122,
+                  "offset": 7868,
+                  "locator": {
+                    "kind": "jats",
+                    "anchor": "part-45",
+                    "section": "3.3.1. PSQI total scores"
+                  },
+                  "complete": true,
+                  "textHash": "fc2743e03281e83069077ba3594fe8b75690e5fed060aeee2eaccc132a1ddee6"
+                },
+                {
+                  "id": "fragment-9",
+                  "role": "results",
+                  "text": "A total of 34 studies investigated sleep duration [ 17 , 23 , 26 , 27 , 29 , 31 , 32 , 36 , 39 – 44 , 50 , 60 , 63 , 64 , 66 , 70 , 71 , 73 , 76 – 78 , 88 , 89 , 95 , 98 , 101 , 105 , 110 – 112 ] and sleep latency [ 17 , 23 , 26 , 27 , 29 , 31 , 32 , 36 , 39 – 44 , 50 , 60 , 63 , 64 , 66 , 70 , 73 , 76 – 78 , 88 , 89 , 91 , 95 , 98 , 101 , 105 , 110 – 112 ] encompassing 9 interventions, such as Acu, AT, Electro, WA, Acu + AT, Acu + AT + Med, Acu + Electro, Acu + Med, and Acu + PE. The majority of these studies compared Acu with Med, Acu + Med with Med and Acu + AT with Med (Fig. 2 B and C). Eighteen direct comparisons as well as 7 closed loops were formed. The results indicated that Acu, Acu + AT, and Acu + Med prolonged sleep duration (Fig. 5 A) and shortened sleep latency (Fig. 5 B) more than Med alone. Acu, Acu + AT, Acu + Electro, and Electro prolonged sleep duration more than conventional treatment (CT). The differences were statistically significant ( P < .05).",
+                  "field": "body",
+                  "length": 981,
+                  "offset": 8991,
+                  "locator": {
+                    "kind": "jats",
+                    "anchor": "part-50",
+                    "section": "3.3.2. Sleep duration and sleep latency"
+                  },
+                  "complete": true,
+                  "textHash": "3b6965d72c1edc87f512d8ab32aa78cd6e389ecf870e0792ef7558c2812bc358"
+                },
+                {
+                  "id": "fragment-10",
+                  "role": "results",
+                  "text": "Sleep efficiency and subjective sleep quality were reported in 36 studies, [ 17 , 23 , 26 , 27 , 29 , 31 , 32 , 36 , 39 – 44 , 50 , 60 , 63 , 64 , 66 , 70 , 71 , 73 , 76 – 78 , 88 , 89 , 91 , 95 , 98 , 101 , 105 , 110 – 112 ] involving 10 interventions, such as Acu, AT, Electro, PE, WA, Acu + AT, Acu + AT + Med, Acu + Electro, Acu + Med, and Acu + PE (Fig. 2 D). Majority of the studies compared between Acu and Med, followed by Acu + Med and Med, and Acu + AT and Med. These formed 19 direct comparisons and 7 closed loops. Acu, Acu + AT and PE were better than Med in the improvement of subjective sleep quality, and the difference was statistically significant ( P < .05, Fig. 6 A). The top 6 interventions were PE (86.94%), Acu + Electro (72.39%), Acu + PE (67.63%), WA (65.82%), AT (53.43%), and Acu + AT (52.58%, Fig. 4 E). The interventions did not show any significant differences in improving sleep efficacy (Fig. 6 B). The 6 most effective interventions were Acu + PE (73.78%), PE (66.76%), Acu + Med (62.99%), Electro (60.89%), Acu + Electro (60.97%), and Acu + AT (60.76%, Fig. 4 D).",
+                  "field": "body",
+                  "length": 1097,
+                  "offset": 10415,
+                  "locator": {
+                    "kind": "jats",
+                    "anchor": "part-53",
+                    "section": "3.3.3. Sleep efficiency and subjective sleep quality"
+                  },
+                  "complete": true,
+                  "textHash": "6a98a441538ba17944f7f4310fe1a85ede85a49f5bb1c957e2401d3bba53be0e"
+                }
+              ],
+              "omissions": [
+                "image-pixels",
+                "supplement-content",
+                "unselected-text",
+                "limitations-not-selected"
+              ],
+              "policyVersion": "rh-article-evidence-v4"
+            }
+          }
+        ],
+        "articleModelInput": {
+          "schema": "rh-article-response-input.v10",
+          "packHash": "0fc4d63a841e34b1269a24132f9d5b7ac2b31a7425fcae9fed235cc9f493803b",
+          "fragments": [
+            {
+              "id": "fragment-1",
+              "textHash": "56c9c308c47b8a15aba4a7f39b767d3e3200590c32f8e49e31740e2f1d9844ec"
+            },
+            {
+              "id": "fragment-2",
+              "textHash": "80645f80b64c092ba9401308d1873cda976cf6393a131a666ef865f56e7b2c87"
+            },
+            {
+              "id": "fragment-3",
+              "textHash": "77cb4bb195b556d9a30ddddd91368599b97a65403b3db055c783a33644f1453b"
+            },
+            {
+              "id": "fragment-4",
+              "textHash": "4e3504193729f00a90c84b963224473332b46fa36c59809810367994804c5bbd"
+            },
+            {
+              "id": "fragment-5",
+              "textHash": "4cc3d01566d327b297a2159b7cf68d840f3729b2d906d4e10dc0b292fb114f2a"
+            },
+            {
+              "id": "fragment-6",
+              "textHash": "63f57b47e4508a4bac159de800e228783bbc082cb70c7253bbbf6500c9ceb6b7"
+            },
+            {
+              "id": "fragment-7",
+              "textHash": "3a817b6291175f40efa65873d557a65aef2275c3fe18635298c85cc538d7fa21"
+            },
+            {
+              "id": "fragment-8",
+              "textHash": "fc2743e03281e83069077ba3594fe8b75690e5fed060aeee2eaccc132a1ddee6"
+            },
+            {
+              "id": "fragment-9",
+              "textHash": "3b6965d72c1edc87f512d8ab32aa78cd6e389ecf870e0792ef7558c2812bc358"
+            },
+            {
+              "id": "fragment-10",
+              "textHash": "6a98a441538ba17944f7f4310fe1a85ede85a49f5bb1c957e2401d3bba53be0e"
+            }
+          ],
+          "messagesHash": "b0546771863f22f1dd035dc761e8c20a3130c5ff17e449f6ecb1a9d8c98750d2",
+          "questionHash": "f8bcd83aa9ceb90587a53fce486475028bc627d1efe12e4ec88fab267be15da5",
+          "policyVersion": "rh-article-evidence-v4",
+          "numericFactsHash": "a6f793a1e4cbc179a15b60af6a531384d9b19043f4bbd4b12815e57907223c57",
+          "numericPolicyVersion": "rh-article-numeric-evidence.v1",
+          "responsePolicyVersion": "rh-article-response.v10"
+        },
+        "dataBoundaryBlocked": false,
+        "terminologyManifest": {
+          "entries": [],
+          "purpose": "formal_research",
+          "manifestHash": "a30570b1a2cf676f573676302cd0b23ed7a306a0285a9cf5b8c8ae0d6af10f52",
+          "manifestVersion": "terminology-reference.v1"
+        },
+        "usedTerminologyRefs": [],
+        "articleSkillExecution": {
+          "tool": "hub_article_evidence",
+          "skill": {
+            "scope": "fixed-article",
+            "skill": {
+              "id": "hub-skill-4ebdd8705899ad8356500f1ba2f8ba2c",
+              "key": "doubao-medical-literature-interpretation",
+              "version": 1,
+              "sourceHash": "3b1c1d16d77f3306abd56ecc96b4f6357e48082f4a3d1fe061dd5c0d9c0420d6"
+            },
+            "schema": "hub-medical-router.v1",
+            "adapter": "existing-fixed-article",
+            "runtime": "existing-hub-kb-adapter",
+            "snapshotHash": "8c6cdf1adbf669792e777c651615c2a73812917302d1fb82def2259e2eafc41e"
+          },
+          "schema": "hub-article-skill.v1",
+          "packHash": "0fc4d63a841e34b1269a24132f9d5b7ac2b31a7425fcae9fed235cc9f493803b",
+          "selection": {
+            "intent": "results",
+            "question": "解读下研究结果",
+            "questionHash": "f8bcd83aa9ceb90587a53fce486475028bc627d1efe12e4ec88fab267be15da5"
+          },
+          "instructionHash": "08f59022aba7e368c52423339c69c0985e66dd9a5796573a7dd171823de72186",
+          "runtimeEvidence": {
+            "runtime": "hub-opencode",
+            "version": "2.4.3",
+            "sessionId": "ses_dcd0c7950ffe8gFufj3WNHNZdU",
+            "workspace": "/private/tmp/researchhub-opencode-l61qTn/.superpowers/sdd/qiyan-ai-nine-skills-2026-11-06/runtime/deployments/hub-literature/tenants/rh-kb-local-b0e2af9d-tenant/2f7736be-7dac-4054-bf6e-ce7365f332b4",
+            "promptHash": "a4fce9e8561fb6b4e7658d471e563b85742882e1f00b6b9b974a0dcd48c777e2",
+            "responseHash": "e7f505e4641f19ef433e43b329bd30a8fc55ed0511025994ea77e85f1200ba75",
+            "providerCalls": 1,
+            "completionMode": "persisted-final"
+          }
+        },
+        "rejectedNumericTokens": [],
+        "articleNumericEvidence": [
+          {
+            "id": "numeric-390ac98cd2255813aa09952c",
+            "text": "Results: A total of 107 articles were included, involving 8062 patients and 14 Acu related therapies. Network meta-analysis revealed that in terms of Pittsburgh Sleep Quality Index total score, Acu related therapies were superior to western medicine and conventional rehabilitation therapy. The combined therapy, Acu + auriculotherapy + electroacupuncture had the best outcomes. Acu alone, Acu + auriculotherapy + point embedding and Acu + western medicine had better effects on prolonging sleep duration and shortening sleep latency. For subjective sleep quality, point embedding achieved the best outcomes. Warm acupuncture demonstrated the best results in improving daily functional dysfunction, while Acu ranked the as the best in reducing the degree of sleep disorder. Conclusion: Acu and related therapies have a positive effect in ameliorating poststroke insomnia, with the combined therapy having a more significant effect. However, different Acu regimens should be considered for poststroke insomnia patients with different clinical manifestations. More standardized clinical trials are needed to provide higher quality evidence and optimal treatment regimen.",
+            "field": "abstract",
+            "length": 1168,
+            "offset": 693,
+            "binding": {
+              "recordId": "pmc-PMC13456779",
+              "rawSha256": "dbca96470e62a4cb0fc68a933c6360a4be1ade74c4079614d34606a928fd1638",
+              "reviewVersion": "article:433",
+              "articleVersion": "PMC13456779.1"
+            },
+            "packHash": "0fc4d63a841e34b1269a24132f9d5b7ac2b31a7425fcae9fed235cc9f493803b",
+            "textHash": "56c9c308c47b8a15aba4a7f39b767d3e3200590c32f8e49e31740e2f1d9844ec",
+            "fragmentId": "fragment-1",
+            "policyVersion": "rh-article-numeric-evidence.v1"
+          },
+          {
+            "id": "numeric-73fa05522d36819f8b423cfb",
+            "text": "A total of 100 [ 12 – 25 , 27 – 34 , 36 – 38 , 41 – 69 , 71 – 109 , 112 – 118 ] studies reported PSQI total scores, involving 14 treatment methods, such as Acu, Electro, AT, WA, Acu + AT, Acu + Electro, Acu + Med, Acu + PE, Acu + Electro + AT, Acu + AT + Med, AT + Med, Electro + Med, WA + AT, and WA + Med. Most studies compared Acu with Med, followed by Acu + Med with Med and Acu + AT with Med. A total of 27 direct comparisons as well as 10 closed loops were formed, indicating that both direct and indirect comparison of interventions were involved (Fig. 2 A). The results showed that the PSQI scores of Acu, Acu + AT, Acu + Electro, Acu + Electro + AT, Acu + Med, Acu + PE, Electro and WA were significantly lower than those of Med ( P < .05; Fig. 3 ). This indicated that these treatments had better outcomes compared with Med in the treatment of poststroke insomnia. The ranking results revealed the 6 most effective interventions in reducing the PSQI total scores, they included Acu + Electro + AT (91.47%), Acu + PE (86.07%), Acu + Electro (81.2%), Acu + AT (69.49%), WA (65.88%), and Electro (57.55%, Fig. 4 A).",
+            "field": "body",
+            "length": 1122,
+            "offset": 7868,
+            "binding": {
+              "recordId": "pmc-PMC13456779",
+              "rawSha256": "dbca96470e62a4cb0fc68a933c6360a4be1ade74c4079614d34606a928fd1638",
+              "reviewVersion": "article:433",
+              "articleVersion": "PMC13456779.1"
+            },
+            "packHash": "0fc4d63a841e34b1269a24132f9d5b7ac2b31a7425fcae9fed235cc9f493803b",
+            "textHash": "fc2743e03281e83069077ba3594fe8b75690e5fed060aeee2eaccc132a1ddee6",
+            "fragmentId": "fragment-8",
+            "policyVersion": "rh-article-numeric-evidence.v1"
+          }
+        ],
+        "numericBoundaryBlocked": false,
+        "articleResponseValidation": {
+          "schema": "rh-article-response.v10",
+          "delivery": {
+            "status": "complete",
+            "withheld": []
+          },
+          "packHash": "0fc4d63a841e34b1269a24132f9d5b7ac2b31a7425fcae9fed235cc9f493803b",
+          "response": {
+            "relevance": {
+              "kind": "hypothesis",
+              "text": "AI科研建议：后续可核查各比较的效应量及置信区间，区分排名与临床获益；补充非中国人群和长期随访数据，并针对联合方案成分开展头对头试验以验证最优组合。",
+              "fragmentIds": [
+                "fragment-7"
+              ],
+              "numericFactIds": []
+            },
+            "limitations": {
+              "kind": "interpretation",
+              "text": "作者报告纳入研究质量参差，多数存在一些顾虑；网络拓扑显示部分连接薄弱或位于边缘，提示小样本效应和发表偏倚可能。参与者几乎均为中国人，且未评估长期获益。AI方法学判断：本次选段未提供效应量置信区间，无法评价效应大小或临床重要性。",
+              "fragmentIds": [
+                "fragment-4",
+                "fragment-7"
+              ],
+              "numericFactIds": [
+                "numeric-40ce05c1f71d5d9a45f07e8d"
+              ],
+              "sourceComparison": {
+                "pairs": [],
+                "status": "not_identified",
+                "checkedFragmentIds": [
+                  "fragment-1",
+                  "fragment-8",
+                  "fragment-9",
+                  "fragment-10"
+                ]
+              }
+            },
+            "observations": {
+              "kind": "interpretation",
+              "text": "网络荟萃分析同时纳入直接与间接比较。在PSQI总分上，多种针刺相关疗法显著优于西药；排名最高的联合方案为针刺加耳穴加电针。睡眠时长与潜伏期方面，针刺单用、针刺加耳穴、针刺加西药优于单用西药。主观睡眠质量以穴位埋线排名最佳，但排名不代表效应量或临床重要性。",
+              "fragmentIds": [
+                "fragment-8",
+                "fragment-9",
+                "fragment-10"
+              ],
+              "numericFactIds": [
+                "numeric-73fa05522d36819f8b423cfb"
+              ]
+            },
+            "researchType": {
+              "kind": "interpretation",
+              "text": "本研究为系统综述与贝叶斯网络荟萃分析，主要比较针刺及相关疗法与西药、常规康复治疗对卒中后失眠的疗效，关键结局包括匹兹堡睡眠质量指数总分及各维度评分。",
+              "fragmentIds": [
+                "fragment-1",
+                "fragment-6"
+              ],
+              "numericFactIds": [
+                "numeric-390ac98cd2255813aa09952c"
+              ]
+            }
+          },
+          "sections": [
+            {
+              "key": "researchType",
+              "action": "continue",
+              "checks": [],
+              "issues": []
+            },
+            {
+              "key": "observations",
+              "action": "continue",
+              "checks": [],
+              "issues": []
+            },
+            {
+              "key": "limitations",
+              "action": "continue",
+              "checks": [],
+              "issues": [
+                {
+                  "code": "NUMERIC_REFERENCE_LIMITED"
+                }
+              ]
+            },
+            {
+              "key": "relevance",
+              "action": "continue",
+              "checks": [],
+              "issues": []
+            }
+          ],
+          "textHash": "80e49cabbd0caf29d4792737734ca16bd469d98a0c7383f912649ec8e657dabb",
+          "packTextHash": "d787b1e34286f162bf031ac8f75f76a1159598605e5a45dc779ed62940849648",
+          "sourceComparison": {
+            "pairs": [],
+            "scope": "selected-interventions-and-comparators",
+            "status": "not_identified",
+            "checkedFragmentIds": [
+              "fragment-1",
+              "fragment-8",
+              "fragment-9",
+              "fragment-10"
+            ],
+            "semanticVerification": "researcher-review-required"
+          }
+        },
+        "deterministicSynthesisFallback": false
+      }
+    }
+  },
+  "usage": [
+    {
+      "model": "deepseek-v4-pro",
+      "promptTokens": 9745,
+      "completionTokens": 537,
+      "totalTokens": 10282,
+      "callCount": 1,
+      "costEstimate": "0.025222",
+      "usedMock": false
+    }
+  ],
+  "reservation": {
+    "id": "cmx520oao0008luutelu51k8v",
+    "status": "settled",
+    "reservedTokens": "12288",
+    "actualTokens": "10282"
+  },
+  "attempts": [
+    {
+      "action": "hub.token.execution.sealed",
+      "at": "2026-12-01T18:52:37.160Z"
+    },
+    {
+      "action": "hub.token.attempt.completed",
+      "at": "2026-12-01T18:52:36.116Z",
+      "model": "deepseek-v4-pro",
+      "httpStatus": 200,
+      "usage": {
+        "totalTokens": 10282,
+        "promptTokens": 9745,
+        "completionTokens": 537
+      }
+    },
+    {
+      "action": "hub.token.attempt.started",
+      "at": "2026-12-01T18:52:30.659Z",
+      "model": "deepseek-v4-pro"
+    }
+  ]
+}

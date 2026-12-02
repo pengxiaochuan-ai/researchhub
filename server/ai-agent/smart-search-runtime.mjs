@@ -7,6 +7,7 @@ import {SMART_INSTRUCTION,SMART_TOOLS,safePublicQuery,parseWebCandidates} from '
 import {acceptGroundedAnswer} from './smart-search-grounding.mjs';
 import {fetchPublicPage,publicWebUrl} from './public-web-fetch.mjs';
 import {routeDigest} from './skill-routing.mjs';
+import {hubOpenCodeBinary}from'./opencode-installation.mjs';
 const fail=code=>{throw Object.assign(Error(code),{code});};
 export const modelTokenBound=(messages,tools)=>Buffer.byteLength(JSON.stringify({messages,tools}))+2048;
 export function smartModelStep(query,messages,state,networkEnabled){
@@ -131,7 +132,7 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
  try{
   paths=await prepareHubWorkspace({root,tenantId,deploymentId:'hub-smart-search',mode:'smart-search',instruction:SMART_INSTRUCTION,mcp:networkEnabled?{hub_public:{type:'local',command:[process.execPath,fileURLToPath(new URL('./public-web-mcp-bridge.mjs',import.meta.url))],enabled:true,timeout:20000}}:{},provider:{baseURL:`http://127.0.0.1:${proxy.address().port}/v1`,apiKey:token,model:'deepseek-v4-pro'}});
   await writeFile(paths.workspace+'/public-bridge.json',JSON.stringify({url:`http://127.0.0.1:${proxy.address().port}/tools/read`,token}),{mode:0o600,flag:'wx'});
-  runtime=await startRuntime({bin:'/Users/mac/.opencode/bin/opencode.real',paths,oldServerRoot:fileURLToPath(new URL('../../../app/server/',import.meta.url))});
+  runtime=await startRuntime({bin:await hubOpenCodeBinary(),paths});
   const session=await runtime.client.createSession('Hub public smart search');
   const response=await runtime.client.sendMessage(session.id,{agent:'qiyan',providerID:'deepseek',modelID:'deepseek-v4-pro',text:query,timeoutMs:120000,signal,tools:networkEnabled?{websearch:true,hub_public_webfetch:true}:{}});
   if(proxyError)throw proxyError;

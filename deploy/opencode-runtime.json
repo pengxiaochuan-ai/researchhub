@@ -1,14 +1,16 @@
 {
   "schema": "hub-opencode-binary.v1",
-  "version": "1.18.27",
+  "version": "2.4.3",
   "platforms": {
     "darwin-arm64": {
-      "binarySha256": "f35111b79296714194653fc8e74f28f6732589bacf0fbf59504c592ef6a727b6"
+      "binarySha256": "2e6df47d81d3e5783a4d559ae9d502efe6f62c0a29a9497daa931106366c10f8",
+      "archiveSha512": "KFNPhfu4arZQU2wbR0pSfXzzuMuwXHp0WyVnsxAk/RPiVtkDxFbtJFGmBa7+TREyvpCER3on0W/US7eqo4HZEw==",
+      "tarball": "https://registry.npmjs.org/@opencode/cli-darwin-arm64/-/cli-darwin-arm64-2.4.3.tgz"
     },
     "linux-x64": {
-      "binarySha256": "bddf894e5c2bc3d8cf452bd6e5ab2273bbe4a37eeeb9aec848d3d7d20db1f256",
-      "archiveSha512": "XM3OUFc9X3x7CFb2pgbfgFCKvzT3bj+KugBB7IQMff/kNE3R2msq6HzZQnPnGe6Gm5nl6hgIOT8pSi7Oyn0pGw==",
-      "tarball": "https://registry.npmjs.org/opencode-linux-x64-baseline/-/opencode-linux-x64-baseline-1.18.27.tgz"
+      "binarySha256": "a96b460eb050b92ae49ab6598d6652790870c8e211c325ad907f89ebd54ea184",
+      "archiveSha512": "iNfRrRPxHkOIITJkzM9zK3bvp0UtGVWKT45isOKAZdRN4ebNWKv6p68R/MyxfOguHQ+Vgq59VmuA2+EA4sp8LA==",
+      "tarball": "https://registry.npmjs.org/@opencode/cli-linux-x64-baseline/-/cli-linux-x64-baseline-2.4.3.tgz"
     }
   }
 }

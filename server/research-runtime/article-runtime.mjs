@@ -1,3 +1,4 @@
+import{createArticleSkillAdapter}from'./article-skill.mjs';
 import{createArticleAi}from'../../scripts/local-article-ai.mjs';import{parseArticleContext,loadArticleEvidence}from'../hub-sources/article-evidence.mjs';import{assertHubAgent}from'../hub-sources/visible-repository.mjs';
 import{bindHubTransactionScope,fenceHubQueue}from'./hub-turn.mjs';import{createArticleTurnRuntime}from'./article-turn.mjs';
 export function createRuntimeArticle({config,prisma,load,services,status,readPmcAsset,agentId=config.scope.defaultTenantId+'-kb-research'}){
@@ -8,11 +9,12 @@ export function createRuntimeArticle({config,prisma,load,services,status,readPmc
   // tenant-only article publication to the official KB lock after that point.
   return tx?check(tx):nativeRead(prisma,user,check)
  };
+ const executionAdapter=createArticleSkillAdapter({config,prisma,load,agentId});
  let article;const turn=createArticleTurnRuntime({prisma,load,services,scope:config.scope,agentId,getArticle:()=>article,authorize:(u,tx)=>transaction(u,async()=>{},tx),readPmcAsset});
  const sourceReader=asset=>turn.context.getStore()?.cache.read(asset)??readPmcAsset(asset),admission=async(tx,u)=>{const result=await status(u,{tx});if(!result.enabled||!result.quota.canStart)throw Object.assign(Error('当前AI可用额度或授权不足，请联系管理员。'),{code:'TOKEN_QUOTA_UNAVAILABLE',status:429})};
- article=createArticleAi({ids:{tenant:tenantId},prisma,transaction,sessionsInTx:turn.sessionsInTx,lockAuthorizationMutation:(tx,t)=>lock(tx,t,{includeOfficial:true}),readPmcAsset:sourceReader,admission,executionStatus:async(tx,u)=>{const r=await status(u,{tx});return{...r.quota,enabled:r.enabled}}});
+ article=createArticleAi({ids:{tenant:tenantId},prisma,transaction,sessionsInTx:turn.sessionsInTx,lockAuthorizationMutation:(tx,t)=>lock(tx,t,{includeOfficial:true}),readPmcAsset:sourceReader,admission,executionAdapter,executionStatus:async(tx,u)=>{const r=await status(u,{tx});return{...r.quota,enabled:r.enabled}}});
  const queuePrisma=new Proxy(prisma,{get(target,key){if(key==='app')return new Proxy(target.app,{get(client,name){if(name==='$transaction')return(fn,...options)=>client.$transaction(tx=>fn(new Proxy(tx,{get(db,model){if(model!=='knowledgeChatJob'){const v=Reflect.get(db,model);return typeof v==='function'?v.bind(db):v}return new Proxy(db.knowledgeChatJob,{get(table,method){if(method==='create')return args=>article.onJobCreate(tx,args,next=>table.create(next));const v=Reflect.get(table,method);return typeof v==='function'?v.bind(table):v}})}})),...options);const v=Reflect.get(client,name);return typeof v==='function'?v.bind(client):v}});const v=Reflect.get(target,key);return typeof v==='function'?v.bind(target):v}});
  async function authorizeSession(user,sid,tx){return transaction(user,async db=>{const session=await turn.sessionsInTx(db).assertKnowledgeSession(user,sid),binding=parseArticleContext(session.contextKey);if(!binding||session.agentId!==agentId)throw Error('ARTICLE_CONTEXT_INVALID');await loadArticleEvidence({db,principal:user,tenantId,hubKey:'lingshu-xinyu',recordId:binding.recordId,binding,readPmcAsset:sourceReader});return session},tx)}
  const queueFence=fenceHubQueue(queuePrisma,async(tx,u,sid)=>{await lock(tx,u.tenantId,{includeOfficial:true});return authorizeSession(u,sid,tx)},(tx,u,result)=>load('common/worker-authorization','assertWorkerAuthorized')(tx,config.scope,{kind:'knowledge-chat',taskId:result.id,tenantId:u.tenantId}));
- return{...article,sessions:turn.sessions,queueFence,authorizeSession,enqueue:(u,sid,input,queue)=>article.enqueue(u,sid,input,queueFence.bind({enqueue:queue.enqueue.bind(queue)}))};
+ return{...article,ready:executionAdapter.ready,sessions:turn.sessions,queueFence,authorizeSession,enqueue:(u,sid,input,queue)=>article.enqueue(u,sid,input,queueFence.bind({enqueue:queue.enqueue.bind(queue)}))};
 }

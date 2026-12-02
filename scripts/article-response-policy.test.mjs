@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {parseArticleResponse,verifyArticleResponse,articleResponseMessages,articleResponseInputProof} from './article-response-policy.mjs';
+import {parseArticleResponse as parsePolicy,verifyArticleResponse,articleResponseMessages as responseMessages,articleResponseInputProof as inputProof} from './article-response-policy.mjs';
 import * as responsePolicy from './article-response-policy.mjs';
 import {assertAnswer} from './knowledge-ai-contract.mjs';
+const parseArticleResponse=(raw,pack,options={policy:'rh-article-response.v7'})=>parsePolicy(raw,pack,options);
+const articleResponseMessages=(system,question,pack)=>responseMessages(system,question,pack,{policy:'rh-article-response.v7'});
+const articleResponseInputProof=(messages,pack,question)=>inputProof(messages,pack,question,{policy:'rh-article-response.v7'});
 const saved=JSON.parse(readFileSync('docs/testing/fixtures/article-response-sjogren-2026-11-06.json'));
 const fresh=()=>structuredClone(saved.response),parse=(r,p=saved.pack)=>parseArticleResponse(JSON.stringify(r),p);
 const section=(r,key)=>r.validation.sections.find(s=>s.key===key);
@@ -85,7 +88,7 @@ test('hypothesis is labeled, model cannot submit its own trusted verification fl
 });
 test('new actual input contract binds policy and all full fragments without old blanket numerical prohibition',()=>{
  const m=articleResponseMessages('原科研Agent系统提示','解释研究设计与局限',saved.pack),p=articleResponseInputProof(m,saved.pack,'解释研究设计与局限');
- assert.equal(p.schema,'rh-article-response-input.v4');assert.equal(p.responsePolicyVersion,'rh-article-response.v4');assert.equal(JSON.parse(m[1].content).fragments.length,6);assert.match(m[0].content,/计算工具/);assert.match(m[0].content,/Th17/);
+ assert.equal(p.schema,'rh-article-response-input.v7');assert.equal(p.responsePolicyVersion,'rh-article-response.v7');assert.equal(JSON.parse(m[1].content).fragments.length,6);assert.match(m[0].content,/计算工具/);assert.match(m[0].content,/Th17/);
  const changed=structuredClone(m);changed[1].content=changed[1].content.slice(0,4000);assert.throws(()=>articleResponseInputProof(changed,saved.pack,'解释研究设计与局限'),/ARTICLE_MODEL_INPUT_CHANGED/);
 });
 test('article-internal reference numbers inside verified source quotations are not mistaken for Hub source indices',()=>{

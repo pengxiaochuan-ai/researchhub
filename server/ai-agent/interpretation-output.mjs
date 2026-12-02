@@ -1,4 +1,7 @@
-import {parseArticleResponse,ARTICLE_RESPONSE_POLICY} from '../../scripts/article-response-policy.mjs';
+import {parseArticleResponse} from '../../scripts/article-response-policy.mjs';
+// Multi-document Skill output retains its existing contract; the new single-
+// article comparison field must not change this branch or its stored receipts.
+const ARTICLE_RESPONSE_POLICY='rh-article-response.v4';
 import {classifyArticleNumbers} from '../../scripts/article-response-numbers.mjs';
 import {routeDigest} from './skill-routing.mjs';
 import {interpretationClaimIssues} from './interpretation-claims.mjs';

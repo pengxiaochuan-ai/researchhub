@@ -1,3 +1,4 @@
+import{articleDeliveryStatus,articleReadingText}from'../../src/article-delivery.js';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Button} from './Components.jsx';
 import {createKnowledgeClient} from '../../src/knowledge-session.js';
@@ -53,13 +54,13 @@ export function ArticleWorkspace({view,actions={},contextRail,renderContext,user
       {view.kind==='loading'&&<p role="status">正在核对固定文章、当前授权与本篇会话…</p>}
       {article&&<><p><b>{article.title}</b></p><p>{article.coverage.notice}。可先在右侧核对证据，再编辑问题。</p></>}
       {view.paused&&<p role="status">正在重新核验身份，暂停展示原文与提交。</p>}
-      {!unavailable&&view.phase!=='idle'&&<p role="status">{phaseLabel[view.phase]??'正在核对状态'}</p>}
+      {!unavailable&&view.phase!=='idle'&&<p role="status">{(view.phase==='completed'&&articleDeliveryStatus(view.messages?.find(m=>m.id===view.task?.assistantMessageId)??view.answer)==='partial'?'本次解读部分完成':phaseLabel[view.phase])??'正在核对状态'}</p>}
       {article&&!article.execution.canStart&&<p role="status">{article.execution.message}</p>}
       {view.error&&<p role="alert">{view.error}</p>}
       {view.nextCursor&&<Button onClick={actions.loadOlder} disabled={unavailable||view.loadingOlder}>加载更早消息</Button>}
-      {!view.paused&&view.messages?.length?<AgentMessages messages={view.messages} jobs={view.jobs} onEvidence={m=>setSelectedEvidence(m.id)}/>:view.answer&&<article className="hub-agent-answer article-reading" aria-label="本次解读"><Markdown allowImages={false} headingOffset={2}>{view.answer.content}</Markdown><p><a href={articleEvidenceHref(article.binding)}>［1］核对本篇来源</a></p></article>}
+      {!view.paused&&view.messages?.length?<AgentMessages messages={view.messages} jobs={view.jobs} onEvidence={m=>setSelectedEvidence(m.id)}/>:view.answer&&<article className="hub-agent-answer article-reading" aria-label="本次解读"><Markdown allowImages={false} headingOffset={2}>{articleReadingText(view.answer)}</Markdown><p><a href={articleEvidenceHref(article.binding)}>［1］核对本篇来源</a></p></article>}
       {!unavailable&&article&&<AgentPendingMessage command={pendingCommand} messages={view.messages}/>}
-      {view.task&&<p>任务 {view.task.id} · {phaseLabel[view.phase]}</p>}
+      {view.task&&<p>任务 {view.task.id} · {(view.phase==='completed'&&articleDeliveryStatus(view.messages?.find(m=>m.id===view.task?.assistantMessageId)??view.answer)==='partial'?'本次解读部分完成':phaseLabel[view.phase])}</p>}
       {view.error&&<Button onClick={actions.refresh} disabled={view.paused||view.kind==='loading'||view.refreshing} loading={view.refreshing}>重新获取状态</Button>}
       {view.phase==='uncertain'&&<Button onClick={actions.retryOriginal} disabled={!allowed}>用原编号与原问题重试</Button>}
       {['restricted','error'].includes(view.kind)&&<p><a href="/pages/e01/">返回论文列表重新核对</a></p>}
