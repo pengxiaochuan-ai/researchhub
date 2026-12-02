@@ -1,0 +1,48 @@
+{
+  "status": "passed",
+  "cases": [
+    {
+      "role": "owner",
+      "section": "overview",
+      "headers": 1,
+      "followReads": 1,
+      "clipboard": true
+    },
+    {
+      "role": "owner",
+      "section": "assets",
+      "headers": 1,
+      "followReads": 1,
+      "clipboard": true
+    },
+    {
+      "role": "owner",
+      "section": "updates",
+      "headers": 1,
+      "followReads": 2,
+      "clipboard": true
+    },
+    {
+      "role": "anonymous",
+      "section": "overview",
+      "headers": 1,
+      "followReads": 0,
+      "clipboard": true
+    },
+    {
+      "role": "anonymous",
+      "section": "assets",
+      "headers": 1,
+      "followReads": 0,
+      "clipboard": true
+    },
+    {
+      "role": "anonymous",
+      "section": "updates",
+      "headers": 1,
+      "followReads": 0,
+      "clipboard": true
+    }
+  ],
+  "businessWrites": 0
+}

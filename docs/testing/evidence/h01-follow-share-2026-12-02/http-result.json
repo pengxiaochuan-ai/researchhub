@@ -1,0 +1,15 @@
+{
+  "roles": [
+    {
+      "role": "owner",
+      "readWriteRead": true,
+      "unknownHub403": true
+    },
+    {
+      "role": "admin",
+      "readWriteRead": true,
+      "unknownHub403": true
+    }
+  ],
+  "status": "passed"
+}

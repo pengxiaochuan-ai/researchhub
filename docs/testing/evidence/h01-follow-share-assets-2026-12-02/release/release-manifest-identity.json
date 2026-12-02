@@ -1,0 +1,26 @@
+{
+  "workflowRunId": 46874722715,
+  "jobId": 143440832619,
+  "releaseTag": "hub-runtime-a54dc7fb-46874722715001",
+  "sourceGit": "a54dc7fb710da583bd52cf34be0c0b419afc6642",
+  "manifestSha256": "3314c23ea1f33fcdefc59c0568727bc50e9fed17c380b51e1d41216b299f8833",
+  "controlSha256": "9ea7970d1fc310d6efeccd064bd42bec86370e9980d8bd4bc7c003d158237c6a",
+  "coreDigest": "5ae81a684c60472a31a71bdfbde1f2b7b22f2ac7b5f7132ca278d51ded6f7222",
+  "hubDigest": "17e3844c9d6fc241d308579a6dc11500d0c6746959fa6e872200ff0f87a41b67",
+  "frontendImage": "ghcr.io/pengxiaochuan-ai/pengxc-researchhub:hub-runtime-a54dc7fb-46874722715001",
+  "backendImage": "researchhub-backend:hub-runtime-a54dc7fb-46874722715001",
+  "initialCollectManifestSha256": "5bb43a490e731eec61e2053601bc3a5df43dc0b828704c4837ad8f1537c2e945",
+  "databaseFingerprint": "063c4645c92a84fc68b240a12d49c4a8",
+  "databaseDigest": "66cb696ab2a2ed939c01a6593cbcc3a7441f90d17e1c4b7dbbb36d966904191b",
+  "databaseMigrationExecuted": false,
+  "componentsBuilt": {
+    "frontend": true,
+    "backend": true
+  },
+  "rollback": {
+    "tag": "hub-runtime-13aa5bb7-46828484939001",
+    "manifestSha256": "a1cc3ff5cd6fa9530700cfacfced899d73ce2bd30541037e256d3e84aa997491",
+    "sourceGit": "13aa5bb767dadd5d96b5cf3b2ebc270fe27a2161"
+  },
+  "rollbackSource": "release plan baseline tag plus preceding finalized manifest metadata; exact previous binding checked by production pair preflight"
+}

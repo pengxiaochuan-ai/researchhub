@@ -1,0 +1,120 @@
+{
+  "status": "complete",
+  "sourceGit": "a54dc7fb710da583bd52cf34be0c0b419afc6642",
+  "releaseRun": 46874722715,
+  "releaseTag": "hub-runtime-a54dc7fb-46874722715001",
+  "manifestSha256": "3314c23ea1f33fcdefc59c0568727bc50e9fed17c380b51e1d41216b299f8833",
+  "existingPagesUpdated": 6,
+  "newPagesCreated": 3,
+  "directoryIndexesUpdated": 2,
+  "readbackVerified": 11,
+  "clinicalOrPatientDataIncluded": false,
+  "modelCalls": 0,
+  "emailCalls": 0,
+  "businessResult": "Follow/share production chain and six matrices passed; one clearly marked synthetic governed asset retained for authorized Hub members; old assets and Study bindings unchanged.",
+  "knownLimits": [
+    "Legacy Origin-less login fixture failure retained",
+    "CDP scale2 is not native browser 200%",
+    "Original driver header/selector failures retained; same journal resumed without duplicate Hub submission"
+  ],
+  "recoveryNotes": [
+    "Notion auto-link conversion required fresh fetched exact old text before scoped updates",
+    "replace_content provider requires new_str; successful corrected writes and readbacks verified"
+  ],
+  "pages": [
+    {
+      "id": "42a56479ab5881c9abfccbab3eef7552",
+      "url": "https://app.notion.com/p/42a56479ab5881c9abfccbab3eef7552?pvs=204",
+      "title": "H01关注与分享 · 2026-12-02",
+      "readbackVerified": true,
+      "finalStatusVerified": true,
+      "sourcePath": "docs/product/h01-follow-share-2026-12-02.md",
+      "sourceSha256": "d43c9193eb9c01945272ab2ffb211bf1da62f962f21d4735db7958b30d9e7e00",
+      "relativeLinksMappedToGithub": true
+    },
+    {
+      "id": "42a56479ab5881589a75ea0322133b0f",
+      "url": "https://app.notion.com/p/42a56479ab5881589a75ea0322133b0f?pvs=204",
+      "title": "H01科研资产读取修复 · 2026-12-02",
+      "readbackVerified": true,
+      "finalStatusVerified": true,
+      "sourcePath": "docs/product/h01-assets-2026-12-02.md",
+      "sourceSha256": "7a694fbedb57c04d9280ba4408fa1a9d786822fb3762fb614b9d8570ac62c8c0",
+      "relativeLinksMappedToGithub": true
+    },
+    {
+      "id": "42a56479ab5881c5b7b0ee063f536777",
+      "url": "https://app.notion.com/p/42a56479ab5881c5b7b0ee063f536777?pvs=204",
+      "title": "H01关注、分享与科研资产 · 验收记录 · 2026-12-02",
+      "readbackVerified": true,
+      "finalStatusVerified": true,
+      "sourcePath": "docs/testing/h01-follow-share-assets-2026-12-02.md",
+      "sourceSha256": "9bd43f8185f5697a76d2c882dc8081ed60e6a2f2fad7c044a6b464b8855367f3",
+      "relativeLinksMappedToGithub": true
+    },
+    {
+      "id": "41456479ab58811ab9cec7a268c5f095",
+      "url": "https://app.notion.com/p/41456479ab58811ab9cec7a268c5f095?pvs=204",
+      "title": "H0领域Hub一期三步落地规格 · living spec",
+      "readbackVerified": true,
+      "finalStatusVerified": true,
+      "scopedPatchOnly": true
+    },
+    {
+      "id": "3fe56479ab5881da98e7cf8c8e14ffb8",
+      "url": "https://app.notion.com/p/3fe56479ab5881da98e7cf8c8e14ffb8?pvs=204",
+      "title": "产品架构基线",
+      "readbackVerified": true,
+      "finalStatusVerified": true,
+      "scopedPatchOnly": true
+    },
+    {
+      "id": "3fe56479ab5881aeb313deb757612283",
+      "url": "https://app.notion.com/p/3fe56479ab5881aeb313deb757612283?pvs=204",
+      "title": "产品变更记录",
+      "readbackVerified": true,
+      "finalStatusVerified": true,
+      "scopedPatchOnly": true
+    },
+    {
+      "id": "40956479ab5881b3b349da6baa71221a",
+      "url": "https://app.notion.com/p/40956479ab5881b3b349da6baa71221a?pvs=204",
+      "title": "ResearchHub 版本更新记录",
+      "readbackVerified": true,
+      "finalStatusVerified": true,
+      "scopedPatchOnly": true
+    },
+    {
+      "id": "41b56479ab58811f8a55de4881533b76",
+      "url": "https://app.notion.com/p/41b56479ab58811f8a55de4881533b76?pvs=204",
+      "title": "灵枢心域 ResearchHub · 用户验证与操作手册（持续维护）",
+      "readbackVerified": true,
+      "finalStatusVerified": true,
+      "scopedPatchOnly": true
+    },
+    {
+      "id": "3ff56479ab588169b0c1d0c8829934dc",
+      "url": "https://app.notion.com/p/3ff56479ab588169b0c1d0c8829934dc?pvs=204",
+      "title": "ResearchHub使用说明书：已实现的前端样板",
+      "readbackVerified": true,
+      "finalStatusVerified": true,
+      "scopedPatchOnly": true
+    },
+    {
+      "id": "3fe56479ab58814bb6efcfeb18ade75b",
+      "url": "https://app.notion.com/p/3fe56479ab58814bb6efcfeb18ade75b?pvs=204",
+      "title": "product",
+      "readbackVerified": true,
+      "finalStatusVerified": true,
+      "scopedPatchOnly": true
+    },
+    {
+      "id": "3fe56479ab5881848e6dc48ce58a841e",
+      "url": "https://app.notion.com/p/3fe56479ab5881848e6dc48ce58a841e?pvs=204",
+      "title": "testing",
+      "readbackVerified": true,
+      "finalStatusVerified": true,
+      "scopedPatchOnly": true
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "workflowRunId": 46874722715,
+  "timestamp": "2026-12-02T11:59:36.9139733Z",
+  "status": "paired-release-applied",
+  "tag": "hub-runtime-a54dc7fb-46874722715001",
+  "frontendStatus": 200,
+  "apiStatus": 401,
+  "publicDataStatus": 200,
+  "oldServicesUnchanged": true,
+  "historicalTasksUnchanged": true,
+  "databaseMigrationExecuted": false
+}

@@ -1,0 +1,78 @@
+{
+  "status": "passed",
+  "sourceGit": "a54dc7fb710da583bd52cf34be0c0b419afc6642",
+  "workflowRun": 46874722715,
+  "base": "https://hub.pengxc.com",
+  "follow": {
+    "original": false,
+    "refresh": true,
+    "clipboard": "https://hub.pengxc.com/pages/h01/?hubKey=lingshu-xinyu",
+    "recoveredGetOnly": true,
+    "restored": true,
+    "puts": 4,
+    "anonymous": true,
+    "status": "passed"
+  },
+  "lifecycle": {
+    "status": "passed",
+    "cases": [
+      {
+        "role": "owner",
+        "section": "overview",
+        "headers": 1,
+        "followReads": 1,
+        "clipboard": true
+      },
+      {
+        "role": "owner",
+        "section": "assets",
+        "headers": 1,
+        "followReads": 1,
+        "clipboard": true
+      },
+      {
+        "role": "owner",
+        "section": "updates",
+        "headers": 1,
+        "followReads": 2,
+        "clipboard": true
+      },
+      {
+        "role": "anonymous",
+        "section": "overview",
+        "headers": 1,
+        "followReads": 0,
+        "clipboard": true
+      },
+      {
+        "role": "anonymous",
+        "section": "assets",
+        "headers": 1,
+        "followReads": 0,
+        "clipboard": true
+      },
+      {
+        "role": "anonymous",
+        "section": "updates",
+        "headers": 1,
+        "followReads": 0,
+        "clipboard": true
+      }
+    ],
+    "businessWrites": 0
+  },
+  "modelCalls": 0,
+  "mailCalls": 0,
+  "privateDataShared": false,
+  "originalFollowRestored": true,
+  "visualReview": [
+    "shared.png",
+    "lifecycle-owner-updates.png",
+    "lifecycle-owner-assets.png"
+  ],
+  "videoContactSheetsReviewed": [
+    "page@2fb9b49df1478956f3cdd579efed77a9-video-review.png",
+    "page@895986b1565eaf51e38ee8455ab8bccc-video-review.png",
+    "page@90c4428dc51a37efcfdb9d70bc30bbce-video-review.png"
+  ]
+}

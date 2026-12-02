@@ -1,0 +1,100 @@
+{
+  "run": "SYNTHETIC-H01-11094514",
+  "gate": {
+    "finalized": true,
+    "sourceGit": "a54dc7fb710da583bd52cf34be0c0b419afc6642",
+    "workflowRun": 46874722715
+  },
+  "study": {
+    "id": "rh-study-43ce94e3-3357-43fd-b1e2-cc68cd8bc395",
+    "executionProjectId": "cmx3dxdg70003n1079gf7sgkp",
+    "studyGroupId": "rh-kb-local-b0e2af9d-group"
+  },
+  "scope": {
+    "studyGroupId": "rh-kb-local-b0e2af9d-group",
+    "researchProjectId": "cmx3dxdg70003n1079gf7sgkp"
+  },
+  "stage": "complete",
+  "requests": [
+    {
+      "role": "owner",
+      "path": "/api/research-assets",
+      "method": "POST",
+      "status": 403,
+      "code": "ASSET_CATALOG_ORIGIN_REJECTED"
+    },
+    {
+      "role": "owner",
+      "path": "/api/research-assets",
+      "method": "POST",
+      "status": 201
+    },
+    {
+      "role": "owner",
+      "path": "/api/research-assets/rhab-12fcf0b2-5f22-45a8-a2d2-ba27fe891780/governance?version=1",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "path": "/api/research-assets/rhab-12fcf0b2-5f22-45a8-a2d2-ba27fe891780/submissions",
+      "method": "POST",
+      "status": 201
+    },
+    {
+      "role": "admin",
+      "path": "/api/research-assets/rhab-12fcf0b2-5f22-45a8-a2d2-ba27fe891780/governance?version=1",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/research-assets/rhab-12fcf0b2-5f22-45a8-a2d2-ba27fe891780/reviews",
+      "method": "POST",
+      "status": 201
+    },
+    {
+      "role": "owner",
+      "path": "/api/hubs/lingshu-xinyu/assets?view=author&assetId=rhab-12fcf0b2-5f22-45a8-a2d2-ba27fe891780&version=1",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/hubs/lingshu-xinyu/assets/reviews",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "path": "/api/hubs/lingshu-xinyu/assets",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/hubs/lingshu-xinyu/assets",
+      "method": "GET",
+      "status": 200
+    }
+  ],
+  "status": "passed",
+  "preflightCorrection": "Original explicit403 rejected before asset creation; same run resumed with native asset headers.",
+  "assetId": "rhab-12fcf0b2-5f22-45a8-a2d2-ba27fe891780",
+  "entryNavigation": "H01 submission link → A01 approved asset search → row selection → detail link → A02",
+  "previousFailures": [
+    {
+      "stage": "ui-submission",
+      "message": "locator.fill: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('dialog').getByLabel('展示摘要', { exact: true })\u001b[22m\n"
+    }
+  ],
+  "entryId": "fc91f05b-c849-4849-b705-da9c3049c6ce",
+  "modelCalls": 0,
+  "emailCalls": 0,
+  "retainedSyntheticEntry": true,
+  "visualReview": {
+    "h01-visible-source.png": "Actual screenshot opened; approved fixed v1, explicit synthetic title, scope, rights and body heading visible",
+    "owner-hub-submitted.png": "Actual screenshot opened; native content and usage limits visible after A02 submission",
+    "a02-via-h01-a01.png": "Transient loading frame captured after real link navigation; not used as completed A02 proof"
+  }
+}
