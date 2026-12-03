@@ -1,3 +1,7 @@
+## 2026-12-03 · PDF核心2826已生产启用
+
+517b46d7／hub-runtime-517b46d7-47040211842001成对发布、浏览器九项与finalize成功，当前核心2826fd6ef0106a40e253584d5fb28d1f99abeed04752f5693869aaa845ec2d03；前后实际只读确认3GiB/OOM0/重启0。源码、proof及升级/回退链真实执行通过，DB未迁移、业务权限/邮件保持、模型新增0。准确回退为9abf3655 pair及e7874e95…manifest，使用5ae↔2826证明和原配对rollback。PDF生产受理验证止于人工保存确认，不冒称已保存可检索。[完整证据](../testing/pdf-upload-publication-2026-12-03.md)。
+
 ## 2026-12-03 · PDF上传核心版本候选（生产未发布）
 
 当前本机核心为2826fd6ef0106a40e253584d5fb28d1f99abeed04752f5693869aaa845ec2d03，仅兼容最多16字节PDF前导ASCII空白并添加适配证明；生产仍用已批准5ae81a核心，待本轮发布确认。新增精确源/目标与源码hash门禁；既有private升级之后串接PDF升级，控制链携带证明，standard能力校验要求知识/资料/单篇依赖完整，仅放行5ae↔2826这一精确双向转换。原配置/业务权限、DB、私有核心来源、API3GiB、费用和原账本保持。不要跳过manifest验证或把compatibleHubCoreDigest当豁免。[验证与边界](../testing/pdf-upload-whitespace-2026-12-03.md)。

@@ -1,0 +1,66 @@
+{
+  "schema": "hub-pdf-upload-publication.v1",
+  "sourceGit": "517b46d7e3ec3f392e033802ac4067cc3e03eff8",
+  "releaseRun": 47040211842,
+  "readonlyBeforeUploadRun": 47041441077,
+  "pair": "hub-runtime-517b46d7-47040211842001",
+  "manifestSha256": "318de2d69c997aaa3e36226690fb5ded885d7869d0ce6c4fc618ff2e92f0f694",
+  "coreDigest": "2826fd6ef0106a40e253584d5fb28d1f99abeed04752f5693869aaa845ec2d03",
+  "memoryLimit": 3221225472,
+  "oomKilled": false,
+  "restartCount": 0,
+  "databaseChanged": false,
+  "linuxEnvelope": {
+    "event": "synthetic-envelope-measurement",
+    "before": {
+      "limit": "3221225472",
+      "peak": "65220608",
+      "oom": "low 0\\nhigh 0\\nmax 0\\noom 0\\noom_kill 0\\noom_group_kill 0\\nsock_throttled 0"
+    },
+    "after": {
+      "limit": "3221225472",
+      "peak": "933945344",
+      "oom": "low 0\\nhigh 0\\nmax 0\\noom 0\\noom_kill 0\\noom_group_kill 0\\nsock_throttled 0"
+    },
+    "parentTargetBytes": 402653184,
+    "parentRssBytes": 347897856,
+    "pressureBytes": 149790720,
+    "syntheticCallbackCalls": 1,
+    "realProviderCalls": 0,
+    "dbConnections": 0
+  },
+  "privateLibraryId": "cmx73yq3u0006rz07sodkwgng",
+  "taskId": "cmx73ysgn000hrz07lrrn122e",
+  "status": "blocked",
+  "docId": null,
+  "originalFileSha256": "5b2d2257f228a8064fb7236c3cc2c582fc7a3f27c7d7e74ec78e3cdad96d350e",
+  "originalFileBytes": 2169137,
+  "decisionSubmitted": false,
+  "reviewSubmitted": false,
+  "newModelCalls": 0,
+  "publicBrowserChecks": [
+    "login-form",
+    "anonymous-401",
+    "database-overview-200",
+    "domain-render",
+    "h01-public-catalog-count-matches-list",
+    "registration-and-confirmation-wired",
+    "password-reset-wired",
+    "invalid-registration-link-stops-before-password",
+    "invalid-reset-link-stops-before-password"
+  ],
+  "unusedEmptyLibrary": {
+    "kbId": "cmx73u12z0002rz07pyupoh1i",
+    "visibility": "tenant",
+    "ownerAccountId": null,
+    "fileUploaded": false,
+    "reason": "test omitted existing personal-library radio option; stopped before upload"
+  },
+  "previousPair": "hub-runtime-9abf3655-46923130844001",
+  "previousManifestSha256": "e7874e95da4f6d8234529813cd80b6b551577bb3877f89d4e23a115a8609e682",
+  "readonlyAfterUploadRun": 47042386022,
+  "afterUploadApiCounters": {
+    "memory.oom_control": "oom_kill_disable 0\nunder_oom 0\noom_kill 0",
+    "memory.max_usage_in_bytes": "630218752"
+  }
+}

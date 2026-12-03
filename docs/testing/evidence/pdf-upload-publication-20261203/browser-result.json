@@ -1,0 +1,226 @@
+{
+  "passed": true,
+  "sourceGit": "517b46d7e3ec3f392e033802ac4067cc3e03eff8",
+  "kbId": "cmx73yq3u0006rz07sodkwgng",
+  "taskId": "cmx73ysgn000hrz07lrrn122e",
+  "visibility": "private",
+  "ownerAccountId": "rh-kb-local-b0e2af9d-admin",
+  "sourceSha256": "5b2d2257f228a8064fb7236c3cc2c582fc7a3f27c7d7e74ec78e3cdad96d350e",
+  "sourceBytes": 2169137,
+  "uploadAccepted": true,
+  "status": "blocked",
+  "docId": null,
+  "confirmationUiVerified": true,
+  "docVerified": false,
+  "decisionSubmitted": false,
+  "reviewSubmitted": false,
+  "modelsCalled": false,
+  "errors": [],
+  "network": [
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 401
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/admission",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/bases",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/renew",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/bases/cmx73u12z0002rz07pyupoh1i/tree",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/knowledge/bases",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/ai-status",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/bases",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/knowledge",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/bases/cmx73yq3u0006rz07sodkwgng/tree",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/ai-status",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx73yq820009rz07hvq53s8t/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/knowledge",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx73yr6w000crz07faac9iak/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/knowledge/docs/import",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/knowledge/docs/import/status",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/ai-status",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/knowledge/docs/import/status",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx73yr6w000crz07faac9iak/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/knowledge/docs/import/status",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/knowledge/docs/import/status",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/ai-status",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx73yr6w000crz07faac9iak/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/knowledge/docs/import/status",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/knowledge/docs/import/status",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/ai-status",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx73yr6w000crz07faac9iak/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/knowledge/docs/import/status",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/knowledge/docs/import/status",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/knowledge/docs/import/status",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/ai-status",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx73yr6w000crz07faac9iak/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/knowledge/docs/import/status",
+      "status": 201
+    }
+  ]
+}
