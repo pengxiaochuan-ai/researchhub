@@ -2,13 +2,13 @@ import {coreDependencyRequire} from '../research-runtime/dependencies.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {compileHubQuery} from './search-query-plan.mjs';
-import {AGENT_QUESTION_MAX_CHARACTERS} from '../../src/agent-question.js';
+import {compileAgentQuestion} from './agent-question-plan.mjs';
 const require=coreDependencyRequire();
 export const {sql,join}=require('@prisma/client').Prisma;
 const dictionary=JSON.parse(readFileSync(new URL('./search-dictionary-v1.json',import.meta.url)));
 export const prepareHubQuery=q=>q==null||q===''?null:compileHubQuery(q,dictionary);
 // Agent questions use their own boundary; E01 keeps the default short query.
-export const prepareAgentHubQuery=q=>compileHubQuery(q,dictionary,{maxCharacters:AGENT_QUESTION_MAX_CHARACTERS});
+export const prepareAgentHubQuery=q=>compileAgentQuestion(q,dictionary);
 const regexTerm=value=>{
  const escaped=value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
  return /^[\x00-\x7f]+$/.test(value)?'(^|[^[:alnum:]_])'+escaped+'($|[^[:alnum:]_])':escaped;
