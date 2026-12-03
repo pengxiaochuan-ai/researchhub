@@ -1,0 +1,19 @@
+{
+  "passed": true,
+  "at": "2026-12-03T11:51:12.173Z",
+  "databaseReadOnly": true,
+  "modelCalls": 0,
+  "sources": 6,
+  "sourceIds": [
+    "rhsr-3a7a536e2fe5c2a4af0216d1def196e70abe2c0c",
+    "rhsr-3f073a7c2c70d0c17d28ca80a9c26c064d7530e1",
+    "rhsr-5e2c23af01f9069fa442476737278a78cf8c216d",
+    "rhsr-6a0a7318f560b6359cc12de5545f29fc7077ef9f",
+    "rhsr-7ad60c5f3cfc19ca7eaed88c1c624fd70c3d67b9",
+    "rhsr-ab34f26e0d76ab397fb95c21112c5ba86e1f7526"
+  ],
+  "currentSourcesRevalidated": true,
+  "sqlMatchedIds": [
+    1
+  ]
+}

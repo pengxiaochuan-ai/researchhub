@@ -1,0 +1,47 @@
+{
+  "passed": true,
+  "at": "2026-12-03T12:27:32.368Z",
+  "historicalFailurePreserved": true,
+  "patchedRuntimeVerified": false,
+  "modelsCalled": 0,
+  "network": [
+    {
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "path": "/api/agents",
+      "status": 200
+    },
+    {
+      "path": "/api/knowledge/ai-status",
+      "status": 200
+    },
+    {
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "path": "/api/agents",
+      "status": 200
+    },
+    {
+      "path": "/api/knowledge/ai-status",
+      "status": 200
+    },
+    {
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    }
+  ],
+  "blocked": [],
+  "errors": []
+}
