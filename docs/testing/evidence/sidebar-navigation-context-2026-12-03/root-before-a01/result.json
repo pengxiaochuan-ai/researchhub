@@ -1,0 +1,14 @@
+{
+  "base": "https://hub.pengxc.com",
+  "readOnly": true,
+  "roles": [
+    {
+      "role": "admin",
+      "finalUrl": "https://hub.pengxc.com/pages/a01/?view=token-reconciliation",
+      "gateVisible": true
+    }
+  ],
+  "pageErrors": [],
+  "businessWrites": [],
+  "status": "passed"
+}

@@ -1,6 +1,6 @@
-## 2026-12-03 · 一级模块与业务上下文分离（实施中）
+## 2026-12-03 · 一级模块与业务上下文分离（生产实测通过）
 
-platform-navigation新增仅五模块白名单的goToWorkspace，采用buildPageRoute(pageRoutes,pageId,{})生成无查询地址；goToNav、固定/React侧栏及旧侧栏AI代理统一调用。业务goToPage继续合并readContext与显式上下文；不改route-context或A01校验，不改上传来源契约。固定及React侧栏点击处理阻断冒泡，旧侧栏AI由原document冒泡代理净入口处理。[规格](../product/sidebar-navigation-context-2026-12-03.md)。
+goToWorkspace仅允许既有五模块，buildPageRoute以空上下文生成无query地址；goToNav、固定/React侧栏及旧side-ai代理统一使用。固定/React事件阻断冒泡避免document代理二次跳转；其他业务AI卡片及goToPage保留readContext和显式覆盖，不改route-context/A01校验或上传来源契约。fa84af69生产两角色12入口净地址且每次1主框架导航，A01真实读取及刷新/后退通过。无后端业务/DB/core差额，原布局不变。[规格](../product/sidebar-navigation-context-2026-12-03.md) · [验收](../testing/sidebar-navigation-context-2026-12-03.md)。
 
 ## 2026-11-17 · 个人入口显示名称统一
 

@@ -1,0 +1,84 @@
+{
+  "base": "http://127.0.0.1:19501",
+  "readOnly": true,
+  "roles": [
+    {
+      "role": "admin",
+      "navigation": [
+        {
+          "destination": "p01",
+          "url": "http://127.0.0.1:19501/pages/p01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "h01",
+          "url": "http://127.0.0.1:19501/pages/h01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "ai01",
+          "url": "http://127.0.0.1:19501/pages/ai01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "a01",
+          "url": "http://127.0.0.1:19501/pages/a01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "g02",
+          "url": "http://127.0.0.1:19501/pages/g02/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "assistant",
+          "url": "http://127.0.0.1:19501/pages/ai01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        }
+      ],
+      "assetReloadAndBack": true
+    }
+  ],
+  "pageErrors": [],
+  "businessWrites": [],
+  "responses": [
+    {
+      "role": "admin",
+      "path": "/api/hubs/lingshu-xinyu/admission",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/my-research/overview",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/hub-sources/external-documents",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/governance-system/status",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/hub-billing/reconciliations",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/hub-billing/me",
+      "status": 200
+    }
+  ],
+  "status": "failed",
+  "failure": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.qiyan-platform-sidebar nav button[data-page=\"a01\"]')\u001b[22m\n\u001b[2m    - locator resolved to <button type=\"button\" data-page=\"a01\" class=\"qiyan-nav-item\" data-platform-linked=\"true\">…</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not visible\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not visible\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    58 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is not visible\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n"
+}

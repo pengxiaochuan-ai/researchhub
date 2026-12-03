@@ -1,0 +1,93 @@
+{
+  "task": "sidebar-navigation-context-2026-12-03",
+  "recordedAt": "2026-12-03T11:54:20.669619+00:00",
+  "stage": "code validation complete; final production result is recorded separately in acceptance.json",
+  "review": {
+    "status": "no-blocking-findings",
+    "runtimeFiles": [
+      "src/platform-navigation.js",
+      "src/platform-shell.js",
+      "src/page-linking.js",
+      "pages/shared/Shell.jsx"
+    ],
+    "runtimeSourceSha256": {
+      "src/platform-navigation.js": "ffd8b70caa07877eba43a10ffdf783694f5d63e118cb1010331eae6a9a46b724",
+      "src/platform-shell.js": "baed579a5dfa7cc2d5fb939e0961a4d9bbe922fc09ba0a0350d8784e605de16c",
+      "src/page-linking.js": "831402d9f86a08571f9a41fd51bc70b1081f159c7e915a0bcbbd614896e8cb3a",
+      "pages/shared/Shell.jsx": "c6776e813d10347ae71d9c8d8ecedd1d7b4ddd13793e1a9fff7ed521533546fb",
+      "tests/sidebar-navigation-context.test.mjs": "3cc1abe876b7ef8de8e13afd964b2fd86db53d9124a5d72dbe1857baa2205004"
+    },
+    "scope": "five canonical primary destinations and sidebar AI only; existing business goToPage/upload/return/A01 validation unchanged",
+    "reactIntegration": "bundles actual Shell.jsx and platform-navigation; invokes six real React handlers in Node VM; asserts exact clean assign destinations and six stopPropagation calls; not browser evidence"
+  },
+  "redGreen": {
+    "rootReportedInitialRedBugTests": 2,
+    "rootReportedFinalNewGreenTests": 5,
+    "note": "Only original two bug tests were shown red; do not claim all final five ran red."
+  },
+  "independentExecuted": {
+    "command": "node --test tests/sidebar-navigation-context.test.mjs tests/study-data-navigation.test.mjs tests/governance-section-navigation.test.mjs",
+    "total": 12,
+    "passed": 12,
+    "failed": 0,
+    "newNavigationTests": 5,
+    "originalBusinessAndHeaderTests": 7
+  },
+  "rootExecuted": {
+    "reportedTotal": 24,
+    "reportedPassed": 24,
+    "groups": [
+      "new five navigation cases",
+      "demo",
+      "authenticated return",
+      "study data",
+      "header"
+    ],
+    "attribution": "root execution report, distinct from independent 12-test rerun"
+  },
+  "build": {
+    "observedLog": ".tmp/navigation-context-20261203/build.log",
+    "seconds": 5.33,
+    "status": "passed",
+    "warning": "existing chunk-size over500kB warning preserved"
+  },
+  "broaderRunKnownFailure": {
+    "file": "tests/real-mode-route.test.mjs",
+    "assertion": "registered pages 53 !== 52",
+    "status": "pre-existing baseline failure; not modified",
+    "rootVerifiedUnchanged": [
+      "src/real-mode-route.js",
+      "tests/real-mode-route.test.mjs",
+      "platform-pages.json"
+    ],
+    "baseline": "92cbca270e73bc379b6f302afbf2d19404e62370",
+    "note": "No all-repository-green claim."
+  },
+  "writes": {
+    "business": 0,
+    "model": 0,
+    "mail": 0
+  },
+  "productionVerified": true,
+  "releaseCandidate": "fa84af6955e65c7827e71f2abb82d1bdc8644937",
+  "previousCandidateHistory": [
+    {
+      "source": "fcc09e9cd9c6d33a3ec01f7dd023fe791f4b506d",
+      "pushedDedicatedBranch": true,
+      "deployed": false
+    }
+  ],
+  "mergedCandidateReview": "merged-candidate-review.json",
+  "activeProductionBaseline": "6d1e29ebc354b3996bf1eb0ca1a6218f28e9bd9c",
+  "mergedIndependentExecuted": {
+    "total": 12,
+    "passed": 12,
+    "failed": 0
+  },
+  "mergedRootReported": {
+    "total": 24,
+    "passed": 24,
+    "buildSeconds": 5.34
+  },
+  "productionAcceptance": "acceptance.json"
+}

@@ -1,0 +1,79 @@
+{
+  "reviewedAt": "2026-12-03T13:29:21.980297+00:00",
+  "candidate": "fa84af6955e65c7827e71f2abb82d1bdc8644937",
+  "newActiveBaseline": "6d1e29ebc354b3996bf1eb0ca1a6218f28e9bd9c",
+  "previousUndeployedCandidate": "fcc09e9cd9c6d33a3ec01f7dd023fe791f4b506d",
+  "reviewStatus": "no-blocking-findings; production not yet verified",
+  "changedPaths": [
+    "docs/product/06-版本更新记录.md",
+    "docs/product/product-baseline.md",
+    "docs/product/product-changes.md",
+    "docs/product/sidebar-navigation-context-2026-12-03.md",
+    "docs/product/使用说明书.md",
+    "docs/product/用户验证与操作手册.md",
+    "docs/technical/frontend-architecture.md",
+    "docs/testing/sidebar-navigation-context-2026-12-03.md",
+    "pages/shared/Shell.jsx",
+    "src/page-linking.js",
+    "src/platform-navigation.js",
+    "src/platform-shell.js",
+    "tests/sidebar-navigation-context.test.mjs"
+  ],
+  "changedPathCount": 13,
+  "fourNavigationRuntimeAndTestIdenticalToFCC": true,
+  "fullBaselineDocumentPreservation": [
+    {
+      "file": "docs/product/product-baseline.md",
+      "baselineFullSuffixPreserved": true,
+      "baselineSHA256": "98ae8e47dc0bcf7255a09ba2bc9210d9b3267bf947e790c0e7b5c3e508912e68",
+      "addedNavigationPrefixBytes": 492
+    },
+    {
+      "file": "docs/product/product-changes.md",
+      "baselineFullSuffixPreserved": true,
+      "baselineSHA256": "5c8e27cc72045568cbd0d45b943905e1f7bcdd6f85d231fb488715336b2a605e",
+      "addedNavigationPrefixBytes": 464
+    },
+    {
+      "file": "docs/product/06-版本更新记录.md",
+      "baselineFullSuffixPreserved": true,
+      "baselineSHA256": "643c7d78abc8bcd8f75191abe600e58cb533b3ea7d20e41be7ab39764f8e9e6a",
+      "addedNavigationPrefixBytes": 407
+    },
+    {
+      "file": "docs/product/使用说明书.md",
+      "baselineFullSuffixPreserved": true,
+      "baselineSHA256": "107cf02eefa154aec9d572db913835d09ced905150a830d63558a06484c0c691",
+      "addedNavigationPrefixBytes": 507
+    },
+    {
+      "file": "docs/product/用户验证与操作手册.md",
+      "baselineFullSuffixPreserved": true,
+      "baselineSHA256": "50d1cb7980335594749f9a321ccfcad55c37b45974cfd213bc657d037560a5d5",
+      "addedNavigationPrefixBytes": 1096
+    },
+    {
+      "file": "docs/technical/frontend-architecture.md",
+      "baselineFullSuffixPreserved": true,
+      "baselineSHA256": "e3b13b5d7b97f784b46769c535698160325fbba05e0f3fb5ec41a1779056c16d",
+      "addedNavigationPrefixBytes": 551
+    }
+  ],
+  "independentMergedRerun": {
+    "total": 12,
+    "passed": 12,
+    "failed": 0
+  },
+  "rootMergedRerun": {
+    "reportedTotal": 24,
+    "reportedPassed": 24
+  },
+  "mergedBuild": {
+    "status": "passed",
+    "seconds": 5.34,
+    "warning": "existing chunk-sizewarning preserved",
+    "observedLog": ".tmp/navigation-context-20261203/build-merged.log"
+  },
+  "backendDatabaseCoreBusinessChanges": false,
+  "note": "Merge incorporates already deployed6d baseline; it is not authorization to deploy unrelated unreviewed sources."
+}

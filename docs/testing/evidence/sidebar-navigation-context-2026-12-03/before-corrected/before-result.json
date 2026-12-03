@@ -1,0 +1,42 @@
+{
+  "stage": "before",
+  "observedAt": "2026-12-03T11:37:18.285Z",
+  "base": "https://hub.pengxc.com",
+  "sourcePage": "/pages/g02/?view=token-reconciliation",
+  "releaseReference": {
+    "finalized": true,
+    "releaseTag": "hub-runtime-064b1e87-47088771780001",
+    "sourceGit": "064b1e8772f890ddd49083a96dd140b06cf78119",
+    "manifestSha256": "6f49375f03b6e361c69162a88b8d4f0898df1116089e4dffaa4bef81f5cbf4fa",
+    "controlSha256": "32c419ab2fff343289cdd21bf9b1d006d0825f932e5d37ef3152806452b1fee8",
+    "workflowRunId": 47088771780,
+    "finalizedAt": "2026-12-03T10:50:34.7309892Z",
+    "finalizeReceipt": "release-finalize-receipt.json"
+  },
+  "releaseReferenceNote": "Prior G02 verified release reference only; not a fresh current-pointer read.",
+  "account": "synthetic admin",
+  "businessWrites": [],
+  "modelCalls": 0,
+  "mailCalls": 0,
+  "pageErrors": [],
+  "navigation": [
+    {
+      "label": "我的工作台",
+      "page": "p01",
+      "actualUrl": "https://hub.pengxc.com/pages/p01/?view=token-reconciliation",
+      "query": "?view=token-reconciliation",
+      "leakedView": "token-reconciliation",
+      "sectionText": "正在核验我的工作台数据\n\n正在核对当前账号与研究权限。\n\n我的工作台\n\n专注于证据，推动更好的临床实践。\n\n2026年12月3日星期四\n当前科研工作空间 · 身份与授权未核验\nResearch Hub\n课题与草稿 — 项 · 本人草稿 — 份\n进入领域研究\n我的课题\n— 项\n当前可查看课题与草稿\n需要判断\n—\n待审核的研究方案\n待我处理\n— 项\n分配给我的未完成任务\n岐研 AI\n进入 AI ›\n按当前授权与Token额度使用\n需要您判断\n待审核研究方案\n\n正在核对登录身份。\n\n入组进度与趋势\n\n核验身份后可查看入组统计。\n\n待我处理 · — 项任务\n与你相关的研究简报\n个性化简报暂不可用\n查看全部 →\n最新研究证据\n\n暂无已核验的个性化简报。\n\n研究方法进展\n\n暂无已核验的个性化简报。\n\n潜在研究机会\n\n暂无已核验的个性化简报。\n\n个人知识库 →\n\n管理本人文献与知识资料\n\n我的课题\n— 项\n\n身份与课题授权尚未核验，不显示私有内容。\n\n本人研究草稿 · — 份\n近期重要动态\n\n研究事件与领域动态暂不可用。\n\n本人草稿更新时间（不是研究动态）"
+    },
+    {
+      "label": "领域研究",
+      "page": "h01",
+      "actualUrl": "https://hub.pengxc.com/pages/h01/?view=token-reconciliation",
+      "query": "?view=token-reconciliation",
+      "leakedView": "token-reconciliation",
+      "sectionText": "领域研究\n›\n针灸治疗情志病\n针灸治疗情志病\nResearch Hub\n\n浏览当前领域及已审核公开资料。\n\n正在核对关注\n分享\n总览\n临床注册\n研究论文\n指南与教材\n研究团队\n研究者\n研究机会\n科研资产\n相关研究\n\n正在读取领域数据…\n\n临床注册研究\n—\n\n正在读取统计…\n\n研究论文\n—\n\n正在读取统计…\n\n指南与教材\n—\n\n正在读取统计…\n\n研究机构\n—\n\n正在读取统计…\n\n研究者 / 学者\n—\n\n正在读取统计…\n\n临床注册趋势\n研究数量\n疾病\n研究设计\n干预\n\n正在读取注册统计…\n\n研究团队分布\n查看详情\n\n正在读取团队分布…\n\n领域动态\n研究论文\n\n正在读取领域动态…\n\n学术动态\n查看全部\n\n正在核对身份…\n\n最新临床注册研究\n查看全部\n研究题目\t注册号\t注册时间\t实施机构\t状态\n\n仅当前获准注册快照，按来源顺序展示；研究进度未报告，不根据注册号状态或计划日期推断。\n\n活跃研究者 / 学者\n查看全部\n\n研究者活跃度尚未核验。\n\n领域观察\n\n尚无真实 AI 观察。下方保留已审核标准与指南目录，非自动生成观点。\n\n暂无获准公开的临床注册、标准或指南。暂存文件和未获准字段不会展示或进入 AI 检索。"
+    }
+  ],
+  "status": "failed",
+  "failure": "locator.waitFor: Error: strict mode violation: locator('.qiyan-platform-sidebar').locator('[data-page=\"ai01\"]') resolved to 2 elements:\n    1) <button type=\"button\" data-page=\"ai01\" class=\"qiyan-nav-item\" data-platform-linked=\"true\">…</button> aka getByRole('button', { name: '岐研 AI', exact: true })\n    2) <button type=\"button\" data-page=\"ai01\" class=\"qiyan-sidebar-ai\">…</button> aka getByRole('button', { name: '岐研 AI 助手 随时为您的研究工作提供支持 ›' })\n\nCall log:\n\u001b[2m  - waiting for locator('.qiyan-platform-sidebar').locator('[data-page=\"ai01\"]') to be visible\u001b[22m\n"
+}

@@ -1,0 +1,10 @@
+{
+  "workflowRunId": 47126991519,
+  "rollbackExecuted": false,
+  "workflowStepConclusion": "skipped",
+  "previousSuccessfulPair": {
+    "tag": "hub-runtime-6d1e29eb-47104216940001",
+    "manifestSha256": "69d043c5fb46fecad202ed04b4f7d04dab5a3a10eb06b399354aefb6ecc93c1b",
+    "sourceGit": "6d1e29ebc354b3996bf1eb0ca1a6218f28e9bd9c"
+  }
+}

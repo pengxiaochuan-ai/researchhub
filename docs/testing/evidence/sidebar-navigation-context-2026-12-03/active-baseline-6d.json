@@ -1,0 +1,20 @@
+{
+  "workflowRunId": 47104216940,
+  "inspectWorkflowRunId": 47109495644,
+  "releaseTag": "hub-runtime-6d1e29eb-47104216940001",
+  "manifestSha256": "69d043c5fb46fecad202ed04b4f7d04dab5a3a10eb06b399354aefb6ecc93c1b",
+  "sourceGit": "6d1e29ebc354b3996bf1eb0ca1a6218f28e9bd9c",
+  "controlSha256": "6578c8c7c33b6f024bf0463a4034078f9b914e401e9877ee7aa852f709835676",
+  "coreDigest": "2826fd6ef0106a40e253584d5fb28d1f99abeed04752f5693869aaa845ec2d03",
+  "databaseFingerprint": "063c4645c92a84fc68b240a12d49c4a8",
+  "databaseDigest": "66cb696ab2a2ed939c01a6593cbcc3a7441f90d17e1c4b7dbbb36d966904191b",
+  "databaseMigrationExecuted": false,
+  "frontendImage": "ghcr.io/pengxiaochuan-ai/pengxc-researchhub:hub-runtime-6d1e29eb-47104216940001",
+  "backendImage": "researchhub-backend:hub-runtime-6d1e29eb-47104216940001",
+  "finalizedAt": "2026-12-03T12:25:52.2907709Z",
+  "hostCurrentPointerRead": true,
+  "rollbackForNextRelease": {
+    "tag": "hub-runtime-6d1e29eb-47104216940001",
+    "manifestSha256": "69d043c5fb46fecad202ed04b4f7d04dab5a3a10eb06b399354aefb6ecc93c1b"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "task": "sidebar-navigation-context-2026-12-03",
+  "status": "passed-for-scoped-navigation-and-authorized-asset-read",
+  "release": {
+    "finalized": true,
+    "releaseTag": "hub-runtime-fa84af69-47126991519001",
+    "sourceGit": "fa84af6955e65c7827e71f2abb82d1bdc8644937",
+    "dispatchRef": "codex/navigation-context-20261203",
+    "manifestSha256": "a32af1247be47d542635314d59a2a4b79fcd3c920cfec41587161606b5a4a210",
+    "controlSha256": "a8267ee50d5762da9b0bcd0c83ecc8035bee4136435ff5b909ebf804ad20eff7",
+    "workflowRunId": 47126991519,
+    "finalizedAt": "2026-12-03T14:36:48.1467461Z",
+    "finalizeReceipt": "release-finalize-receipt.json"
+  },
+  "executionStartedAt": "2026-12-03T15:39:57.103Z",
+  "executionCompletedAt": "2026-12-03T15:40:23.700Z",
+  "roles": [
+    "admin",
+    "owner"
+  ],
+  "destinations": 12,
+  "singleMainFrameNavigationEach": true,
+  "assetOverviewBoth200": true,
+  "assetLoadingFinishedAndTablePresent": true,
+  "assetRefreshAndBack": true,
+  "businessWrites": 0,
+  "modelCalls": 0,
+  "mailCalls": 0,
+  "pageErrors": 0,
+  "screenshotsAndOriginalVideosArchived": true,
+  "independentActualVisualReview": [
+    "admin-assets.png",
+    "owner-assets.png",
+    "production-video-contact-sheet.png"
+  ],
+  "limits": [
+    "390 display only; hidden-sidebar click not claimed",
+    "native200% unmeasured",
+    "all destination module business capabilities not certified",
+    "user personal signoff not claimed"
+  ],
+  "originalDriverFailuresPreserved": true
+}

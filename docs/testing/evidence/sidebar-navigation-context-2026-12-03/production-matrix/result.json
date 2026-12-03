@@ -1,0 +1,109 @@
+{
+  "base": "https://hub.pengxc.com",
+  "readOnly": true,
+  "startedAt": "2026-12-03T14:57:36.904Z",
+  "release": {
+    "finalized": true,
+    "releaseTag": "hub-runtime-fa84af69-47126991519001",
+    "sourceGit": "fa84af6955e65c7827e71f2abb82d1bdc8644937",
+    "dispatchRef": "codex/navigation-context-20261203",
+    "manifestSha256": "a32af1247be47d542635314d59a2a4b79fcd3c920cfec41587161606b5a4a210",
+    "controlSha256": "a8267ee50d5762da9b0bcd0c83ecc8035bee4136435ff5b909ebf804ad20eff7",
+    "workflowRunId": 47126991519,
+    "finalizedAt": "2026-12-03T14:36:48.1467461Z",
+    "finalizeReceipt": "release-finalize-receipt.json"
+  },
+  "roles": [
+    {
+      "role": "admin",
+      "navigation": [
+        {
+          "destination": "p01",
+          "url": "https://hub.pengxc.com/pages/p01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "h01",
+          "url": "https://hub.pengxc.com/pages/h01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "ai01",
+          "url": "https://hub.pengxc.com/pages/ai01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "a01",
+          "url": "https://hub.pengxc.com/pages/a01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        }
+      ]
+    }
+  ],
+  "pageErrors": [],
+  "businessWrites": [],
+  "responses": [
+    {
+      "role": "admin",
+      "path": "/api/governance-system/status",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/hub-billing/reconciliations",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/hub-billing/me",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/hubs/lingshu-xinyu/admission",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/hub-sources/external-documents",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/research-assets/overview",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/research-assets/overview",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/research-assets/overview",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/research-assets/overview",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/research-assets/overview",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/research-assets/overview",
+      "status": 200
+    }
+  ],
+  "status": "failed",
+  "failure": "page.waitForResponse: Timeout 30000ms exceeded while waiting for event \"response\"",
+  "completedAt": "2026-12-03T14:58:13.559Z"
+}

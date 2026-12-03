@@ -1,0 +1,36 @@
+{
+  "baselineMatches": false,
+  "components": {
+    "backend": {
+      "id": "d5f440b13248d5408878acdbcd4f0cdbd7f9920d7e1cce74a3d11323d4d8d26f",
+      "imageId": "sha256:d4ed2c5cefd2aff983515cf364558dcc0b272be06b2d98843940d976ccc83455",
+      "imageRef": "researchhub-backend:hub-runtime-6d1e29eb-47104216940001",
+      "running": true
+    },
+    "frontend": {
+      "id": "3ff41fbeb1400ee8e004040e8dacb18013ee9c27bb2f81bab8af33c8e3856b84",
+      "imageId": "sha256:1ee973d9ac463fe1b0e08ef989f2039d4b832e5ce1b43ff018be52209264f1bf",
+      "imageRef": "ghcr.io/pengxiaochuan-ai/pengxc-researchhub:hub-runtime-6d1e29eb-47104216940001",
+      "running": true
+    }
+  },
+  "controlSha256": "6578c8c7c33b6f024bf0463a4034078f9b914e401e9877ee7aa852f709835676",
+  "databaseReads": 0,
+  "envReads": 0,
+  "imageBindingsVerified": true,
+  "manifest": {
+    "backendImage": "researchhub-backend:hub-runtime-6d1e29eb-47104216940001",
+    "coreDigest": "2826fd6ef0106a40e253584d5fb28d1f99abeed04752f5693869aaa845ec2d03",
+    "databaseFingerprint": "063c4645c92a84fc68b240a12d49c4a8",
+    "frontendImage": "ghcr.io/pengxiaochuan-ai/pengxc-researchhub:hub-runtime-6d1e29eb-47104216940001"
+  },
+  "pointer": {
+    "manifestSha256": "69d043c5fb46fecad202ed04b4f7d04dab5a3a10eb06b399354aefb6ecc93c1b",
+    "sourceGit": "6d1e29ebc354b3996bf1eb0ca1a6218f28e9bd9c",
+    "tag": "hub-runtime-6d1e29eb-47104216940001"
+  },
+  "pointerUnchangedDuringRead": true,
+  "serviceWrites": 0,
+  "status": "hub-pair-readonly-inspected",
+  "inspectWorkflowRunId": 47109495644
+}

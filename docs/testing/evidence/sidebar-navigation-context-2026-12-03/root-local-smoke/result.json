@@ -1,0 +1,19 @@
+{
+  "base": "http://127.0.0.1:19501",
+  "readOnly": true,
+  "roles": [
+    {
+      "role": "admin",
+      "finalUrl": "http://127.0.0.1:19501/pages/a01/",
+      "gateAbsent": true
+    },
+    {
+      "role": "owner",
+      "finalUrl": "http://127.0.0.1:19501/pages/a01/",
+      "gateAbsent": true
+    }
+  ],
+  "pageErrors": [],
+  "businessWrites": [],
+  "status": "passed"
+}

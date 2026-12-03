@@ -1,0 +1,102 @@
+{
+  "task": "sidebar-navigation-context-2026-12-03",
+  "status": "complete",
+  "documentPages": 8,
+  "indexPages": 2,
+  "sharedDocumentHashScope": "Only six exact task sections; concurrent unrelated prepend is excluded.",
+  "standaloneDocumentHashScope": "Two complete Markdown source files.",
+  "readbackVerification": "Actual fetch after updates; equality after normalizing Notion native mention labels to URL, Markdown external link labels to URL, whitespace, and inline code rendering. No prose or numerical contents ignored.",
+  "duplicatePagesCreated": false,
+  "newPagesCreatedThisTask": 2,
+  "originalPagesUpdated": true,
+  "sourceRelease": "fa84af6955e65c7827e71f2abb82d1bdc8644937",
+  "workflowRunId": 47126991519,
+  "readbacks": [
+    {
+      "id": "3fe56479ab5881da98e7cf8c8e14ffb8",
+      "file": "docs/product/product-baseline.md",
+      "sourceHashKind": "task-section",
+      "sourceSha256": "8f7e54e0a23c9452851477836db5cb91598ac4fcae8fed8219a86e2247dfd81b",
+      "readbackNormalizedEqual": true,
+      "bodyLength": 446,
+      "lastEdited": "2026-12-03T15:59:46.646Z"
+    },
+    {
+      "id": "3fe56479ab5881aeb313deb757612283",
+      "file": "docs/product/product-changes.md",
+      "sourceHashKind": "task-section",
+      "sourceSha256": "612fd2797f848658ca8d61bb0c9669840856ca5ebd22d9b2091fa2c5c0f4a80c",
+      "readbackNormalizedEqual": true,
+      "bodyLength": 446,
+      "lastEdited": "2026-12-03T15:59:40.697Z"
+    },
+    {
+      "id": "40956479ab5881b3b349da6baa71221a",
+      "file": "docs/product/06-版本更新记录.md",
+      "sourceHashKind": "task-section",
+      "sourceSha256": "a705991cb3e4c0599b09fbad75bbfc12967542fc4aa1c389f50a2a51b5167585",
+      "readbackNormalizedEqual": true,
+      "bodyLength": 332,
+      "lastEdited": "2026-12-03T15:59:44.672Z"
+    },
+    {
+      "id": "3ff56479ab588169b0c1d0c8829934dc",
+      "file": "docs/product/使用说明书.md",
+      "sourceHashKind": "task-section",
+      "sourceSha256": "e830d972ea5bf46e3b784ff6e84a592c29bc3378f40320fd9efa8a0ef0593075",
+      "readbackNormalizedEqual": true,
+      "bodyLength": 391,
+      "lastEdited": "2026-12-03T15:59:42.989Z"
+    },
+    {
+      "id": "41b56479ab58811f8a55de4881533b76",
+      "file": "docs/product/用户验证与操作手册.md",
+      "sourceHashKind": "task-section",
+      "sourceSha256": "7d3f6aafc87274eed5187e270e4be1d4de8a90b285d70dca77c30650f65a2959",
+      "readbackNormalizedEqual": true,
+      "bodyLength": 571,
+      "lastEdited": "2026-12-03T15:59:37.478Z"
+    },
+    {
+      "id": "40456479ab5881aebf3df34cafa99a13",
+      "file": "docs/technical/frontend-architecture.md",
+      "sourceHashKind": "task-section",
+      "sourceSha256": "e062a0d70003791d00719863cd235d612ec122fb53aa4eea205d3c0e74a0545d",
+      "readbackNormalizedEqual": true,
+      "bodyLength": 502,
+      "lastEdited": "2026-12-03T15:59:39.113Z"
+    },
+    {
+      "id": "42b56479ab5881149acbf768983d3e75",
+      "file": "docs/product/sidebar-navigation-context-2026-12-03.md",
+      "sourceHashKind": "full-file",
+      "sourceSha256": "12a744ce95450db00f94a2b52b3c913f8efd95ac1de0118db12e33c4b2176a45",
+      "readbackNormalizedEqual": true,
+      "bodyLength": 1129,
+      "lastEdited": "2026-12-03T15:59:36.596Z"
+    },
+    {
+      "id": "42b56479ab5881ee9c58d11c8a3308f3",
+      "file": "docs/testing/sidebar-navigation-context-2026-12-03.md",
+      "sourceHashKind": "full-file",
+      "sourceSha256": "422db37281f7da47fbad10ec76a529d01709d001015349c323e3d8f5cf01e074",
+      "readbackNormalizedEqual": true,
+      "bodyLength": 4955,
+      "lastEdited": "2026-12-03T15:59:35.324Z"
+    },
+    {
+      "id": "3fe56479ab58814bb6efcfeb18ade75b",
+      "index": "product",
+      "verified": true,
+      "lastEdited": "2026-12-03T11:09:35.874Z"
+    },
+    {
+      "id": "3fe56479ab5881848e6dc48ce58a841e",
+      "index": "testing",
+      "verified": true,
+      "lastEdited": "2026-12-03T11:09:32.023Z"
+    }
+  ],
+  "recordedAt": "2026-12-03T16:12:48.330046+00:00",
+  "localSourceHashesRecheckedAfterReadback": true
+}

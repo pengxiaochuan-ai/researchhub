@@ -1,0 +1,177 @@
+{
+  "base": "http://127.0.0.1:19501",
+  "readOnly": true,
+  "roles": [
+    {
+      "role": "admin",
+      "navigation": [
+        {
+          "destination": "p01",
+          "url": "http://127.0.0.1:19501/pages/p01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "h01",
+          "url": "http://127.0.0.1:19501/pages/h01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "ai01",
+          "url": "http://127.0.0.1:19501/pages/ai01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "a01",
+          "url": "http://127.0.0.1:19501/pages/a01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "g02",
+          "url": "http://127.0.0.1:19501/pages/g02/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "assistant",
+          "url": "http://127.0.0.1:19501/pages/ai01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        }
+      ],
+      "assetReloadAndBack": true,
+      "narrowAssetDisplayOnly": true
+    },
+    {
+      "role": "owner",
+      "navigation": [
+        {
+          "destination": "p01",
+          "url": "http://127.0.0.1:19501/pages/p01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "h01",
+          "url": "http://127.0.0.1:19501/pages/h01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "ai01",
+          "url": "http://127.0.0.1:19501/pages/ai01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "a01",
+          "url": "http://127.0.0.1:19501/pages/a01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "g02",
+          "url": "http://127.0.0.1:19501/pages/g02/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        },
+        {
+          "destination": "assistant",
+          "url": "http://127.0.0.1:19501/pages/ai01/",
+          "mainFrameNavigations": 1,
+          "gateAbsent": true
+        }
+      ],
+      "assetReloadAndBack": true,
+      "narrowAssetDisplayOnly": true
+    }
+  ],
+  "pageErrors": [],
+  "businessWrites": [],
+  "responses": [
+    {
+      "role": "admin",
+      "path": "/api/hubs/lingshu-xinyu/admission",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/my-research/overview",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/hub-sources/external-documents",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/hub-sources/external-documents",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "path": "/api/hubs/lingshu-xinyu/public-activity",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "path": "/api/hubs/lingshu-xinyu/admission",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "path": "/api/my-research/overview",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "path": "/api/hub-sources/external-documents",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "path": "/api/hub-sources/external-documents",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "path": "/api/agents",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "path": "/api/agents",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "path": "/api/knowledge/ai-status",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "path": "/api/research-assets/overview",
+      "status": 200
+    },
+    {
+      "role": "owner",
+      "path": "/api/hub-sources/review-queue",
+      "status": 403
+    },
+    {
+      "role": "owner",
+      "path": "/api/hubs/lingshu-xinyu/directory-admin/team-workspaces",
+      "status": 403
+    },
+    {
+      "role": "owner",
+      "path": "/api/hub-billing/reconciliations",
+      "status": 403
+    }
+  ],
+  "status": "passed"
+}
