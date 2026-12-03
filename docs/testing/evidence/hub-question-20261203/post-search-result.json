@@ -1,0 +1,142 @@
+{
+  "passed": true,
+  "at": "2026-12-03T12:27:29.179Z",
+  "productionApiReadOnly": true,
+  "modelRequests": 0,
+  "newTasks": 0,
+  "businessWrites": 0,
+  "results": [
+    {
+      "kind": "corrected",
+      "status": 200,
+      "sourceCount": 6,
+      "sourceIds": [
+        "rhsr-3a7a536e2fe5c2a4af0216d1def196e70abe2c0c",
+        "rhsr-3f073a7c2c70d0c17d28ca80a9c26c064d7530e1",
+        "rhsr-5e2c23af01f9069fa442476737278a78cf8c216d",
+        "rhsr-6a0a7318f560b6359cc12de5545f29fc7077ef9f",
+        "rhsr-7ad60c5f3cfc19ca7eaed88c1c624fd70c3d67b9",
+        "rhsr-ab34f26e0d76ab397fb95c21112c5ba86e1f7526"
+      ],
+      "plan": {
+        "originalQuery": "请梳理针灸干预情志病研究常见的研究设计，并列出可回看的资料来源",
+        "mode": "mapped",
+        "dictionaryVersion": "hub-search-v1-pmc-tiabs-v2-20261031",
+        "conceptGroups": [
+          {
+            "id": 40,
+            "zh": "针灸",
+            "relationship": "broader_retrieval",
+            "terms": [
+              "针灸",
+              "acupuncture and moxibustion",
+              "针刺",
+              "acupuncture",
+              "acupuncture needling",
+              "艾灸",
+              "moxibustion"
+            ]
+          },
+          {
+            "id": 1,
+            "zh": "情志病",
+            "relationship": "retrieval_variant",
+            "terms": [
+              "情志病",
+              "qingzhi disease"
+            ]
+          }
+        ],
+        "appliedTerms": [
+          "针灸",
+          "acupuncture and moxibustion",
+          "针刺",
+          "acupuncture",
+          "acupuncture needling",
+          "艾灸",
+          "moxibustion",
+          "情志病",
+          "qingzhi disease"
+        ],
+        "warning": "针灸按获准宽类覆盖针刺与艾灸，仅为检索导航，不表示医学等价。",
+        "agentTaskPlan": {
+          "schema": "hub-agent-question-plan.v1",
+          "task": "research_design_overview",
+          "topicQuery": "针灸 情志病",
+          "originalQuestion": "请梳理针灸干预情志病研究常见的研究设计，并列出可回看的资料来源"
+        }
+      }
+    },
+    {
+      "kind": "topic",
+      "status": 200,
+      "sourceCount": 6,
+      "sourceIds": [
+        "rhsr-3a7a536e2fe5c2a4af0216d1def196e70abe2c0c",
+        "rhsr-3f073a7c2c70d0c17d28ca80a9c26c064d7530e1",
+        "rhsr-5e2c23af01f9069fa442476737278a78cf8c216d",
+        "rhsr-6a0a7318f560b6359cc12de5545f29fc7077ef9f",
+        "rhsr-7ad60c5f3cfc19ca7eaed88c1c624fd70c3d67b9",
+        "rhsr-ab34f26e0d76ab397fb95c21112c5ba86e1f7526"
+      ],
+      "plan": {
+        "originalQuery": "针灸 情志病",
+        "mode": "mapped",
+        "dictionaryVersion": "hub-search-v1-pmc-tiabs-v2-20261031",
+        "conceptGroups": [
+          {
+            "id": 40,
+            "zh": "针灸",
+            "relationship": "broader_retrieval",
+            "terms": [
+              "针灸",
+              "acupuncture and moxibustion",
+              "针刺",
+              "acupuncture",
+              "acupuncture needling",
+              "艾灸",
+              "moxibustion"
+            ]
+          },
+          {
+            "id": 1,
+            "zh": "情志病",
+            "relationship": "retrieval_variant",
+            "terms": [
+              "情志病",
+              "qingzhi disease"
+            ]
+          }
+        ],
+        "appliedTerms": [
+          "针灸",
+          "acupuncture and moxibustion",
+          "针刺",
+          "acupuncture",
+          "acupuncture needling",
+          "艾灸",
+          "moxibustion",
+          "情志病",
+          "qingzhi disease"
+        ],
+        "warning": "针灸按获准宽类覆盖针刺与艾灸，仅为检索导航，不表示医学等价。"
+      }
+    },
+    {
+      "kind": "originalTypo",
+      "status": 200,
+      "sourceCount": 0,
+      "sourceIds": [],
+      "plan": {
+        "originalQuery": "请梳理针灸干预情志并研究常见的研究设计，并列出可回看的资料来源",
+        "mode": "literal",
+        "dictionaryVersion": "hub-search-v1-pmc-tiabs-v2-20261031",
+        "conceptGroups": [],
+        "appliedTerms": [
+          "请梳理针灸干预情志并研究常见的研究设计，并列出可回看的资料来源"
+        ],
+        "warning": "存在未知词或不能安全解析的逻辑/约束，仅按原文检索；请改用明确关键词。"
+      }
+    }
+  ]
+}
