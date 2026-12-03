@@ -54,7 +54,7 @@ export function createHubBilling({scope,transaction,billing}){
   return result;
  }
  return{
-  async me(user){return transaction(async tx=>{await actor(tx,user);return billing.myTokenQuota(user);});},
+  async me(user){return transaction(async tx=>{await actor(tx,user);return billing.myTokenQuota(user,tx);});},
   async detail(user,id){return transaction(async tx=>{await actor(tx,user,true);return detailView(tx,user,await inspect(tx,user,id));});},
   async list(user,query={}){
    if(Object.keys(query).some(k=>!['page','status'].includes(k))||query.status&&!['pending','settled'].includes(query.status))fail(400,'HUB_TOKEN_QUERY_INVALID','查询条件无效。');

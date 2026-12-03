@@ -33,7 +33,6 @@ export default function ReportAssetReview(){
  },[valid]);
  if(!valid)return <p role="alert">审核入口范围无效，请从原报告重新进入。</p>;
  return <section className="g02-review-panel content stack" aria-label="科研资产审核">
-  <a className="g02-review-back" href="/pages/g02/">返回治理总览</a>
   <Card title="科研资产审核"><div className="form-block stack"><div className="tag-row"><a href={reportsUrl(studyId,{artifactId:reportId})}>返回原方法报告</a><a href={reportAssetListUrl(items[0]?.version??1,items[0]?.id,scope)}>查看本研究资产</a><Button disabled={governance.pending()} onClick={()=>void load()}>重新读取</Button></div>
    {error&&<p role="alert">{error}</p>}{governance.notice&&<p role="status">{governance.notice}</p>}
    {!ready&&!error&&<p role="status">正在读取当前审核事项…</p>}
