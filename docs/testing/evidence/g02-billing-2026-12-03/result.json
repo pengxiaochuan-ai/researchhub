@@ -1,0 +1,102 @@
+{
+  "gate": {
+    "finalized": true,
+    "sourceGit": "064b1e8772f890ddd49083a96dd140b06cf78119",
+    "workflowRunId": 47088771780
+  },
+  "requests": [
+    {
+      "role": "admin",
+      "path": "hub-billing/me",
+      "status": 200,
+      "elapsedMs": 96
+    },
+    {
+      "role": "admin",
+      "path": "hub-billing/reconciliations?page=1&status=pending",
+      "status": 200,
+      "elapsedMs": 168,
+      "total": 4,
+      "items": 4
+    },
+    {
+      "role": "admin",
+      "path": "hub-billing/reconciliations?page=1&status=settled",
+      "status": 200,
+      "elapsedMs": 161,
+      "total": 170,
+      "items": 20
+    },
+    {
+      "role": "admin",
+      "path": "hub-billing/reconciliations/cmvn90m6x001elu7zahvpnrqd",
+      "status": 200,
+      "elapsedMs": 96
+    },
+    {
+      "role": "owner",
+      "path": "hub-billing/me",
+      "status": 200,
+      "elapsedMs": 107
+    },
+    {
+      "role": "owner",
+      "path": "hub-billing/reconciliations?page=1&status=pending",
+      "status": 403,
+      "elapsedMs": 139,
+      "code": "HUB_TOKEN_FORBIDDEN"
+    },
+    {
+      "role": "owner",
+      "path": "hub-billing/reconciliations/cmvn90m6x001elu7zahvpnrqd",
+      "status": 403,
+      "elapsedMs": 194,
+      "code": "HUB_TOKEN_FORBIDDEN"
+    }
+  ],
+  "blockedWrites": [],
+  "pageErrors": [],
+  "models": 0,
+  "emails": 0,
+  "adminQuotaShape": {
+    "tenant": "string",
+    "effective": "string"
+  },
+  "adminQuotaStrings": {
+    "tenant": {
+      "allocatedTokens": "613034",
+      "usedTokens": "448271",
+      "reservedTokens": "49152",
+      "remainingTokens": "115611"
+    },
+    "account": {
+      "allocatedTokens": "300000",
+      "usedTokens": "244566",
+      "reservedTokens": "24576",
+      "remainingTokens": "30858",
+      "inheritsTenant": false
+    },
+    "effectiveRemainingTokens": "30858"
+  },
+  "ownerQuotaShape": {
+    "tenant": "string",
+    "effective": "string"
+  },
+  "ownerQuotaStrings": {
+    "tenant": {
+      "allocatedTokens": "613034",
+      "usedTokens": "448271",
+      "reservedTokens": "49152",
+      "remainingTokens": "115611"
+    },
+    "account": {
+      "allocatedTokens": "313034",
+      "usedTokens": "203705",
+      "reservedTokens": "24576",
+      "remainingTokens": "84753",
+      "inheritsTenant": false
+    },
+    "effectiveRemainingTokens": "84753"
+  },
+  "status": "passed"
+}

@@ -1,0 +1,70 @@
+{
+  "status": "passed",
+  "release": {
+    "finalized": true,
+    "releaseTag": "hub-runtime-064b1e87-47088771780001",
+    "sourceGit": "064b1e8772f890ddd49083a96dd140b06cf78119",
+    "manifestSha256": "6f49375f03b6e361c69162a88b8d4f0898df1116089e4dffaa4bef81f5cbf4fa",
+    "controlSha256": "32c419ab2fff343289cdd21bf9b1d006d0825f932e5d37ef3152806452b1fee8",
+    "workflowRunId": 47088771780,
+    "finalizedAt": "2026-12-03T10:50:34.7309892Z",
+    "finalizeReceipt": "release-finalize-receipt.json"
+  },
+  "result": {
+    "base": "https://hub.pengxc.com",
+    "readOnly": true,
+    "errors": [],
+    "immediateShortcuts": {
+      "count": 6,
+      "heldApiRequests": 1
+    },
+    "navigationOnlyProbes": 0,
+    "filterBottoms": [
+      429,
+      429,
+      429,
+      429
+    ],
+    "queryGet": true,
+    "editorListReturn": true,
+    "subviews": {
+      "directory-review": true,
+      "source-review": true,
+      "hub-assets": true,
+      "asset-review": true,
+      "token-reconciliation": true
+    },
+    "narrow": true,
+    "unexpectedWrites": [],
+    "owner": {
+      "shortcuts": 6,
+      "contentHttp": 403
+    },
+    "status": "passed"
+  },
+  "visualReview": {
+    "screenshots": [
+      "academic-aligned.png",
+      "shortcuts-before-api.png",
+      "owner-content-denied.png",
+      "academic-390.png"
+    ],
+    "originalVideosReviewed": [
+      "page@05fc09ec5faa1ee675871739220baf36.webm",
+      "page@d2b9c2a2ca759f0ec09c449a09109985.webm"
+    ],
+    "method": "Opened actual screenshots and original WebM one-second contact sheets; no synthetic animation or replacement."
+  },
+  "httpChecks": {
+    "query200AndZeroMatches": true,
+    "clearQueryRestored200": true,
+    "ownerAdminContentDenied403": true,
+    "reportReviewSupplement": "valid-report-review.json"
+  },
+  "businessWrites": 0,
+  "unmeasured": [
+    "Native 200% browser zoom",
+    "All 5 subview underlying data availability beyond this UI scope"
+  ],
+  "readOnly": true
+}

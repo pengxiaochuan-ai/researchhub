@@ -1,0 +1,26 @@
+{
+  "base": "http://127.0.0.1:19501",
+  "readOnly": true,
+  "errors": [],
+  "immediateShortcuts": {
+    "count": 6,
+    "heldApiRequests": 1
+  },
+  "navigationOnlyProbes": 0,
+  "filterBottoms": [
+    429,
+    429,
+    429,
+    429
+  ],
+  "editorListReturn": true,
+  "subviews": {
+    "directory-review": true,
+    "source-review": true,
+    "hub-assets": true,
+    "asset-review": true,
+    "token-reconciliation": true
+  },
+  "narrow": true,
+  "status": "passed"
+}

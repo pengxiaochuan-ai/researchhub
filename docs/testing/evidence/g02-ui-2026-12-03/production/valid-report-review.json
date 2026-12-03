@@ -1,0 +1,29 @@
+{
+  "status": "passed",
+  "readOnly": true,
+  "validRouteRendered": true,
+  "overviewBackRemoved": true,
+  "originalReportReturnRetained": true,
+  "calls": [
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/research-assets/report-sources/rh-formal-report-adc609b3-0d50-4176-9e63-c5a6d5c390fe",
+      "status": 409
+    }
+  ]
+}

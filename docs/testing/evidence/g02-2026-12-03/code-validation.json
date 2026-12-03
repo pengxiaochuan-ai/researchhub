@@ -1,0 +1,15 @@
+{
+  "sourceGit": "9ff95f7cf9d477f06c4be5fe0975012e4a8b34f0",
+  "scopedTests": 22,
+  "passed": 22,
+  "failed": 0,
+  "nativeQuotaTests": 4,
+  "uiTests": 4,
+  "frontendBuildPassed": true,
+  "independentReviewPassed": true,
+  "nodeWarning": "Existing Node25 --localstorage-file warning in SSR, retained.",
+  "initialBroadCommand": "24 tests: 21 passed, three failed before usable fixture execution because clean worktree relative app dependency paths differ. Controller rerun with pinned NODE_PATH passed. Two legacy PG fixture scripts are not claimed passed or run on production.",
+  "databaseWrites": 0,
+  "modelCalls": 0,
+  "mailCalls": 0
+}

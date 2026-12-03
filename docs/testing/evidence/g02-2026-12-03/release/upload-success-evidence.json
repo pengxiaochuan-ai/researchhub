@@ -1,0 +1,26 @@
+{
+  "workflowRunId": 47088771780,
+  "sourceGit": "064b1e8772f890ddd49083a96dd140b06cf78119",
+  "sameCandidateAsPreviousTimedOutRun": 47078281340,
+  "codeAndParametersUnchanged": true,
+  "actualUploadedCount": 11,
+  "privateAcl": true,
+  "sealedManifestSha256": "6f49375f03b6e361c69162a88b8d4f0898df1116089e4dffaa4bef81f5cbf4fa",
+  "uploadReceiptAt": "2026-12-03T10:47:58.2016242Z",
+  "sealStepStartedAt": "2026-12-03T10:47:07Z",
+  "sealStepCompletedAt": "2026-12-03T10:47:58Z",
+  "sealStepDurationSeconds": 51.0,
+  "collectionToUploadReceiptSeconds": 33.060821,
+  "configuredRequestTimeoutSeconds": 120,
+  "configuredMultipartThresholdBytes": 8388608,
+  "configuredPartSizeBytes": 4194304,
+  "configuredThreads": 2,
+  "parametersSource": "immutable reviewed uploader source 761bd70 inherited by 064b; SDK may choose effective parts internally",
+  "outerRetryAdded": false,
+  "failedPrefixesPreserved": [
+    47070382011,
+    47078281340
+  ],
+  "archiveByteSizesAvailable": false,
+  "causeConclusion": "same source and settings succeeded on a fresh runner; previous transfer root cause is not conclusively established"
+}

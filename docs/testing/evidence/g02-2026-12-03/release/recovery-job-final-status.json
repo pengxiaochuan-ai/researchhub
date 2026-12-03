@@ -1,0 +1,38 @@
+{
+  "id": 144155205956,
+  "status": "completed",
+  "conclusion": "cancelled",
+  "started_at": "2026-12-03T09:40:08Z",
+  "completed_at": "2026-12-03T10:30:26Z",
+  "check_run_url": "https://api.github.com/repos/pengxiaochuan-ai/researchhub/check-runs/144155205956",
+  "steps": [
+    {
+      "name": "Seal and upload a single pair manifest",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "started_at": "2026-12-03T09:45:06Z",
+      "completed_at": "2026-12-03T10:30:21Z"
+    },
+    {
+      "name": "Apply both components with paired rollback",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-03T10:30:21Z",
+      "completed_at": "2026-12-03T10:30:21Z"
+    },
+    {
+      "name": "Finalize the successful pair after browser verification",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-03T10:30:21Z",
+      "completed_at": "2026-12-03T10:30:21Z"
+    },
+    {
+      "name": "Restore both previous components if browser verification fails",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-03T10:30:21Z",
+      "completed_at": "2026-12-03T10:30:21Z"
+    }
+  ]
+}

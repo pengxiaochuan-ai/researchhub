@@ -1,0 +1,40 @@
+{
+  "workflowRunId": 47088771780,
+  "jobId": 144191847253,
+  "sourceGit": "064b1e8772f890ddd49083a96dd140b06cf78119",
+  "conclusion": "success",
+  "startedAt": "2026-12-03T10:42:50Z",
+  "completedAt": "2026-12-03T10:51:07Z",
+  "steps": [
+    {
+      "name": "Seal and upload a single pair manifest",
+      "conclusion": "success",
+      "started_at": "2026-12-03T10:47:07Z",
+      "completed_at": "2026-12-03T10:47:58Z"
+    },
+    {
+      "name": "Apply both components with paired rollback",
+      "conclusion": "success",
+      "started_at": "2026-12-03T10:48:39Z",
+      "completed_at": "2026-12-03T10:49:50Z"
+    },
+    {
+      "name": "Read-only real browser smoke",
+      "conclusion": "success",
+      "started_at": "2026-12-03T10:49:50Z",
+      "completed_at": "2026-12-03T10:50:17Z"
+    },
+    {
+      "name": "Finalize the successful pair after browser verification",
+      "conclusion": "success",
+      "started_at": "2026-12-03T10:50:19Z",
+      "completed_at": "2026-12-03T10:50:34Z"
+    },
+    {
+      "name": "Restore both previous components if browser verification fails",
+      "conclusion": "skipped",
+      "started_at": "2026-12-03T10:50:34Z",
+      "completed_at": "2026-12-03T10:50:34Z"
+    }
+  ]
+}

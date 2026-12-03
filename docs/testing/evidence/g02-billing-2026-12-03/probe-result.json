@@ -1,0 +1,24 @@
+{
+  "status": "billing-readonly-probe",
+  "writes": 0,
+  "models": 0,
+  "bound": {
+    "ok": true,
+    "keys": [
+      "tenant",
+      "account",
+      "effectiveRemainingTokens"
+    ],
+    "serializable": true
+  },
+  "raw": {
+    "kind": "PrismaClientKnownRequestError",
+    "code": "P2024",
+    "check": null,
+    "frames": [
+      "Invalid `prisma.tokenQuotaGrant.aggregate(path omitted)` invocation:",
+      "",
+      ""
+    ]
+  }
+}

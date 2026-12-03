@@ -1,0 +1,25 @@
+{
+  "status": "passed",
+  "sourceGit": "064b1e8772f890ddd49083a96dd140b06cf78119",
+  "workflowRunId": 47088771780,
+  "manifestSha256": "6f49375f03b6e361c69162a88b8d4f0898df1116089e4dffaa4bef81f5cbf4fa",
+  "mainResult": "result.json",
+  "detailResult": "detail-result.json",
+  "pageErrors": [],
+  "blockedBusinessWrites": [],
+  "ledgerOperations": 0,
+  "quotaGrants": 0,
+  "models": 0,
+  "emails": 0,
+  "visualReview": {
+    "screenshots": [
+      "admin-pending.png",
+      "admin-detail-readonly.png"
+    ],
+    "videoFrames": [
+      "video/contact.png",
+      "detail-video/page@c011887290a0c61885bd0d38f501bd66.review.png"
+    ],
+    "observed": "Actual quota/list/status readable, pending detail remains unresolvable without evidence; original recordings show loading and completed pages."
+  }
+}

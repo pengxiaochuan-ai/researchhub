@@ -1,0 +1,18 @@
+{
+  "artifactTests": 16,
+  "artifactTestsPassed": true,
+  "relatedReleaseTests": {
+    "hub-release": 5,
+    "hub-release-pair": 17,
+    "hub-release-workflow": 7,
+    "hub-runtime-bootstrap": 5
+  },
+  "relatedReleaseTestsPassed": true,
+  "totalPassingTests": 50,
+  "redBeforeImplementation": {
+    "failed": 4,
+    "reason": "uploader timeout, multipart boundary, manifest-last order and incomplete controls"
+  },
+  "networkCalls": 0,
+  "productionWrites": 0
+}

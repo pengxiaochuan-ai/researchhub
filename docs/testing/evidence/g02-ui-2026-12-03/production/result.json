@@ -1,0 +1,32 @@
+{
+  "base": "https://hub.pengxc.com",
+  "readOnly": true,
+  "errors": [],
+  "immediateShortcuts": {
+    "count": 6,
+    "heldApiRequests": 1
+  },
+  "navigationOnlyProbes": 0,
+  "filterBottoms": [
+    429,
+    429,
+    429,
+    429
+  ],
+  "queryGet": true,
+  "editorListReturn": true,
+  "subviews": {
+    "directory-review": true,
+    "source-review": true,
+    "hub-assets": true,
+    "asset-review": true,
+    "token-reconciliation": true
+  },
+  "narrow": true,
+  "unexpectedWrites": [],
+  "owner": {
+    "shortcuts": 6,
+    "contentHttp": 403
+  },
+  "status": "passed"
+}

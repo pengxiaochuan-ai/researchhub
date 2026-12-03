@@ -1,0 +1,161 @@
+{
+  "status": "complete",
+  "sourceGit": "064b1e8772f890ddd49083a96dd140b06cf78119",
+  "workflowRunId": 47088771780,
+  "existingDocumentPagesUpdated": 6,
+  "newDocumentPagesCreated": 4,
+  "indexesUpdated": 2,
+  "totalReadbacks": 12,
+  "allReadbacksPassed": true,
+  "scope": "Only current G02 content; no unrelated rewrite, credential upload, clinical records or business writes.",
+  "knownLimits": [
+    "Native browser 200 percent not measured",
+    "Valid report-review data GET409 is historical source state, not a passed data-read test",
+    "Old fixture exploration failures and Node warning retained",
+    "Two pre-apply release failures retained; same-source runner success does not prove previous network root cause"
+  ],
+  "toolRecoveryNotes": [
+    "Early page-panel HTTP transport failed without content impact; later panel handoff succeeded",
+    "One early update transport failure verified absent before retry",
+    "replace_content parameter validation failed before write; corrected using new_str",
+    "One source conversion failed before billing/new-page calls; resumed only unexecuted operations"
+  ],
+  "pages": [
+    {
+      "key": "billingTest",
+      "pageId": "42b56479ab588151a2eced7ef1c19672",
+      "url": "https://app.notion.com/p/42b56479ab588151a2eced7ef1c19672?pvs=204",
+      "readbackPassed": true,
+      "pageLastEditedAt": "2026-12-03T11:08:09.802Z"
+    },
+    {
+      "key": "billing",
+      "pageId": "42b56479ab58813da745d837394176b0",
+      "url": "https://app.notion.com/p/42b56479ab58813da745d837394176b0?pvs=204",
+      "readbackPassed": true,
+      "pageLastEditedAt": "2026-12-03T11:08:07.483Z"
+    },
+    {
+      "key": "testingIndex",
+      "pageId": "3fe56479ab5881848e6dc48ce58a841e",
+      "url": "https://app.notion.com/p/3fe56479ab5881848e6dc48ce58a841e?pvs=204",
+      "readbackPassed": true,
+      "pageLastEditedAt": "2026-12-03T11:09:32.023Z"
+    },
+    {
+      "key": "productIndex",
+      "pageId": "3fe56479ab58814bb6efcfeb18ade75b",
+      "url": "https://app.notion.com/p/3fe56479ab58814bb6efcfeb18ade75b?pvs=204",
+      "readbackPassed": true,
+      "pageLastEditedAt": "2026-12-03T11:09:35.874Z"
+    },
+    {
+      "key": "governance",
+      "pageId": "41556479ab58810d8bc4efd2aca0a2b9",
+      "url": "https://app.notion.com/p/41556479ab58810d8bc4efd2aca0a2b9?pvs=204",
+      "readbackPassed": true,
+      "pageLastEditedAt": "2026-12-03T11:06:51.081Z"
+    },
+    {
+      "key": "operations",
+      "pageId": "41b56479ab58811f8a55de4881533b76",
+      "url": "https://app.notion.com/p/41b56479ab58811f8a55de4881533b76?pvs=204",
+      "readbackPassed": true,
+      "pageLastEditedAt": "2026-12-03T11:06:56.392Z"
+    },
+    {
+      "key": "ui",
+      "pageId": "42b56479ab5881219d4bf3682f3ae35f",
+      "url": "https://app.notion.com/p/42b56479ab5881219d4bf3682f3ae35f?pvs=204",
+      "readbackPassed": true,
+      "pageLastEditedAt": "2026-12-03T11:17:24.764Z"
+    },
+    {
+      "key": "version",
+      "pageId": "40956479ab5881b3b349da6baa71221a",
+      "url": "https://app.notion.com/p/40956479ab5881b3b349da6baa71221a?pvs=204",
+      "readbackPassed": true,
+      "pageLastEditedAt": "2026-12-03T11:06:52.185Z"
+    },
+    {
+      "key": "test",
+      "pageId": "42b56479ab58815f82f3d2e246a1f073",
+      "url": "https://app.notion.com/p/42b56479ab58815f82f3d2e246a1f073?pvs=204",
+      "readbackPassed": true,
+      "pageLastEditedAt": "2026-12-03T11:17:26.573Z"
+    },
+    {
+      "key": "baseline",
+      "pageId": "3fe56479ab5881da98e7cf8c8e14ffb8",
+      "url": "https://app.notion.com/p/3fe56479ab5881da98e7cf8c8e14ffb8?pvs=204",
+      "readbackPassed": true,
+      "pageLastEditedAt": "2026-12-03T11:06:45.778Z"
+    },
+    {
+      "key": "manual",
+      "pageId": "3ff56479ab588169b0c1d0c8829934dc",
+      "url": "https://app.notion.com/p/3ff56479ab588169b0c1d0c8829934dc?pvs=204",
+      "readbackPassed": true,
+      "pageLastEditedAt": "2026-12-03T11:06:54.550Z"
+    },
+    {
+      "key": "changes",
+      "pageId": "3fe56479ab5881aeb313deb757612283",
+      "url": "https://app.notion.com/p/3fe56479ab5881aeb313deb757612283?pvs=204",
+      "readbackPassed": true,
+      "pageLastEditedAt": "2026-12-03T11:06:48.182Z"
+    }
+  ],
+  "sourceFiles": [
+    {
+      "path": "docs/product/product-baseline.md",
+      "pageId": "3fe56479ab5881da98e7cf8c8e14ffb8",
+      "sha256": "6ff31dba1cb1d3c508fced172933a2123fa3af418155dc4cf12b5c2372968e00"
+    },
+    {
+      "path": "docs/product/product-changes.md",
+      "pageId": "3fe56479ab5881aeb313deb757612283",
+      "sha256": "54f8cb1831e4cfea76c9ef877d9ba674f077620751882262dcab56ba1d4296d4"
+    },
+    {
+      "path": "docs/product/06-版本更新记录.md",
+      "pageId": "40956479ab5881b3b349da6baa71221a",
+      "sha256": "74eb456ed312e201c86c5cfaaf966f7de13f92581e08f95370c17cfc459404db"
+    },
+    {
+      "path": "docs/product/g02-action-overview-2026-11-11.md",
+      "pageId": "41556479ab58810d8bc4efd2aca0a2b9",
+      "sha256": "5d11f5514922e5e40009f98ca9a5560afeb455c9f1095ae29852fc244fb5f467"
+    },
+    {
+      "path": "docs/product/使用说明书.md",
+      "pageId": "3ff56479ab588169b0c1d0c8829934dc",
+      "sha256": "3296e9ad21543835bac1f19e9a6ab3f0030230183a6c21ee03cc7a4b38459f02"
+    },
+    {
+      "path": "docs/product/用户验证与操作手册.md",
+      "pageId": "41b56479ab58811f8a55de4881533b76",
+      "sha256": "f65cdb171db3edfacd2962996a7e05a0e0d0a76b6ba1d162cf376d9fdeb8666f"
+    },
+    {
+      "path": "docs/product/g02-ui-2026-12-03.md",
+      "pageId": "42b56479ab5881219d4bf3682f3ae35f",
+      "sha256": "6eb6a60a6d8d739f013abf33bb26691aacdb8ffea50c3f6077ebc9e89d4985f0"
+    },
+    {
+      "path": "docs/testing/g02-2026-12-03.md",
+      "pageId": "42b56479ab58815f82f3d2e246a1f073",
+      "sha256": "d676ea99a3eff0179d5c6e463e257c24ee6059ddda2344f251cfed8abb224684"
+    },
+    {
+      "path": "docs/product/g02-billing-fix-2026-12-03.md",
+      "pageId": "42b56479ab58813da745d837394176b0",
+      "sha256": "b8bd23f665c2979737e192ad6a379c9ae007b0c75d0808f7655512fee319ff2b"
+    },
+    {
+      "path": "docs/testing/g02-billing-2026-12-03.md",
+      "pageId": "42b56479ab588151a2eced7ef1c19672",
+      "sha256": "27a87b366281d7f6540375066efef580b67593381f352a94677a782ea4282c96"
+    }
+  ]
+}

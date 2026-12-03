@@ -1,0 +1,49 @@
+{
+  "requests": [
+    {
+      "path": "/api/hub-billing/me",
+      "status": 503,
+      "code": "RESEARCH_SERVICE_UNAVAILABLE",
+      "keys": [
+        "code",
+        "message"
+      ]
+    },
+    {
+      "path": "/api/hub-billing/reconciliations?page=1&status=pending",
+      "status": 200,
+      "keys": [
+        "items",
+        "page",
+        "pageSize",
+        "total"
+      ],
+      "total": 4,
+      "items": 4
+    },
+    {
+      "path": "/api/hub-billing/reconciliations?page=1&status=settled",
+      "status": 200,
+      "keys": [
+        "items",
+        "page",
+        "pageSize",
+        "total"
+      ],
+      "total": 170,
+      "items": 20
+    },
+    {
+      "path": "/api/governance-system/status",
+      "status": 200,
+      "keys": [
+        "schema",
+        "observedAt",
+        "services"
+      ]
+    }
+  ],
+  "businessWrites": 0,
+  "modelCalls": 0,
+  "loginStatus": 201
+}
