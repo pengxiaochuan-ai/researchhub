@@ -22,6 +22,7 @@ import {createRuntimeKnowledge}from'./knowledge-runtime.mjs';
 import {assembleKnowledgeModule}from'./knowledge-module.mjs';
 import {knowledgeContextId}from'./knowledge-evidence.mjs';
 import {createHistoryActions}from'../ai-agent/history-actions.mjs';
+import {normalizeHubCostCap,sealHubModelBudget,readHubModelBudget} from './hub-model-budget.mjs';
 
 export const HUB_CHAT=Symbol.for('researchhub.runtime.chat');
 const unavailable=()=>{throw Object.assign(Error('科研问答尚未配置，请联系管理员。'),{status:503,code:'HUB_CHAT_NOT_CONFIGURED'});};
@@ -60,12 +61,18 @@ export async function createRuntimeChat({config,env,transactionEnv,prisma,load,s
   if(isHubConversation(session.contextKey)){await authorize(user,tx);await assertNoLegacyMaterialQuestion(tx,user,sessionId);}
   else if(knowledge)await authorizeKnowledgeEnqueue({tx,user,sessionId,agentId,load,knowledge});
   else invalid();
- },async(tx,user,result)=>{
+ },async(tx,user,result,input)=>{
   if(!result?.id)invalid();
   await load('common/worker-authorization','assertWorkerAuthorized')(tx,config.scope,{kind:'knowledge-chat',taskId:result.id,tenantId:user.tenantId});
+  await sealHubModelBudget(tx,user,result,input);
   if(chatBudget){const job=await tx.knowledgeChatJob.findFirst({where:{id:result.id,tenantId:user.tenantId,accountId:user.accountId}});if(!job)invalid();chatBudget.admitJob(user.accountId,job);}
  });
- const runtime=createHubTurnRuntime({prisma,agentId,NativeSessions:load('sessions/sessions.service','SessionsService'),NativeOrchestrator:load('orchestrator/orchestrator.service','OrchestratorService'),...services,
+ const runtime=createHubTurnRuntime({prisma,agentId,scope:config.scope,load,NativeSessions:load('sessions/sessions.service','SessionsService'),NativeOrchestrator:load('orchestrator/orchestrator.service','OrchestratorService'),...services,
+  readBudget:(user,sessionId,claim)=>read(user,async db=>{
+   const [clock]=await db.$queryRawUnsafe('SELECT clock_timestamp() AS now');
+   const job=await db.knowledgeChatJob.findFirst({where:{id:claim.taskId,tenantId:user.tenantId,accountId:user.accountId,sessionId,status:'processing',executionToken:claim.executionToken,workerOwner:claim.workerOwner,leaseExpiresAt:{gt:clock.now}},select:{payload:true}});
+   if(!job)invalid();return readHubModelBudget(job.payload);
+  }),
   mutate:(user,fn)=>load('common/worker-publication','withAuthorizationMutation')(prisma,user.tenantId,fn,{studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId}),
   adminToolKeys:(kind,configured)=>load('common/tool-catalog','effectiveRuntimeToolKeys')(kind,configured,load('common/hub-knowledge-admin','hubChatAdminToolPermissions')()).filter(key=>key==='knowledge.search'),
   authorize,retrieve:(user,query)=>read(user,db=>runHubSourceSearch({...scope(db,user),query})),revalidate:current,
@@ -122,11 +129,11 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
    async ensureHub(req,input){const chat=getChat();body(input,['agentId','hubKey','conversationKey','articleBinding']);await chat.requireReady(req.user);if(input.agentId!==chat.agentId||input.hubKey!=='lingshu-xinyu')invalid();if(Object.hasOwn(input,'articleBinding')){if(Object.hasOwn(input,'conversationKey'))invalid();if(!chat.article)unavailable();return chat.article.ensure(req.user,input.articleBinding);}return chat.withSessionAdmission(req.user,input.conversationKey,()=>ensureHubConversation({sessions:chat.sessions,authorize:chat.requireReady,user:req.user,agentId:chat.agentId,conversationKey:input.conversationKey}));}
   async history(req,q){const chat=getChat();await chat.requireReady(req.user);const args=hubHistoryQuery(req.user,chat.agentId,q);return chat.read(req.user,async db=>{const rows=await db.session.findMany(args);return{items:await projectHubHistoryPage(rows,req.user,db,Number(q.limit??20)),hasMore:rows.length>Number(q.limit??20),page:Number(q.page??1)};});}
   async state(req,id,q){const chat=getChat();await chat.requireReady(req.user);const session=await own(chat,req.user,id);if(Object.keys(q).some(k=>!['limit','before'].includes(k)))invalid();const limit=Number(q.limit??60);if(!Number.isSafeInteger(limit)||limit<1||limit>100)invalid();const result=await getQueue().state(req.user,id,{limit,...(q.before?{before:q.before}:{})});if(parseArticleContext(session.contextKey))return chat.article.state(req.user,session,result);const hub=isHubConversation(session.contextKey)||isPrivateMaterialSession(session),kbId=hub?null:knowledgeContextId(session.contextKey);return{...result,...chat.chatBudget&&{quota:chat.chatBudget.isAdmittedSession(req.user.accountId,id)?chat.chatBudget.quota(req.user.accountId,session.contextKey):{blocked:true,message:'此历史会话仅供查看，请使用新对话提问。'}},messages:hub?await chat.projectHub(req.user,session,result.messages):await chat.knowledge.evidence.project(req.user,kbId,result.messages),hubContext:{kind:hub?'hub':'knowledge',sessionId:id,...kbId&&{kbId}}};}
-  async send(req,id,input){const chat=getChat();body(input,['text','requestKey','kbIds','networkIntent']);await chat.requireReady(req.user);const session=await own(chat,req.user,id);if(parseArticleContext(session.contextKey)){if(input.networkIntent&&(input.networkIntent.enabled!==false||Object.keys(input.networkIntent).some(k=>k!=='enabled')))invalid();return chat.article.enqueue(req.user,id,input,getQueue());}if(isPrivateMaterialSession(session))throw Object.assign(Error('请使用当前会话的发送入口。'),{code:'HUB_PRIVATE_COMMAND_REQUIRED',status:409});const hub=isHubConversation(session.contextKey),kbId=hub?null:knowledgeContextId(session.contextKey);
+  async send(req,id,input){const chat=getChat();body(input,['text','requestKey','kbIds','networkIntent','maxCostMicroCny']);normalizeHubCostCap(input.maxCostMicroCny);await chat.requireReady(req.user);const session=await own(chat,req.user,id);if(Object.hasOwn(input,'maxCostMicroCny')&&!isHubConversation(session.contextKey))invalid();if(parseArticleContext(session.contextKey)){if(input.networkIntent&&(input.networkIntent.enabled!==false||Object.keys(input.networkIntent).some(k=>k!=='enabled')))invalid();return chat.article.enqueue(req.user,id,input,getQueue());}if(isPrivateMaterialSession(session))throw Object.assign(Error('请使用当前会话的发送入口。'),{code:'HUB_PRIVATE_COMMAND_REQUIRED',status:409});const hub=isHubConversation(session.contextKey),kbId=hub?null:knowledgeContextId(session.contextKey);
     if(chat.chatBudget){chat.chatBudget.assertAdmittedSession(req.user.accountId,id);chat.chatBudget.assertCanEnqueue(req.user.accountId,{sessionId:id,requestKey:input.requestKey});}
    if(agentQuestionError(input.text)||!/^[A-Za-z0-9_-]{8,160}$/.test(input.requestKey??'')||!Array.isArray(input.kbIds)||(hub?input.kbIds.length:input.kbIds.length!==1||input.kbIds[0]!==kbId))invalid();
    if(input.networkIntent&&(![false,undefined].includes(input.networkIntent.enabled)||Object.keys(input.networkIntent).some(k=>k!=='enabled')))unavailable();
-   return getQueue().enqueue(req.user,id,{text:input.text,requestKey:input.requestKey,kbIds:hub?[]:[kbId]});
+   return getQueue().enqueue(req.user,id,{text:input.text,requestKey:input.requestKey,kbIds:hub?[]:[kbId],...input.maxCostMicroCny!==undefined&&{maxCostMicroCny:input.maxCostMicroCny}});
   }
   async commands(req,id){
    const chat=getChat();if(chat.privateMaterials&&await chat.privateMaterials.belongs(req.user,id))return chat.privateMaterials.commands.list(req.user,id);
@@ -135,8 +142,9 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
    return{items,recent:items.filter(j=>['completed','failed'].includes(j.status)),paused:false};
   }
   async command(req,id,input){
-   body(input,['text','requestKey','kbIds','networkIntent']);
-   const chat=getChat();await chat.requireReady(req.user);if(chat.privateMaterials&&await chat.privateMaterials.belongs(req.user,id))return chat.privateMaterials.submit(req.user,id,input);
+   body(input,['text','requestKey','kbIds','networkIntent','maxCostMicroCny']);
+   normalizeHubCostCap(input.maxCostMicroCny);
+   const chat=getChat();await chat.requireReady(req.user);if(chat.privateMaterials&&await chat.privateMaterials.belongs(req.user,id)){if(Object.hasOwn(input,'maxCostMicroCny'))invalid();return chat.privateMaterials.submit(req.user,id,input);}
    if(input.networkIntent&&(input.networkIntent.schema!=='hub-network-intent.v1'||input.networkIntent.enabled!==false||Object.keys(input.networkIntent).some(k=>!['schema','enabled'].includes(k))))unavailable();
    const result=await this.send(req,id,{...input,...input.networkIntent&&{networkIntent:{enabled:false}}});
    return{id:result.id,sessionId:id,status:result.status,version:1,requestKey:input.requestKey};
