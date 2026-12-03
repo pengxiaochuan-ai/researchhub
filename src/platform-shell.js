@@ -22,7 +22,7 @@ import {assetApplicabilityHeader,isAssetApplicabilityRoute} from './asset-applic
 import {researchAssetHeader} from './research-assets-session.js';
 import {catalogAssetHeader,catalogEntryActions,catalogBreadcrumbReturn,shouldRenderContextBreadcrumb} from './research-assets-catalog-session.js';
 import {browserDemoStore} from './demo-research-store.js';
-import { goToPage } from './platform-navigation.js';
+import { goToPage, goToWorkspace } from './platform-navigation.js';
 import {realIdentityMode} from './platform-user.js';
 import {isStudyOverviewRoute,studyOverviewHeader,studyOverviewNavUrl} from './study-overview-route.js';
 import {realModeRouteState} from './real-mode-route.js';
@@ -287,7 +287,10 @@ function createSidebar(pageId) {
       <button type="button" data-shell-action="collapse">‹　收起菜单</button>
     </div>
     <button class="qiyan-sidebar-ai" type="button" data-page="ai01"><b>岐研 AI 助手</b><small>随时为您的研究工作提供支持</small><span>›</span></button>`;
-  aside.querySelectorAll('[data-page]').forEach((button) => button.addEventListener('click', () => goToPage(button.dataset.page)));
+  aside.querySelectorAll('[data-page]').forEach((button) => button.addEventListener('click', (event) => {
+    event.stopPropagation();
+    goToWorkspace(button.dataset.page);
+  }));
   aside.querySelectorAll('[data-shell-action]').forEach((button) => button.addEventListener('click', () => {
     window.dispatchEvent(new CustomEvent(`qiyan:${button.dataset.shellAction}`));
   }));

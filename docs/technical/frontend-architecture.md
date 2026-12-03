@@ -1,3 +1,7 @@
+## 2026-12-03 · 一级模块与业务上下文分离（实施中）
+
+platform-navigation新增仅五模块白名单的goToWorkspace，采用buildPageRoute(pageRoutes,pageId,{})生成无查询地址；goToNav、固定/React侧栏及旧侧栏AI代理统一调用。业务goToPage继续合并readContext与显式上下文；不改route-context或A01校验，不改上传来源契约。固定及React侧栏点击处理阻断冒泡，旧侧栏AI由原document冒泡代理净入口处理。[规格](../product/sidebar-navigation-context-2026-12-03.md)。
+
 ## 2026-11-17 · 个人入口显示名称统一
 
 原“我的科研”显示名统一为“我的工作台”；共享导航映射与所有使用该名称的返回/状态/登录文字同步，p01、API、storage、组件与权限不变。首页个人问候保留，帮助start条目明确入口。无新增运行依赖、后端或数据库迁移；当前验收见[规格](../product/my-workspace-naming-2026-11-17.md)。

@@ -13,13 +13,21 @@ const navRoutes = Object.freeze({
   管理与治理: 'g02',
 });
 
-export function goToPage(pageId, context = {}) {
-  const route = buildPageRoute(pageRoutes, pageId, {...readContext(window.location.search), ...context});
+function navigate(route) {
   if (window.location.pathname + window.location.search === route) return;
   window.location.assign(route);
 }
 
+export function goToPage(pageId, context = {}) {
+  navigate(buildPageRoute(pageRoutes, pageId, {...readContext(window.location.search), ...context}));
+}
+
+export function goToWorkspace(pageId) {
+  if (!Object.values(navRoutes).includes(pageId)) throw Error('未知平台入口');
+  navigate(buildPageRoute(pageRoutes, pageId));
+}
+
 export function goToNav(label) {
-  const pageId = navRoutes[label];
-  if (pageId) goToPage(pageId);
+  const pageId = Object.hasOwn(navRoutes, label) ? navRoutes[label] : null;
+  if (pageId) goToWorkspace(pageId);
 }

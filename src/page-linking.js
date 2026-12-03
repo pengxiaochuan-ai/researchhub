@@ -241,7 +241,13 @@ function navigateFromTarget(target, event) {
     return true;
   }
 
-  if (target.closest('.side-ai, .aihelp, .aicard, .aihelper, .ai-assistant')) {
+  if (target.closest('.side-ai')) {
+    event?.preventDefault();
+    goToNav('岐研 AI');
+    return true;
+  }
+
+  if (target.closest('.aihelp, .aicard, .aihelper, .ai-assistant')) {
     event?.preventDefault();
     goToPage('ai01');
     return true;

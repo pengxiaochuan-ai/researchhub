@@ -1,4 +1,4 @@
-import {goToPage} from '../../src/platform-navigation.js';
+import {goToPage,goToWorkspace} from '../../src/platform-navigation.js';
 import React from 'react';
 import {
   BookOpen, Bot, Box, ChevronDown, ChevronLeft,
@@ -31,14 +31,14 @@ export function Sidebar({ active, stableSlot = false }) {
   if (stableSlot) return <div data-platform-sidebar-slot data-platform-react-slot="true"/>;
   const selected = activeSection[active] || active;
   return <aside className="platform-side">
-    <nav>{platformNav.map(([label, Icon]) => <button key={label} className={selected === label ? 'active' : ''} onClick={() => routes[label] && go(routes[label])}>
+    <nav>{platformNav.map(([label, Icon]) => <button key={label} className={selected === label ? 'active' : ''} onClick={(event) => {event.stopPropagation();goToWorkspace(routes[label]);}}>
       <Icon/><span>{label}</span>
     </button>)}</nav>
     <div className="side-tools">
       <button><HelpCircle/><span>帮助中心</span></button>
       <button><ChevronLeft/><span>收起菜单</span></button>
     </div>
-    <button className="side-ai" onClick={() => go('ai01')}><span><Bot/></span><b>岐研 AI 助手</b><small>随时为您的研究工作<br/>提供支持</small><ChevronDown/></button>
+    <button className="side-ai" onClick={(event) => {event.stopPropagation();goToWorkspace('ai01');}}><span><Bot/></span><b>岐研 AI 助手</b><small>随时为您的研究工作<br/>提供支持</small><ChevronDown/></button>
   </aside>;
 }
 
