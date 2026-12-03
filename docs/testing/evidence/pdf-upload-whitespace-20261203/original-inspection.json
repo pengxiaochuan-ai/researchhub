@@ -1,0 +1,19 @@
+{
+  "bytes": 2169137,
+  "pdfHeaderOffset": 1,
+  "sha256": "5b2d2257f228a8064fb7236c3cc2c582fc7a3f27c7d7e74ec78e3cdad96d350e",
+  "before": {
+    "name": "ChatUploadSignatureError",
+    "code": "UNKNOWN_BINARY",
+    "message": "附件内容不是受支持的安全文件格式"
+  },
+  "after": {
+    "extension": "pdf",
+    "contentType": "application/pdf",
+    "sha256": "5b2d2257f228a8064fb7236c3cc2c582fc7a3f27c7d7e74ec78e3cdad96d350e",
+    "storageFilename": "knowledge_5b2d2257f228a806.pdf"
+  },
+  "sourceCore": "5ae81a684c60472a31a71bdfbde1f2b7b22f2ac7b5f7132ca278d51ded6f7222",
+  "targetCore": "2826fd6ef0106a40e253584d5fb28d1f99abeed04752f5693869aaa845ec2d03",
+  "originalFileUnchanged": true
+}

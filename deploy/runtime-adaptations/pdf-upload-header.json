@@ -1,0 +1,18 @@
+{
+  "schema": "hub-pdf-upload-header.v1",
+  "sourceCoreDigest": "5ae81a684c60472a31a71bdfbde1f2b7b22f2ac7b5f7132ca278d51ded6f7222",
+  "signature": {
+    "path": "src/sessions/chat-upload-signature.ts",
+    "beforeSha256": "678f38ed6ef56d73c670ed3bba2feb922fd721ab7c6cb4817f16f15cf1afcdea",
+    "afterSha256": "7a56dd9b88bbebe27fcbbfea3a118a77ab28285adb0adda7bb87cf16c90b1d57"
+  },
+  "maxLeadingWhitespaceBytes": 16,
+  "acceptedWhitespaceBytes": [
+    32,
+    9,
+    10,
+    13,
+    12
+  ],
+  "originalBytesPreserved": true
+}

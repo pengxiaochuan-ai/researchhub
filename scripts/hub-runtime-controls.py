@@ -45,6 +45,7 @@ def main():
   control['executionPolicy']['mailMode']=mail_mode
  if policy.get('coreUpgrade'):control['coreUpgrade']=policy['coreUpgrade']
  if policy.get('privateCoreUpgrade'):control['privateCoreUpgrade']=policy['privateCoreUpgrade']
+ if policy.get('pdfUploadCoreUpgrade'):control['pdfUploadCoreUpgrade']=policy['pdfUploadCoreUpgrade']
  if policy.get('articleCoreUpgrade'):control['articleCoreUpgrade']=policy['articleCoreUpgrade']
  if a.previous:
   previous=json.loads(bodies['previous-release.json']);control.update(paired=True,previousManifestSha256=hashlib.sha256(bodies['previous-release.json']).hexdigest(),previousTag=previous['tag'],previousBackendComposeSha256=hashlib.sha256(bodies['previous-backend-compose.yml']).hexdigest())

@@ -1,0 +1,24 @@
+{
+  "knowledgeImports": [
+    {
+      "_count": {
+        "_all": 1
+      },
+      "status": "failed"
+    },
+    {
+      "_count": {
+        "_all": 31
+      },
+      "status": "complete"
+    }
+  ],
+  "ai": [
+    {
+      "_count": {
+        "_all": 175
+      },
+      "status": "queued"
+    }
+  ]
+}

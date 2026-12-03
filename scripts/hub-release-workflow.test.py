@@ -39,4 +39,10 @@ class WorkflowTests(unittest.TestCase):
    self.assertIn('cache={}',source)
    ast.parse(source,feature_version=(3,6))
    ast.parse(pathlib.Path('scripts/hub-release-retention.py').read_text(),feature_version=(3,6))
+ def test_pdf_upgrade_runs_after_private_materials_and_before_hub_refresh(self):
+  text=pathlib.Path('.github/workflows/deploy.yml').read_text()
+  private=text.index('if(policy.privateCoreUpgrade)');pdf=text.index('if(policy.pdfUploadCoreUpgrade)');refresh=text.index('const r=refreshBackendHub')
+  self.assertLess(private,pdf);self.assertLess(pdf,refresh)
+  self.assertIn("output:policy.pdfUploadCoreUpgrade?process.env.RUNNER_TEMP+'/hub-backend-private':context",text)
+  self.assertIn('policy.pdfUploadCoreUpgrade?.sourceCoreDigest??policy.coreDigest',text)
 if __name__=='__main__':unittest.main()

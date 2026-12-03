@@ -25,6 +25,7 @@ class ReleaseTests(unittest.TestCase):
   with self.assertRaisesRegex(ValueError,'MANIFEST_MISMATCH'):m.read_current(store,policy)
   store.pointer['manifestSha256']=sha
   with self.assertRaisesRegex(ValueError,'CORE_REAPPROVAL'):m.read_current(store,dict(policy,coreDigest='d'*64))
+  self.assertEqual(m.read_current(store,dict(policy,coreDigest='d'*64,pdfUploadCoreUpgrade={'sourceCoreDigest':body['coreDigest']}))[1]['coreDigest'],body['coreDigest'])
  def test_failed_or_skipped_backend_changes_accumulate_to_last_success(self):
   import tempfile,subprocess
   from unittest.mock import patch

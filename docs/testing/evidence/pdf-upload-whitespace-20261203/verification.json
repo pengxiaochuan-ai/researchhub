@@ -1,0 +1,24 @@
+{
+  "schema": "hub-pdf-leading-whitespace-fix.v1",
+  "sourceCore": "5ae81a684c60472a31a71bdfbde1f2b7b22f2ac7b5f7132ca278d51ded6f7222",
+  "targetCore": "2826fd6ef0106a40e253584d5fb28d1f99abeed04752f5693869aaa845ec2d03",
+  "javascriptTests": 29,
+  "releaseTests": {
+    "pdf-release": 4,
+    "execution": 15,
+    "artifacts": 8,
+    "pair": 17,
+    "release": 5,
+    "workflow": 7
+  },
+  "releaseTestsTotal": 56,
+  "buildSeconds": 4.82,
+  "browserUploadAccepted": true,
+  "originalPagesParsed": 11,
+  "draftSaved": false,
+  "aiSearchAvailable": false,
+  "userDecisionSubmitted": false,
+  "productionPublished": false,
+  "modelCalls": 0,
+  "realIndexSha256": "05ba0d89f0dc10d804c856bc8712e6884c8a2390d082497b764c4ee7be630579"
+}

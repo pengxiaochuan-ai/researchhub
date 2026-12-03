@@ -4,7 +4,7 @@
   "seedManifestSha256": "56b37e68bdb8c04ae343596dea24f1881f7a00d3661819cf4c1ba73e0a2adb9b",
   "coreSourceKey": "releases/researchhub/backend-demo-20261119-45651761fc8b/context.tar.gz",
   "coreSourceSha256": "45651761fc8b3513e884554c0ecc9c79249a5e7d21766f259c8ea04cad3d1745",
-  "coreDigest": "5ae81a684c60472a31a71bdfbde1f2b7b22f2ac7b5f7132ca278d51ded6f7222",
+  "coreDigest": "2826fd6ef0106a40e253584d5fb28d1f99abeed04752f5693869aaa845ec2d03",
   "tenantSlug": "rh-kb-local-b0e2af9d-tenant",
   "target": {
     "database": "researchhub",
@@ -69,5 +69,13 @@
     "sqlSha256": "76d43d4e2401d65e0e6d09f19f6fcc269b1945865ef61cb375447d28a1bda6c8",
     "before": "895dadbcc49134d4fde59ddaacedf242",
     "after": "063c4645c92a84fc68b240a12d49c4a8"
+  },
+  "pdfUploadCoreUpgrade": {
+    "sourceCoreDigest": "5ae81a684c60472a31a71bdfbde1f2b7b22f2ac7b5f7132ca278d51ded6f7222",
+    "targetCoreDigest": "2826fd6ef0106a40e253584d5fb28d1f99abeed04752f5693869aaa845ec2d03"
+  },
+  "pdfUploadCoreUpgradeGuards": {
+    "deploy/pdf-upload-core-upgrade.mjs": "c70c601c4835cce259bae150f9499840fc2aaf443b007124fbaf03968eb523cb",
+    "deploy/runtime-adaptations/pdf-upload-header.json": "06104eb40122200b2221aa4d214a9251355311496c1ee9a5d1f3953ed2642679"
   }
 }

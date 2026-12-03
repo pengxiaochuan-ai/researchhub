@@ -40,3 +40,8 @@ test('shutdown waits for actual child exit, escalating only a still-owned child'
   try{await stopOwnedChildren([child],100);assert.ok(child.exitCode!==null||child.signalCode!==null);assert.throws(()=>process.kill(child.pid,0));}
   finally{if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');}
 });
+
+test('existing local PDF range endpoint is bounded to original page numbers only',()=>{
+ for(const start of [1,8,1000])assert.equal(allowedFetchUrl('http://127.0.0.1:19503/extract/pdf-range?start='+start),true);
+ for(const url of ['http://127.0.0.1:19503/extract/pdf-range?start=0','http://127.0.0.1:19503/extract/pdf-range?start=1001','http://127.0.0.1:19503/extract/pdf-range?start=1&url=cloud','http://127.0.0.1:19503/extract/pdf-range?start=01','http://localhost:19503/extract/pdf-range?start=1','http://127.0.0.1:19503/extract/pdf-range?start=1#other'])assert.equal(allowedFetchUrl(url),false,url);
+});

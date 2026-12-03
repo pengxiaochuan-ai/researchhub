@@ -1,3 +1,7 @@
+## 2026-12-03 · PDF上传核心版本候选（生产未发布）
+
+当前本机核心为2826fd6ef0106a40e253584d5fb28d1f99abeed04752f5693869aaa845ec2d03，仅兼容最多16字节PDF前导ASCII空白并添加适配证明；生产仍用已批准5ae81a核心，待本轮发布确认。新增精确源/目标与源码hash门禁；既有private升级之后串接PDF升级，控制链携带证明，standard能力校验要求知识/资料/单篇依赖完整，仅放行5ae↔2826这一精确双向转换。原配置/业务权限、DB、私有核心来源、API3GiB、费用和原账本保持。不要跳过manifest验证或把compatibleHubCoreDigest当豁免。[验证与边界](../testing/pdf-upload-whitespace-2026-12-03.md)。
+
 ## 2026-12-02 · 当前Hub API内存预算3 GiB
 
 用户确认云主机8vCPU／16GiB。本次仅将researchhub-api的mem_limit调整为3g（3221225472字节），API及其OpenCode子进程共用该cgroup预算；对应两处Linux免费门禁的memory/memory-swap均3g。CPU仍0.75、PID256、tmpfs128MiB；parser/embed及历史768MiB反例不改。不是只调Node堆，也不创建云资源。

@@ -9,7 +9,8 @@ export function assertOwnProcess(state, observed) {
 }
 
 export function allowedFetchUrl(url) {
-  return ['http://127.0.0.1:19503/extract', 'http://127.0.0.1:19504/embed', 'http://127.0.0.1:19505/v1/execute'].includes(String(url));
+  const value=String(url);
+  return ['http://127.0.0.1:19503/extract', 'http://127.0.0.1:19504/embed', 'http://127.0.0.1:19505/v1/execute'].includes(value)||/^http:\/\/127\.0\.0\.1:19503\/extract\/pdf-range\?start=([1-9][0-9]{0,2}|1000)$/.test(value);
 }
 
 export async function stopOwnedChildren(children, graceMs = 5000) {

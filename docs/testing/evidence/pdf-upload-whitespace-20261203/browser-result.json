@@ -1,0 +1,107 @@
+{
+  "passed": true,
+  "uploadAccepted": true,
+  "queued": 1,
+  "kbId": "cmx72d65a0003lu9bzivowfkz",
+  "taskId": "cmx72d6cs0008lu9busxc9isk",
+  "status": "blocked",
+  "reason": "awaiting_explicit_user_save_decision",
+  "docCreated": false,
+  "confirmationUiVerified": true,
+  "decisionSubmitted": false,
+  "sourceSha256": "5b2d2257f228a8064fb7236c3cc2c582fc7a3f27c7d7e74ec78e3cdad96d350e",
+  "errors": [],
+  "network": [
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 401
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/admission",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/bases",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/renew",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/bases/cmx72d65a0003lu9bzivowfkz/tree",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/ai-status",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/knowledge",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx72d6mn000blu9buqbk74bi/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/knowledge/docs/import/status",
+      "status": 201
+    }
+  ],
+  "modelsCalled": false
+}

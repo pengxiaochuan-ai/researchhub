@@ -1,0 +1,24 @@
+{
+  "pageCount": 11,
+  "characters": 60399,
+  "pageMarkers": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+  ],
+  "title": "RESEARCH",
+  "extractor": "kb-doc-parser",
+  "usedOcr": true,
+  "hasReplacementCharacter": false,
+  "sourceSha256": "5b2d2257f228a8064fb7236c3cc2c582fc7a3f27c7d7e74ec78e3cdad96d350e",
+  "contentSha256": "9b5c05efe17a5eddfb4c5ef2b1d7548222c10f4529a6313423c15347b99e4766",
+  "modelCalls": 0
+}
