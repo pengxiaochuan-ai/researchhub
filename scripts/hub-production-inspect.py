@@ -1,80 +1,32 @@
-#!/usr/bin/env python3
-"""Bounded, read-only incident metadata through the existing Hub API container."""
-import json
-import re
-import subprocess
-
-NODE = r'''
-
-import{readResearchRuntimeConfig}from'./server/research-runtime/config.mjs';
-import{runtimeDependencies}from'./server/research-runtime/dependencies.mjs';
-import{bindRuntimeTransactions,withDeploymentTransaction}from'./server/database/transactions.mjs';
-import{storageSettings,createRuntimeStorage}from'./server/research-runtime/storage.mjs';
-import{createRuntimeArticle}from'./server/research-runtime/article-runtime.mjs';
-import{createPmcObjectReader}from'./server/research-runtime/pmc-storage.mjs';
-import{loadArticleEvidence}from'./server/hub-sources/article-evidence.mjs';
-const config=readResearchRuntimeConfig(process.env),tenant='rh-kb-local-b0e2af9d-tenant';let prisma;
-try{
- if(config.identity.database!=='researchhub'||config.identity.tenantId!==tenant)throw Error('INSPECT_TARGET_REJECTED');
- const{load,require}=runtimeDependencies(config.core);prisma=new(load('prisma/prisma.service','PrismaService'))();await prisma.app.$connect();await prisma.elevated.$connect();const env=bindRuntimeTransactions({prisma,expected:config.identity});
- const a=await withDeploymentTransaction(env,'direct',tx=>tx.account.findUnique({where:{id:tenant.replace(/-tenant$/,'-admin')},select:{id:true,role:true,isTenantAdmin:true,authVersion:true}}),{readOnly:true});
- const user={tenantId:tenant,accountId:a.id,role:a.role,isTenantAdmin:a.isTenantAdmin,authVersion:a.authVersion,studyGroupId:tenant.replace(/-tenant$/,'-group'),researchProjectId:tenant.replace(/-tenant$/,'-project')};
- const storage=createRuntimeStorage({load,require,settings:storageSettings(process.env)});await storage.onModuleInit();const readPmcAsset=createPmcObjectReader(storage,tenant),result={status:'hub-production-inspected',databaseWrites:0,modelCalls:0,workersStarted:0};
- for(const kind of['source','runtime'])try{
-  let pack;
-  if(kind==='source')pack=(await withDeploymentTransaction(env,'app',async tx=>{await tx.$executeRawUnsafe("SELECT set_config('app.tenant_id',$1,true),set_config('app.account_id',$2,true),set_config('app.auth_version',$3,true),set_config('app.study_group_id',$4,true),set_config('app.research_project_id',$5,true)",tenant,user.accountId,String(user.authVersion),user.studyGroupId,user.researchProjectId);return loadArticleEvidence({db:tx,tenantId:tenant,hubKey:'lingshu-xinyu',principal:user,recordId:'pmc-PMC13691533',readPmcAsset})},{readOnly:true})).pack;
-  else pack=(await createRuntimeArticle({config,prisma,load,services:{storage,pool:{},provider:{},billing:{},tools:{},grounding:{}},status:async()=>({enabled:true,quota:{canStart:true}}),readPmcAsset}).context(user,'pmc-PMC13691533')).evidence;
-  result[kind]={status:'current',binding:pack.binding,fragments:pack.fragments.length};
- }catch(e){result[kind]={status:'failed',code:/^[A-Za-z][A-Za-z0-9_:.-]{0,100}$/.test(e.code||e.message||'')?(e.code||e.message):e.name||'ARTICLE_READ_FAILED'};}
- console.log(JSON.stringify(result));
-}catch(e){console.log(JSON.stringify({status:'stopped',code:'INSPECT_ARTICLE_FAILED'}));process.exitCode=1;}finally{await prisma?.app?.$disconnect();await prisma?.elevated?.$disconnect();}
-
-'''
-
-
-def run(args, stdin=None):
-    result = subprocess.run(args, input=stdin, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, universal_newlines=True, timeout=100)
-    if result.returncode:
-        # Never echo stderr: database libraries may include connection details.
-        raise ValueError('INSPECT_COMMAND_FAILED')
-    return result.stdout.strip()
-
-
-def legacy_key_presence():
-    # Read only this already-authorized model field; do not source shell config.
-    try:
-        with open('/srv/aisci/ops/.env.prod', encoding='utf-8') as file:
-            matches = [line.partition('=')[2].strip().strip('"\'') for line in file
-                       if re.match(r'^(?:export\s+)?DEEPSEEK_API_KEY\s*=', line)]
-        return len(matches) == 1 and bool(matches[0])
-    except (IOError, OSError):
-        return False
-
-
+import json,pathlib,subprocess,hashlib,re,os
 def main():
-    ids = run(['docker', 'ps', '-q', '--filter', 'label=com.docker.compose.project=researchhub-backend',
-               '--filter', 'label=com.docker.compose.service=researchhub-api']).splitlines()
-    if len(ids) != 1 or not re.match(r'^[a-f0-9]{12,64}$', ids[0]):
-        raise ValueError('INSPECT_HUB_CONTAINER_REQUIRED')
-    before = run(['docker', 'ps', '--format', '{{.ID}} {{.Image}} {{.Status}}'])
-    raw = run(['docker', 'exec', '-i', ids[0], 'node', '--input-type=module', '-'], NODE)
-    value = json.loads(raw.splitlines()[-1])
-    if value.get('status') != 'hub-production-inspected':
-        raise ValueError('INSPECT_DATABASE_READ_FAILED')
-    # Only identity/image/state, not uptime text, are relevant for a read-only probe.
-    after_ids = run(['docker', 'ps', '--format', '{{.ID}} {{.Image}}'])
-    if [' '.join(line.split()[:2]) for line in before.splitlines()] != after_ids.splitlines():
-        raise ValueError('INSPECT_CONTAINER_IDENTITY_CHANGED')
-    value['legacyDeepSeekKeyPresent'] = legacy_key_presence()
-    value['containerIdentitiesUnchanged'] = True
-    print(json.dumps(value, sort_keys=True))
-
-
-if __name__ == '__main__':
-    try:
-        main()
-    except Exception as error:
-        code = str(error) if re.match(r'^INSPECT_[A-Z_]+$', str(error)) else 'INSPECT_FAILED'
-        print(json.dumps({'status': 'stopped', 'code': code, 'automaticRetry': False}))
-        raise SystemExit(1)
+ import oss2
+ path=pathlib.Path('/srv/researchhub/ops/.env.release')
+ if path.is_symlink() or not path.is_file() or path.stat().st_size>65536:raise ValueError('BASELINE_CONFIG_REJECTED')
+ values={}
+ for line in path.read_text().splitlines():
+  key,sep,value=line.partition('=')
+  if sep and key in ['S3_ACCESS_KEY','S3_SECRET_KEY','S3_ENDPOINT','S3_BUCKET']:values[key]=value
+ if len(values)!=4:raise ValueError('BASELINE_KEYS_UNAVAILABLE')
+ store=oss2.Bucket(oss2.Auth(values['S3_ACCESS_KEY'],values['S3_SECRET_KEY']),values['S3_ENDPOINT'],values['S3_BUCKET'],connect_timeout=10)
+ current=json.loads(store.get_object('releases/researchhub/current-release.json').read())
+ tag=current.get('tag','');sha=current.get('manifestSha256','')
+ if not re.fullmatch('hub-runtime-[a-f0-9]{8}-[0-9]+',tag) or not re.fullmatch('[a-f0-9]{64}',sha):raise ValueError('BASELINE_POINTER_REJECTED')
+ raw=store.get_object('releases/researchhub/'+tag+'/runtime-release.json').read()
+ if len(raw)>262144 or hashlib.sha256(raw).hexdigest()!=sha:raise ValueError('BASELINE_DIGEST_REJECTED')
+ manifest=json.loads(raw)
+ def run(args):return subprocess.check_output(args,stderr=subprocess.DEVNULL,timeout=20).decode()
+ ids=run(['docker','ps','-q','--filter','label=com.docker.compose.project=researchhub-backend','--filter','label=com.docker.compose.service=researchhub-api']).split()
+ if len(ids)!=1:raise ValueError('BASELINE_OWNED_API_REQUIRED')
+ x=json.loads(run(['docker','inspect',ids[0]]))[0];labels=x['Config'].get('Labels') or {}
+ if labels.get('com.docker.compose.project')!='researchhub-backend' or labels.get('com.docker.compose.service')!='researchhub-api':raise ValueError('BASELINE_OWNER_REJECTED')
+ own=json.loads(run(['docker','exec',ids[0],'node','-e',"const fs=require('node:fs');const r=JSON.parse(fs.readFileSync('/opt/researchhub/release.json','utf8'));const counters={};for(const p of ['/sys/fs/cgroup/memory.events','/sys/fs/cgroup/memory/memory.oom_control','/sys/fs/cgroup/memory/memory.max_usage_in_bytes'])try{counters[p.split('/').pop()]=fs.readFileSync(p,'utf8').trim()}catch{};console.log(JSON.stringify({sourceGit:r.sourceGit,coreDigest:r.coreDigest,counters}));"]))
+ memory={}
+ for line in pathlib.Path('/proc/meminfo').read_text().splitlines():
+  key,_,value=line.partition(':')
+  if key in ['MemTotal','MemAvailable']:memory[key+'KB']=int(value.split()[0])
+ chat=json.loads(subprocess.run(['docker','exec','-i',ids[0],'node','--input-type=module','-'],input="\nimport {readResearchRuntimeConfig} from './server/research-runtime/config.mjs';\nimport {runtimeDependencies} from './server/research-runtime/dependencies.mjs';\nimport {bindRuntimeTransactions,withDeploymentTransaction} from './server/database/transactions.mjs';\nconst c=readResearchRuntimeConfig(process.env);let p;\ntry{\n if(c.identity.database!=='researchhub'||c.scope.defaultTenantId!=='rh-kb-local-b0e2af9d-tenant')throw Error('TARGET');\n const {load}=runtimeDependencies(c.core);p=new(load('prisma/prisma.service','PrismaService'))();await p.app.$connect();await p.elevated.$connect();const env=bindRuntimeTransactions({prisma:p,expected:c.identity});\n const result=await withDeploymentTransaction(env,'direct',async tx=>{\n  const tenantId=c.scope.defaultTenantId,agentId=tenantId+'-kb-research',sessionId='cmx7ghmiq0007o607snjro0s8';\n  const active=await tx.agentConfig.findFirst({where:{tenantId,agentId,active:true,archivedAt:null},orderBy:{version:'desc'},select:{version:true,model:true}});if(!active)throw Error('CONFIG');\n  const route=await load('common/model-route-resolver','resolveConfiguredDeepSeekModelRoute')(tx,tenantId,active.model);\n  const session=await tx.session.findFirst({where:{id:sessionId,tenantId,accountId:tenantId.replace(/-tenant$/,'-admin'),deletedAt:null},select:{id:true,accountId:true,studyGroupId:true,researchProjectId:true,contextKey:true}});if(!session)throw Error('SESSION');\n  const jobs=await tx.knowledgeChatJob.findMany({where:{tenantId,sessionId,accountId:session.accountId},orderBy:{createdAt:'asc'},take:5,select:{id:true,status:true,createdAt:true,assistantMessageId:true,errorCode:true,payload:true}});\n  return{configurationVersion:active.version,provider:route.provider,model:route.model,maxTokens:route.maxTokens,fallbackCount:route.fallbacks?.length??0,secretPresent:Boolean(process.env[route.secretRef||'DEEPSEEK_API_KEY']),session,jobs:jobs.map(({payload,...j})=>({...j,maxCostMicroCny:payload?.hubModelBudget?.maxCostMicroCny??null}))};\n },{readOnly:true});\n result.executionProfile=c.executionProfile;result.modelEnabled=process.env.HUB_PAID_AI_ENABLED==='true';result.modelCalls=0;result.writes=0;console.log(JSON.stringify(result));\n}catch{console.error('HUB_CHAT_ROUTE_READ_FAILED');process.exitCode=1;}finally{await p?.app?.$disconnect();await p?.elevated?.$disconnect();}\n",stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,universal_newlines=True,timeout=45,check=True).stdout)
+ print(json.dumps({'chat':chat,'schema':'hub-chat-opencode-readonly.v1','host':{'logicalCpus':os.cpu_count(),**memory},'tag':tag,'manifestSha256':sha,'releaseGit':manifest.get('releaseGit'),'components':manifest.get('components'),'ownedApi':own,'memoryLimit':x['HostConfig'].get('Memory'),'mainProcessOOMKilled':x['State'].get('OOMKilled'),'restartCount':x.get('RestartCount'),'writes':0,'modelCalls':0,'credentialsPrinted':False}))
+if __name__=='__main__':
+ try:main()
+ except Exception as e:print(json.dumps({'status':'stopped','kind':type(e).__name__,'httpStatus':getattr(e,'status',None),'writes':0,'modelCalls':0}));raise SystemExit(1)
