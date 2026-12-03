@@ -49,12 +49,12 @@ def extract_context(archive,target):
     with source.extractfile(m) as src,dest.open('xb') as out:shutil.copyfileobj(src,out)
     dest.chmod(0o600)
 
-def bucket(name=None):
+def bucket(name=None,*,connect_timeout=15):
  import oss2
  endpoint=os.environ['OSS_ENDPOINT'].strip().replace('https://','').replace('http://','').rstrip('/').replace('-internal.aliyuncs.com','.aliyuncs.com')
  need(re.fullmatch(r'oss-[a-z0-9-]+\.aliyuncs\.com',endpoint),'HUB_OSS_ENDPOINT_REJECTED')
  name=name or os.environ['OSS_BUCKET'];need(re.fullmatch(r'[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]',name),'HUB_OSS_BUCKET_REJECTED')
- return oss2.Bucket(oss2.Auth(os.environ['OSS_ACCESS_KEY'],os.environ['OSS_SECRET_KEY']),'https://'+endpoint,name,connect_timeout=15)
+ return oss2.Bucket(oss2.Auth(os.environ['OSS_ACCESS_KEY'],os.environ['OSS_SECRET_KEY']),'https://'+endpoint,name,connect_timeout=connect_timeout)
 
 def fetch(args):
  source_key(args.key);target=pathlib.Path(args.target);archive=target.with_suffix('.tar.gz');need(not archive.exists(),'HUB_DOWNLOAD_ALREADY_EXISTS')
@@ -90,11 +90,11 @@ def collect(args):
 
 def upload(args):
  import oss2
- need(re.fullmatch(r'hub-runtime-[a-f0-9]{8}-[0-9]+',args.tag),'HUB_RELEASE_TAG_REJECTED');store=bucket();directory=pathlib.Path(args.directory)
- names=['researchhub.tar.gz','backend-image.tar.gz','ARTIFACTS.sha256','TAG.txt','docker-compose.ecs.yml','cloud-assistant-bootstrap.sh','ecs-release.sh','oss-release-transfer.py','SHA256SUMS','runtime-release.json','backend-compose.yml']
+ need(re.fullmatch(r'hub-runtime-[a-f0-9]{8}-[0-9]+',args.tag),'HUB_RELEASE_TAG_REJECTED');store=bucket(connect_timeout=120);directory=pathlib.Path(args.directory)
+ names=['researchhub.tar.gz','backend-image.tar.gz','ARTIFACTS.sha256','TAG.txt','docker-compose.ecs.yml','cloud-assistant-bootstrap.sh','ecs-release.sh','oss-release-transfer.py','SHA256SUMS','backend-compose.yml','runtime-release.json']
  for name in names:
   p=directory/name;need(p.is_file() and not p.is_symlink(),'HUB_RELEASE_FILE_REJECTED')
-  oss2.resumable_upload(store,'releases/researchhub/'+args.tag+'/'+name,str(p),headers={'x-oss-object-acl':'private'},multipart_threshold=50*1024*1024,part_size=16*1024*1024,num_threads=4)
+  oss2.resumable_upload(store,'releases/researchhub/'+args.tag+'/'+name,str(p),headers={'x-oss-object-acl':'private'},multipart_threshold=8*1024*1024,part_size=4*1024*1024,num_threads=2)
  print(json.dumps({'uploaded':len(names),'tag':args.tag,'privateAcl':True,'manifestSha256':file_info(directory/'runtime-release.json')['sha256']}))
 
 def main():
