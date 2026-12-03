@@ -1,0 +1,28 @@
+{
+  "passed": true,
+  "implementationGit": "0dd99a6a9cde37ab26dcd09d814ee5b83e25c9f0",
+  "publishedGit": "1f7c4b42a3b262b64ffdc3108fb2409cd3c86b1c",
+  "jobId": "cmx7sht5s0003p807js2q4ce6",
+  "newTasks": 1,
+  "providerCalls": 1,
+  "runtime": "hub-opencode",
+  "version": "2.4.3",
+  "completionMode": "persisted-final",
+  "usage": {
+    "promptTokens": 2373,
+    "completionTokens": 955,
+    "totalTokens": 3328,
+    "callCount": 1,
+    "usedMock": false
+  },
+  "reservationStatus": "settled",
+  "authorizedMaxMicroCny": 500000,
+  "preDispatchUpperMicroCny": 235044,
+  "knownUsagePeakUpperMicroCny": 47142,
+  "sourceReads": 6,
+  "oldFailurePreserved": true,
+  "professionalScope": "traceable_initial_literature_summary",
+  "fullResearchDesignAcceptance": false,
+  "userAcceptance": "pending",
+  "modelBudgetExhaustedForThisRun": true
+}

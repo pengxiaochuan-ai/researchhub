@@ -1,0 +1,66 @@
+{
+  "chat": {
+    "configurationVersion": 2,
+    "provider": "deepseek",
+    "model": "deepseek-v4-pro",
+    "maxTokens": 1536,
+    "fallbackCount": 0,
+    "secretPresent": true,
+    "session": {
+      "id": "cmx7ghmiq0007o607snjro0s8",
+      "accountId": "rh-kb-local-b0e2af9d-admin",
+      "studyGroupId": "rh-kb-local-b0e2af9d-group",
+      "researchProjectId": "rh-kb-local-b0e2af9d-project",
+      "contextKey": "hub:lingshu-xinyu:conversation:0b4a2b34-05a0-4a14-8f51-b34a8e016870"
+    },
+    "jobs": [
+      {
+        "id": "cmx7ghmqa000co6078ohtx7w3",
+        "status": "failed",
+        "createdAt": "2026-12-03T11:13:06.899Z",
+        "assistantMessageId": null,
+        "errorCode": "KNOWLEDGE_CHAT_FAILED",
+        "maxCostMicroCny": null
+      }
+    ],
+    "executionProfile": "standard",
+    "modelEnabled": true,
+    "modelCalls": 0,
+    "writes": 0
+  },
+  "schema": "hub-chat-opencode-readonly.v1",
+  "host": {
+    "logicalCpus": 8,
+    "MemTotalKB": 15562640,
+    "MemAvailableKB": 13650560
+  },
+  "tag": "hub-runtime-1f7c4b42-47151929235001",
+  "manifestSha256": "0c8f2f8923b9fcebf947262cf008967dd671a3af01255702dd8bbe2dde3572ff",
+  "releaseGit": "1f7c4b42a3b262b64ffdc3108fb2409cd3c86b1c",
+  "components": {
+    "frontend": {
+      "sourceGit": "fa84af6955e65c7827e71f2abb82d1bdc8644937",
+      "built": false,
+      "reusedFrom": "hub-runtime-fa84af69-47126991519001"
+    },
+    "backend": {
+      "sourceGit": "1f7c4b42a3b262b64ffdc3108fb2409cd3c86b1c",
+      "built": true,
+      "reusedFrom": null
+    }
+  },
+  "ownedApi": {
+    "sourceGit": "1f7c4b42a3b262b64ffdc3108fb2409cd3c86b1c",
+    "coreDigest": "2826fd6ef0106a40e253584d5fb28d1f99abeed04752f5693869aaa845ec2d03",
+    "counters": {
+      "memory.oom_control": "oom_kill_disable 0\nunder_oom 0\noom_kill 0",
+      "memory.max_usage_in_bytes": "641003520"
+    }
+  },
+  "memoryLimit": 3221225472,
+  "mainProcessOOMKilled": false,
+  "restartCount": 0,
+  "writes": 0,
+  "modelCalls": 0,
+  "credentialsPrinted": false
+}

@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "at": "2026-12-03T14:17:46.965Z",
+  "database": "wp01_test_full_baseline",
+  "committedWrites": 0,
+  "modelCalls": 0,
+  "rolledBackSessionCount": 0,
+  "checks": [
+    "native_enqueue_budget_sealed_atomic_idempotent_no_replay_increase",
+    "real_durable_attempt_prevents_second_dispatch_after_reclaim"
+  ]
+}

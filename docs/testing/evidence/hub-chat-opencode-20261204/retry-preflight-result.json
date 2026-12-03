@@ -1,0 +1,66 @@
+{
+  "chat": {
+    "configurationVersion": 2,
+    "provider": "deepseek",
+    "model": "deepseek-v4-pro",
+    "maxTokens": 1536,
+    "fallbackCount": 0,
+    "secretPresent": true,
+    "session": {
+      "id": "cmx7ghmiq0007o607snjro0s8",
+      "accountId": "rh-kb-local-b0e2af9d-admin",
+      "studyGroupId": "rh-kb-local-b0e2af9d-group",
+      "researchProjectId": "rh-kb-local-b0e2af9d-project",
+      "contextKey": "hub:lingshu-xinyu:conversation:0b4a2b34-05a0-4a14-8f51-b34a8e016870"
+    },
+    "jobs": [
+      {
+        "id": "cmx7ghmqa000co6078ohtx7w3",
+        "status": "failed",
+        "createdAt": "2026-12-03T11:13:06.899Z",
+        "assistantMessageId": null,
+        "errorCode": "KNOWLEDGE_CHAT_FAILED",
+        "maxCostMicroCny": null
+      }
+    ],
+    "executionProfile": "standard",
+    "modelEnabled": true,
+    "modelCalls": 0,
+    "writes": 0
+  },
+  "schema": "hub-chat-opencode-readonly.v1",
+  "host": {
+    "logicalCpus": 8,
+    "MemTotalKB": 15562640,
+    "MemAvailableKB": 13686152
+  },
+  "tag": "hub-runtime-fa84af69-47126991519001",
+  "manifestSha256": "a32af1247be47d542635314d59a2a4b79fcd3c920cfec41587161606b5a4a210",
+  "releaseGit": "fa84af6955e65c7827e71f2abb82d1bdc8644937",
+  "components": {
+    "frontend": {
+      "sourceGit": "fa84af6955e65c7827e71f2abb82d1bdc8644937",
+      "built": true,
+      "reusedFrom": null
+    },
+    "backend": {
+      "sourceGit": "fa84af6955e65c7827e71f2abb82d1bdc8644937",
+      "built": true,
+      "reusedFrom": null
+    }
+  },
+  "ownedApi": {
+    "sourceGit": "fa84af6955e65c7827e71f2abb82d1bdc8644937",
+    "coreDigest": "2826fd6ef0106a40e253584d5fb28d1f99abeed04752f5693869aaa845ec2d03",
+    "counters": {
+      "memory.oom_control": "oom_kill_disable 0\nunder_oom 0\noom_kill 0",
+      "memory.max_usage_in_bytes": "624648192"
+    }
+  },
+  "memoryLimit": 3221225472,
+  "mainProcessOOMKilled": false,
+  "restartCount": 0,
+  "writes": 0,
+  "modelCalls": 0,
+  "credentialsPrinted": false
+}

@@ -1,5 +1,9 @@
 # Hub研究设计自然问句 · 生产发布与验收边界 · 2026-12-03
 
+## 2026-12-04 · 后续运行链已获批完成指定真实请求
+
+普通Hub现已复用OpenCode2.4.3 persisted-final。原会话新job `cmx7sht5s0003p807js2q4ce6` completed，1次Provider调用，6条当前来源回看及原生3328Token结算通过，最高价用量上界0.047142元；原失败保留。实现0dd／实际发布1f7运行代码相同，原前端复用。[准确结果、费用与专业限制](hub-chat-opencode-2026-12-03.md)。下方暂停／未完成为当时历史，不代表后续仍未接入；全部Skill／完整研究设计建议仍未代签验收。
+
 ## 最终状态：检索已生产启用；付费回答／OpenCode验收暂停
 
 准确候选`6d1e29ebc354b3996bf1eb0ca1a6218f28e9bd9c`已完成成对apply、公开浏览器、finalize及整次success。正式pair `hub-runtime-6d1e29eb-47104216940001`，最终manifest `69d043c5fb46fecad202ed04b4f7d04dab5a3a10eb06b399354aefb6ecc93c1b`。实际API源码6d1e29e、核心2826fd，前端复用064b1e87，API3GiB/OOM0/重启0保持。`databaseChanged=false`，没有迁移、角色／权限／配额／邮件或页面改动。旧服务未操作。

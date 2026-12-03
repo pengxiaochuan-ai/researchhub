@@ -1,0 +1,398 @@
+{
+  "passed": true,
+  "at": "2026-12-03T16:49:37.544Z",
+  "jobId": "cmx7sht5s0003p807js2q4ce6",
+  "assistantMessageId": "cmx7siaqy000ap807mkizicgv",
+  "newTasks": 1,
+  "pagePosts": 1,
+  "providerCalls": 1,
+  "maxCostMicroCny": 500000,
+  "costUpperMicroCny": 235044,
+  "openCode": {
+    "runtime": "hub-opencode",
+    "version": "2.4.3",
+    "sessionId": "ses_dc3308e1bffeB7uiNWbVXh7k8L",
+    "promptHash": "b00bc30ae35f429048881f38d155742cb87684a7bc763abfbd94a654e21926e7",
+    "responseHash": "428354430a5d25c83061407f6a1c419b0ccc47990ae9b95fd531edfbd2a59f95",
+    "providerCalls": 1,
+    "completionMode": "persisted-final"
+  },
+  "input": {
+    "model": "deepseek-v4-pro",
+    "schema": "hub-model-input.v1",
+    "provider": "deepseek",
+    "inputHash": "02533585314acbb1c14b50223d325f4b1412a17b19d6174ec75a3ade2f0c1677",
+    "inputBytes": 8706,
+    "pricePolicy": "deepseek-v4-pro-cny-20261203",
+    "maxCostMicroCny": 500000,
+    "maxOutputTokens": 1536,
+    "priceValidUntil": "2026-12-04T13:00:00.000Z",
+    "costUpperMicroCny": 235044,
+    "promptTokensUpper": 21508
+  },
+  "sourceCount": 6,
+  "sourceReads": [
+    {
+      "index": 1,
+      "status": 200,
+      "title": "补肾健脑针刺疗法联合舍曲林治疗老年抑郁症的效果：一项随机对照试验",
+      "sourceId": "rhsr-3a7a536e2fe5c2a4af0216d1def196e70abe2c0c"
+    },
+    {
+      "index": 2,
+      "status": 200,
+      "title": "基于《金匮要略》探讨针灸辨治百合病思路与方法",
+      "sourceId": "rhsr-3f073a7c2c70d0c17d28ca80a9c26c064d7530e1"
+    },
+    {
+      "index": 3,
+      "status": 200,
+      "title": "李瑞教授针灸治疗情志病学术思想及临床应用",
+      "sourceId": "rhsr-5e2c23af01f9069fa442476737278a78cf8c216d"
+    },
+    {
+      "index": 4,
+      "status": 200,
+      "title": "方剑乔从心论治抑郁症经验探析",
+      "sourceId": "rhsr-6a0a7318f560b6359cc12de5545f29fc7077ef9f"
+    },
+    {
+      "index": 5,
+      "status": 200,
+      "title": "针刺五脏俞加膈俞治疗抑郁症作用机制探讨",
+      "sourceId": "rhsr-7ad60c5f3cfc19ca7eaed88c1c624fd70c3d67b9"
+    },
+    {
+      "index": 6,
+      "status": 200,
+      "title": "推拿联合针刺治疗情志病的研究进展",
+      "sourceId": "rhsr-ab34f26e0d76ab397fb95c21112c5ba86e1f7526"
+    }
+  ],
+  "oldFailurePreserved": true,
+  "answerProfessionalReview": "pending",
+  "errors": [],
+  "blocked": [],
+  "network": [
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/ai-status",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/materials",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/hub-source/history",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/commands",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/renew",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/commands",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/commands",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/commands",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/commands",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/commands",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/commands",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/commands",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/commands",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/commands",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/commands",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/commands",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/commands",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/commands",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/commands",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/ai-status",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/ai-status",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/materials",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/hub-source/history",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/commands",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/hub-sources/member/publications/rhsr-3a7a536e2fe5c2a4af0216d1def196e70abe2c0c",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/ai-status",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/knowledge/ai-status",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/materials",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/hub-source/history",
+      "status": 200
+    }
+  ]
+}
