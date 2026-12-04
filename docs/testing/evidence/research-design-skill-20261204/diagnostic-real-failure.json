@@ -1,0 +1,30 @@
+{
+  "at": "2026-12-04T03:13:03.826Z",
+  "jobId": "cmx8ernc20009lugs0rpthris",
+  "sessionId": "cmx8dswqy000plu77izguplz0",
+  "status": "failed",
+  "errorCode": "KNOWLEDGE_CHAT_FAILED",
+  "errorMessage": "HUB_DESIGN_OUTPUT_INVALID:quantity:options.2.controls:a69a9f40021fbc83b796b53105522982bef3c6bcef54d60b539651bbae281cc1",
+  "assistantMessageId": null,
+  "knownUsage": {
+    "totalTokens": 5097,
+    "promptTokens": 4130,
+    "completionTokens": 967
+  },
+  "costUpperMicroCny": 63279,
+  "cumulativeCostUpperMicroCny": 123534,
+  "cumulativeTokens": 10082,
+  "actualRequests": 2,
+  "limitsExhausted": true,
+  "reservations": [
+    {
+      "id": "cmx8ernz1000clugszr94re0y",
+      "status": "settled",
+      "reservedTokens": "40728",
+      "actualTokens": "5097",
+      "usedMock": false,
+      "settledAt": "2026-12-04T03:13:02.550Z"
+    }
+  ],
+  "rawResponseRetained": false
+}

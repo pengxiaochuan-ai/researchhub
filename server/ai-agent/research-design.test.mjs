@@ -44,3 +44,29 @@ test('native eight-call reservation units cover the single bound request without
  const messages=[{role:'system',content:'方法'.repeat(2000)},{role:'user',content:'合成问题'}],maxTokens=1536,upper=2*Buffer.byteLength(JSON.stringify(messages))+4096+maxTokens;
  const perCall=designReservationMaxTokens(messages,maxTokens);assert(perCall*8>=upper);assert(perCall*8<upper+8);assert.throws(()=>designReservationMaxTokens(messages,NaN));
 });
+
+test('output rejection retains only bounded reason, field path and exact output digest',()=>{
+ const cases=[
+  {raw:'not JSON private-payload',reason:'json',path:'root'},
+  {value:{...output(),extra:'private-payload'},reason:'schema',path:'root'},
+  {change:v=>v.options[0].fit='样本量一百例',reason:'quantity',path:'options.0.fit'},
+  {change:v=>v.options[0].methodIds=['M99'],reason:'method',path:'options.0.methodIds'},
+  {change:v=>v.examples=[{index:1,designId:'randomized'}],reason:'schema',path:'root'},
+  {change:v=>v.options[0].fit='https://private.example/sensitive',reason:'format',path:'options.0.fit'},
+  {change:v=>v.options[0].fit='证明疗效有效',reason:'assertion',path:'options.0.fit'},
+ ];
+ for(const c of cases){const v=c.value??output();c.change?.(v);const raw=c.raw??JSON.stringify(v);assert.throws(()=>acceptDesignOutput(raw,[]),e=>{assert.equal(e.code,'HUB_DESIGN_OUTPUT_INVALID');assert.equal(e.message,'HUB_DESIGN_OUTPUT_INVALID:'+c.reason+':'+c.path+':'+createHash('sha256').update(raw).digest('hex'));assert(!e.message.includes('private'));assert(e.message.length<180);return true;});}
+});
+test('source diagnostic never renders an unsupported inferred classification',()=>{
+ const v=output();v.examples=[{index:1,designId:'randomized'}];assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[{index:1,cues:[]}]),e=>{assert.equal(e.code,'HUB_DESIGN_OUTPUT_INVALID');assert.match(e.message,/^HUB_DESIGN_OUTPUT_INVALID:source:examples.0:/);return true;});
+});
+test('non-numerical methodology idioms do not become person counts, scores or class counts',()=>{
+ for(const text of ['对照应来自同一人群。','应统一分类标准。','应统一分配流程。']){
+  const v=output();v.options[0].controls=text;
+  assert(acceptDesignOutput(JSON.stringify(v),[]).text.includes(text));
+ }
+ for(const text of ['同一人群纳入一百例。','统一分类后的正确率为90%。','统一分配一百名患者。','同一人群评分降低两分。','应比较两组干预。','应进行一次测量。']){
+  const v=output();v.options[0].controls=text;
+  assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[]),/HUB_DESIGN_OUTPUT_INVALID:quantity:options.0.controls:/);
+ }
+});

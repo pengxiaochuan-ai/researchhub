@@ -1,0 +1,22 @@
+{
+  "at": "2026-12-04T03:22:10.075Z",
+  "targetedTests": {
+    "passed": 60,
+    "failed": 0,
+    "log": "private idiom-green.log"
+  },
+  "independentReview": {
+    "agent": "article_skill_design",
+    "specialtyTestsPassed": 14,
+    "blockingFindings": 0,
+    "scope": "three exact non-numerical idioms; not actual failed text replay"
+  },
+  "build": {
+    "passed": true,
+    "existingChunkWarnings": true
+  },
+  "realAnswerAcceptance": false,
+  "realRequests": 2,
+  "cumulativeCostUpperMicroCny": 123534,
+  "sourceDigest": "b7af9fe2dfbd9a5366d5e86ca59b68c2801f0d2da00f862551016b1c630ad527"
+}

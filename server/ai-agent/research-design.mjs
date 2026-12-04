@@ -37,10 +37,15 @@ export function designReservationMaxTokens(messages,maxTokens){
  return Math.max(maxTokens,Math.ceil((2*Buffer.byteLength(JSON.stringify(messages))+4096+maxTokens)/8));
 }
 const esc=s=>String(s).replace(/([\\`*_{}\[\]()#+!|<>])/g,'\\$1');
-function qualitative(value){
- if(typeof value!=='string'||!value.trim()||value.length>700||/[<>\[\]]|https?:|www\.|\b(?:M|S)\d+\b/i.test(value)||classifyArticleNumbers(value,{fragments:[]},{policy:'qualitative-v5'}).unverified
-  ||/(?:本研究|该研究|此研究).{0,12}(?:低风险|高风险|低偏倚|高偏倚)|(?:偏倚风险|质量评分).{0,8}(?:为|是|属于).{0,3}(?:低|高|\d)/.test(value)
-  ||/(?:证实|证明).{0,12}(?:有效|优效|疗效)|领域.{0,12}(?:最常见|最多|占比|首次|唯一)|(?:原文|原研究).{0,8}(?:未做|没有|未实施|未进行)/.test(value))fail('HUB_DESIGN_OUTPUT_INVALID');
+function qualitative(value,path,reject){
+ if(typeof value!=='string'||!value.trim()||value.length>700)reject('field',path);
+ if(/[<>\[\]]|https?:|www\.|\b(?:M|S)\d+\b/i.test(value))reject('format',path);
+ // These fixed idioms contain no quantity. Preserve the displayed text and
+ // retain the guard on every remaining character, including any adjacent count.
+ const quantityText=value.replace(/同一人群/gu,'相同人群').replace(/统一分类/gu,'一致分类').replace(/统一分配/gu,'一致分配');
+ if(classifyArticleNumbers(quantityText,{fragments:[]},{policy:'qualitative-v5'}).unverified)reject('quantity',path);
+ if(/(?:本研究|该研究|此研究).{0,12}(?:低风险|高风险|低偏倚|高偏倚)|(?:偏倚风险|质量评分).{0,8}(?:为|是|属于).{0,3}(?:低|高|\d)/.test(value)
+  ||/(?:证实|证明).{0,12}(?:有效|优效|疗效)|领域.{0,12}(?:最常见|最多|占比|首次|唯一)|(?:原文|原研究).{0,8}(?:未做|没有|未实施|未进行)/.test(value))reject('assertion',path);
  return value.trim();
 }
 export function designExamples(sources,texts){
@@ -67,21 +72,26 @@ export const DESIGN_INSTRUCTION=`你是岐研研究设计咨询助手，装配do
 方法规则只解释一般方法，不证明疾病疗效。随机序列≠隐藏≠盲法；选段未报告只写“本次选段不足以核对”，不能断言原研究未做。报告规范不是质量评分。PICO、资源或伦理条件不足时给条件性建议并列待补项，不默认臆造。
 输出仅JSON，所有文字简洁中文、纯定性，不写数字、引用编号、URL、效应值或样本量。系统渲染来源。schema:{"summary":"结论与条件","options":[{"designId":"designFamilies中实际ID","fit":"适用问题及前提","bias":"主要偏倚","controls":"可核对的控制措施","limits":"剩余限制与替代取舍","methodIds":["实际方法ID"]}],"examples":[{"index":实际临床来源index,"designId":"该来源cues中ID或unknown"}],"missing":["必要待补信息"]}。options至少一项且不重复，最多五项，每项必须引用其designFamilies.methods中的方法，可额外引用M2讨论试验结构；若使用其他方法不得替代所需方法。examples可空；只能从所给来源选择，原文事实由系统原样引用。无匹配例证仅说明方法，不补造临床例证。summary/fit/bias/controls/limits/missing不得陈述具体论文或疾病疗效、领域频率或臆造注册库核验结果。`;
 export function acceptDesignOutput(raw,examples){
- let v;try{v=JSON.parse(raw);}catch{fail('HUB_DESIGN_OUTPUT_INVALID');}
- if(!v||Object.keys(v).some(k=>!['summary','options','examples','missing'].includes(k))||!Array.isArray(v.options)||!v.options.length||v.options.length>5||!Array.isArray(v.examples)||v.examples.length>examples.length||!Array.isArray(v.missing)||v.missing.length>8)fail('HUB_DESIGN_OUTPUT_INVALID');
- const summary=qualitative(v.summary),seen=new Set(),methodIds=new Set();
- const options=v.options.map(o=>{
-  const d=designFamilies[o?.designId];
-  if(!d||seen.has(o.designId)||Object.keys(o).some(k=>!['designId','fit','bias','controls','limits','methodIds'].includes(k))||!Array.isArray(o.methodIds)||!o.methodIds.length||new Set(o.methodIds).size!==o.methodIds.length||o.methodIds.some(id=>!designMethods.some(m=>m.id===id))||!d.methods.every(id=>o.methodIds.includes(id)))fail('HUB_DESIGN_OUTPUT_INVALID');
+ // Fixed enums and bounded paths only: native failure records must never retain
+ // rejected prose, arbitrary model keys or source content. Hash the exact wire text.
+ const outputHash=createHash('sha256').update(typeof raw==='string'?raw:'').digest('hex');
+ const reject=(reason,path)=>{throw Object.assign(Error('HUB_DESIGN_OUTPUT_INVALID:'+reason+':'+path+':'+outputHash),{code:'HUB_DESIGN_OUTPUT_INVALID',status:409});};
+ let v;try{if(typeof raw!=='string')reject('json','root');v=JSON.parse(raw);}catch{reject('json','root');}
+ if(!v||Array.isArray(v)||Object.keys(v).some(k=>!['summary','options','examples','missing'].includes(k))||!Array.isArray(v.options)||!v.options.length||v.options.length>5||!Array.isArray(v.examples)||v.examples.length>examples.length||!Array.isArray(v.missing)||v.missing.length>8)reject('schema','root');
+ const summary=qualitative(v.summary,'summary',reject),seen=new Set(),methodIds=new Set();
+ const options=v.options.map((o,i)=>{
+  const path='options.'+i,d=Object.hasOwn(designFamilies,o?.designId)?designFamilies[o.designId]:null;
+  if(!d||seen.has(o.designId)||Object.keys(o).some(k=>!['designId','fit','bias','controls','limits','methodIds'].includes(k)))reject('schema',path);
+  if(!Array.isArray(o.methodIds)||!o.methodIds.length||new Set(o.methodIds).size!==o.methodIds.length||o.methodIds.some(id=>!designMethods.some(m=>m.id===id))||!d.methods.every(id=>o.methodIds.includes(id)))reject('method',path+'.methodIds');
   seen.add(o.designId);o.methodIds.forEach(id=>methodIds.add(id));
-  return{designId:o.designId,...Object.fromEntries(['fit','bias','controls','limits'].map(k=>[k,qualitative(o[k])])),methodIds:o.methodIds};
+  return{designId:o.designId,...Object.fromEntries(['fit','bias','controls','limits'].map(k=>[k,qualitative(o[k],path+'.'+k,reject)])),methodIds:o.methodIds};
  });
- const used=new Set(),selected=v.examples.map(e=>{
+ const used=new Set(),selected=v.examples.map((e,i)=>{
   const s=examples.find(s=>s.index===e?.index);
-  if(!s||used.has(s.index)||Object.keys(e).some(k=>!['index','designId'].includes(k))||!(e.designId==='unknown'||s.cues.includes(e.designId)))fail('HUB_DESIGN_OUTPUT_INVALID');
+  if(!s||used.has(s.index)||Object.keys(e).some(k=>!['index','designId'].includes(k))||!(e.designId==='unknown'||s.cues.includes(e.designId)))reject('source','examples.'+i);
   used.add(s.index);return{index:s.index,designId:e.designId};
  });
- const missing=v.missing.map(qualitative),methodology=designMethods.filter(m=>methodIds.has(m.id));
+ const missing=v.missing.map((s,i)=>qualitative(s,'missing.'+i,reject)),methodology=designMethods.filter(m=>methodIds.has(m.id));
  const labels={...Object.fromEntries(Object.entries(designFamilies).map(([k,v])=>[k,v.label+'线索'])),systematic_review:'系统综述线索',narrative_review:'叙述综述线索',classical:'古籍研究线索',experience:'临床经验线索',unknown:'本次选段不足以确定具体设计'};
  const text='## 设计建议\n\n'+esc(summary)+'\n\n**分类口径**：临床原始研究区分随机／非随机干预及观察性设计；前瞻／回顾是时间属性，集群是分配单位，交叉／平行是结构，务实／可行性／非劣效是目的属性。系统综述与叙述综述、古籍与经验资料另列；机制是研究问题，不能仅凭标题推断实验类型。\n\n'+options.map(o=>'### '+designFamilies[o.designId].label+'\n\n**适用条件**：'+esc(o.fit)+'\n\n**偏倚与控制**：'+esc(o.bias)+' '+esc(o.controls)+'\n\n**取舍与限制**：'+esc(o.limits)+' '+o.methodIds.map(id=>'['+id+']').join(' ')).join('\n\n')+'\n\n## 当前资料例证\n\n'+(selected.length?selected.map(e=>{const s=examples.find(s=>s.index===e.index);return'**'+esc(s.title)+'** — '+labels[e.designId]+(s.protocol?'（研究方案，不能当作完成结果）':'')+' ['+e.index+']\n\n仅据本次'+(s.snippetField==='abstract'?'摘要':'获准选段')+'判断；分配隐藏、盲法及其他执行细节需回看原文。';}).join('\n\n'):(examples.length?'本次检索资料未被选作具体设计例证；可从下方来源回看原材料。':'未取得匹配的已审核临床例证；以上是一般方法条件，不代表相关疾病的疗效或领域设计分布。'))+(missing.length?'\n\n## 下一步需明确\n\n'+missing.map(s=>'- '+esc(s)).join('\n'):'')+'\n\n## 方法学依据\n\n'+methodology.map(m=>'['+m.id+'] ['+esc(m.title)+']('+m.url+') · '+esc(m.section)+' · '+esc(m.version)).join('\n\n')+'\n\n方法规范用于核对设计与报告，不能替代正式偏倚评价或证明临床疗效。';
  return{text,methodology,validation:{schema:DESIGN_POLICY,methodHash:designMethodHash,outputHash:digest(text),proposalHash:digest(v),selected,methodIds:[...methodIds]}};
