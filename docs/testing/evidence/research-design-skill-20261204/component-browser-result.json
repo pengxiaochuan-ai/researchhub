@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "checks": [
+    "original-answer-1440-method-links-keyboard-component-no-overflow",
+    "original-answer-390-method-links-keyboard-component-no-overflow"
+  ],
+  "errors": [],
+  "browserApi": "free synthetic read-response injection",
+  "paidCalls": 0,
+  "databaseWrites": 0
+}

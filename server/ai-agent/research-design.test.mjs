@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {designRequest,DESIGN_MODE,designMethods,acceptDesignOutput,designExamples,designReservationMaxTokens} from './research-design.mjs';
+import {routeSkillTask} from './skill-routing.mjs';
+import {createHash} from 'node:crypto';
+
+test('design fit routes only standalone Hub methodology requests, never article, private data or writes',()=>{
+ for(const text of ['梳理针灸情志病研究常见的研究设计，说明适用条件和偏倚','比较队列研究、病例对照研究与横断面研究的适用条件','针灸失眠研究该用什么研究设计？']){
+  assert(designRequest(text),text);
+  assert.equal(routeSkillTask({text,context:{kind:'hub'},researchDesignEnabled:true}).mode,DESIGN_MODE);
+  assert.notEqual(routeSkillTask({text,context:{kind:'hub'}}).mode,DESIGN_MODE);
+ }
+ for(const text of ['解读这篇文章的研究设计','计算随机试验样本量','生成完整研究方案并保存草稿','联网查找最新研究设计','请翻译研究设计'])assert.equal(designRequest(text),false,text);
+ assert.notEqual(routeSkillTask({text:'比较研究设计的适用条件',context:{kind:'article'},researchDesignEnabled:true}).mode,DESIGN_MODE);
+});
+const output=()=>({summary:'设计取决于研究问题和实施条件，不能按资料数量推断领域频率。',options:[{designId:'randomized',fit:'适于可伦理分配干预并有明确对照的问题。',bias:'随机序列不能代替分配隐藏，仍需核对失访与结局测量。',controls:'预先明确对照和结局，并核对隐藏流程及评估者盲法。',limits:'不能仅凭随机标签认定低偏倚。',methodIds:['M1','M3']}],examples:[],missing:['请补充目标人群、对照与主要结局。']});
+test('method-only output has independently traceable methods and no forged Hub publication evidence',()=>{
+ const r=acceptDesignOutput(JSON.stringify(output()),[]);
+ assert.match(r.text,/适用条件/);assert.match(r.text,/偏倚与控制/);assert.match(r.text,/\[M1\]/);
+ assert.match(r.text,/未取得匹配的已审核临床例证/);
+ assert(r.methodology.every(m=>designMethods.some(ref=>ref.id===m.id&&ref.url===m.url)));
+});
+test('foreign methods, invented citations, URLs, numerical claims and formal bias grades fail closed',()=>{
+ for(const mutate of [v=>v.options[0].methodIds=['M99'],v=>v.options[0].methodIds=['M2'],v=>v.summary+='[1]',v=>v.summary+=' https://evil.example',v=>v.summary+='有效率90%',v=>v.summary+='样本量一百例',v=>v.options[0].limits='本研究偏倚风险为低风险',v=>v.examples=[{index:1,designId:'randomized',reason:'随机分组'}]]){
+  const v=output();mutate(v);assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[]),/DESIGN_OUTPUT/);
+ }
+});
+test('source examples require exact selected-text identity and conservative design cues',()=>{
+ const sources=[{index:1,title:'机制探讨',snippetField:'abstract',snippetHash:'x'}],texts=[{index:1,text:'从古籍讨论针灸情志病机制。'}];
+ assert.throws(()=>designExamples(sources,texts),/DESIGN_EVIDENCE/);
+});
+test('nonrandomization, explicit negation and review citations never become primary RCT evidence',()=>{
+ for(const text of ['本研究采用非随机对照设计。','本研究未采用随机分组。','方法：患者无法随机分组。','本系统综述纳入随机对照试验。','目的：既往患者随机分组研究显示效果。方法：本研究进行文献综述。','Methods: No participants were randomized.','Methods: Patients were never randomized.','Methods: Patients were enrolled without being randomized.','Methods: Patients were nonrandomized.','Methods: Patients cannot be randomized.','Methods: Patients can’t be randomized.','Methods: Patients won’t be randomized.']){
+  const s={index:1,title:'研究方法',snippetField:'abstract',snippetHash:createHash('sha256').update(text).digest('hex')},examples=designExamples([s],[text]);
+  assert(!examples[0].cues.includes('randomized'));
+  const v=output();v.examples=[{index:1,designId:'randomized'}];assert.throws(()=>acceptDesignOutput(JSON.stringify(v),examples),/DESIGN_OUTPUT/);
+ }
+ const v=output();v.options[0].methodIds=['M3'];assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[]),/DESIGN_OUTPUT/);
+ for(const text of ['方法：采用随机数字表法将患者分为观察组与对照组。','方法：患者依据随机数字表法分为观察组与对照组。'])assert(designExamples([{title:'试验',snippetField:'abstract',snippetHash:createHash('sha256').update(text).digest('hex')}],[text])[0].cues.includes('randomized'));
+ for(const text of ['Methods: Patients were randomized to intervention or control.','Methods: Participants were randomly assigned to intervention or control.'])assert(designExamples([{title:'Trial',snippetField:'abstract',snippetHash:createHash('sha256').update(text).digest('hex')}],[text])[0].cues.includes('randomized'));
+ const text='结合古籍记载探讨机制。';assert.deepEqual(designExamples([{title:'研究进展',snippetField:'abstract',snippetHash:createHash('sha256').update(text).digest('hex')}],[text])[0].cues,[]);
+});
+test('native eight-call reservation units cover the single bound request without multiplying its prompt again',()=>{
+ const messages=[{role:'system',content:'方法'.repeat(2000)},{role:'user',content:'合成问题'}],maxTokens=1536,upper=2*Buffer.byteLength(JSON.stringify(messages))+4096+maxTokens;
+ const perCall=designReservationMaxTokens(messages,maxTokens);assert(perCall*8>=upper);assert(perCall*8<upper+8);assert.throws(()=>designReservationMaxTokens(messages,NaN));
+});

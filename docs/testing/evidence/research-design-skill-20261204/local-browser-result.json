@@ -1,0 +1,26 @@
+{
+  "passed": true,
+  "at": "2026-12-04T01:44:06.218Z",
+  "checks": [
+    {
+      "role": "admin",
+      "loginRedirect": true,
+      "designSkillEquipped": true,
+      "version": 1,
+      "opened": "AI01 existing runtime",
+      "businessWrites": 0,
+      "modelRequests": 0
+    },
+    {
+      "role": "owner",
+      "loginRedirect": true,
+      "designSkillEquipped": true,
+      "version": 1,
+      "opened": "AI01 existing runtime",
+      "businessWrites": 0,
+      "modelRequests": 0
+    }
+  ],
+  "errors": [],
+  "paidCalls": 0
+}

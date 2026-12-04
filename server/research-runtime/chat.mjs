@@ -23,6 +23,7 @@ import {assembleKnowledgeModule}from'./knowledge-module.mjs';
 import {knowledgeContextId}from'./knowledge-evidence.mjs';
 import {createHistoryActions}from'../ai-agent/history-actions.mjs';
 import {normalizeHubCostCap,sealHubModelBudget,readHubModelBudget} from './hub-model-budget.mjs';
+import {createDesignSkillAdapter} from './design-skill.mjs';
 
 export const HUB_CHAT=Symbol.for('researchhub.runtime.chat');
 const unavailable=()=>{throw Object.assign(Error('科研问答尚未配置，请联系管理员。'),{status:503,code:'HUB_CHAT_NOT_CONFIGURED'});};
@@ -54,6 +55,7 @@ export async function createRuntimeChat({config,env,transactionEnv,prisma,load,s
  const knowledge=config.executionProfile==='standard'?assembleKnowledgeModule({prisma,load,services,agentId,config,env,read}):createRuntimeKnowledge({prisma,load,services,agentId,chatBudget,config});
  const article=config.executionProfile==='standard'?createRuntimeArticle({config,prisma,load,services,status,agentId,readPmcAsset:createPmcObjectReader(services.storage,tenantId)}):null;
  const lock=load('common/worker-publication','lockAuthorizationMutation');
+ const researchDesign=createDesignSkillAdapter({config,prisma,load,agentId,revalidate:current});await researchDesign.ready;
  const queueFence=fenceHubQueue(prisma,async(tx,user,sessionId)=>{
   await lock(tx,user.tenantId,{includeOfficial:true});
   const session=await tx.session.findFirst({where:{id:sessionId,tenantId:user.tenantId,studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId,accountId:user.accountId,agentId,channel:'knowledge',deletedAt:null}});
@@ -65,9 +67,10 @@ export async function createRuntimeChat({config,env,transactionEnv,prisma,load,s
   if(!result?.id)invalid();
   await load('common/worker-authorization','assertWorkerAuthorized')(tx,config.scope,{kind:'knowledge-chat',taskId:result.id,tenantId:user.tenantId});
   await sealHubModelBudget(tx,user,result,input);
+  await researchDesign.stageInTx(tx,user,result);
   if(chatBudget){const job=await tx.knowledgeChatJob.findFirst({where:{id:result.id,tenantId:user.tenantId,accountId:user.accountId}});if(!job)invalid();chatBudget.admitJob(user.accountId,job);}
  });
- const runtime=createHubTurnRuntime({prisma,agentId,scope:config.scope,load,NativeSessions:load('sessions/sessions.service','SessionsService'),NativeOrchestrator:load('orchestrator/orchestrator.service','OrchestratorService'),...services,
+ const runtime=createHubTurnRuntime({prisma,agentId,scope:config.scope,load,researchDesign,NativeSessions:load('sessions/sessions.service','SessionsService'),NativeOrchestrator:load('orchestrator/orchestrator.service','OrchestratorService'),...services,
   readBudget:(user,sessionId,claim)=>read(user,async db=>{
    const [clock]=await db.$queryRawUnsafe('SELECT clock_timestamp() AS now');
    const job=await db.knowledgeChatJob.findFirst({where:{id:claim.taskId,tenantId:user.tenantId,accountId:user.accountId,sessionId,status:'processing',executionToken:claim.executionToken,workerOwner:claim.workerOwner,leaseExpiresAt:{gt:clock.now}},select:{payload:true}});
@@ -105,7 +108,7 @@ export async function createRuntimeChat({config,env,transactionEnv,prisma,load,s
   transaction:(fn,user)=>load('common/worker-publication','withAuthorizationMutation')(prisma,user.tenantId,fn,{studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId}),
   authorize:async(tx,user)=>{await lock(tx,user.tenantId,{includeOfficial:true});await bindHubTransactionScope(tx,user);await assertHubAgent(scope(tx,user));},
  });
- const projectHub=async(u,session,messages)=>{const ordinary=messages.filter(m=>!m.meta?.provenance?.privateMaterials),projected=await projectHubMessages(ordinary,s=>current(u,s)),byId=new Map(projected.map(m=>[m.id,m]));return privateMaterials?privateMaterials.analysis.project(u,session,messages.map(m=>byId.get(m.id)??m)):messages.map(m=>byId.get(m.id)??{...m,content:'当前无法核对原资料。',meta:{sourceStatus:'restricted'}});};
+ const projectHub=async(u,session,messages)=>{const ordinary=messages.filter(m=>!m.meta?.provenance?.privateMaterials&&!m.meta?.provenance?.hubResearchDesign),projected=await projectHubMessages(ordinary,s=>current(u,s)),byId=new Map(projected.map(m=>[m.id,m]));const designed=await researchDesign.project(u,session,messages.map(m=>byId.get(m.id)??m));return privateMaterials?privateMaterials.analysis.project(u,session,designed):designed;};
  return{...runtime,sessions,knowledge,article,privateMaterials,projectHub,status:entryStatus,requireReady,agentId,current,read,queueFence:{prisma:withQueueBranches(queueFence.prisma,[article?.queueFence,privateMaterials?.queueFence]),bind:queue=>{queueFence.bind(queue);privateMaterials?.bindQueue(queue);return queue;}},chatBudget,withSessionAdmission,historyAction};
 }
 

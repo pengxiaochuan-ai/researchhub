@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "at": "2026-12-04T01:28:32.231Z",
+  "database": "wp01_test_full_baseline",
+  "committedWrites": 0,
+  "paidRequests": 0,
+  "checks": [
+    "native_enqueue_skill_marker_and_idempotent_replay",
+    "actual_equipped_published_skill_source_hash_verified",
+    "real_pg_sources_and_method_pack_model_input_bound"
+  ]
+}
