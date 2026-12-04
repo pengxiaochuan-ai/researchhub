@@ -1,0 +1,131 @@
+{
+  "at": "2026-12-04T15:17:12.644Z",
+  "scope": "one authorized real capture; all subsequent replay free",
+  "result": {
+    "at": "2026-12-04T15:17:12.644Z",
+    "sessionId": "cmx8t7aix000hlue835ouxrsh",
+    "jobId": "cmx9448610006luxyfmtl2tns",
+    "status": "failed",
+    "newTasks": 1,
+    "providerCalls": 1,
+    "httpStatus": 200,
+    "knownUsage": {
+      "totalTokens": 4931,
+      "promptTokens": 4130,
+      "completionTokens": 801
+    },
+    "costUpperMicroCny": 58797,
+    "maxCostMicroCny": 500000,
+    "settled": true,
+    "diagnostic": {
+      "schema": "hub-design-replay.v1",
+      "original": {
+        "reason": "format",
+        "path": "options.0.controls"
+      },
+      "replay": {
+        "accepted": true
+      },
+      "outputHash": "374cceb98f1cb67b9ed4f7e57cf80f90e84ccddf2eb5a0b964c2ba8288af8b33",
+      "fieldHash": "c81a67f6cee008583285505d53fef8a39341b101b48f532f0d40896df98ae872",
+      "fieldBytes": 113,
+      "modelCalls": 0,
+      "enqueuedTasks": 0,
+      "taskStateChanged": false,
+      "expiresAt": "2026-12-05T15:02:32.141Z"
+    },
+    "sourceHash": "60464a76c54f3eb9ade6e4720317081456c303cc22482a1bb145e1fe1a6abf49",
+    "eegOrdinaryHint": false,
+    "browserErrors": [],
+    "originalFailuresPreserved": true,
+    "retries": 0
+  },
+  "wholeRawReplay": {
+    "at": "2026-12-04T15:15:28.421Z",
+    "jobId": "cmx9448610006luxyfmtl2tns",
+    "fullOriginalRawHashVerified": true,
+    "currentAuthorizationAndSourcesVerified": true,
+    "original": {
+      "reason": "format",
+      "path": "options.0.controls"
+    },
+    "replay": {
+      "accepted": true
+    },
+    "sourceCount": 6,
+    "optionCount": 5,
+    "methodIds": [
+      "M1",
+      "M5",
+      "M6"
+    ],
+    "selectedExamples": [
+      {
+        "index": 1,
+        "designId": "randomized"
+      }
+    ],
+    "openCode": {
+      "runtime": "hub-opencode",
+      "version": "2.4.3",
+      "completionMode": "persisted-final",
+      "sessionId": "ses_dbe6c1e32ffeT8vU5SEtIsfzsS",
+      "providerCalls": 1,
+      "promptHash": "c2b35a063ab9262fc5221ae8395f57f20256fb33fa186d5c93ec00b03579bf0e",
+      "responseHash": "486e818c6bc426f40ad572448aece40ac9893dca6e0c93b4ba9732baff382f25"
+    },
+    "input": {
+      "schema": "hub-model-input.v1",
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "inputBytes": 17545,
+      "inputHash": "c5032b52ce457b70bf7ac4edf798fb28024fa4485aeae08f9097161f54d14fc1",
+      "promptTokensUpper": 39186,
+      "maxOutputTokens": 1536,
+      "pricePolicy": "deepseek-v4-pro-cny-20261204",
+      "priceValidUntil": "2026-12-04T16:00:00.000Z",
+      "costUpperMicroCny": 394146,
+      "maxCostMicroCny": 500000
+    },
+    "originalStateUnchanged": true,
+    "newModelCalls": 0
+  },
+  "finalState": {
+    "at": "2026-12-04T15:18:07.750Z",
+    "passed": true,
+    "newJob": {
+      "id": "cmx9448610006luxyfmtl2tns",
+      "status": "failed",
+      "assistantMessageId": null,
+      "attempts": 1
+    },
+    "modelRequests": 1,
+    "originalFailurePreserved": true,
+    "oldQueuedUntouched": 175,
+    "started": 1,
+    "completed": 1,
+    "sealed": 1,
+    "unknown": 0,
+    "sameAttempt": true,
+    "captureCount": 1,
+    "usedTokenDelta": 4931,
+    "accountAndTenantAllocationUnchanged": true,
+    "accountReservedUnchanged": true,
+    "originalStateNotPromoted": true
+  },
+  "targetedTests": {
+    "passed": 124,
+    "failed": 0
+  },
+  "build": {
+    "passed": true,
+    "seconds": 5.13,
+    "existingChunkWarning": true
+  },
+  "finalRuntimePid": 51483,
+  "independentReview": "no remaining specific blocker; scope limited to known output replay",
+  "professionalNewAnswerAcceptance": false,
+  "productionPublished": false,
+  "historicalRealRawRecovered": false,
+  "privateExportCommitted": false
+}
