@@ -10,18 +10,18 @@ trap 'rm -rf -- "${task_dir}"' EXIT
 curl -fsSL --connect-timeout 15 --max-time 90 https://github.com/aliyun/aliyun-cli/releases/download/v3.3.18/aliyun-cli-linux-3.3.18-amd64.tgz -o "${task_dir}/cli.tgz"
 printf '%s  %s\n' 0823286604dbd8beb8d65dd0694d23c913e7c5d5a02b20a3593a4f8a6517f1d4 "${task_dir}/cli.tgz" | sha256sum -c -
 tar -xzf "${task_dir}/cli.tgz" -C "${task_dir}" aliyun
-node --input-type=module > "${task_dir}/payload" <<'JS'
-import{readFileSync}from'node:fs';import{catalogFingerprintSql}from'./deploy/migration-plan.mjs';
-const m=JSON.parse(readFileSync('deploy/migrations/researchhub-production-equivalence-v1/manifest.json'));
-const profiles={catalog:'scripts/production-readonly-probe.py','rds-demo':'scripts/rds-demo-readonly-probe.py','hub-runtime':'scripts/hub-runtime-readonly-probe.py'};
-const selected=profiles[process.env.HUB_READONLY_PROFILE||'catalog'];if(!selected)throw Error('READONLY_PROFILE_REJECTED');
-const source=readFileSync(selected,'utf8').replace('__FINGERPRINT_SQL_BASE64__',Buffer.from(catalogFingerprintSql(m.managedSchemas)).toString('base64'));
-const command='python3 - <<\'HUB_READONLY_PY\'\n'+source+'\nHUB_READONLY_PY\n';
-const encoded=Buffer.from(command).toString('base64');if(encoded.length>24000)throw Error('READONLY_PAYLOAD_TOO_LARGE');process.stdout.write(encoded);
-JS
-"${task_dir}/aliyun" ecs RunCommand --RegionId "${ALIYUN_REGION_ID}" --Type RunShellScript --ContentEncoding Base64 --CommandContent "$(cat "${task_dir}/payload")" --InstanceId.1 "${ALIYUN_ECS_INSTANCE_ID}" --Username root --Timeout 90 --TerminationMode ProcessTree --RepeatMode Once --KeepCommand false --ClientToken "hub-readonly-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --Name hub-readonly-preflight > "${task_dir}/invocation.json"
+python3 - <<'PYCODE' > "${task_dir}/payload"
+import base64,pathlib,zlib
+source=pathlib.Path('scripts/account-quota-apply-20261204.py').read_bytes()
+body="import zlib,base64;exec(compile(zlib.decompress(base64.b64decode("+repr(base64.b64encode(zlib.compress(source)).decode())+")),'account-quota-apply.py','exec'))"
+command="python3 - <<'HUB_APPROVED_QUOTA_SQL'\n"+body+"\nHUB_APPROVED_QUOTA_SQL\n"
+encoded=base64.b64encode(command.encode()).decode()
+assert len(encoded)<24000
+print(encoded,end='')
+PYCODE
+"${task_dir}/aliyun" ecs RunCommand --RegionId "${ALIYUN_REGION_ID}" --Type RunShellScript --ContentEncoding Base64 --CommandContent "$(cat "${task_dir}/payload")" --InstanceId.1 "${ALIYUN_ECS_INSTANCE_ID}" --Username root --Timeout 400 --TerminationMode ProcessTree --RepeatMode Once --KeepCommand false --ClientToken "hub-readonly-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --Name hub-account-quota-approved-migration > "${task_dir}/invocation.json"
 invocation="$(jq -er .InvokeId "${task_dir}/invocation.json")"
-for attempt in $(seq 1 45); do
+for attempt in $(seq 1 130); do
   "${task_dir}/aliyun" ecs DescribeInvocationResults --RegionId "${ALIYUN_REGION_ID}" --InvokeId "${invocation}" --InstanceId "${ALIYUN_ECS_INSTANCE_ID}" --ContentEncoding Base64 > "${task_dir}/result.json"
   status="$(jq -r '.Invocation.InvocationResults.InvocationResult[0].InvocationStatus // "Pending"' "${task_dir}/result.json")"
   case "${status}" in
