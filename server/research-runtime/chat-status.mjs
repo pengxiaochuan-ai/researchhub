@@ -1,3 +1,4 @@
+import {TOKEN_INSUFFICIENT} from '../billing/account-quota.mjs';
 import {assertApprovedInTransaction} from '../admission/service.mjs';
 import {MATERIAL_MAX_BYTES} from '../ai-agent/session-materials.mjs';
 
@@ -41,7 +42,7 @@ export function createRuntimeChatStatus({read,load,services,tenantId,agentId,env
   const reasons=existingTx?await inspect(existingTx):await read(user,inspect);
   if(chatBudget&&!chatBudget.admission.accounts.includes(user.accountId)&&!reasons.includes('HUB_CHAT_ACCESS_NOT_GRANTED'))reasons.push('HUB_CHAT_ACCESS_NOT_GRANTED');
   const campaign=chatBudget?.quota(user.accountId)??{blocked:false},canStart=businessQuota.businessReady&&!campaign.blocked&&reasons.length===0;
-  return{enabled:reasons.length===0,readOnly:true,code:reasons.length?'HUB_CHAT_NOT_CONFIGURED':null,reasons,quota:{...businessQuota,...campaign,canStart,blocked:!canStart,message:!businessQuota.businessReady?'当前AI可用额度不足，请联系管理员。':campaign.message??'当前可用额度充足。'},materialUpload};
+  return{enabled:reasons.length===0,readOnly:true,code:reasons.length?'HUB_CHAT_NOT_CONFIGURED':null,reasons,quota:{...businessQuota,...campaign,canStart,blocked:!canStart,message:!businessQuota.businessReady?(reasons.length?'当前 AI 额度暂时无法核对。':TOKEN_INSUFFICIENT):campaign.message??'当前可用额度充足。'},materialUpload};
  }
  return status;
 }

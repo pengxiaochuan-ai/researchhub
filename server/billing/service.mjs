@@ -1,3 +1,4 @@
+import {createAccountQuotaAdmin} from './account-quota-admin.mjs';
 import {createHash} from 'node:crypto';
 import {verifiedUsage} from './attempts.mjs';
 import {PROTECTED_EXPIRY} from './attempt-protection.mjs';
@@ -12,7 +13,7 @@ export function createHubBilling({scope,transaction,billing}){
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`wp01:tenant:${user.tenantId}`},0))`;
   const a=await tx.account.findFirst({where:{id:user.accountId,tenantId:user.tenantId,status:'active',authVersion:user.authVersion,tenant:{status:'active'}},select:{id:true,role:true,isTenantAdmin:true}});
   if(!a)fail(401,'HUB_TOKEN_UNAUTHENTICATED','登录会话已失效，请重新登录。');
-  if(admin&&(a.role!=='tenant_admin'||!a.isTenantAdmin))fail(403,'HUB_TOKEN_FORBIDDEN','当前账号无权处理用量对账。');
+  if(admin&&(a.role!=='tenant_admin'||!a.isTenantAdmin))fail(403,'HUB_TOKEN_FORBIDDEN','当前账号无权管理 Token 用量和额度。');
   return a;
  }
  async function locks(tx,user,id){
@@ -54,6 +55,7 @@ export function createHubBilling({scope,transaction,billing}){
   return result;
  }
  return{
+  ...createAccountQuotaAdmin({transaction,actor,billing}),
   async me(user){return transaction(async tx=>{await actor(tx,user);return billing.myTokenQuota(user,tx);});},
   async detail(user,id){return transaction(async tx=>{await actor(tx,user,true);return detailView(tx,user,await inspect(tx,user,id));});},
   async list(user,query={}){

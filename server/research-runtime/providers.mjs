@@ -1,3 +1,4 @@
+import {installAccountQuota} from '../billing/account-quota.mjs';
 import{boundWorkerLifecycle,disabledModelExecution}from'./worker-lifecycle.mjs';
 import{HUB_CHAT}from'./chat.mjs';
 import{createBoundedChatProvider,fenceBoundedChatQueue,supportsBoundedChatCore}from'./chat-execution.mjs';
@@ -11,7 +12,7 @@ export function createRuntimeProviders({load,require,prisma,scope,cookieName,jwt
  ['auth/auth.service','AuthService'],
  ['common/execution-log.service','ExecutionLogService'],['remediation/remediation.service','RemediationCasesService'],['research-methods/data-quality-release.service','DataQualityReleaseService'],['data/data.service','DataService'],['data/data-query-replay.service','DataQueryReplayService'],['research-evidence/research-evidence.service','ResearchEvidenceService'],
  ['orchestrator/research-query-planner','ResearchQueryPlanner'],['orchestrator/skill-invoker','SkillInvoker'],['orchestrator/orchestrator.service','OrchestratorService'],
- ['billing/billing.service','BillingService'],['subject-groups/subject-groups.service','SubjectGroupsService'],['subjects/subjects.service','SubjectsService'],['ingest/raw-processing.service','RawProcessingService'],['ingest/ingest.service','IngestService'],['sessions/sessions.service','SessionsService'],['agents/agents.service','AgentsService']
+ ['subject-groups/subject-groups.service','SubjectGroupsService'],['subjects/subjects.service','SubjectsService'],['ingest/raw-processing.service','RawProcessingService'],['ingest/ingest.service','IngestService'],['sessions/sessions.service','SessionsService'],['agents/agents.service','AgentsService']
  ].map(([path,name])=>C(path,name));
  const disabled=disabledModelExecution(),Embedding=C('knowledge/embedding.service','EmbeddingService');
  let bounded;
@@ -31,6 +32,7 @@ export function createRuntimeProviders({load,require,prisma,scope,cookieName,jwt
  {provide:C('storage/storage.service','StorageService'),useValue:storage},
  ...[['retrieval.service','RetrievalService','retrieval'],['ingestion.service','IngestionService','ingestion'],['grounding.service','GroundingService','grounding'],['knowledge-import.service','KnowledgeImportService','queue'],['knowledge.service','KnowledgeService','knowledge'],['kb-tools.service','KbToolsService','tools'],['doc-extract.service','DocExtractService','extract']].map(([path,name,key])=>({provide:C('knowledge/'+path,name),useValue:kb[key]})),
  {provide:HUB_CHAT,inject:[C('orchestrator/opencode/opencode-pool','OpencodePool'),C('orchestrator/deepseek.provider','DeepSeekProvider'),C('knowledge/kb-tools.service','KbToolsService'),C('knowledge/grounding.service','GroundingService'),C('billing/billing.service','BillingService'),C('ingest/ingest.service','IngestService'),C('knowledge/knowledge.service','KnowledgeService'),C('knowledge/retrieval.service','RetrievalService')],useFactory:(pool,provider,tools,grounding,billing,ingest,knowledge,retrieval)=>createChat({pool,provider,tools,grounding,billing,ingest,knowledge,retrieval,storage,modelExecution:bounded?.withExecution,knownUsageSample:u=>({...u,cost:C('orchestrator/pricing','estimateCost')(u.model,u.promptTokens,u.completionTokens,u.cacheHitTokens||0)})})},
+ {provide:C('billing/billing.service','BillingService'),inject:[C('prisma/prisma.service','PrismaService'),C('orchestrator/deepseek.provider','DeepSeekProvider')],useFactory:(db,provider)=>installAccountQuota(new(C('billing/billing.service','BillingService'))(db,provider))},
  {provide:Embedding,useValue:kb.embedding},
  {provide:C('orchestrator/deepseek.provider','DeepSeekProvider'),...(modelEnabled?{useFactory:()=>{const raw=new(C('orchestrator/deepseek.provider','DeepSeekProvider'))();bounded=chatBudget?createBoundedChatProvider({raw,budget:chatBudget,coreDigest,unknownError:(d,r)=>new(C('orchestrator/deepseek.provider','ModelOutcomeUnknownError'))(d,r)}):createBusinessExecution({raw,unknownError:(d,r)=>new(C('orchestrator/deepseek.provider','ModelOutcomeUnknownError'))(d,r)});if(!chatBudget)globalThis.fetch=bounded.guardFetch(globalThis.fetch);return bounded.provider;}}:{useValue:disabled.provider})},
  {provide:C('orchestrator/opencode/opencode-pool','OpencodePool'),useValue:disabled.pool},

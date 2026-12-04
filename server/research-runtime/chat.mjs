@@ -1,3 +1,4 @@
+import {TOKEN_INSUFFICIENT} from '../billing/account-quota.mjs';
 import {createRuntimePrivateMaterials} from './private-material-runtime.mjs';
 import {isPrivateMaterialSession} from '../ai-agent/private-material-context.mjs';
 import {assertNoLegacyMaterialQuestion} from '../ai-agent/session-materials.mjs';
@@ -99,7 +100,7 @@ export async function createRuntimeChat({config,env,transactionEnv,prisma,load,s
   const available=await knowledgeEntryAvailability(()=>knowledge.evidence.authorize(user,query.kbId));
   if(!available.enabled)return{...result,...available,quota:{...result.quota,canStart:false,blocked:true,message:available.message},researchPlans:{enabled:false}};
   const campaign=knowledge.quota(user,query.kbId),canStart=result.enabled&&result.quota.businessReady&&!campaign.blocked;
-  return{...result,quota:{...result.quota,...campaign,canStart,blocked:!canStart,message:!result.quota.businessReady?'当前AI可用额度不足，请联系管理员。':campaign.message??'当前可用额度充足。'},researchPlans:{enabled:false}};
+  return{...result,quota:{...result.quota,...campaign,canStart,blocked:!canStart,message:!result.quota.businessReady?(result.reasons?.length?'当前 AI 额度暂时无法核对。':TOKEN_INSUFFICIENT):campaign.message??'当前可用额度充足。'},researchPlans:{enabled:false}};
  };
  const historyAction=createHistoryActions({agentId,
   transaction:(fn,user)=>load('common/worker-publication','withAuthorizationMutation')(prisma,user.tenantId,fn,{studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId}),

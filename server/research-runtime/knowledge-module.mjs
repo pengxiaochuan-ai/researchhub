@@ -1,3 +1,4 @@
+import {TOKEN_INSUFFICIENT} from '../billing/account-quota.mjs';
 import {createRuntimeKnowledge} from './knowledge-runtime.mjs';
 import {createRuntimeChatStatus} from './chat-status.mjs';
 import {createKnowledgeQueueFence} from './knowledge-queue.mjs';
@@ -14,7 +15,7 @@ export function assembleKnowledgeModule({prisma,load,config,env,read,services,ch
   async status(user,kbId){
    await knowledge.evidence.authorize(user,kbId);
    const result=await status(user),campaign=knowledge.quota(user,kbId),canStart=result.enabled&&result.quota.businessReady&&!campaign.blocked;
-   return{...result,quota:{...result.quota,...campaign,canStart,blocked:!canStart,message:!result.quota.businessReady?'当前AI可用额度不足，请联系管理员。':campaign.message??'当前可用额度充足。'}};
+   return{...result,quota:{...result.quota,...campaign,canStart,blocked:!canStart,message:!result.quota.businessReady?(result.reasons?.length?'当前 AI 额度暂时无法核对。':TOKEN_INSUFFICIENT):campaign.message??'当前可用额度充足。'}};
   },
  };
 }

@@ -54,7 +54,7 @@ export async function createRuntimeFoundation({config,env,load,require,prisma,jw
  },legacyUpdate:(tx,user,id,dto)=>new(load('accounts/accounts.service','AccountsService'))(bound(tx,user.tenantId)).update(user,id,dto),legacyChangeMember:(tx,user,id,input)=>new(load('pi-governance/pi-governance.service','PiGovernanceService'))(bound(tx,user.tenantId)).changeMember(user,id,input)});
  const readState=async()=>({account:{configured:true},email:{configured:['capture','smtp-registration'].includes(env.HUB_MAIL_MODE)},parser:{configured:Boolean(env.KB_DOC_PARSER_URL)},vector:{configured:Boolean(env.KB_EMBED_URL)},ai:{configured:env.HUB_PAID_AI_ENABLED==='true'&&Boolean(env.DEEPSEEK_API_KEY)}});
  let chat,queue,hubCopyWorkspace;
- const billing=createHubBilling({scope:config.scope,transaction:fn=>withDeploymentTransaction(transactionEnv,'direct',fn),billing:createRuntimeQuotaReader({load})});
+ const billing=createHubBilling({scope:config.scope,transaction:fn=>withDeploymentTransaction(transactionEnv,'direct',fn),billing:createRuntimeQuotaReader({load,accountPolicy:true})});
  const BillingController=createHubBillingController({require,origin:config.origin,service:billing});
  const ChatController=createRuntimeChatController({require,load,getChat:()=>chat,getQueue:()=>queue});
  const Controllers=[load('knowledge/knowledge.controller','KnowledgeController'),ChatController,BillingController,

@@ -15,5 +15,5 @@ export function createHubBillingClient({fetchImpl=globalThis.fetch}={}){
   }finally{clearTimeout(timer);controllers.delete(c);}
  }
  const id=value=>{if(typeof value!=='string'||!/^[A-Za-z0-9_-]{1,200}$/.test(value))throw failure(400,'记录标识无效。');return value;};
- return{invalidate,me:()=>request('me'),list:query=>request('reconciliations?'+new URLSearchParams(query)),detail:value=>request('reconciliations/'+id(value)),resolve:(value,input)=>request('reconciliations/'+id(value)+'/resolve',input)};
+ return{invalidate,accountQuota:value=>request('accounts/'+id(value)+'/quota'),updateAccountQuota:(value,input)=>request('accounts/'+id(value)+'/quota',input),me:()=>request('me'),list:query=>request('reconciliations?'+new URLSearchParams(query)),detail:value=>request('reconciliations/'+id(value)),resolve:(value,input)=>request('reconciliations/'+id(value)+'/resolve',input)};
 }

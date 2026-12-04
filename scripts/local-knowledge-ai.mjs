@@ -1,3 +1,5 @@
+import {installAccountQuota} from '../server/billing/account-quota.mjs';
+import {createRuntimeQuotaReader} from '../server/research-runtime/billing-quota.mjs';
 import {createRuntimePrivateMaterials} from '../server/research-runtime/private-material-runtime.mjs';
 import {isPrivateMaterialSession} from '../server/ai-agent/private-material-context.mjs';
 import {ARTICLE_ORIGINAL_MISSING_MESSAGE} from '../server/hub-sources/article-asset-reader.mjs';
@@ -308,8 +310,8 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
     return result;
   }};
   const orchestrator={async run(...args){const result=await orchestratorImpl.run(...args);const turn=context.getStore();if(turn?.tokenExecution)turn.tokenExecution.resultUsage=result.usage;return result;}};
-  const nativeBilling=new(load('billing/billing.service','BillingService'))(prisma,ds);
-  const normalBilling=new(load('billing/billing.service','BillingService'))(knowledgePrisma,normalExecution.provider);
+  const nativeBilling=installAccountQuota(new(load('billing/billing.service','BillingService'))(prisma,ds));
+  const normalBilling=installAccountQuota(new(load('billing/billing.service','BillingService'))(knowledgePrisma,normalExecution.provider));
   const normalKnowledge=assembleKnowledgeModule({prisma:knowledgePrisma,load,agentId,env:process.env,read:(user,fn)=>knowledgePrisma.withTenantTransaction(user.tenantId,user.studyGroupId,user.researchProjectId,fn),config:{executionProfile:'standard',scope},services:{knowledge,retrieval,tools,grounding,storage,billing:normalBilling,ingest:unused,pool:unused,provider:normalExecution.provider,modelExecution:normalExecution.withExecution,knownUsageSample:usage=>({...usage,cost:load('orchestrator/pricing','estimateCost')(usage.model,usage.promptTokens,usage.completionTokens,usage.cacheHitTokens||0)})}});
   const normalStatus=createRuntimeChatStatus({read:(user,fn)=>knowledgePrisma.withTenantTransaction(user.tenantId,user.studyGroupId,user.researchProjectId,fn),load,services:{billing:normalBilling},tenantId:ids.tenant,agentId,env:process.env,config:{scope},invalid:()=>{throw new ForbiddenException('当前问答身份无法核对');}});
 
@@ -321,7 +323,7 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
   }});
 
   const attachmentStatus=createRuntimeChatStatus({read:(user,fn)=>knowledgePrisma.app.$transaction(async tx=>{await tx.$executeRawUnsafe("SELECT set_config('app.tenant_id',$1,true),set_config('app.account_id',$2,true),set_config('app.auth_version',$3,true)",user.tenantId,user.accountId,String(user.authVersion));return fn(tx)}),load,services:{billing:normalBilling},tenantId:ids.tenant,agentId,env:process.env,config:{scope,profile:'full'},privateMaterials,invalid:()=>{throw new ForbiddenException('当前问答身份无法核对');}});
-  const hubBilling=createHubBilling({scope,transaction:direct,billing:nativeBilling});
+  const hubBilling=createHubBilling({scope,transaction:direct,billing:createRuntimeQuotaReader({load,accountPolicy:true})});
   const BillingController=createHubBillingController({require,origin:'http://127.0.0.1:19501',service:hubBilling});
   accountRuntime=createAccountedRuntime({native:nativeBilling,service:hubBilling,context,transaction:direct,
     reservationMaxTokens:({turn,requestedMaxTokens})=>turn.mediaPack?Math.max(requestedMaxTokens,videoAnalysis.reservationMaxTokens(turn)):turn.dataPack?Math.max(requestedMaxTokens,dataAnalysis.reservationMaxTokens(turn)):turn.privateMaterials?Math.max(requestedMaxTokens,privateAnalysis.reservationMaxTokens(turn)):requestedMaxTokens,
