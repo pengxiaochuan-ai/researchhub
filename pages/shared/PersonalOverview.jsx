@@ -25,7 +25,7 @@ function ProjectDirectoryPreview({directory,unverified,onRetry}){
     </>}
   </div>;
 }
-export default function PersonalOverview({data,unverified=false,notice,onAccessLost,projectDirectory=pendingProjectDirectory,onRetryProjectDirectory,decisions}){
+export default function PersonalOverview({data,unverified=false,notice,onAccessLost,projectDirectory=pendingProjectDirectory,onRetryProjectDirectory,decisions,showProfile=!unverified}){
   const tasks=useRef(null);
   function openTasks(){
     if(!tasks.current)return;
@@ -50,7 +50,7 @@ export default function PersonalOverview({data,unverified=false,notice,onAccessL
   const directory=projectDirectory??pendingProjectDirectory;
   const projectCount=!unverified&&directory.kind==='ready'&&Number.isSafeInteger(directory.total)&&directory.total>=0?directory.total:'—';
   const canCreateProject=!unverified&&directory.kind==='ready'&&directory.capabilities?.canCreateProject===true;
-  return <>{notice}<div className="hello"><div><h1>{unverified?'我的工作台':data.profile.displayName+'，您好'}</h1><p>专注于证据，推动更好的临床实践。</p></div><time>{day}</time></div>
+  return <>{notice}<div className="hello"><div><h1>{unverified?'我的工作台':data.profile.displayName+'，您好'}</h1><p>专注于证据，推动更好的临床实践。</p></div><div className="hello-actions"><time>{day}</time>{showProfile&&<a href="/pages/p006/">本人资料</a>}</div></div>
     <div className="workspace"><div className="center">
       <section className="hub">
         <div className="hubMain">
@@ -84,7 +84,7 @@ export default function PersonalOverview({data,unverified=false,notice,onAccessL
   </>;
 }
 
-export function PersonalOverviewSkeleton({notice}){
+export function PersonalOverviewSkeleton({notice,showProfile=false}){
   // These are explicit unknown presentation values, never synthetic records or zero metrics.
-  return <PersonalOverview unverified notice={notice} data={{profile:{tenantName:'身份与授权未核验'},summary:{projectCount:'—',ownDraftCount:'—',myOpenTaskCount:'—'},studyGroups:[],drafts:[],tasks:[],activity:[]}}/>;
+  return <PersonalOverview unverified notice={notice} showProfile={showProfile} data={{profile:{tenantName:'身份与授权未核验'},summary:{projectCount:'—',ownDraftCount:'—',myOpenTaskCount:'—'},studyGroups:[],drafts:[],tasks:[],activity:[]}}/>;
 }

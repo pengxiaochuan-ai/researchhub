@@ -153,3 +153,34 @@ body[data-platform-header="true"] #root>main{padding:80px 24px 30px!important;ov
 
 .enrollment-center{padding:10px 0 10px 12px;border-left:2px solid var(--border);margin:0 0 8px}
 .enrollment-center h4{margin:0;font-size:14px;line-height:22px;overflow-wrap:anywhere}
+
+.hello-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 16px;
+}
+
+.hello-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  background: var(--surface);
+  color: var(--brand-primary);
+  font-size: var(--text-body-size);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.hello-actions a:hover {
+  background: var(--brand-soft);
+}
+
+@media (max-width: 720px) {
+  .hello-actions { justify-content: flex-start; margin-top: 8px; }
+  .hello-actions time { margin-top: 0; }
+}
