@@ -1,0 +1,72 @@
+{
+  "at": "2026-12-04T10:24:18.899Z",
+  "releaseGit": "d321a42b451432f65acee2b5273a9b4764f570ef",
+  "runId": 47313279592,
+  "runUrl": "https://github.com/pengxiaochuan-ai/researchhub/actions/runs/47313279592",
+  "tag": "hub-runtime-d321a42b-47313279592001",
+  "manifestSha256": "184cbe86a70dede7d35a0bd50137dc8c93d2bf5806c140bfd2b3a12eb4323bec",
+  "controlSha256": "fb6beae3d23572a5ff379aa0537fe14e1256ee15708f8c618936e39866efa60a",
+  "applied": {
+    "status": "paired-release-applied",
+    "tag": "hub-runtime-d321a42b-47313279592001",
+    "frontendStatus": 200,
+    "apiStatus": 401,
+    "publicDataStatus": 200,
+    "oldServicesUnchanged": true,
+    "historicalTasksUnchanged": true,
+    "databaseMigrationExecuted": false
+  },
+  "complete": {
+    "status": "paired-release-complete",
+    "tag": "hub-runtime-d321a42b-47313279592001",
+    "databaseMigrationExecuted": false
+  },
+  "linuxFreeTests": {
+    "passed": 37,
+    "failed": 0
+  },
+  "productionEnvelopeFreeTests": {
+    "passed": 1,
+    "failed": 0
+  },
+  "publicBrowserChecks": [
+    "login-form",
+    "anonymous-401",
+    "database-overview-200",
+    "domain-render",
+    "h01-public-catalog-count-matches-list",
+    "registration-and-confirmation-wired",
+    "password-reset-wired",
+    "invalid-registration-link-stops-before-password",
+    "invalid-reset-link-stops-before-password"
+  ],
+  "authenticatedBrowser": {
+    "passed": true,
+    "at": "2026-12-04T10:21:07.416Z",
+    "origin": "https://hub.pengxc.com",
+    "checks": [
+      "real-admin-login",
+      "workspace",
+      "skill-directory-read-only-status",
+      "existing-opencode-answer-current",
+      "current-source-read",
+      "source-page-return-refresh",
+      "no-new-task-or-message"
+    ],
+    "skill": {
+      "httpStatus": 404
+    },
+    "existingSessionId": "cmx7ghmiq0007o607snjro0s8",
+    "existingJobId": "cmx7sht5s0003p807js2q4ce6",
+    "sourceCount": 6,
+    "newModelCalls": 0,
+    "businessWrites": 0,
+    "composerEditable": false,
+    "newDesignAnswerAcceptance": false,
+    "errors": [],
+    "blocked": []
+  },
+  "modelCalls": 0,
+  "previousTag": "hub-runtime-d7ef87df-47252293293001",
+  "newDesignAnswerAcceptance": false
+}

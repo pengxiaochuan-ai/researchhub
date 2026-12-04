@@ -1,3 +1,9 @@
+## 2026-12-04 · 研究设计修补已合main并生产发布
+
+运行代码d321a42b，配对版本hub-runtime-d321a42b-47313279592001；[发布流水线](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/47313279592)成功。保留main账号配额和界面改动，原生源/核心校验保持；Linux断网执行门禁37项、资源门禁1项、公开浏览器及成对finalize均通过。补充管理员登录、原OpenCode回答、6条来源详情与刷新只读回归通过，本次模型调用0、无数据库迁移，旧服务和历史任务不变。
+
+新研究设计真实回答仍未验收通过，原两次请求名额已用完；代码发布不代表科研结果已可用。技能目录404和输入框禁用是发布前已有基线，未改权限/额度或借发布修复其他范围。[完整发布证据](../testing/research-design-release-2026-12-04.md)。下方较早待发布/失败记录保留为历史。
+
 # 研究设计修补版本合并发布（2026-12-04）
 
 用户明确要求将此前修复版本合并远程main并发布。准确来源为93360d11722315de6b80100138d8669f74395763，合并基线d7ef87df9d0d90a3b1e08718d992edd0b64c6b08；保留main已发布账号配额、界面、schema指纹和核心。只解决版本记录文档冲突，保留两侧内容；不夹带当前目录其余未提交改动。
@@ -8,4 +14,10 @@
 
 实施：干净合并快照免费回归/构建与独立总评；在现有Linux断网合成门禁追加设计规则、资源adapter、design-turn、固定方法链接四个测试文件，保持3GiB等资源与现有验证。核清main未变后普通非强制push触发既有部署，跟踪实际apply、只读浏览器、finalize。生产仅只读验证现有内容，不调用模型或写业务。成功后同步产品/版本/手册/测试和Notion。
 
-Linux设计执行测试显式读取已有HUB_CORE_DIR/HUB_CORE_MANIFEST_SHA256；不依赖本机.private路径，不改变运行代码或core。按真实环境变量方式的3项设计执行测试通过，实际模型调用0。
+旧候选的Linux测试曾读取两环境变量；最终测试使用HUB_CORE_DIR与Git release-policy固定摘要，完整验证manifest、文件hash和清单，不依赖本机.private路径，不改生产代码/core。按固定policy装配3项测试通过，实际模型调用0。
+
+## 最终配对回执
+
+manifest SHA256：184cbe86a70dede7d35a0bd50137dc8c93d2bf5806c140bfd2b3a12eb4323bec；控制摘要：fb6beae3d23572a5ff379aa0537fe14e1256ee15708f8c618936e39866efa60a；前端200、匿名API401、公共数据200，paired-release-complete已提交。
+
+[脱敏回执](../testing/evidence/research-design-release-20261204/receipt.json)及PNG留存，WebM在私有本机证据与GHA artifact。首run47310555235在apply前失败、未切生产，随后只修测试摘要装配并完整验证；不是绕过门禁。新设计实际正文触发词仍缺证据，未在生产追加模型或重开旧任务。
