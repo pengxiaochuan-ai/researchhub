@@ -1,0 +1,15 @@
+{
+  "passed": true,
+  "scope": "frozen free implementation only",
+  "paidCalls": 0,
+  "reviewer": "independent read-only agent",
+  "checks": [
+    "clinical negation and review-level counterexamples",
+    "real positive random-number-table example",
+    "native reservation units",
+    "ordinary Hub-only admission and historical idempotency",
+    "same-transaction current Skill/source readback",
+    "optional scoped cost ceiling and duplicate conflict"
+  ],
+  "remaining": "real DeepSeek output and professional acceptance pending"
+}

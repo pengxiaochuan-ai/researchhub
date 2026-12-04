@@ -7,6 +7,7 @@ import {normalizeNetworkIntent,effectiveNetworkIntent,isLocalOnlyRequest} from '
 import {agentQuestionError} from '../../src/agent-question.js';
 import {DATA_ANALYSIS_INSTRUCTION} from './research-data-output.mjs';
 import {VIDEO_MODE,VIDEO_INSTRUCTION} from './video-chat-contract.mjs';
+import {designRequest,DESIGN_MODE,DESIGN_SKILL} from './research-design.mjs';
 export const ROUTER_VERSION='hub-medical-router.v1';
 const prefix='doubao-medical-literature-';
 const keys={search:prefix+'search',interpret:prefix+'interpretation',translate:prefix+'translation',protocol:'doubao-medical-protocol-design',pubmed:'pubmed-medical-literature',monitor:prefix+'monitoring',clinical:'doubao-clinical-decision-support',report:'doubao-medical-report',patient:'doubao-answer-with-medical-evidence'};
@@ -14,7 +15,7 @@ const stable=value=>Array.isArray(value)?value.map(stable):value&&typeof value==
 export const routeDigest=value=>createHash('sha256').update(JSON.stringify(stable(value))).digest('hex');
 const fail=code=>{throw Object.assign(Error(code),{code,status:409});};
 
-export function routeSkillTask({text,context,previous,literatureEnabled=false,interpretationEnabled=false,naturalPlanningEnabled=false,retrieval,asOf,networkIntent,smartSearchEnabled=false,privateMaterialsEnabled=false,researchDataEnabled=false,videoContentEnabled=false,legacySingleCharacterRead=false}){
+export function routeSkillTask({text,context,previous,literatureEnabled=false,interpretationEnabled=false,naturalPlanningEnabled=false,retrieval,asOf,networkIntent,smartSearchEnabled=false,privateMaterialsEnabled=false,researchDataEnabled=false,videoContentEnabled=false,researchDesignEnabled=false,legacySingleCharacterRead=false}){
  // Old completed inputs used UTF-16 minimum length; only bound history may
  // retain a single non-BMP character. New commands still need two codepoints.
  const legacyShort=legacySingleCharacterRead&&typeof text==='string'&&[...text.trim()].length===1&&text.trim().length===2;
@@ -34,6 +35,7 @@ export function routeSkillTask({text,context,previous,literatureEnabled=false,in
   if(normalizeNetworkIntent(networkIntent).enabled)return{status:'clarify',question:'请关闭“智能搜索”后再分析本会话资料；本次不会把私有材料交给联网搜索。'};
   return{status:'selected',skillKey:keys.interpret,mode:'hub-private-materials',requiredTools:['private_material_read'],scope:'fixed-owner-private-materials',anchorQuestion:text.trim()};
  }
+ if(researchDesignEnabled&&context.kind==='hub'&&designRequest(text)&&!normalizeNetworkIntent(networkIntent).enabled)return{status:'selected',skillKey:DESIGN_SKILL,mode:DESIGN_MODE,requiredTools:['hub_source_search'],scope:'read-only-design-fit',anchorQuestion:text.trim()};
  const q=text.trim().replace(/(?:不要|无需|不需要|不做)(?:再)?(?:进行)?(?:检索|搜索|翻译|订阅)/g,'');
  const general=()=>({status:'selected',skillKey:null,mode:GENERAL_MODE,requiredTools:[],scope:'conversation-only',anchorQuestion:text.trim()});
  const capabilityQuestion=/介绍.{0,5}(?:自己|你)|你是谁|(?:你|岐研AI|帮我|帮助我).{0,18}(?:能力|功能|做什么|(?:哪些|什么).{0,6}(?:工作|任务))|(?:你|上面|刚才|能力|功能).{0,30}(?:怎么用|如何使用|从哪里开始)/.test(q);

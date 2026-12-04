@@ -147,7 +147,7 @@ jobs:
             mkdir /tmp/hub-validation
             cp -a /validation/server /validation/scripts /validation/deploy /validation/integrations /validation/skill /validation/src /validation/package.json /tmp/hub-validation/
             cd /tmp/hub-validation
-            node --test --test-concurrency=1 server/ai-agent/opencode-release-native.test.mjs server/ai-agent/opencode-persisted-final.test.mjs server/ai-agent/opencode-runtime.test.mjs server/ai-agent/opencode-v2-client.test.mjs server/ai-agent/opencode-synthesis.test.mjs
+            node --test --test-concurrency=1 server/ai-agent/opencode-release-native.test.mjs server/ai-agent/opencode-persisted-final.test.mjs server/ai-agent/opencode-runtime.test.mjs server/ai-agent/opencode-v2-client.test.mjs server/ai-agent/opencode-synthesis.test.mjs server/ai-agent/research-design.test.mjs server/research-runtime/design-skill.test.mjs server/research-runtime/design-turn.test.mjs src/research-design-links.test.mjs
           '
       - name: Reproduce the old API memory limit with a synthetic parent
         if: steps.prepare.outputs.backend == 'true' && env.MODE == 'rehearse'

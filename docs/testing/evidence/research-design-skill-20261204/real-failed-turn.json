@@ -1,0 +1,24 @@
+{
+  "at": "2026-12-04T02:54:25.849Z",
+  "scope": "real failed task display/reload/editability only; successful research answer acceptance NOT passed",
+  "sessionId": "cmx8dswqy000plu77izguplz0",
+  "jobId": "cmx8dsxi4000ulu772374sw87",
+  "originalQuestionPreserved": true,
+  "assistantCount": 0,
+  "composerEditable": true,
+  "refreshed": true,
+  "statusButtonClicked": false,
+  "pageErrors": [],
+  "businessWrites": [],
+  "newModelCallsDuringBrowser": 0,
+  "totalNewActualRequests": 1,
+  "knownUsage": {
+    "totalTokens": 4985,
+    "promptTokens": 4130,
+    "completionTokens": 855
+  },
+  "costUpperMicroCny": 60255,
+  "nativeReservation": "settled",
+  "postLoginApiFailures": [],
+  "expectedAnonymousMe401": true
+}

@@ -1,0 +1,54 @@
+{
+  "bytes": 17545,
+  "promptUpper": 39186,
+  "maxOutput": 1536,
+  "sourceCount": 6,
+  "cues": [
+    {
+      "index": 1,
+      "cues": [
+        "randomized"
+      ]
+    },
+    {
+      "index": 2,
+      "cues": []
+    },
+    {
+      "index": 3,
+      "cues": []
+    },
+    {
+      "index": 4,
+      "cues": []
+    },
+    {
+      "index": 5,
+      "cues": []
+    },
+    {
+      "index": 6,
+      "cues": []
+    }
+  ],
+  "reservationTokens": 40728,
+  "marker": {
+    "schema": "hub-design-fit.v1",
+    "methodHash": "c66fb847f39fc0b515602a701c9f1ce989b9f73dc214a948fbe8face6674290d",
+    "instructionHash": "1033201e763b00dde9a5a131df1390ee31f750e6f907e1045598522bbee80e65",
+    "resources": [
+      {
+        "path": "references/protocols/protocol-design-workflow.md",
+        "hash": "fd9d6053563affe96cedeb54e80510af2cb4e1ee28250ed3fca4ee55161c6dd4"
+      },
+      {
+        "path": "references/protocols/clinical-interventional-design.md",
+        "hash": "7bbb2d9e427bc384a93bfd50b55d3b8f3afb4f415c2a2c0ed229fd81730b203a"
+      },
+      {
+        "path": "references/protocols/observational-and-rwd-design.md",
+        "hash": "e49735f366a0e900f5cd4693615d448fee25b926db84906bb9afd0217e49fdaf"
+      }
+    ]
+  }
+}

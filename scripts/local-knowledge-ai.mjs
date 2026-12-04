@@ -1,6 +1,10 @@
 import {installAccountQuota} from '../server/billing/account-quota.mjs';
 import {createRuntimeQuotaReader} from '../server/research-runtime/billing-quota.mjs';
 import {createRuntimePrivateMaterials} from '../server/research-runtime/private-material-runtime.mjs';
+import {createDesignSkillAdapter,bindDesignModelBudget,assertDesignModelBudgetResult} from '../server/research-runtime/design-skill.mjs';
+import {createHubTurnRuntime,bindHubTransactionScope} from '../server/research-runtime/hub-turn.mjs';
+import {readHubModelBudget,normalizeHubCostCap} from '../server/research-runtime/hub-model-budget.mjs';
+import {DESIGN_MODE,designRequest} from '../server/ai-agent/research-design.mjs';
 import {isPrivateMaterialSession} from '../server/ai-agent/private-material-context.mjs';
 import {ARTICLE_ORIGINAL_MISSING_MESSAGE} from '../server/hub-sources/article-asset-reader.mjs';
 import {createRuntimeArticle} from '../server/research-runtime/article-runtime.mjs';
@@ -86,7 +90,7 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
   const {RequireStudyGroup,RequireResearchProject,RequireStudyGroupPermission,RequireStudyGroupMenu}=require(coreSourcePath('common/decorators'));
   const {withCurrentKnowledgeRead}=require(coreSourcePath('knowledge/retrieval.service'));
   if(!researchData?.imports?.analysisInTransaction)throw Error('DATA_ANALYSIS_ASSEMBLY_REQUIRED');
-  const context=new AsyncLocalStorage(),agentId=ids.tenant+'-kb-research';let plans,design,preparation,edcAi,crfAi,applicability,articleAi,literature,general,web,commands,accountRuntime,privateAnalysis,dataAnalysis,videoAnalysis,assetDetail;
+  const context=new AsyncLocalStorage(),designBudgetRequest=new AsyncLocalStorage(),agentId=ids.tenant+'-kb-research';let plans,design,preparation,edcAi,crfAi,applicability,articleAi,literature,general,web,commands,accountRuntime,privateAnalysis,dataAnalysis,videoAnalysis,assetDetail;
   const privateAccess=createLocalMaterialAccess({env,ids,load,transaction:(user,fn)=>prisma.withTenantTransaction(user.tenantId,user.studyGroupId,user.researchProjectId,fn)});
   const privateReader=createPrivateMaterialReader({access:privateAccess});
   const privateSelection=createPrivateMaterialSelection({access:privateAccess,reader:privateReader,refreshInTx:createSessionMaterials({access:privateAccess}).refreshInTx});
@@ -95,7 +99,7 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
   // Read-only default catalog; installing/publishing remains an explicit audited operation.
   const defaultSkills=await createLocalDefaultSkills({env,ids,scope});
   const DefaultSkillsController=createHubSkillController({require,skills:defaultSkills});
-  const skillRouting=createSessionSkillRouting({tenantId:ids.tenant,agentId,literatureEnabled:true,interpretationEnabled:true,naturalPlanningEnabled:true,smartSearchEnabled:true,privateMaterialsEnabled:true,researchDataEnabled:true,videoContentEnabled:Boolean(media?.content),
+  const skillRouting=createSessionSkillRouting({tenantId:ids.tenant,agentId,literatureEnabled:true,interpretationEnabled:true,naturalPlanningEnabled:true,smartSearchEnabled:true,researchDesignEnabled:true,privateMaterialsEnabled:true,researchDataEnabled:true,videoContentEnabled:Boolean(media?.content),
     catalog:await loadSkillCatalog(new URL('../',import.meta.url)),
     contextOf:s=>({kind:parseArticleContext(s.contextKey)?'article':'hub'}),
     transaction:(cb,user)=>prisma.withTenantTransaction(user.tenantId,user.studyGroupId,user.researchProjectId,cb),
@@ -314,8 +318,24 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
   const normalBilling=installAccountQuota(new(load('billing/billing.service','BillingService'))(knowledgePrisma,normalExecution.provider));
   const normalKnowledge=assembleKnowledgeModule({prisma:knowledgePrisma,load,agentId,env:process.env,read:(user,fn)=>knowledgePrisma.withTenantTransaction(user.tenantId,user.studyGroupId,user.researchProjectId,fn),config:{executionProfile:'standard',scope},services:{knowledge,retrieval,tools,grounding,storage,billing:normalBilling,ingest:unused,pool:unused,provider:normalExecution.provider,modelExecution:normalExecution.withExecution,knownUsageSample:usage=>({...usage,cost:load('orchestrator/pricing','estimateCost')(usage.model,usage.promptTokens,usage.completionTokens,usage.cacheHitTokens||0)})}});
   const normalStatus=createRuntimeChatStatus({read:(user,fn)=>knowledgePrisma.withTenantTransaction(user.tenantId,user.studyGroupId,user.researchProjectId,fn),load,services:{billing:normalBilling},tenantId:ids.tenant,agentId,env:process.env,config:{scope},invalid:()=>{throw new ForbiddenException('当前问答身份无法核对');}});
+  const researchDesign=createDesignSkillAdapter({config:{scope},prisma:knowledgePrisma,load,agentId,routing:skillRouting,revalidate:(user,sources,tx)=>tx?assertCurrentAiSources({...hubScope(user,tx),sources}):hubCurrent(user,sources)});await researchDesign.ready;
+  async function bindDesignJob(args,next){
+    return next({...args,data:bindDesignModelBudget(await researchDesign.bindPending(args.data),designBudgetRequest.getStore())});
+  }
+  const designRuntime=createHubTurnRuntime({prisma:knowledgePrisma,scope,load,agentId,researchDesign,
+    NativeSessions:load('sessions/sessions.service','SessionsService'),NativeOrchestrator:load('orchestrator/orchestrator.service','OrchestratorService'),
+    pool:unused,provider:normalExecution.provider,tools,storage,grounding,billing:normalBilling,ingest:unused,modelExecution:normalExecution.withExecution,
+    knownUsageSample:usage=>({...usage,cost:load('orchestrator/pricing','estimateCost')(usage.model,usage.promptTokens,usage.completionTokens,usage.cacheHitTokens||0)}),
+    authorize:async(user,tx)=>{if(!tx)return historyAuthorize(user);await bindHubTransactionScope(tx,user);return assertHubAgent(hubScope(user,tx));},retrieve:hubSearch,
+    revalidate:(user,sources,tx)=>tx?assertHubPublicationSources({...hubScope(user,tx),sources}):hubCurrent(user,sources),
+    adminToolKeys:(kind,configured)=>load('common/tool-catalog','effectiveRuntimeToolKeys')(kind,configured,load('common/hub-knowledge-admin','hubChatAdminToolPermissions')()).filter(key=>key==='knowledge.search'),
+    readBudget:(user,sid,claim)=>knowledgePrisma.withTenantTransaction(user.tenantId,user.studyGroupId,user.researchProjectId,async tx=>{
+      const job=await tx.knowledgeChatJob.findFirst({where:{id:claim.taskId,tenantId:user.tenantId,accountId:user.accountId,sessionId:sid,status:'processing',executionToken:claim.executionToken,workerOwner:claim.workerOwner}});if(!job)throw Error('HUB_DESIGN_CONTEXT_CHANGED');return readHubModelBudget(job.payload);
+    }),
+  });
 
   const articleRuntime=createRuntimeArticle({config:{executionProfile:'standard',scope},prisma:knowledgePrisma,load,agentId,status:normalStatus,readPmcAsset:asset=>Promise.resolve(readFileSync(root+'researchhub/.tmp/researchhub-pmc-local/'+asset.localObjectKey)),services:{knowledge,retrieval,tools,grounding,storage,billing:normalBilling,ingest:unused,pool:unused,provider:normalExecution.provider,modelExecution:normalExecution.withExecution,knownUsageSample:usage=>({...usage,cost:load('orchestrator/pricing','estimateCost')(usage.model,usage.promptTokens,usage.completionTokens,usage.cacheHitTokens||0)})}});
+  await articleRuntime.ready;
 
   const privateMaterials=await createRuntimePrivateMaterials({config:{executionProfile:'standard',scope},prisma:knowledgePrisma,load,agentId,services:{
     tools,grounding,storage,billing:normalBilling,ingest:unused,pool:unused,provider:normalExecution.provider,modelExecution:normalExecution.withExecution,
@@ -404,6 +424,7 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
         if(!boundJob?.payload?.hubMediaSelection)await prisma.withTenantTransaction(user.tenantId,user.studyGroupId,user.researchProjectId,tx=>assertMediaQuestionReadableInTx(tx,user,sessionId,text));
         if(!boundJob?.payload?.hubMediaSelection&&!boundJob?.payload?.hubPrivateSelection&&!boundJob?.payload?.hubResearchDataSelection)await currentMaterialAdmission(user,sessionId);
         const executionInput=routeExecutionInput(skillRoute,text);
+        if(skillRoute.decision.mode===DESIGN_MODE)return designRuntime.sessions.sendMessage(user,sessionId,text,opts);
         if(skillRoute.decision.mode==='hub-video-content'){
           const turn={...executionInput,hub:true,user,sessionId,skillRoute,jobId:opts.execution.claim.taskId,signal:opts.signal,execution:opts.execution,providerFailure:false};
           await videoAnalysis.prepare(turn);return context.run(turn,()=>sessions.sendMessage(user,sessionId,text,opts));
@@ -509,7 +530,7 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
       else if(dataPack)await billing.assertTokenQuota(user,Number(estimateRunTokenBudget(dataAnalysis.estimateReservation(dataPack,job.text))));
       else if(materialPack)await billing.assertTokenQuota(user,Number(estimateRunTokenBudget(await privateAnalysis.estimateReservation(materialPack,job.text))));
       else await quota.assert(user);
-      return staged;
+      return (await researchDesign.bindPending({...job,payload:staged})).payload;
     },schedule:(user,sid,input)=>queue.enqueue(user,sid,input)});
   const scanCommands=createCommandScanner({
     readPage:cursor=>prisma.elevated.message.findMany(commandScanQuery(ids.tenant,commandConsumer,cursor)),
@@ -545,9 +566,10 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
     result.messages=result.messages.filter(m=>!m.meta?.hubCommand||Boolean(m.meta.hubCommand.jobId));
     if(isHubSession(session)){
       if(parseArticleContext(session.contextKey)){const projected=await articleAi.state(user,session,result);projected.messages=await skillRouting.project(user,session,projected.messages);return projected;}
-      const legacy=result.messages.filter(m=>!m.meta?.provenance?.videoContent&&!m.meta?.provenance?.researchData&&!m.meta?.provenance?.privateMaterials&&!m.meta?.provenance?.literatureEvidence&&!m.meta?.provenance?.generalConversation&&!m.meta?.provenance?.webEvidence),projectedLegacy=await hubRead(user,db=>projectHubMessages(legacy,sources=>assertCurrentAiSources({...hubScope(user,db),sources})));
+      const legacy=result.messages.filter(m=>!m.meta?.provenance?.hubResearchDesign&&!m.meta?.provenance?.videoContent&&!m.meta?.provenance?.researchData&&!m.meta?.provenance?.privateMaterials&&!m.meta?.provenance?.literatureEvidence&&!m.meta?.provenance?.generalConversation&&!m.meta?.provenance?.webEvidence),projectedLegacy=await hubRead(user,db=>projectHubMessages(legacy,sources=>assertCurrentAiSources({...hubScope(user,db),sources})));
       const byId=new Map(projectedLegacy.map(m=>[m.id,m]));result.messages=await literature.project(user,session,result.messages.map(m=>byId.get(m.id)??m));
       result.messages=await skillRouting.project(user,session,result.messages);
+      result.messages=await researchDesign.project(user,session,result.messages);
       result.messages=await general.project(user,session,result.messages);
       result.messages=await web.project(user,session,result.messages);
       result.messages=await privateAnalysis.project(user,session,result.messages);
@@ -588,7 +610,8 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
     async commandsCancel(req,sid,cid,body){assertBody(body,['version']);const target=await privateMaterials.ownsCommand(req.user,id(sid),id(cid))?privateMaterials.commands:commands;return target.cancel(req.user,id(sid),id(cid),body);}
     async commandsResume(req,sid,body){assertBody(body,[]);const legacy=await commands.resume(req.user,id(sid));if(!await privateMaterials.belongs(req.user,id(sid)))return legacy;const current=await privateMaterials.commands.resume(req.user,id(sid));return {resumed:legacy.resumed+current.resumed};}
     async send(req,sessionId,body){
-      assertBody(body,['text','requestKey','kbIds','networkIntent']);const s=await own(req.user,sessionId,{hubReadAllowed:true});
+      assertBody(body,['text','requestKey','kbIds','networkIntent','maxCostMicroCny']);const cap=normalizeHubCostCap(body.maxCostMicroCny),s=await own(req.user,sessionId,{hubReadAllowed:true});
+      if(cap!==undefined&&(!isHubSession(s)||parseArticleContext(s.contextKey)||isPrivateMaterialSession(s)||!designRequest(body.text)))throw new BadRequestException('本请求不支持此费用上限。');
       const networkIntent=normalizeNetworkIntent(body.networkIntent);if(!isHubSession(s)&&networkIntent.enabled)throw new BadRequestException('当前会话不支持智能搜索');
       const inputError=isHubSession(s)?agentQuestionError(body.text):typeof body.text!=='string'||body.text.trim().length<2||body.text.length>1000?'问题需为2–1000字。':'';
       if(inputError)throw new BadRequestException(inputError);
@@ -597,10 +620,13 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
       if(parseArticleContext(s.contextKey))return skillRouting.withRequest(req.user,s,body,()=>articleAi.enqueue(req.user,sessionId,body,queue));
       // Existing keys remain queryable even when business quota is insufficient.
       const existing=await knowledgePrisma.forTenant(req.user.tenantId,req.user.studyGroupId,req.user.researchProjectId).knowledgeChatJob.findUnique({where:{tenantId_requestKey:{tenantId:req.user.tenantId,requestKey:body.requestKey}}});
+      if(existing)assertDesignModelBudgetResult(existing,cap);
       if(existing&&normalizeNetworkIntent(existing.payload?.networkIntent).enabled!==networkIntent.enabled)throw error('HUB_NETWORK_IDEMPOTENCY_CONFLICT','原请求的联网选择不能改变，请使用新的指令。');
       if(!existing&&isHubSession(s))await currentMaterialAdmission(req.user,sessionId,body.text);
       if(!existing){if(isHubSession(s))await quota.assert(req.user);else{const status=await normalStatus(req.user);if(!status.quota.canStart)throw error('KNOWLEDGE_QUOTA_UNAVAILABLE',status.quota.message,429);}}
-      return isHubSession(s)?skillRouting.withRequest(req.user,s,body,()=>queue.enqueue(req.user,sessionId,body)):normalEnqueue(req.user,sessionId,body);
+      const enqueue=()=>isHubSession(s)?skillRouting.withRequest(req.user,s,body,()=>queue.enqueue(req.user,sessionId,body)):normalEnqueue(req.user,sessionId,body);
+      const result=await (cap===undefined?enqueue():designBudgetRequest.run({user:req.user,sid:sessionId,cap},enqueue));
+      return assertDesignModelBudgetResult(result,cap);
     }
     async source(req,sessionId,messageId,index){
       req.res?.setHeader('Cache-Control','no-store');
@@ -662,7 +688,7 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
     AssetCatalogController,
     AssetRegistrationController,
     readTaskSynthetic:(tx,user,ref)=>edc.inCollection(tx,user,ref.rootId,ref.parentId,'artifact.read',async(_tx,plan,state,packet)=>({plan,packet,sourceStatus:edc.currentState(plan,state,packet.b)})),
-    Controller:LocalKnowledgeAiController,DefaultSkillsController,PlansController:plans.Controller,GuidanceCitationsController:guidanceCitations.Controller,DesignController:design.Controller,PreparationController:preparation.Controller,EdcController:edc.Controller,CrfMethodsController:crfMethods.Controller,CrfMethodAssetsController:crfAssets.Controller,AssetApplicabilityController:applicability.Controller,SyntheticController:synthetic.Controller,AssetsController:synthetic.AssetsController,quota,onJobCreate:async(tx,args,next)=>{if(args.data.tenantId!==ids.tenant)throw error('HUB_ADMISSION_REQUIRED','任务范围与当前平台不符。',403);const account=await tx.account.findFirst({where:{id:args.data.accountId,tenantId:ids.tenant,status:'active'},select:{id:true,authVersion:true}});if(!account)throw error('HUB_ADMISSION_REQUIRED','当前账号尚不能执行科研任务。',403);await assertApprovedInTransaction(tx,{accountId:account.id,tenantId:ids.tenant,authVersion:account.authVersion});if(articleAi.queueFence.active){const session=await tx.session.findUnique({where:{id:args.data.sessionId}});if(parseArticleContext(session?.contextKey))return next(args);}return assetDetail.onJobCreate(tx,args,assetArgs=>commands.onJobCreate(tx,assetArgs,next,()=>articleAi.onJobCreate(tx,assetArgs,articleInput=>applicability.onJobCreate(tx,articleInput,appInput=>crfAi.onJobCreate(tx,appInput,crfInput=>edcAi.onJobCreate(tx,crfInput,input=>preparation.onJobCreate(tx,input,prepared=>design.onJobCreate(tx,prepared,modified=>plans.onJobCreate(tx,modified,final=>skillRouting.onJobCreate(tx,final,next))))))))));},
+    Controller:LocalKnowledgeAiController,DefaultSkillsController,PlansController:plans.Controller,GuidanceCitationsController:guidanceCitations.Controller,DesignController:design.Controller,PreparationController:preparation.Controller,EdcController:edc.Controller,CrfMethodsController:crfMethods.Controller,CrfMethodAssetsController:crfAssets.Controller,AssetApplicabilityController:applicability.Controller,SyntheticController:synthetic.Controller,AssetsController:synthetic.AssetsController,quota,onJobCreate:async(tx,args,next)=>{if(args.data.tenantId!==ids.tenant)throw error('HUB_ADMISSION_REQUIRED','任务范围与当前平台不符。',403);const account=await tx.account.findFirst({where:{id:args.data.accountId,tenantId:ids.tenant,status:'active'},select:{id:true,authVersion:true}});if(!account)throw error('HUB_ADMISSION_REQUIRED','当前账号尚不能执行科研任务。',403);await assertApprovedInTransaction(tx,{accountId:account.id,tenantId:ids.tenant,authVersion:account.authVersion});if(articleAi.queueFence.active){const session=await tx.session.findUnique({where:{id:args.data.sessionId}});if(parseArticleContext(session?.contextKey))return next(args);}return assetDetail.onJobCreate(tx,args,assetArgs=>commands.onJobCreate(tx,assetArgs,next,()=>articleAi.onJobCreate(tx,assetArgs,articleInput=>applicability.onJobCreate(tx,articleInput,appInput=>crfAi.onJobCreate(tx,appInput,crfInput=>edcAi.onJobCreate(tx,crfInput,input=>preparation.onJobCreate(tx,input,prepared=>design.onJobCreate(tx,prepared,modified=>plans.onJobCreate(tx,modified,final=>skillRouting.onJobCreate(tx,final,args=>bindDesignJob(args,next)))))))))));},
     async canOpenApplicabilityDraft(tx,user,draft,block){
       const actor={...user,studyGroupId:draft.studyGroupId,researchProjectId:draft.researchProjectId};
       try{await applicability.authorized(tx,actor,'U01',{accountId:user.accountId,assetId:block.refs?.assetId,targetPlanId:block.refs?.targetPlanId});return true;}

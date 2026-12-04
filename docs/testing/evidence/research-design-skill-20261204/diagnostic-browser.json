@@ -1,0 +1,19 @@
+{
+  "at": "2026-12-04T03:20:44.482Z",
+  "passed": true,
+  "scope": "real failed task display/reload/editability only; successful research answer acceptance NOT passed",
+  "sessionId": "cmx8dswqy000plu77izguplz0",
+  "jobId": "cmx8ernc20009lugs0rpthris",
+  "originalQuestionPreserved": true,
+  "matchingUserMessages": 2,
+  "assistantCount": 0,
+  "composerEditable": true,
+  "refreshed": true,
+  "newModelCalls": 0,
+  "totalModelCalls": 2,
+  "errors": [],
+  "writes": [],
+  "oldQueuedPreserved": true,
+  "liveClaims": 0,
+  "runtimePid": 84752
+}
