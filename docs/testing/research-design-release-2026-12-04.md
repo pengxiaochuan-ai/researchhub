@@ -9,3 +9,7 @@
 71项定向单元/执行集成/装包/代理/静态服务测试通过，含真实OpenCode＋合成Provider；7项发布workflow门禁通过；Vite构建通过，保留既有chunk警告。CI新增Linux断网设计4文件门禁，现有3GiB/权限/配对回退保持。真实生产发布与浏览器状态以下随后记录；本次模型调用0。
 
 Linux设计执行测试显式读取已有HUB_CORE_DIR/HUB_CORE_MANIFEST_SHA256；不依赖本机.private路径，不改变运行代码或core。按真实环境变量方式的3项设计执行测试通过，实际模型调用0。
+
+## 首次流水线被免费门禁拦截
+
+9a6150b1已合main，run47310555235在Linux合成测试报CORE_MANIFEST_MISMATCH（清单摘要比对），发生于apply前，生产仍d7ef配对版本。测试进程的摘要装配与封存核心不一致，日志不足以断言只是变量缺失。测试显式使用仓库固定release-policy.coreDigest，仍全量验证manifest/文件hash与清单；不从实际manifest反算摘要、不改生产配置。以不匹配的默认环境摘要重现后，固定policy装配3项通过；只修测试，不改运行代码/环境/核心，也不跳过Linux门禁。后续新提交再次走完整发布。

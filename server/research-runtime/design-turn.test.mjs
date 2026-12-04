@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {createHubTurnRuntime} from './hub-turn.mjs';
 import {executeHubModel} from './hub-model-execution.mjs';
 import {DESIGN_INSTRUCTION,designMethods,designFamilies,designMethodHash,acceptDesignOutput,designExamples} from '../ai-agent/research-design.mjs';
 import {runtimeDependencies} from './dependencies.mjs';
-const load=runtimeDependencies({coreRoot:process.env.HUB_CORE_DIR,digest:process.env.HUB_CORE_MANIFEST_SHA256}).load;
+const coreDigest=JSON.parse(readFileSync(new URL('../../deploy/release-policy.json',import.meta.url),'utf8')).coreDigest;
+const load=runtimeDependencies({coreRoot:process.env.HUB_CORE_DIR,digest:coreDigest}).load;
 const proposal=()=>JSON.stringify({summary:'可随机时优先考虑干预比较；无法随机时需承认混杂限制。',options:[{designId:'randomized',fit:'干预可主动分配且有符合伦理的对照。',bias:'序列生成、分配隐藏与盲法应分别核对。',controls:'预设主要结局并记录偏离和失访。',limits:'随机标签不保证没有偏倚。',methodIds:['M1']}],examples:[],missing:['请明确主要结局及可用对照。']});
 function fixture({revoke=false,tamper=false,raw=proposal(),realOpenCode=false,withSources=false}={}){
  const user={tenantId:'t',accountId:'a',authVersion:1,studyGroupId:'g',researchProjectId:'p'},opts={requestKey:'design-free-key',existingUserMessageId:'um',execution:{claim:{kind:'knowledge-chat',taskId:'j',executionToken:'token',workerOwner:'worker'}},kbIds:[],kbAgent:true};
