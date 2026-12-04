@@ -123,7 +123,14 @@ export function createHubTurnRuntime({prisma,NativeSessions,NativeOrchestrator,p
    await verify(turn);turn.toolExecuted=true;
    turn.tools.push({tool:'hub_source_search',query:turn.text,at:new Date().toISOString(),actualRetrieval:'ResearchHub-current-reviewed-PG',sources:turn.sources},{tool:'research_design_method_read',at:new Date().toISOString(),methodHash:turn.design.marker.methodHash,resources:turn.design.resources});
    input.ctx.onKnowledgeToolUse?.(['knowledge.search']);
-   const response=await boundProvider.chat([],input.ctx.model,{signal:input.ctx.abortSignal}),accepted=researchDesign.accept(response.text,turn.designInput.examples);
+   const response=await boundProvider.chat([],input.ctx.model,{signal:input.ctx.abortSignal});let accepted;
+   try{accepted=researchDesign.accept(response.text,turn.designInput.examples);}catch(error){
+    if(error?.code==='HUB_DESIGN_OUTPUT_INVALID'&&researchDesign.captureFailure){
+     try{await turn.assertExecution();await verify(turn);await researchDesign.captureFailure(turn,response,error,tx=>verify(turn,tx));error.message+=':evidence-saved';}
+     catch{error.message+=':evidence-unavailable';}
+    }
+    throw error;
+   }
    const usage=new(load('orchestrator/usage-accumulator','UsageAccumulator'))(input.ctx.onProviderUsage);usage.addDeepseek(response.usage,response.route);
    await verify(turn);
    const result={finalText:accepted.text,events:[{phase:'final',role:'assistant',content:accepted.text}],usedMock:false,providerOutcome:'known',usage:usage.toRunUsage(),uiBlocks:[],provenance:{hubSources:turn.sources,hubTools:turn.tools,hubModelInput:turn.modelInput,hubOpenCode:turn.openCodeEvidence,hubResearchDesign:researchDesign.provenance(turn.design,turn.designInput,accepted),answerScope:'read-only-design-fit',sourcePolicy:'hub-design-fit.v1'}};

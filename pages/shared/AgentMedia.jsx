@@ -1,3 +1,4 @@
+import {showEegUploadGuidance,retainEegSelection} from '../../src/eeg-upload-guidance.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {Button} from './Components.jsx';
 import {assertMediaPage,mediaContentHref,mediaStateLabel,uploadMediaFile,readPendingMedia,recoverMediaReceipt} from '../../src/session-media-session.js';
@@ -13,7 +14,9 @@ export function useAgentMedia({client,identity,sessionId,enabled=false,resumable
  const alive=useRef(true),generation=useRef(0),sequence=useRef(0),previousSession=useRef(sessionId),waiting=useRef(new Set()),writing=useRef(false),pendingMemory=useRef(new Map()),checking=useRef(false);
  const current=useRef({client,identity,sessionId,enabled,paused});current.current={client,identity,sessionId,enabled,paused};
  const resumeInput=useRef(null),resumeSelection=useRef(null),playbackRef=useRef(null),closePlaybackRef=useRef(null);
- const [uploadName,setUploadName]=useState(null);
+ const [uploadName,setUploadName]=useState(null),[eegSelected,setEegSelected]=useState(false);
+ const eegScope=useRef({client,identity,sessionId});
+ useEffect(()=>{const next={client,identity,sessionId};if(!retainEegSelection(eegScope.current,next))setEegSelected(false);eegScope.current=next;},[client,identity,sessionId]);
  const viewKey=identity+':'+(sessionId??''),[shown,setShown]=useState(viewKey),[items,setItems]=useState([]),[pending,setPending]=useState([]),[error,setError]=useState(''),[feedback,setFeedback]=useState(''),[checkingUploads,setCheckingUploads]=useState(false),[uploading,setUploading]=useState(false),[progress,setProgress]=useState(null),[nextCursor,setNextCursor]=useState(null),[checkingId,setCheckingId]=useState(null);
  const keyFor=sid=>'rh-media-pending:'+identity+':'+sid;
  const keys=sid=>{if(pendingMemory.current.has(keyFor(sid)))return pendingMemory.current.get(keyFor(sid));let value=[];try{value=readPendingMedia(sessionStorage.getItem(keyFor(sid)));}catch{}pendingMemory.current.set(keyFor(sid),value);return value;};
@@ -66,6 +69,7 @@ export function useAgentMedia({client,identity,sessionId,enabled=false,resumable
   const turn=generation.current;let ownsWrite=false,activeKey;
   try{
    const group=Array.isArray(file),extension=group?'eeglab':mediaFileExtension(file.name);
+   setEegSelected(group);
    if(!extension||!group&&(!file.size||file.size>mediaMaxBytes(extension)))throw Error('请选择200MiB以内的WAV/MP3/M4A语音、25MiB以内的PNG/JPG/JPEG舌图，或500MiB以内的MP4/MOV/WebM视频。');
    if(!await ready(sid,turn))throw Error('视频上传状态已变化，请核对后重新选择文件。');
    if(writing.current)throw Error('原视频上传仍在处理中，请稍后核对上传状态。');
@@ -156,8 +160,8 @@ export function useAgentMedia({client,identity,sessionId,enabled=false,resumable
  }
  const [registrationDirty,setRegistrationDirty]=useState(false);
  const visible=shown===viewKey&&enabled&&!paused;
- return{client,identity,sessionId,enabled,paused,acquisitionContext,registrationDirty:visible&&registrationDirty,onRegistrationDirty:setRegistrationDirty,playbackRef,closePlaybackRef,contentEnabled:visible&&contentEnabled,contentState:visible?contentState:undefined,registrationEnabled:visible&&registrationEnabled,registrationState:visible?registrationState:undefined,checkingId:visible?checkingId:null,items:visible?items:[],pending:visible?pending:[],error:visible?error:'',feedback:visible?feedback:'',checkingUploads:visible&&checkingUploads,uploading:visible&&uploading,uploadName:visible&&uploading&&uploadName?.sessionId===sessionId?uploadName.name:'',progress:visible?progress:null,nextCursor:visible?nextCursor:null,
-  clearSelectionError:()=>{if(!writing.current){setError('');setFeedback('');}},hasMedia:visible&&items.length>0,upload,recheck,finish,pickPending,resumeInput,resumeSelected,refresh:()=>readRef.current(sessionId,undefined,true),more:()=>readRef.current(sessionId,nextCursor)};
+ return{client,identity,sessionId,enabled,paused,eegSelected:visible&&eegSelected,acquisitionContext,registrationDirty:visible&&registrationDirty,onRegistrationDirty:setRegistrationDirty,playbackRef,closePlaybackRef,contentEnabled:visible&&contentEnabled,contentState:visible?contentState:undefined,registrationEnabled:visible&&registrationEnabled,registrationState:visible?registrationState:undefined,checkingId:visible?checkingId:null,items:visible?items:[],pending:visible?pending:[],error:visible?error:'',feedback:visible?feedback:'',checkingUploads:visible&&checkingUploads,uploading:visible&&uploading,uploadName:visible&&uploading&&uploadName?.sessionId===sessionId?uploadName.name:'',progress:visible?progress:null,nextCursor:visible?nextCursor:null,
+  clearSelectionError:()=>{if(!writing.current){setError('');setFeedback('');setEegSelected(false);}},hasMedia:visible&&items.length>0,upload,recheck,finish,pickPending,resumeInput,resumeSelected,refresh:()=>readRef.current(sessionId,undefined,true),more:()=>readRef.current(sessionId,nextCursor)};
 }
 
 export function AgentMediaView({media}){
@@ -174,9 +178,10 @@ export function AgentMediaView({media}){
  useEffect(()=>{if(media.paused)setPlay(false);},[media.paused]);
  const {items,pending,error,feedback,checkingUploads,uploading,progress}=media,item=items.find(x=>x.id===opened);
  const selected=items.find(x=>x.id===bindingId)??(items.length===1?items[0]:null),bindingItem=media.registrationEnabled&&selected?.archiveState==='archived'&&selected.inspectionState==='complete'&&selected.classification==='valid'&&(selected.inspection.hasVideo||isTongueMedia(selected)&&selected.inspection.hasImage||isAudioMedia(selected)&&selected.inspection.hasAudio||isEegMedia(selected)&&selected.inspection.hasEeg)?selected:null;
- const hasImages=items.some(isTongueMedia)||pending.some(x=>isTongueExtension(x.extension)),hasEeg=items.some(isEegMedia)||pending.some(x=>isEegExtension(x.extension)),hasVoice=items.some(isAudioMedia)||pending.some(x=>isAudioExtension(x.extension)),kinds=new Set([...items.map(mediaTypeLabel),...pending.map(x=>mediaExtensionLabel(x.extension))]),sectionLabel=kinds.size>1?'本会话采集文件':hasImages?'本会话舌图':hasVoice?'本会话语音':hasEeg?'本会话EEG原件':'本会话视频';
- const visible=items.length>0||pending.length>0||error||feedback||uploading;
+ const hasImages=items.some(isTongueMedia)||pending.some(x=>isTongueExtension(x.extension)),hasEeg=Boolean(media.eegSelected)||items.some(isEegMedia)||pending.some(x=>isEegExtension(x.extension)),hasVoice=items.some(isAudioMedia)||pending.some(x=>isAudioExtension(x.extension)),kinds=new Set([...items.map(mediaTypeLabel),...pending.map(x=>mediaExtensionLabel(x.extension))]),sectionLabel=kinds.size>1?'本会话采集文件':hasImages?'本会话舌图':hasVoice?'本会话语音':hasEeg?'本会话EEG原件':'本会话视频';
+ const eegGuidance=showEegUploadGuidance(media),visible=items.length>0||pending.length>0||error||feedback||uploading||eegGuidance;
  return <><input ref={media.resumeInput} data-media-resume type="file" accept=".mp4,.mov,.webm,.png,.jpg,.jpeg,.wav,.mp3,.m4a,.set,.fdt" multiple hidden onChange={media.resumeSelected}/>{visible&&<section className="agent-materials agent-media" aria-label={sectionLabel} aria-busy={uploading}>
+  {eegGuidance&&<p data-eeglab-upload-guidance>EEG上传前请在EEGLAB去除身份信息并重新保存；选择SET及它需要的同次导出FDT。</p>}
   {uploading&&<p role="status">{media.uploadName&&<><span className="agent-media-upload-name" data-media-upload-name>{media.uploadName}</span> · </>}{progress?.checking?'正在核对文件…':progress&&progress.loaded<progress.total?`正在上传${mediaExtensionLabel(mediaFileExtension(media.uploadName))} · ${Math.floor(progress.loaded/progress.total*100)}%`:'文件已传输，正在归档并检查…'}</p>}
   {items.length>0&&<details open><summary>{sectionLabel} · {items.length}份</summary><ul>{items.map(value=><li key={value.id} data-media-id={value.id}>
    <span className="agent-material-name">{mediaTypeLabel(value)} · {value.extension.toUpperCase()} · {new Date(value.createdAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</span>

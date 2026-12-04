@@ -1,3 +1,5 @@
+import {createDesignFailureEvidence,replayDesignFailure} from './design-failure-evidence.mjs';
+import {assertHubAgent} from '../hub-sources/visible-repository.mjs';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
@@ -23,9 +25,10 @@ export function assertDesignModelBudgetResult(job,cap){
  return job;
 }
 function section(text,start,end){const from=text.indexOf(start),to=text.indexOf(end,from+start.length);if(from<0||to<=from)fail();return text.slice(from,to);}
-export function createDesignSkillAdapter({config,prisma,load,agentId,routing:providedRouting,revalidate,root=fileURLToPath(new URL('../../',import.meta.url))}){
+export function createDesignSkillAdapter({config,prisma,load,agentId,routing:providedRouting,revalidate,storage,keyPath=process.env.HUB_DESIGN_DIAGNOSTIC_KEY_FILE,root=fileURLToPath(new URL('../../',import.meta.url))}){
  root=root instanceof URL?fileURLToPath(root):root;
  const tenantId=config.scope.defaultTenantId;
+ const diagnostic=createDesignFailureEvidence({storage,transaction:fn=>prisma.elevated.$transaction(fn),keyPath:keyPath??join(root,'.private/diagnostics/design-failure.key')});
  const ready=(async()=>{
   if(providedRouting)return providedRouting;
   const catalog=await loadSkillCatalog(root),defaults=createHubDefaultSkills({scope:config.scope,tenantId,agentId,catalog,transaction:fn=>prisma.elevated.$transaction(fn),lockAuthorization:async()=>{},resolveEffectiveSkillCatalog:load('agents/effective-skills-policy','resolveEffectiveSkillCatalog')});
@@ -50,8 +53,35 @@ export function createDesignSkillAdapter({config,prisma,load,agentId,routing:pro
   if(route.decision.mode!==DESIGN_MODE||route.skill.key!==DESIGN_SKILL||routeDigest(marker)!==routeDigest(job.payload.hubDesignExecution))fail();
   return{...m,marker,route,receipt:routeReceipt(route)};
  }
+ async function failedContext(tx,u,sid,jid,meta,data){
+  await load('common/worker-publication','lockAuthorizationMutation')(tx,u.tenantId,{includeOfficial:true});
+  if(u.tenantId!==tenantId)fail();
+  await tx.$executeRawUnsafe("SELECT set_config('app.tenant_id',$1,true),set_config('app.study_group_id',$2,true),set_config('app.research_project_id',$3,true),set_config('app.account_id',$4,true),set_config('app.auth_version',$5,true)",u.tenantId,u.studyGroupId,u.researchProjectId,u.accountId,String(u.authVersion));
+  await assertHubAgent({db:tx,tenantId,hubKey:'lingshu-xinyu',principal:u});
+  const admin=await tx.account.findFirst({where:{id:u.accountId,tenantId,status:'active',role:'tenant_admin',isTenantAdmin:true,authVersion:u.authVersion}});if(!admin)throw Object.assign(Error('HUB_DIAGNOSTIC_ACCESS_DENIED'),{code:'HUB_DIAGNOSTIC_ACCESS_DENIED',status:403});
+  const {sessionId:_sessionId,...owner}=own(u,sid);const session=await tx.session.findFirst({where:{...owner,id:sid,agentId,status:'active',deletedAt:null}});if(!session||!isHubConversation(session.contextKey))fail();
+  const job=await tx.knowledgeChatJob.findFirst({where:{...own(u,sid),id:jid,status:'failed'}});if(!job?.payload?.hubDesignExecution||job.assistantMessageId)fail();
+  const routing=await ready;await routing.validateFailedInTx(tx,u,sid,jid);const marker=(await mark({})).hubDesignExecution;if(routeDigest(marker)!==routeDigest(job.payload.hubDesignExecution))fail();
+  if(data){if(routeDigest(data.marker)!==routeDigest(marker)||routeDigest(data.sources)!==meta.sourceHash)fail();if(data.sources.length)await revalidate(u,data.sources,tx);designExamples(data.sources,data.examples.map(e=>e.text));}
+ }
  const transaction=(u,fn)=>load('knowledge/retrieval.service','withCurrentKnowledgeRead')(prisma,u,fn);
  return{ready,prepareInTx,
+  async captureFailure(turn,response,error,verify){
+   const {user,sessionId,jobId}=turn;
+   return diagnostic.capture({user,sessionId,jobId,attemptId:routeDigest(turn.execution.claim),data:{raw:response.text,error:error.message,examples:turn.designInput.examples,sources:turn.sources,marker:turn.design.marker,input:turn.modelInput,openCode:turn.openCodeEvidence,usage:response.usage},check:async tx=>{
+    await load('common/worker-publication','lockAuthorizationMutation')(tx,user.tenantId,{includeOfficial:true});
+    await load('common/worker-claim','assertLiveClaim')(tx,config.scope,turn.execution.claim);
+    await load('common/worker-authorization','assertWorkerAuthorized')(tx,config.scope,turn.execution.claim,{toolKeys:['knowledge.search']});await verify(tx);
+   }});
+  },
+  async diagnose(u,sid,jid,body){
+   try{
+   if(!body||Object.keys(body).some(k=>!['includeField','purgeExpired'].includes(k))||body.includeField!==undefined&&typeof body.includeField!=='boolean'||body.purgeExpired!==undefined&&typeof body.purgeExpired!=='boolean')fail();
+   const args={user:u,sessionId:sid,jobId:jid,check:(tx,m,d)=>failedContext(tx,u,sid,jid,m,d)};
+   if(body.purgeExpired){if(body.includeField)fail();return diagnostic.purge(args);}
+   const {data,meta}=await diagnostic.read(args);return{...replayDesignFailure(data,acceptDesignOutput,{includeField:body.includeField===true}),expiresAt:meta.expiresAt};
+   }catch(e){if(e.code?.startsWith('HUB_DIAGNOSTIC_'))throw e;const status=e.status??e.getStatus?.();throw Object.assign(Error(status===403?'HUB_DIAGNOSTIC_ACCESS_DENIED':'HUB_DIAGNOSTIC_CONTEXT_CHANGED'),{code:status===403?'HUB_DIAGNOSTIC_ACCESS_DENIED':'HUB_DIAGNOSTIC_CONTEXT_CHANGED',status:status===403?403:409});}
+  },
   async bindPending(job){if(job.payload?.hubSkillRoute?.decision?.mode!==DESIGN_MODE)return job;return{...job,payload:await mark(job.payload)};},
   async stageInTx(tx,u,result){
    const job=await tx.knowledgeChatJob.findFirst({where:{id:result.id,tenantId,accountId:u.accountId}});
