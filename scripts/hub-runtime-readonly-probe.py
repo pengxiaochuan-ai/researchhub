@@ -1,68 +1,23 @@
-"""Existing Cloud Assistant: Hub deployment metadata only, no DB/service writes."""
-import json,pathlib,platform,subprocess,shutil,os,re,hashlib,tarfile
+# Exact account-quota-preflight.sql SHA256: f6104e3aa64fae41c4a15124a5bf14a8bcd4488e423fd400d0f6b1da9ee9f984
+NODE = 'const SQL="SELECT json_build_object(\\n \'database\',current_database(),\\n \'role\',current_user,\\n \'readonly\',current_setting(\'transaction_read_only\'),\\n \'version\',current_setting(\'server_version\'),\\n \'markerMatches\',encode(sha256(convert_to(coalesce(shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),\'pg_database\'),\'\'),\'UTF8\')),\'hex\')=\'cb387f97078c6af304807b132a00d2400d7f10e6d2c39e050616e455542de523\',\\n \'fingerprint\',(WITH namespaces AS (SELECT oid,nspname,nspowner,nspacl FROM pg_namespace WHERE nspname IN (\'public\',\'rh_academic\',\'rh_admission\',\'rh_ai\',\'rh_analysis\',\'rh_asset\',\'rh_directory\',\'rh_hub\',\'rh_reference\',\'rh_research\',\'rh_source\',\'rh_study_tasks\',\'rh_hub_discovery\')), entries AS (\\n SELECT \'namespace:\'||n.nspname AS key,jsonb_build_array(n.nspowner::regrole::text,n.nspacl::text)::text AS value FROM namespaces n\\n UNION ALL SELECT \'relation:\'||n.nspname||\'.\'||c.relname,jsonb_build_array(c.relkind,c.relowner::regrole::text,c.relacl::text,c.relrowsecurity,c.relforcerowsecurity)::text FROM pg_class c JOIN namespaces n ON n.oid=c.relnamespace\\n UNION ALL SELECT \'column:\'||n.nspname||\'.\'||c.relname||\'.\'||a.attname,jsonb_build_array(a.attnum,format_type(a.atttypid,a.atttypmod),a.attnotnull,a.attidentity,a.attgenerated,pg_get_expr(d.adbin,d.adrelid))::text FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN namespaces n ON n.oid=c.relnamespace LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum WHERE a.attnum>0 AND NOT a.attisdropped\\n UNION ALL SELECT \'constraint:\'||n.nspname||\'.\'||c.relname||\'.\'||k.conname,pg_get_constraintdef(k.oid,true) FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN namespaces n ON n.oid=c.relnamespace\\n UNION ALL SELECT \'index:\'||n.nspname||\'.\'||c.relname,pg_get_indexdef(c.oid) FROM pg_class c JOIN namespaces n ON n.oid=c.relnamespace WHERE c.relkind=\'i\'\\n UNION ALL SELECT \'function:\'||n.nspname||\'.\'||p.proname||\'(\'||pg_get_function_identity_arguments(p.oid)||\')\',jsonb_build_array(pg_get_functiondef(p.oid),p.proowner::regrole::text,p.proacl::text,p.prosecdef,p.proconfig)::text FROM pg_proc p JOIN namespaces n ON n.oid=p.pronamespace WHERE p.prokind IN (\'f\',\'p\') AND NOT EXISTS(SELECT 1 FROM pg_depend d WHERE d.classid=\'pg_proc\'::regclass AND d.objid=p.oid AND d.deptype=\'e\')\\n UNION ALL SELECT \'policy:\'||schemaname||\'.\'||tablename||\'.\'||policyname,jsonb_build_array(permissive,roles,cmd,qual,with_check)::text FROM pg_policies WHERE schemaname IN (\'public\',\'rh_academic\',\'rh_admission\',\'rh_ai\',\'rh_analysis\',\'rh_asset\',\'rh_directory\',\'rh_hub\',\'rh_reference\',\'rh_research\',\'rh_source\',\'rh_study_tasks\',\'rh_hub_discovery\')\\n UNION ALL SELECT \'trigger:\'||n.nspname||\'.\'||c.relname||\'.\'||t.tgname,jsonb_build_array(pg_get_triggerdef(t.oid,true),t.tgenabled)::text FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN namespaces n ON n.oid=c.relnamespace WHERE NOT t.tgisinternal\\n UNION ALL SELECT \'enum:\'||n.nspname||\'.\'||t.typname||\'.\'||e.enumlabel,e.enumsortorder::text FROM pg_type t JOIN namespaces n ON n.oid=t.typnamespace JOIN pg_enum e ON e.enumtypid=t.oid\\n UNION ALL SELECT \'sequence:\'||schemaname||\'.\'||sequencename,jsonb_build_array(start_value,min_value,max_value,increment_by,cycle,cache_size)::text FROM pg_sequences WHERE schemaname IN (\'public\',\'rh_academic\',\'rh_admission\',\'rh_ai\',\'rh_analysis\',\'rh_asset\',\'rh_directory\',\'rh_hub\',\'rh_reference\',\'rh_research\',\'rh_source\',\'rh_study_tasks\',\'rh_hub_discovery\')\\n UNION ALL SELECT \'extension:\'||e.extname,e.extversion FROM pg_extension e JOIN namespaces n ON n.oid=e.extnamespace\\n ) SELECT md5(coalesce(string_agg(key||\':\'||value,E\'\\\\n\' ORDER BY key,value),\'\')) FROM entries),\\n \'expectedFingerprint\',\'063c4645c92a84fc68b240a12d49c4a8\',\\n \'newTableAbsent\',to_regclass(\'public.rh_account_token_policy\') IS NULL,\\n \'ownerCanCreate\',has_schema_privilege(current_user,\'public\',\'CREATE\'),\\n \'accountReferences\',has_table_privilege(current_user,\'public.account\',\'REFERENCES\'),\\n \'tenantReferences\',has_table_privilege(current_user,\'public.tenant\',\'REFERENCES\')\\n)";\nconst {createRequire}=require(\'node:module\');\n(async()=>{\n  const url=process.env.DIRECT_URL;\n  const target=new URL(url);\n  if(target.pathname!==\'/researchhub\'||decodeURIComponent(target.username)!==\'researchhub_demo_owner\')throw Error(\'OWNER_TARGET_REJECTED\');\n  const {PrismaClient}=createRequire(process.env.HUB_CORE_DIR+\'/package.json\')(\'@prisma/client\');\n  const db=new PrismaClient({datasources:{db:{url}}});\n  try {\n    const result=await db.$transaction(async tx=>{\n      await tx.$executeRawUnsafe(\'SET TRANSACTION READ ONLY\');\n      await tx.$executeRawUnsafe("SET LOCAL lock_timeout=\'2s\'");\n      await tx.$executeRawUnsafe("SET LOCAL statement_timeout=\'15s\'");\n      await tx.$executeRawUnsafe(\'SET LOCAL search_path=pg_catalog\');\n      const rows=await tx.$queryRawUnsafe(SQL);\n      const value=rows[0]?.json_build_object;\n      if(rows.length!==1||value?.database!==\'researchhub\'||value.role!==\'researchhub_demo_owner\'||value.readonly!==\'on\')throw Error(\'OWNER_RESULT_REJECTED\');\n      return value;\n    },{timeout:22000});\n    process.stdout.write(JSON.stringify(result));\n  }finally{await db.$disconnect();}\n})().catch(()=>{console.error(\'HUB_OWNER_PREFLIGHT_QUERY_FAILED\');process.exitCode=1;});'
+import json
+import re
+import subprocess
 
-def command(args):
-    return subprocess.run(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,universal_newlines=True,timeout=20,check=True).stdout
+def run(args, source=None):
+    result = subprocess.run(args, input=source, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, universal_newlines=True, timeout=50)
+    if result.returncode:
+        raise ValueError('HUB_OWNER_PREFLIGHT_COMMAND_FAILED')
+    return result.stdout.strip()
 
-def container_metadata(item):
-    cfg=item['Config'];labels=cfg.get('Labels') or {};env={line.partition('=')[0] for line in cfg.get('Env') or []}
-    return {'name':item['Name'],'image':cfg.get('Image'),'imageId':item.get('Image'),'project':labels.get('com.docker.compose.project'),'service':labels.get('com.docker.compose.service'),'status':item['State'].get('Status'),'ports':item.get('NetworkSettings',{}).get('Ports',{}),'networks':list(item.get('NetworkSettings',{}).get('Networks',{})),'memoryLimit':item.get('HostConfig',{}).get('Memory'),'storageKeysPresent':sorted(env&{'S3_ENDPOINT','S3_ACCESS_KEY','S3_SECRET_KEY','S3_BUCKET'}),'hubProxyConfigured':'HUB_API_UPSTREAM' in env}
-
-def config_metadata(path):
-    out={'exists':path.exists()}
-    if not out['exists']:return out
-    out['private']=not path.is_symlink() and path.is_file() and path.stat().st_mode&0o077==0
-    if not out['private'] or path.stat().st_size>65536:return out
-    patterns={'VITE_AUTH_TENANT_SLUG':r'[a-z0-9-]{1,100}','HUB_DATABASE_NAME':r'researchhub','HUB_DATABASE_MARKER_SHA256':r'[a-f0-9]{64}','HUB_SCHEMA_FINGERPRINT':r'[a-f0-9]{32}','DEFAULT_TENANT_ID':r'[A-Za-z0-9_-]{1,160}','HUB_SOURCE_REVIEWER_ACCOUNT_ID':r'[A-Za-z0-9_-]{1,160}'}
-    for line in path.read_text(encoding='utf-8').splitlines():
-        key,sep,value=line.partition('=')
-        if sep and key in patterns and re.fullmatch(patterns[key],value):out[key]=value
-    return out
-
-
-def image_transfer_metadata():
-    tag='hub-runtime-1e0d7087-44502950789';result={}
-    r=command(['docker','image','inspect','researchhub-backend:'+tag]);image=json.loads(r)[0]
-    result.update(loadedId=image['Id'],architecture=image['Architecture'])
-    directory=pathlib.Path('/srv/researchhub/ops/runtime-releases')/tag
-    for folder in directory.glob('control-*'):
-        archive=folder/'backend-image.tar.gz';manifest=folder/'runtime-release.json'
-        if not archive.is_file() or not manifest.is_file():continue
-        release=json.loads(manifest.read_text());result['buildId']=release['images']['backend']['id'];configs={};entries=[]
-        with tarfile.open(str(archive),'r|gz') as source:
-            for member in source:
-                if not member.isfile() or member.size>2*1024*1024:continue
-                if member.name=='manifest.json' or re.fullmatch(r'(?:blobs/sha256/)?[a-f0-9]{64}(?:.json)?',member.name):
-                    raw=source.extractfile(member).read()
-                    try:body=json.loads(raw)
-                    except ValueError:continue
-                    if member.name=='manifest.json':entries=body
-                    elif isinstance(body,dict) and 'rootfs' in body and body.get('os')=='linux':configs[member.name]='sha256:'+hashlib.sha256(raw).hexdigest()
-        result['archiveConfigs']=[{'id':configs.get(x.get('Config')),'tags':x.get('RepoTags')} for x in entries]
-        break
-    return result
-
-def vector_metadata(items):
-    own=[x for x in items if (x['Config'].get('Labels') or {}).get('com.docker.compose.project')=='researchhub-backend' and (x['Config'].get('Labels') or {}).get('com.docker.compose.service')=='researchhub-api']
-    if len(own)!=1:raise ValueError('owned api required')
-    code="""const {createRequire}=require('node:module');(async()=>{const req=createRequire(process.env.HUB_CORE_DIR+'/package.json'),{PrismaClient}=req('@prisma/client'),out=[];for(const key of ['DATABASE_URL','DIRECT_URL']){const url=process.env[key];if(new URL(url).pathname!=='/researchhub')throw Error('target');const db=new PrismaClient({datasources:{db:{url}}});try{const rows=await db.$transaction(async tx=>{await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');await tx.$executeRawUnsafe("SET LOCAL statement_timeout='5000ms'");return tx.$queryRawUnsafe("SELECT current_database() AS database,current_user AS role,current_setting('search_path') AS search_path,to_regtype('vector') IS NOT NULL AS type_visible,(SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname='vector') AS extension_schema")});out.push({binding:key,...rows[0]})}finally{await db.$disconnect()}}console.log(JSON.stringify(out))})().catch(()=>{console.error('HUB_VECTOR_METADATA_FAILED');process.exitCode=1})"""
-    return json.loads(command(['docker','exec',own[0]['Id'],'node','-e',code]))
-
-def main():
-    ids=command(['docker','ps','-q']).split();items=json.loads(command(['docker','inspect']+ids)) if ids else []
-    containers=[container_metadata(c) for c in items if (c['Config'].get('Labels') or {}).get('com.docker.compose.project') in ('researchhub','ops','official-site','researchhub-backend')]
-    mem={}
-    for line in pathlib.Path('/proc/meminfo').read_text().splitlines():
-        key,_,value=line.partition(':')
-        if key in ('MemTotal','MemAvailable'):mem[key+'KB']=int(value.split()[0])
-    disk=shutil.disk_usage('/srv/researchhub');source=pathlib.Path('/srv/researchhub/ops/.env.release')
-    keys=[]
-    if source.is_file() and not source.is_symlink() and source.stat().st_size<65536:
-        keys=sorted({line.partition('=')[0] for line in source.read_text().splitlines()}&{'S3_ENDPOINT','S3_ACCESS_KEY','S3_SECRET_KEY','S3_BUCKET'})
-    result={'imageTransfer':image_transfer_metadata(),'schema':'hub-runtime-preflight.v1','architecture':platform.machine(),'python':platform.python_version(),'memory':mem,'diskFreeBytes':disk.free,'containers':containers,'databaseConfig':config_metadata(pathlib.Path('/srv/researchhub/ops/.env.prod')),'releaseStorageKeysPresent':keys,'releaseTransferPresent':pathlib.Path('/srv/researchhub/ops/oss-release-transfer.py').is_file(),'vectorMetadata':vector_metadata(items),'databaseQueries':2,'writes':0}
-    print(json.dumps(result))
-
-if __name__=='__main__':
-    try:main()
-    except Exception as error:
-        print(json.dumps({'status':'stopped','code':'HUB_RUNTIME_METADATA_FAILED','kind':type(error).__name__ if isinstance(error,(OSError,ValueError,KeyError,subprocess.SubprocessError)) else 'UnexpectedError'}));raise SystemExit(1)
+try:
+    ids = run(['docker', 'ps', '-q', '--filter', 'label=com.docker.compose.project=researchhub-backend',
+               '--filter', 'label=com.docker.compose.service=researchhub-api']).splitlines()
+    if len(ids)!=1 or not re.fullmatch('[a-f0-9]{12,64}', ids[0]):
+        raise ValueError('HUB_OWNER_PREFLIGHT_CONTAINER_REJECTED')
+    result=json.loads(run(['docker','exec','-i',ids[0],'node','-'], NODE))
+    print(json.dumps(result, sort_keys=True))
+except Exception as error:
+    print(json.dumps({'status':'stopped','code':str(error) if re.fullmatch('HUB_OWNER_PREFLIGHT_[A-Z_]+',str(error)) else 'HUB_OWNER_PREFLIGHT_FAILED'}))
+    raise SystemExit(1)
