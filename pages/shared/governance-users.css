@@ -2,3 +2,148 @@
 .gu-page .ui-button{font:500 14px/22px var(--font-zh);padding:8px 16px;min-height:40px;border:1px solid var(--border,#dbe2ea);border-radius:var(--radius-button,8px);background:var(--surface,#fff);color:var(--text-primary,#172b4d);cursor:pointer}.gu-page .ui-button.primary{background:var(--brand-primary,#165dff);border-color:var(--brand-primary,#165dff);color:#fff}.gu-page .ui-button.danger{color:var(--danger,#b91c1c);border-color:var(--danger,#b91c1c)}.gu-page .ui-button:focus-visible,.gu-tabs button:focus-visible{outline:2px solid var(--brand-primary,#165dff);outline-offset:3px}
 body:has(.gu-page){margin:0;background:var(--canvas,#f6f8fc);font-family:var(--font-zh)}.gu-content,.gu-content *{box-sizing:border-box}.gu-content label{min-width:0;max-width:100%}
 .gu-content textarea{font:inherit;line-height:22px;padding:8px 12px;border:1px solid var(--border,#cbd5e1);border-radius:8px;width:100%;min-height:96px;resize:vertical}
+
+.gu-accounts-header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-bottom: 16px;
+}
+
+.gu-accounts-header h2,
+.gu-accounts-header .gu-toolbar {
+  margin: 0;
+}
+
+.gu-accounts .gu-table-scroll {
+  border: 1px solid var(--border-default, #e2e8f0);
+  border-radius: 8px;
+}
+
+.gu-accounts th {
+  background: var(--canvas, #f6f8fc);
+  font-weight: 600;
+}
+
+.gu-accounts td {
+  vertical-align: middle;
+  padding-block: 8px;
+}
+
+.gu-accounts tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.gu-accounts .gu-account-actions-cell {
+  text-align: right;
+  width: 1%;
+  white-space: nowrap;
+}
+
+.gu-account-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.gu-account-actions .ui-button {
+  white-space: nowrap;
+  min-height: 36px;
+  padding: 6px 12px;
+}
+
+.gu-page .ui-confirm-dialog:has(.gu-quota) {
+  width: min(560px, calc(100% - 32px));
+}
+
+.gu-quota,
+.gu-quota-form,
+.gu-quota-daily {
+  display: grid;
+  gap: 12px;
+  font-size: var(--text-body-size, 14px);
+  line-height: var(--text-body-line, 22px);
+}
+
+.gu-quota-account {
+  display: grid;
+  gap: 2px;
+}
+
+.gu-quota-account span,
+.gu-quota-metrics dt,
+.gu-quota-daily p {
+  color: var(--text-secondary, #475569);
+}
+
+.gu-quota-summary {
+  border: 1px solid var(--border-default, #e2e8f0);
+  border-radius: 8px;
+  background: var(--canvas, #f6f8fc);
+  padding: 12px 16px;
+}
+
+.gu-quota-balance {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.gu-quota-balance strong {
+  font-size: var(--text-h2-size, 20px);
+  line-height: var(--text-h2-line, 28px);
+  font-variant-numeric: tabular-nums;
+}
+
+.gu-quota-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+  border-top: 1px solid var(--border-default, #e2e8f0);
+  margin: 10px 0 0;
+  padding-top: 10px;
+}
+
+.gu-quota-metrics dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.gu-quota-daily {
+  gap: 4px;
+}
+
+.gu-page .ui-confirm-dialog-body .gu-quota-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.gu-page dialog .gu-quota-toggle input[type="checkbox"] {
+  appearance: auto;
+  inline-size: 16px;
+  block-size: 16px;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 16px;
+  accent-color: var(--brand-primary, #165dff);
+}
+
+@media (max-width: 480px) {
+  .gu-accounts-header .gu-toolbar {
+    flex: 1 1 100%;
+  }
+
+  .gu-accounts-header .gu-toolbar label {
+    flex: 1;
+  }
+
+  .gu-quota-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
