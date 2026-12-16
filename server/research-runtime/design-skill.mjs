@@ -25,7 +25,7 @@ export function assertDesignModelBudgetResult(job,cap){
  return job;
 }
 function section(text,start,end){const from=text.indexOf(start),to=text.indexOf(end,from+start.length);if(from<0||to<=from)fail();return text.slice(from,to);}
-export function createDesignSkillAdapter({config,prisma,load,agentId,routing:providedRouting,revalidate,storage,keyPath=process.env.HUB_DESIGN_DIAGNOSTIC_KEY_FILE,root=fileURLToPath(new URL('../../',import.meta.url))}){
+export function createDesignSkillAdapter({config,prisma,load,agentId,routing:providedRouting,revalidate,revalidateRead,storage,keyPath=process.env.HUB_DESIGN_DIAGNOSTIC_KEY_FILE,root=fileURLToPath(new URL('../../',import.meta.url))}){
  root=root instanceof URL?fileURLToPath(root):root;
  const tenantId=config.scope.defaultTenantId;
  const diagnostic=createDesignFailureEvidence({storage,transaction:fn=>prisma.elevated.$transaction(fn),keyPath:keyPath??join(root,'.private/diagnostics/design-failure.key')});
@@ -115,7 +115,9 @@ export function createDesignSkillAdapter({config,prisma,load,agentId,routing:pro
     const prepared=await transaction(u,async tx=>{
      const job=await tx.knowledgeChatJob.findFirst({where:{...own(u,session.id),assistantMessageId:m.id,status:'completed'}});if(!job)fail();
      const prepared=await prepareInTx(tx,u,session.id,job.id,true);
-     if(p.hubSources?.length){if(typeof revalidate!=='function')fail();await revalidate(u,p.hubSources,tx);}return prepared;
+     // Readback runs as the application role; publication-only row locks
+     // require write grants that must never be added for a history read.
+     if(p.hubSources?.length){if(typeof revalidateRead!=='function')fail();await revalidateRead(u,p.hubSources,tx);}return prepared;
     });
     if(!prepared||routeDigest(receipt.skill)!==routeDigest(prepared.receipt)||routeDigest(receipt.marker)!==routeDigest(prepared.marker)||receipt.validation?.outputHash!==hashText(m.content)||receipt.validation?.methodHash!==designMethodHash||!Array.isArray(receipt.methodology)||routeDigest(receipt.methodology)!==routeDigest(designMethods.filter(ref=>receipt.validation.methodIds.includes(ref.id)))||p.hubOpenCode?.runtime!=='hub-opencode'||p.hubOpenCode?.completionMode!=='persisted-final'||p.hubOpenCode?.providerCalls!==1)fail();
     designExamples(p.hubSources,receipt.examples.map(e=>e.text));

@@ -25,3 +25,11 @@
 传输改为UTF8私有文件＋curl --data-binary，独立免费echo验证中文/引号/反斜杠/换行字节完全一致；替代脚本改先保存jid、确认存储文本，再从最终provenance核费用cap，避免初始snapshot误判。当前任务1/1名额已用、实际模型0/1。需要用户仅增1替代任务（累计2），模型累计仍1、费用累计仍0.50元，不重试/充值/再调额度；批准前不发新POST。live-once-fixed需单独extra-task-approval并新wx意向，引用旧失败job、保留旧意向；当前仅编译/免费准备。
 
 生产Chrome整页附加回看遇到本机TLS连接超时，未宣称该项通过；发布流水线公开浏览器已通过、组件1440/390与20项UI/状态测试通过。模型业务成功仍未验收。
+
+## 2026-12-17 替代任务已执行，回看校验修补中
+
+用户仅增1替代任务，累计2任务、1模型请求、0.50元，不再调额度。替代job cmxqbc0f0000hla07wfe86a8l正确保存中文，completed且assistant cmxqbcf2l000ola076f3s9jvi，账号used增长4948、原24576预留不变。回看restricted，尚非业务验收通过；不得重复发问或重跑模型。首个乱码失败job及历史账本保留。最高价格保守界4948×27 micro=133596 micro CNY（≤0.133596元），非精确实收。
+
+免费定位：design.project将app角色的当前读取事务传给chat.current，误选仅供elevated最终提交的assertHubPublicationSources，其中PMC FOR UPDATE需UPDATE权限；本机专用合成库aisci_app仅有pmc_candidate SELECT。拟增加明确revalidateRead依赖，仅回看在原native当前授权事务内调用assertCurrentAiSources；执行/发布/失败诊断仍原publication fence。保留账号/租户/Study/Skill/来源版本与片段hash、方法/输出hash、OpenCode真实回执全部校验；缺依赖、撤销、篡改仍restricted。不得以新增表权限或elevated读取绕过。先红测试及真实PG权限反例，再独立审查和生产免费GET同一任务复验；生产证据未取得前不宣称根因已现场证实。
+
+免费证据追加：红测试正确复现source-backed回看restricted；最小修补后40项Skill/路由/执行/预算与负例通过。专用合成库6条相同来源assertCurrentAiSources成功，题名篡改拒绝；误用assertHubPublicationSources报真实PG 42501。无业务写入/模型调用。合成数据当前命中registry类型（同样FOR SHARE需UPDATE），并已独立查到PMC也仅SELECT；不将registry反例冒称PMC实执行。构建通过。原完整agent-retrieval.test在静态归档路径因旧app相对依赖不可导入，未计为通过，改用同版core Prisma的具名PG检查，避免不同Prisma副本导致SQL参数类型不兼容；不改生产实现或旧系统。

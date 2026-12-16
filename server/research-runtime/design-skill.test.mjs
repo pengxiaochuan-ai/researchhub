@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 // Bind the test to the same immutable core as this Git release before loading
 // diagnostic source authorization, whose imports validate core dependencies.
@@ -12,7 +13,7 @@ import {DESIGN_MODE} from '../ai-agent/research-design.mjs';
 const root=new URL('../../',import.meta.url),catalog=await loadSkillCatalog(root);
 const user={tenantId:'t',accountId:'a',authVersion:1,studyGroupId:'g',researchProjectId:'p'};
 const text='比较队列研究与横断面研究的适用条件与偏倚';
-function fixture(){
+function fixture({revalidate=async()=>{},revalidateRead=async()=>{}}={}){
  const session={id:'s',...user,agentId:'agent',contextKey:'hub:lingshu-xinyu',status:'active',deletedAt:null};
  const job={id:'j',...user,sessionId:'s',text,status:'queued',attempts:0,payload:{kbIds:[]}};
  let equipped=true,sourceValid=true,writes=0;
@@ -20,7 +21,7 @@ function fixture(){
  const tx={session:{findFirst:async({where})=>matches(session,where)?session:null},knowledgeChatJob:{findFirst:async({where})=>matches(job,where)?job:null,updateMany:async({where,data})=>{if(!matches(job,where))return{count:0};Object.assign(job,data);writes++;return{count:1};}}};
  const routing=createSessionSkillRouting({tenantId:'t',agentId:'agent',catalog,contextOf:()=>({kind:'hub'}),researchDesignEnabled:true,smartSearchEnabled:true,transaction:fn=>fn(tx),effectiveInTx:async()=>({items:equipped?catalog.skills.map((s,i)=>({id:'sk-'+i,key:s.key,version:1})):[]}),verifySource:async()=>sourceValid});
  const load=(path,key)=>{assert.equal(path,'knowledge/retrieval.service');assert.equal(key,'withCurrentKnowledgeRead');return(_db,_u,fn)=>fn(tx);};
- const adapter=createDesignSkillAdapter({config:{scope:{defaultTenantId:'t'}},prisma:{},load,agentId:'agent',routing,root,revalidate:async()=>{}});
+ const adapter=createDesignSkillAdapter({config:{scope:{defaultTenantId:'t'}},prisma:{},load,agentId:'agent',routing,root,revalidate,revalidateRead});
  return{adapter,tx,job,session,writes:()=>writes,revoke:()=>equipped=false,sourceChanged:()=>sourceValid=false};
 }
 test('queued native job freezes the selected Skill and independent method resources atomically',async()=>{
@@ -60,4 +61,19 @@ test('optional local ceiling is scoped to design admission and duplicate recover
 });
 test('failure diagnostics have a separate current-authority path and do not widen execution or completed history',async()=>{
  const f=fixture();await f.adapter.stageInTx(f.tx,user,{id:'j',idempotent:false});f.job.status='failed';await assert.rejects(f.adapter.prepareInTx(f.tx,user,'s','j'));await assert.rejects(f.adapter.prepareInTx(f.tx,user,'s','j',true));const routing=await f.adapter.ready;assert.equal((await routing.validateFailedInTx(f.tx,user,'s','j')).decision.mode,DESIGN_MODE);f.revoke();await assert.rejects(routing.validateFailedInTx(f.tx,user,'s','j'));
+});
+
+test('source-backed readback uses explicit current-read fence; denial or missing dependency fails closed',async()=>{
+ let reads=0,publishes=0,revoke=false;
+ const f=fixture({revalidate:async()=>{publishes++;throw Error('permission denied for table pmc_candidate');},revalidateRead:async(_u,_sources,tx)=>{assert.equal(tx,f.tx);reads++;if(revoke)throw Error('HUB_SOURCE_CHANGED');}});
+ await f.adapter.stageInTx(f.tx,user,{id:'j',idempotent:false});f.job.status='processing';const prepared=await f.adapter.prepare(user,'s','j');
+ const snippet='方法：患者依据随机数字表法分为观察组与对照组。';
+ const sources=[{index:1,sourceRecordId:'rhsr-'+'a'.repeat(40),title:'合成试验',snippetField:'abstract',snippetHash:createHash('sha256').update(snippet).digest('hex')}];
+ const input=f.adapter.input(prepared,text,{meta:{sources,sourceTexts:[snippet]}}),accepted=f.adapter.accept(JSON.stringify({summary:'研究目的决定取舍。',options:[{designId:'cohort',fit:'比较暴露后的结局。',bias:'需考虑混杂。',controls:'预设随访起点。',limits:'仍有残余混杂。',methodIds:['M6']}],examples:[],missing:[]}),input.examples);
+ const receipt=f.adapter.provenance(prepared,input,accepted),m={id:'m',role:'assistant',content:accepted.text,meta:{provenance:{hubResearchDesign:receipt,hubSources:sources,hubOpenCode:{runtime:'hub-opencode',completionMode:'persisted-final',providerCalls:1}}}};
+ f.job.status='completed';f.job.assistantMessageId='m';
+ assert.equal((await f.adapter.project(user,f.session,[m]))[0].meta.sourceStatus,'current');assert.equal(reads,1);assert.equal(publishes,0);
+ for(const mutation of [m=>m.content+='篡改',m=>m.meta.provenance.hubOpenCode.providerCalls=2,m=>m.meta.provenance.hubResearchDesign.methodology=[],m=>m.meta.provenance.hubResearchDesign.examples[0].text+='篡改']){const changed=structuredClone(m);mutation(changed);assert.equal((await f.adapter.project(user,f.session,[changed]))[0].meta.sourceStatus,'restricted');}
+ const g=fixture({revalidateRead:null});await g.adapter.stageInTx(g.tx,user,{id:'j',idempotent:false});g.job.status='completed';g.job.assistantMessageId='m';assert.equal((await g.adapter.project(user,g.session,[m]))[0].meta.sourceStatus,'restricted');
+ revoke=true;const denied=(await f.adapter.project(user,f.session,[m]))[0];assert.equal(denied.meta.sourceStatus,'restricted');assert(!denied.meta.provenance);assert(!denied.content.includes(accepted.text));
 });

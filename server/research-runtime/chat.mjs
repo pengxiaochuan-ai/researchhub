@@ -57,7 +57,7 @@ export async function createRuntimeChat({config,env,transactionEnv,prisma,load,s
  const knowledge=config.executionProfile==='standard'?assembleKnowledgeModule({prisma,load,services,agentId,config,env,read}):createRuntimeKnowledge({prisma,load,services,agentId,chatBudget,config});
  const article=config.executionProfile==='standard'?createRuntimeArticle({config,prisma,load,services,status,agentId,readPmcAsset:createPmcObjectReader(services.storage,tenantId)}):null;
  const lock=load('common/worker-publication','lockAuthorizationMutation');
- const researchDesign=createDesignSkillAdapter({config,prisma,load,agentId,storage:services.storage,revalidate:current,keyPath:process.env.HUB_DESIGN_DIAGNOSTIC_KEY_FILE??(process.env.NODE_ENV==='production'?provisionDesignDiagnosticKey('/run/researchhub-ai-ledger'):undefined)});await researchDesign.ready;
+ const researchDesign=createDesignSkillAdapter({config,prisma,load,agentId,storage:services.storage,revalidate:current,revalidateRead:(user,sources,tx)=>assertCurrentAiSources({...scope(tx,user),sources}),keyPath:process.env.HUB_DESIGN_DIAGNOSTIC_KEY_FILE??(process.env.NODE_ENV==='production'?provisionDesignDiagnosticKey('/run/researchhub-ai-ledger'):undefined)});await researchDesign.ready;
  const queueFence=fenceHubQueue(prisma,async(tx,user,sessionId)=>{
   await lock(tx,user.tenantId,{includeOfficial:true});
   const session=await tx.session.findFirst({where:{id:sessionId,tenantId:user.tenantId,studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId,accountId:user.accountId,agentId,channel:'knowledge',deletedAt:null}});
