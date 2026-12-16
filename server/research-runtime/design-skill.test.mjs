@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDesignSkillAdapter,bindDesignModelBudget,assertDesignModelBudgetResult} from './design-skill.mjs';
+import {readFileSync} from 'node:fs';
+// Bind the test to the same immutable core as this Git release before loading
+// diagnostic source authorization, whose imports validate core dependencies.
+process.env.HUB_CORE_MANIFEST_SHA256=JSON.parse(readFileSync(new URL('../../deploy/release-policy.json',import.meta.url),'utf8')).coreDigest;
+const {createDesignSkillAdapter,bindDesignModelBudget,assertDesignModelBudgetResult}=await import('./design-skill.mjs');
 import {createSessionSkillRouting} from '../ai-agent/session-skill-routing.mjs';
 import {loadSkillCatalog} from '../ai-agent/skill-catalog.mjs';
 import {routeDigest} from '../ai-agent/skill-routing.mjs';
