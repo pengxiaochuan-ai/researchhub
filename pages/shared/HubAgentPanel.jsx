@@ -1,3 +1,4 @@
+import {agentFailureMessage} from '../../src/agent-failure-message.js';
 import useStudyDataLeaveGuard from './useStudyDataLeaveGuard.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createKnowledgeClient} from '../../src/knowledge-session.js';
@@ -110,7 +111,7 @@ export default function HubAgentPanel({user,layout,paused=false,sessionId,onSess
       for(let attempt=0;attempt<20;attempt++){
         const result=await load(session.id,turn);if(turn!==active.current)return;
         const job=result.jobs?.find(item=>item.id===queued.id);
-        if(job?.status==='failed'){setError('本次任务未交付回答。问题已保留，请核对状态；不会自动重试。');break;}
+        if(job?.status==='failed'){setError(agentFailureMessage(job));break;}
         if(job?.status==='completed')break;
         await new Promise(resolve=>setTimeout(resolve,1500));
       }
