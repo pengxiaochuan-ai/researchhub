@@ -1,0 +1,74 @@
+/* H01 only: reuse the existing shell and remove compounded content spacing. */
+body[data-platform-page="h01"] main.real-hub {
+  gap: 0;
+  padding-inline: 0 !important;
+}
+body[data-platform-page="h01"] main.real-hub > .content {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--layout-content-gap, 16px);
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  padding: var(--layout-content-gap, 16px) var(--layout-page-padding, 24px) var(--layout-page-padding, 24px);
+}
+body[data-platform-page="h01"] .real-hub :is(.hub-grid, .hub-kpis) {
+  gap: var(--layout-content-gap, 16px);
+  margin: 0;
+}
+body[data-platform-page="h01"] .real-hub .hub-card {
+  padding: 16px;
+}
+body[data-platform-page="h01"] .real-hub .hub-card > header {
+  padding: 0;
+  min-height: 32px;
+  gap: 12px;
+}
+body[data-platform-page="h01"] .real-hub .hub-card > header h2 {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+body[data-platform-page="h01"] .real-hub .hub-card > .real-hub-state {
+  padding: 16px 0;
+}
+body[data-platform-page="h01"] .real-hub .real-hub-sources { padding-inline: 0; }
+body[data-platform-page="h01"] .real-hub > .content > .academic-hub-summary { margin: 0; }
+body[data-platform-page="h01"] .real-hub > .content > .academic-content:not(.academic-hub-summary) {
+  padding: 0;
+}
+body[data-platform-page="h01"] .academic-content:not(.academic-hub-summary) .academic-toolbar h2 {
+  font-size: var(--text-h2-size, 20px);
+  line-height: var(--text-h2-line, 28px);
+}
+body[data-platform-page="h01"] .academic-list h3 {
+  font-size: var(--text-h3-size, 16px);
+  line-height: var(--text-h3-line, 24px);
+}
+body[data-platform-page="h01"] form.academic-toolbar { align-items: flex-end; }
+body[data-platform-page="h01"] form.academic-toolbar label {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+body[data-platform-page="h01"] form.academic-toolbar :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+}
+body[data-platform-page="h01"] .real-hub-state button,
+body[data-platform-page="h01"] .academic-content .ui-button {
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button, 8px);
+  background: var(--surface);
+  color: var(--brand-primary);
+  font: 400 14px/22px var(--font-zh);
+  text-decoration: none;
+}
+@media (max-width: 760px) {
+  body[data-platform-page="h01"] .qiyan-context-nav { overflow-x: auto; }
+  body[data-platform-page="h01"] .qiyan-context-nav button { flex: 0 0 auto; white-space: nowrap; }
+  body[data-platform-page="h01"] .academic-toolbar > a { white-space: normal; }
+}

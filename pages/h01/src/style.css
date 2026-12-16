@@ -158,11 +158,11 @@
 .hub-studies tbody tr { height: 1%; }
 .hub-studies th { color: var(--text-tertiary); font-weight: 500; border-bottom: 1px solid var(--border); }
 .hub-studies td { border-bottom: 1px solid var(--border); }
-th:nth-child(1), td:nth-child(1) { width: 28%; }
-th:nth-child(2), td:nth-child(2) { width: 24%; }
-th:nth-child(3), td:nth-child(3) { width: 16%; }
-th:nth-child(4), td:nth-child(4) { width: 20%; }
-th:nth-child(5), td:nth-child(5) { width: 12%; overflow: visible; }
+.hub-studies th:nth-child(1), .hub-studies td:nth-child(1) { width: 28%; }
+.hub-studies th:nth-child(2), .hub-studies td:nth-child(2) { width: 24%; }
+.hub-studies th:nth-child(3), .hub-studies td:nth-child(3) { width: 16%; }
+.hub-studies th:nth-child(4), .hub-studies td:nth-child(4) { width: 20%; }
+.hub-studies th:nth-child(5), .hub-studies td:nth-child(5) { width: 12%; overflow: visible; }
 .status { display: inline-flex; padding: 0 8px; border-radius: 4px; font-size: 12px; line-height: 18px; }
 .status.进行中 { color: var(--info); background: #e8f1ff; }
 .status.招募中 { color: var(--success); background: #e7f8f3; }
