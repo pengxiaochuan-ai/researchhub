@@ -36,6 +36,6 @@ test('an existing durable Provider start prevents a second dispatch after a recl
  await assert.rejects(()=>api.assertHubDispatchUnused({auditLog:{findFirst:async()=>({id:'prior'})}},turn),/ALREADY_DISPATCHED/);
 });
 
-test('freshly rechecked Dec4 price admits only its bounded window',()=>{
- const p=api.hubModelInputProof(messages,model,500000,new Date('2026-12-04T14:43:40Z'));assert.equal(p.pricePolicy,'deepseek-v4-pro-cny-20261204');assert.equal(p.priceValidUntil,'2026-12-04T16:00:00.000Z');assert.throws(()=>api.hubModelInputProof(messages,model,500000,new Date('2026-12-04T16:00:00.001Z')),/PRICE_EXPIRED/);
+test('freshly rechecked Dec16 price admits only its bounded window',()=>{
+ const p=api.hubModelInputProof(messages,model,500000,new Date('2026-12-16T14:57:33Z'));assert.equal(p.pricePolicy,'deepseek-v4-pro-cny-20261216');assert.equal(p.priceValidUntil,'2026-12-16T17:00:00.000Z');assert.throws(()=>api.hubModelInputProof(messages,model,500000,new Date('2026-12-16T17:00:00.001Z')),/PRICE_EXPIRED/);
 });
