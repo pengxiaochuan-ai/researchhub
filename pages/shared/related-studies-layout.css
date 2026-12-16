@@ -1,0 +1,31 @@
+/* H07 uses the shared workspace shell; only its content spacing is adjusted. */
+.rh-related-studies .wf-content {
+  display: grid;
+  gap: var(--layout-content-gap, 16px);
+  max-width: none;
+  min-width: 0;
+  padding: var(--layout-page-padding, 24px);
+}
+.rh-related-studies .wf-panel { margin: 0; min-width: 0; }
+.rh-related-studies .wf-toolbar { gap: 12px; }
+.rh-related-studies form.wf-toolbar { margin-bottom: 16px; }
+.rh-related-studies form.wf-toolbar input {
+  flex: 1 1 240px;
+  width: auto;
+  max-width: none;
+  min-width: 0;
+}
+.rh-related-studies form.wf-toolbar button { flex: 0 0 auto; }
+.rh-related-studies .wf-list { margin: 0; }
+.rh-related-studies .wf-list li > div { min-width: 0; }
+.rh-related-studies .wf-list strong,
+.rh-related-studies .wf-panel h2 { overflow-wrap: anywhere; }
+.rh-related-studies .wf-list p { margin: 8px 0; }
+.rh-related-studies .wf-panel > .wf-toolbar { margin-top: 16px; }
+.rh-related-studies .wf-panel > .wf-toolbar span { white-space: nowrap; }
+@media (max-width: 700px) {
+  body[data-platform-page="h07"] .qiyan-context-nav { overflow-x: auto; }
+  body[data-platform-page="h07"] .qiyan-context-nav button { flex: 0 0 auto; white-space: nowrap; }
+  .rh-related-studies .wf-panel { padding: 16px; }
+  .rh-related-studies .wf-list li > div { flex-basis: 100%; }
+}

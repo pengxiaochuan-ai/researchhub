@@ -8,6 +8,7 @@ import china from './china.json';
 import './style.css';
 import { RealHubOverview } from '../../shared/RealHub.jsx';
 import { isHubSourceRealMode } from '../../../src/hub-source-api.js';
+import './layout-alignment.css';
 
 const KPIS = [
   ['临床注册研究', '286', '项', '+18', '近 12 个月', '较上年 +6.7%', ClipboardList],
