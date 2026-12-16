@@ -70,3 +70,20 @@ test('non-numerical methodology idioms do not become person counts, scores or cl
   assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[]),/HUB_DESIGN_OUTPUT_INVALID:quantity:options.0.controls:/);
  }
 });
+
+test('a redundant bound method tail is rendered only through the verified methodIds',()=>{
+ const v=output();v.options[0].controls='可核对随机序列生成、分配隐藏、盲法对象、盲态维护、主要终点和评估者；参考M1。';
+ const raw=JSON.stringify(v),r=acceptDesignOutput(raw,[]);assert.match(r.text,/可核对随机序列生成、分配隐藏、盲法对象、盲态维护、主要终点和评估者/);assert(!r.text.includes('参考M1'));assert.deepEqual(r.validation.methodIds,['M1','M3']);assert.equal(JSON.stringify(v),raw);assert.equal(r.validation.proposalHash,createHash('sha256').update(JSON.stringify(v)).digest('hex'));
+ for(const tail of ['；参见 M1、M3。',';参考M1,M3.']){const x=output();x.options[0].controls+=tail;assert(!acceptDesignOutput(JSON.stringify(x),[]).text.includes('参考M1'));}
+});
+test('method tail normalization never repairs foreign, unbound or embedded references and scientific claims',()=>{
+ for(const text of ['核对方法；参考M99。','核对方法；参考M2。','核对方法；参考M1、M2。','核对方法M1。','参考M1的措施。','核对方法；参考M1[1]。','核对方法；参考M1。另有正文。','核对方法；参考M1。；参考M1。','；参考M1。','核对方法；参考M1/M3。','核对方法 https://bad.example；参考M1。','纳入一百例；参考M1。','有效率90%；参考M1。','证明疗效有效；参考M1。']){const v=output();v.options[0].controls=text;assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[]),/HUB_DESIGN_OUTPUT_INVALID/);}
+ const v=output();v.summary+='；参考M1。';assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[]),/HUB_DESIGN_OUTPUT_INVALID:format:summary/);
+});
+
+test('the bound M6 time zero term becomes a Chinese time origin without admitting numerical claims',()=>{
+ const cohort=text=>{const v=output();v.options=[{...v.options[0],designId:'cohort',methodIds:['M6'],controls:text}];return v;};
+ const r=acceptDesignOutput(JSON.stringify(cohort('可核对time zero、基线窗口、暴露与结局测量、随访和删失规则；参考M6。')),[]);assert.match(r.text,/时间起点、基线窗口/);assert(!r.text.includes('time zero'));assert.deepEqual(r.validation.methodIds,['M6']);
+ for(const text of ['time zero后随访两年。','time zero纳入一百例。','time zero评分降低两分。','time zero0。','time zero%。','time zero例。','time zero events。','zero事件。','atime zero。'])assert.throws(()=>acceptDesignOutput(JSON.stringify(cohort(text)),[]),/HUB_DESIGN_OUTPUT_INVALID:quantity:/);
+ const v=output();v.options[0].controls='可核对time zero。';assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[]),/HUB_DESIGN_OUTPUT_INVALID:quantity:/);
+});

@@ -150,7 +150,6 @@ export function AgentMaterialsView({materials,scope,analysisReady=false}){
  const {items,pending,uploading,error,nextCursor}=materials;
  return <>
   <StudyUploadDialog draft={materials.dataSelection} onCancel={materials.cancelSelection} onUpload={materials.uploadSelection} onChange={materials.selectStudy} onReload={materials.reloadStudies}/>
-  {materials.media?.enabled&&<p data-eeglab-upload-guidance>EEG上传前请在EEGLAB去除身份信息并重新保存；选择SET及它需要的同次导出FDT。</p>}
   <input ref={materials.input} type="file" data-agent-materials accept={'.pdf,.docx,.txt,.md,.markdown'+(materials.researchData?',.csv,.xlsx':'')+(materials.media?.enabled?',.mp4,.mov,.webm,.png,.jpg,.jpeg,.wav,.mp3,.m4a,.set,.fdt':'')} multiple hidden onChange={materials.selected}/>
   {materials.media&&<AgentMediaView media={materials.media}/>}
   {materials.researchData?.items.length>0&&<section className="agent-materials" aria-label="本会话研究数据"><details><summary>本会话研究数据 · {materials.researchData.nextCursor?'已显示':''}{materials.researchData.items.length}份</summary><ul>{materials.researchData.items.map(item=><li key={item.id}><span className="agent-material-name">{item.name}</span><span>{item.state==='ready'?'已暂存':'当前不可用'}</span></li>)}</ul>{materials.researchData.nextCursor&&<Button disabled={materials.researchData.loading} onClick={materials.researchData.more}>更多数据文件</Button>}</details>{!materials.researchData.analysisReady?<p>本会话研究数据的AI分析暂不可用。</p>:materials.researchData.imports?.item?.state!=='committed'?<p>完成上方导入确认后，可提问本批数据。</p>:null}</section>}

@@ -9,12 +9,12 @@ import {runtimeDependencies} from './dependencies.mjs';
 const coreDigest=JSON.parse(readFileSync(new URL('../../deploy/release-policy.json',import.meta.url),'utf8')).coreDigest;
 const load=runtimeDependencies({coreRoot:process.env.HUB_CORE_DIR,digest:coreDigest}).load;
 const proposal=()=>JSON.stringify({summary:'可随机时优先考虑干预比较；无法随机时需承认混杂限制。',options:[{designId:'randomized',fit:'干预可主动分配且有符合伦理的对照。',bias:'序列生成、分配隐藏与盲法应分别核对。',controls:'预设主要结局并记录偏离和失访。',limits:'随机标签不保证没有偏倚。',methodIds:['M1']}],examples:[],missing:['请明确主要结局及可用对照。']});
-function fixture({revoke=false,tamper=false,raw=proposal(),realOpenCode=false,withSources=false}={}){
+function fixture({revoke=false,tamper=false,raw=proposal(),realOpenCode=false,withSources=false,capture=false,captureFails=false}={}){
  const user={tenantId:'t',accountId:'a',authVersion:1,studyGroupId:'g',researchProjectId:'p'},opts={requestKey:'design-free-key',existingUserMessageId:'um',execution:{claim:{kind:'knowledge-chat',taskId:'j',executionToken:'token',workerOwner:'worker'}},kbIds:[],kbAgent:true};
  const calls=[],tx={message:{create:async a=>{calls.push('assistant');return a.data;}}},prisma={elevated:{$transaction:fn=>fn(tx)}};
  const prepared={marker:{methodHash:designMethodHash,instructionHash:'a'.repeat(64)},receipt:{skill:{key:'doubao-medical-protocol-design',version:1}},resources:[]};
  let proof;const snippet='方法：患者依据随机数字表法分为观察组与对照组。',sources=withSources?[{sourceRecordId:'rhsr-'+'a'.repeat(40),title:'合成试验',snippetField:'abstract',snippetHash:createHash('sha256').update(snippet).digest('hex')}]:[];
- const adapter={prepare:async(_u,_s,_j,db)=>{calls.push(db?'tx-skill':'skill');if(db&&revoke)throw Error('SKILL_REVOKED');return prepared;},input:(_p,q,r)=>({examples:designExamples(r.meta.sources,r.meta.sourceTexts),messages:[{role:'system',content:DESIGN_INSTRUCTION},{role:'user',content:JSON.stringify({question:q,methods:designMethods,designFamilies})}]}),accept:acceptDesignOutput,provenance:(_p,_i,a)=>({schema:'hub-design-fit.v1',marker:prepared.marker,validation:a.validation,methodology:a.methodology})};
+ const adapter={prepare:async(_u,_s,_j,db)=>{calls.push(db?'tx-skill':'skill');if(db&&revoke)throw Error('SKILL_REVOKED');return prepared;},input:(_p,q,r)=>({examples:designExamples(r.meta.sources,r.meta.sourceTexts),messages:[{role:'system',content:DESIGN_INSTRUCTION},{role:'user',content:JSON.stringify({question:q,methods:designMethods,designFamilies})}]}),accept:acceptDesignOutput,...capture?{captureFailure:async(turn,response,error,verify)=>{calls.push('capture');assert.equal(response.text,raw);assert.match(error.message,/HUB_DESIGN_OUTPUT_INVALID:/);await verify(tx);if(captureFails)throw Error('STORAGE_FAILED');}}:{},provenance:(_p,_i,a)=>({schema:'hub-design-fit.v1',marker:prepared.marker,validation:a.validation,methodology:a.methodology})};
  class NativeSessions{
   constructor(db,_s,o){this.db=db;this.o=o;}
   async assertKnowledgeSession(){return{agentId:'agent',contextKey:'hub:lingshu-xinyu'};}
@@ -34,4 +34,7 @@ test('source checks and Skill revocation remain inside the final native assistan
 });
 test('real installed OpenCode persists design-fit completion using a free synthetic Provider, no model service',async()=>{
  const f=fixture({realOpenCode:true}),m=await f.run();assert.equal(m.meta.provenance.hubOpenCode.version,'2.4.3');assert.equal(m.meta.provenance.hubOpenCode.completionMode,'persisted-final');assert.equal(f.calls.filter(c=>c==='provider').length,1);
+});
+test('rejected response is captured once without delivery or a second provider call; capture failure preserves original failure',async()=>{
+ for(const captureFails of [false,true]){const f=fixture({raw:'not JSON',capture:true,captureFails});await assert.rejects(f.run(),e=>{assert.equal(e.code,'HUB_DESIGN_OUTPUT_INVALID');assert.match(e.message,captureFails?/evidence-unavailable$/:/evidence-saved$/);return true;});assert.equal(f.calls.filter(x=>x==='provider').length,1);assert.equal(f.calls.filter(x=>x==='capture').length,1);assert(!f.calls.includes('assistant'));}
 });

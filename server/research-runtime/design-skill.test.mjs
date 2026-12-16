@@ -54,3 +54,6 @@ test('optional local ceiling is scoped to design admission and duplicate recover
  assert.equal(bindDesignModelBudget(f.job,undefined),f.job);assert.throws(()=>bindDesignModelBudget({...f.job,payload:{}},{user,sid:'s',cap:500000}));
  assert.throws(()=>assertDesignModelBudgetResult(f.job,500000),/BUDGET_CONFLICT/); // concurrent uncapped winner
 });
+test('failure diagnostics have a separate current-authority path and do not widen execution or completed history',async()=>{
+ const f=fixture();await f.adapter.stageInTx(f.tx,user,{id:'j',idempotent:false});f.job.status='failed';await assert.rejects(f.adapter.prepareInTx(f.tx,user,'s','j'));await assert.rejects(f.adapter.prepareInTx(f.tx,user,'s','j',true));const routing=await f.adapter.ready;assert.equal((await routing.validateFailedInTx(f.tx,user,'s','j')).decision.mode,DESIGN_MODE);f.revoke();await assert.rejects(routing.validateFailedInTx(f.tx,user,'s','j'));
+});

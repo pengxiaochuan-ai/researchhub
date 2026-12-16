@@ -2,8 +2,8 @@ import {createHash} from 'node:crypto';
 
 const fail=code=>{throw Object.assign(Error(code),{code,status:409});};
 // Optional request ceiling, separate from daily product Token quotas. Peak,
-// cache-miss prices were checked on the official CNY page on 2026-12-03.
-const PRICE={version:'deepseek-v4-pro-cny-20261203',validUntil:'2026-12-04T13:00:00.000Z',input:9,output:27};
+// cache-miss prices were checked on the official CNY page on 2026-12-04.
+const PRICE={version:'deepseek-v4-pro-cny-20261204',validUntil:'2026-12-04T16:00:00.000Z',input:9,output:27};
 export function normalizeHubCostCap(value){
  if(value===undefined)return undefined;
  if(!Number.isSafeInteger(value)||value<1||value>500000)fail('HUB_MODEL_COST_INPUT');

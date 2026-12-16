@@ -1,0 +1,128 @@
+{
+  "at": "2026-12-04T11:43:09.471Z",
+  "targetedTests": {
+    "passed": 83,
+    "failed": 0
+  },
+  "build": {
+    "passed": true,
+    "existingChunkWarnings": true
+  },
+  "pg": {
+    "passed": true,
+    "at": "2026-12-04T11:36:07.731Z",
+    "database": "wp01_test_full_baseline",
+    "committedWrites": 0,
+    "modelCalls": 0,
+    "newObjects": 1,
+    "checks": [
+      "real-private-storage-encrypted-object-and-jsonb-audit",
+      "failed-only-current-skill-marker-admin-own-source-free-replay",
+      "stale-principal-and-other-account-denied"
+    ],
+    "fixture": "one new session/job and audit entirely rolled back; synthetic raw only"
+  },
+  "ui": {
+    "at": "2026-12-04T11:56:50.311Z",
+    "sessionId": "cmx8t7aix000hlue835ouxrsh",
+    "eegGuidanceVisible": false,
+    "eegSelectedGuidanceVerified": true,
+    "otherFileClearsGuidance": true,
+    "uploadWritesIntentionallyBlocked": true,
+    "failureVisible": true,
+    "assistantCount": 0,
+    "composerEditable": true,
+    "questionPreserved": true,
+    "blocked": [
+      {
+        "method": "POST",
+        "path": "/api/sessions/cmx8t7aix000hlue835ouxrsh/materials"
+      }
+    ],
+    "errors": [],
+    "newModelCalls": 0,
+    "businessWrites": 0
+  },
+  "http": {
+    "passed": true,
+    "at": "2026-12-04T11:49:02.184Z",
+    "fixture": {
+      "sessionId": "rh-design-evidence-free-844db6a7-6ac6-4e87-9899-10f91f916bb2",
+      "jobId": "cmx8vwzi70003lugnufika1lr",
+      "synthetic": true
+    },
+    "checks": [
+      "admin-own-native-diagnostic-http",
+      "no-field-default",
+      "cli-explicit-0600-export-no-stdout",
+      "old-uncaptured-not-fabricated-409",
+      "other-account-denied",
+      "failed-task-unchanged",
+      "no-ordinary-eeg-guidance"
+    ],
+    "defaultReport": {
+      "schema": "hub-design-replay.v1",
+      "original": {
+        "reason": "quantity",
+        "path": "summary"
+      },
+      "replay": {
+        "accepted": false,
+        "reason": "quantity",
+        "path": "summary"
+      },
+      "outputHash": "95222155a5cf8e852a73211b9bda5351cccb951a7a15196f7f95fdb8ceb0ad6c",
+      "fieldHash": "e94f3312a6d39465f89c8f24f3244708afa37db70b1141b7a58088b6fc8b4cd3",
+      "fieldBytes": 30,
+      "modelCalls": 0,
+      "enqueuedTasks": 0,
+      "taskStateChanged": false,
+      "expiresAt": "2026-12-05T11:12:43.786Z"
+    },
+    "cliReport": {
+      "schema": "hub-design-replay.v1",
+      "original": {
+        "reason": "quantity",
+        "path": "summary"
+      },
+      "replay": {
+        "accepted": false,
+        "reason": "quantity",
+        "path": "summary"
+      },
+      "outputHash": "95222155a5cf8e852a73211b9bda5351cccb951a7a15196f7f95fdb8ceb0ad6c",
+      "fieldHash": "e94f3312a6d39465f89c8f24f3244708afa37db70b1141b7a58088b6fc8b4cd3",
+      "fieldBytes": 30,
+      "modelCalls": 0,
+      "enqueuedTasks": 0,
+      "taskStateChanged": false,
+      "expiresAt": "2026-12-05T11:12:43.786Z"
+    },
+    "ownerDeniedStatus": 409,
+    "modelCalls": 0,
+    "newTasksDuringReplay": 0
+  },
+  "fixture": {
+    "sessionId": "rh-design-evidence-free-844db6a7-6ac6-4e87-9899-10f91f916bb2",
+    "jobId": "cmx8vwzi70003lugnufika1lr",
+    "synthetic": true,
+    "permanentNewSessions": 1,
+    "permanentNewJobs": 1,
+    "providerCalls": 0
+  },
+  "productionPublished": false,
+  "historicalRealRawRecovered": false,
+  "automaticPhysicalDeletion": false,
+  "finalRuntimePid": 76239,
+  "independentReview": {
+    "blockingFindings": 0,
+    "nestedCliRegressionTests": 4
+  },
+  "limits": {
+    "newModelCalls": 0,
+    "productionPublished": false,
+    "historicalRawRecovered": false,
+    "physicalAutoDeletion": false
+  },
+  "newSessionEegSelectionBoundaryTests": true
+}

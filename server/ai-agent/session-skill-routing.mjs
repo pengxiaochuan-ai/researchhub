@@ -85,6 +85,11 @@ export function createSessionSkillRouting({tenantId,agentId,catalog,contextOf,tr
   prepare:(user,sid,jid)=>transaction(tx=>validateInTx(tx,user,sid,jid),user),
   validate:(user,sid,jid,route)=>transaction(tx=>validateInTx(tx,user,sid,jid,route),user),
   validateInTx,
+  async validateFailedInTx(tx,user,sid,jid){
+   const session=await own(tx,user,sid),job=await tx.knowledgeChatJob.findFirst({where:{...owner(user),id:jid,sessionId:sid,status:'failed'}});
+   if(!job?.payload?.hubSkillRoute)failure('HUB_SKILL_ROUTE_CHANGED','失败任务的技能版本无法核对。');
+   return bind(tx,user,session,job.text,job.payload,job.payload.hubSkillRoute,false);
+  },
   async assertNetwork(user,sid,jid){return transaction(async tx=>{
    await validateInTx(tx,user,sid,jid);const j=await tx.knowledgeChatJob.findFirst({where:{...owner(user),sessionId:sid,id:jid,status:'processing'}});
    if(!j||!effectiveNetworkIntent(j.payload.networkIntent,j.text).enabled)failure('HUB_NETWORK_DISABLED','请先开启“智能搜索”，再发送联网检索问题。',403);

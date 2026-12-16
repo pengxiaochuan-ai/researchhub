@@ -37,6 +37,14 @@ export function designReservationMaxTokens(messages,maxTokens){
  return Math.max(maxTokens,Math.ceil((2*Buffer.byteLength(JSON.stringify(messages))+4096+maxTokens)/8));
 }
 const esc=s=>String(s).replace(/([\\`*_{}\[\]()#+!|<>])/g,'\\$1');
+// Drop only a redundant trailing method note after this option's method IDs
+// have been validated. The original proposal remains unchanged for its digest.
+function boundOptionText(value,methodIds){
+ if(typeof value!=='string'||value.length>700)return value;
+ if(methodIds.includes('M6'))value=value.replace(/\btime[ \t]+zero\b(?=、基线窗口)/gi,'时间起点');
+ const tail=/[；;]\s*(?:参考|参见)\s*(M[1-6](?:\s*[、,，]\s*M[1-6])*)[。.]?\s*$/.exec(value);
+ return tail&&tail[1].split(/\s*[、,，]\s*/).every(id=>methodIds.includes(id))?value.slice(0,tail.index):value;
+}
 function qualitative(value,path,reject){
  if(typeof value!=='string'||!value.trim()||value.length>700)reject('field',path);
  if(/[<>\[\]]|https?:|www\.|\b(?:M|S)\d+\b/i.test(value))reject('format',path);
@@ -84,7 +92,7 @@ export function acceptDesignOutput(raw,examples){
   if(!d||seen.has(o.designId)||Object.keys(o).some(k=>!['designId','fit','bias','controls','limits','methodIds'].includes(k)))reject('schema',path);
   if(!Array.isArray(o.methodIds)||!o.methodIds.length||new Set(o.methodIds).size!==o.methodIds.length||o.methodIds.some(id=>!designMethods.some(m=>m.id===id))||!d.methods.every(id=>o.methodIds.includes(id)))reject('method',path+'.methodIds');
   seen.add(o.designId);o.methodIds.forEach(id=>methodIds.add(id));
-  return{designId:o.designId,...Object.fromEntries(['fit','bias','controls','limits'].map(k=>[k,qualitative(o[k],path+'.'+k,reject)])),methodIds:o.methodIds};
+  return{designId:o.designId,...Object.fromEntries(['fit','bias','controls','limits'].map(k=>[k,qualitative(boundOptionText(o[k],o.methodIds),path+'.'+k,reject)])),methodIds:o.methodIds};
  });
  const used=new Set(),selected=v.examples.map((e,i)=>{
   const s=examples.find(s=>s.index===e?.index);

@@ -1,3 +1,4 @@
+import {provisionDesignDiagnosticKey} from './design-diagnostic-key.mjs';
 import {TOKEN_INSUFFICIENT} from '../billing/account-quota.mjs';
 import {createRuntimePrivateMaterials} from './private-material-runtime.mjs';
 import {isPrivateMaterialSession} from '../ai-agent/private-material-context.mjs';
@@ -56,7 +57,7 @@ export async function createRuntimeChat({config,env,transactionEnv,prisma,load,s
  const knowledge=config.executionProfile==='standard'?assembleKnowledgeModule({prisma,load,services,agentId,config,env,read}):createRuntimeKnowledge({prisma,load,services,agentId,chatBudget,config});
  const article=config.executionProfile==='standard'?createRuntimeArticle({config,prisma,load,services,status,agentId,readPmcAsset:createPmcObjectReader(services.storage,tenantId)}):null;
  const lock=load('common/worker-publication','lockAuthorizationMutation');
- const researchDesign=createDesignSkillAdapter({config,prisma,load,agentId,revalidate:current});await researchDesign.ready;
+ const researchDesign=createDesignSkillAdapter({config,prisma,load,agentId,storage:services.storage,revalidate:current,keyPath:process.env.HUB_DESIGN_DIAGNOSTIC_KEY_FILE??(process.env.NODE_ENV==='production'?provisionDesignDiagnosticKey('/run/researchhub-ai-ledger'):undefined)});await researchDesign.ready;
  const queueFence=fenceHubQueue(prisma,async(tx,user,sessionId)=>{
   await lock(tx,user.tenantId,{includeOfficial:true});
   const session=await tx.session.findFirst({where:{id:sessionId,tenantId:user.tenantId,studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId,accountId:user.accountId,agentId,channel:'knowledge',deletedAt:null}});
@@ -110,7 +111,7 @@ export async function createRuntimeChat({config,env,transactionEnv,prisma,load,s
   authorize:async(tx,user)=>{await lock(tx,user.tenantId,{includeOfficial:true});await bindHubTransactionScope(tx,user);await assertHubAgent(scope(tx,user));},
  });
  const projectHub=async(u,session,messages)=>{const ordinary=messages.filter(m=>!m.meta?.provenance?.privateMaterials&&!m.meta?.provenance?.hubResearchDesign),projected=await projectHubMessages(ordinary,s=>current(u,s)),byId=new Map(projected.map(m=>[m.id,m]));const designed=await researchDesign.project(u,session,messages.map(m=>byId.get(m.id)??m));return privateMaterials?privateMaterials.analysis.project(u,session,designed):designed;};
- return{...runtime,sessions,knowledge,article,privateMaterials,projectHub,status:entryStatus,requireReady,agentId,current,read,queueFence:{prisma:withQueueBranches(queueFence.prisma,[article?.queueFence,privateMaterials?.queueFence]),bind:queue=>{queueFence.bind(queue);privateMaterials?.bindQueue(queue);return queue;}},chatBudget,withSessionAdmission,historyAction};
+ return{...runtime,sessions,knowledge,article,privateMaterials,projectHub,status:entryStatus,requireReady,agentId,current,read,queueFence:{prisma:withQueueBranches(queueFence.prisma,[article?.queueFence,privateMaterials?.queueFence]),bind:queue=>{queueFence.bind(queue);privateMaterials?.bindQueue(queue);return queue;}},chatBudget,withSessionAdmission,historyAction,researchDesign};
 }
 
 export function createRuntimeChatController({require,load,getChat,getQueue}){
@@ -159,12 +160,14 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
   async privateCommandEdit(req,id,cid,input){body(input,['text','version']);return getChat().privateMaterials.commands.edit(req.user,id,cid,input);}
   async privateCommandCancel(req,id,cid,input){body(input,['version']);return getChat().privateMaterials.commands.cancel(req.user,id,cid,input);}
   async privateCommandResume(req,id,input){body(input,[]);return getChat().privateMaterials.commands.resume(req.user,id);}
+  async designDiagnostic(req,id,jid,input){body(input,['includeField','purgeExpired']);const chat=getChat();await own(chat,req.user,id);return chat.researchDesign.diagnose(req.user,id,jid,input);}
   async historyAction(req,id,input){const chat=getChat();await chat.requireReady(req.user);return chat.historyAction(req.user,id,input);}
  }
  Controller()(HubChatController);
  const routes=[['agents',Get,'agents',[]],['status',Get,'knowledge/ai-status',[Query()]],['ensureHub',Post,'sessions/hub-source',[Body()]],['ensureKnowledge',Post,'sessions/knowledge',[Body()]],['history',Get,'sessions/hub-source/history',[Query()]],['state',Get,'sessions/:id/knowledge-state',[Param('id'),Query()]],['send',Post,'sessions/:id/knowledge-messages',[Param('id'),Body()]],['commands',Get,'sessions/:id/commands',[Param('id')]],['command',Post,'sessions/:id/commands',[Param('id'),Body()]],['source',Get,'sessions/:id/knowledge-sources/:messageId/:index',[Param('id'),Param('messageId'),Param('index')]]];
  routes.push(['privateCommandEdit',Patch,'sessions/:id/commands/:commandId',[Param('id'),Param('commandId'),Body()]],['privateCommandCancel',Post,'sessions/:id/commands/:commandId/cancellation',[Param('id'),Param('commandId'),Body()]],['privateCommandResume',Post,'sessions/:id/commands/resumption',[Param('id'),Body()]]);
  // Separate contexts must never silently execute as a different evidence scope.
+ routes.push(['designDiagnostic',Post,'sessions/:id/research-design-diagnostics/:jobId',[Param('id'),Param('jobId'),Body()]]);
  routes.push(['historyAction',Patch,'sessions/:id/history-action',[Param('id'),Body()]]);
  routes.push(['articleContext',Get,'hub-sources/article-context/:recordId',[Param('recordId'),Query()]]);
  for(const [method,verb,path,params]of routes){
