@@ -33,3 +33,7 @@
 免费定位：design.project将app角色的当前读取事务传给chat.current，误选仅供elevated最终提交的assertHubPublicationSources，其中PMC FOR UPDATE需UPDATE权限；本机专用合成库aisci_app仅有pmc_candidate SELECT。拟增加明确revalidateRead依赖，仅回看在原native当前授权事务内调用assertCurrentAiSources；执行/发布/失败诊断仍原publication fence。保留账号/租户/Study/Skill/来源版本与片段hash、方法/输出hash、OpenCode真实回执全部校验；缺依赖、撤销、篡改仍restricted。不得以新增表权限或elevated读取绕过。先红测试及真实PG权限反例，再独立审查和生产免费GET同一任务复验；生产证据未取得前不宣称根因已现场证实。
 
 免费证据追加：红测试正确复现source-backed回看restricted；最小修补后40项Skill/路由/执行/预算与负例通过。专用合成库6条相同来源assertCurrentAiSources成功，题名篡改拒绝；误用assertHubPublicationSources报真实PG 42501。无业务写入/模型调用。合成数据当前命中registry类型（同样FOR SHARE需UPDATE），并已独立查到PMC也仅SELECT；不将registry反例冒称PMC实执行。构建通过。原完整agent-retrieval.test在静态归档路径因旧app相对依赖不可导入，未计为通过，改用同版core Prisma的具名PG检查，避免不同Prisma副本导致SQL参数类型不兼容；不改生产实现或旧系统。
+
+## 2026-12-17 最终：同一生产任务回看恢复
+
+a42c152经Actions49845183841发布success；免费GET同一completed任务由restricted恢复current，真实OpenCode2.4.3→DeepSeekv4pro一请求、4130+818=4948 Token；按已核最高价格费用上界0.059256元，原生内部估计0.017298不当作实收。历史预留24576与使用263993稳定，未新调额度/重试/充值。真实Chrome通过生产原样响应转发完成五类建议/六方法链接/六来源详情/刷新验证，直连TLS不可用边界明确。专业复核可作初步比较，但领域常见性和横断面绝对表述保留P2，不代签领域综述或用户专业验收。[最终证据](../testing/research-design-production-verification-2026-12-17.md)。
