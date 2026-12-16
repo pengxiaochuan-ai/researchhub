@@ -1,0 +1,213 @@
+{
+  "releaseGit": "c0bc3bbeb0e523157c1c00365b2f393b2e49e192",
+  "mergeGit": "a4420307cab3c6dd5e6385cde56c71aaeaabac3b",
+  "runId": 49796250231,
+  "runUrl": "https://github.com/pengxiaochuan-ai/researchhub/actions/runs/49796250231",
+  "status": "success",
+  "events": [
+    {
+      "tag": "hub-runtime-c0bc3bbe-49796250231001",
+      "coreDigest": "2826fd6ef0106a40e253584d5fb28d1f99abeed04752f5693869aaa845ec2d03",
+      "frontendImage": "ghcr.io/pengxiaochuan-ai/pengxc-researchhub:hub-runtime-c0bc3bbe-49796250231001",
+      "backendImage": "researchhub-backend:hub-runtime-c0bc3bbe-49796250231001",
+      "manifestSha256": "c762189b7ce9a8b36486cd580f97aa0401c3ad465bb02133e3e3d79b2d75ef10"
+    },
+    {
+      "uploaded": 11,
+      "tag": "hub-runtime-c0bc3bbe-49796250231001",
+      "privateAcl": true,
+      "manifestSha256": "bc10e0dfc4f1a9eefebc28f9bc54ae213e5d5538dfe806b392823c8e56cffd4a"
+    },
+    {
+      "tag": "hub-runtime-c0bc3bbe-49796250231001",
+      "controlSha256": "75bda38caf154ecc49df5b4ae81d87e58da3f240260ddd85778deb40b860c863",
+      "files": 12,
+      "privateAcl": true,
+      "serviceWrites": 0
+    },
+    {
+      "status": "paired-release-applied",
+      "tag": "hub-runtime-c0bc3bbe-49796250231001",
+      "frontendStatus": 200,
+      "apiStatus": 401,
+      "publicDataStatus": 200,
+      "oldServicesUnchanged": true,
+      "historicalTasksUnchanged": true,
+      "databaseMigrationExecuted": false
+    },
+    {
+      "status": "paired-release-complete",
+      "tag": "hub-runtime-c0bc3bbe-49796250231001",
+      "databaseMigrationExecuted": false
+    }
+  ],
+  "linuxCounts": [
+    "# tests 62",
+    "# pass 62",
+    "# fail 0",
+    "# tests 1",
+    "# pass 1",
+    "# fail 0"
+  ],
+  "authenticatedBrowser": {
+    "passed": true,
+    "at": "2026-12-16T12:43:18.579Z",
+    "origin": "https://hub.pengxc.com",
+    "checks": [
+      "real-admin-login",
+      "workspace",
+      "skill-directory-read-only-status",
+      "existing-opencode-answer-current",
+      "current-source-read",
+      "source-page-return-refresh",
+      "no-new-task-or-message",
+      "ordinary-chat-no-eeg-guidance",
+      "diagnostic-route-no-fabricated-old-evidence"
+    ],
+    "skill": {
+      "httpStatus": 404
+    },
+    "existingSessionId": "cmx7ghmiq0007o607snjro0s8",
+    "existingJobId": "cmx7sht5s0003p807js2q4ce6",
+    "sourceCount": 6,
+    "diagnostic": {
+      "status": 409,
+      "body": {
+        "code": "HUB_DIAGNOSTIC_NOT_CAPTURED",
+        "message": "当前会话或来源暂不可用，请重新核对后重试。"
+      }
+    },
+    "newModelCalls": 0,
+    "businessWrites": 0,
+    "composerEditable": false,
+    "newDesignAnswerAcceptance": false,
+    "errors": [],
+    "blocked": [],
+    "network": [
+      {
+        "path": "/api/auth/me",
+        "status": 401,
+        "method": "GET"
+      },
+      {
+        "path": "/api/auth/login",
+        "status": 201,
+        "method": "POST"
+      },
+      {
+        "path": "/api/hubs/lingshu-xinyu/admission",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/auth/me",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/auth/me",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/auth/me",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/auth/me",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/agents",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/knowledge/ai-status",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/materials",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/sessions/hub-source/history",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/auth/me",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/hub-sources/member/publications/rhsr-3a7a536e2fe5c2a4af0216d1def196e70abe2c0c",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/auth/me",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/auth/me",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/auth/me",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/auth/me",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/auth/me",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/auth/me",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/auth/me",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/agents",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/knowledge/ai-status",
+        "status": 200,
+        "method": "GET"
+      },
+      {
+        "path": "/api/sessions/cmx7ghmiq0007o607snjro0s8/knowledge-state",
+        "status": 200,
+        "method": "GET"
+      }
+    ]
+  },
+  "newModelCalls": 0,
+  "firstRunStoppedBeforeApply": 49794947602,
+  "localTargetedTests": 126,
+  "newRealAnswerAcceptance": false
+}
