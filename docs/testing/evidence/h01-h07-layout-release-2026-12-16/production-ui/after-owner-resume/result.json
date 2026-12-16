@@ -1,0 +1,662 @@
+{
+  "stage": "after",
+  "base": "https://hub.pengxc.com",
+  "fixture": false,
+  "startedAt": "2026-12-16T15:58:38.495Z",
+  "gate": {
+    "finalized": true,
+    "releaseTag": "hub-runtime-5103572c-49835496051001",
+    "sourceGit": "5103572ccd931eadca7842033daeeca8aa2f3007",
+    "dispatchRef": "codex/h01-h07-layout-current-20261216",
+    "manifestSha256": "ad15e2e3d35fa05defd90d55cbe5d3640e6fc0c09510ac5db34e2782bef3a356",
+    "controlSha256": "87aa7c934f367da6ad2de195aff6a2e925cf4d214f4b1e952f5c12e81638205f",
+    "workflowRunId": 49835496051,
+    "frontendOnly": true,
+    "backendPreserved": true,
+    "finalizedAt": "2026-12-16T15:43:56.8553318Z",
+    "finalizeReceipt": "release-finalize-receipt.json"
+  },
+  "roles": [
+    {
+      "role": "owner",
+      "views": [
+        {
+          "page": "h01",
+          "section": "overview",
+          "width": 720,
+          "url": "https://hub.pengxc.com/pages/h01/?hubKey=lingshu-xinyu",
+          "main": {
+            "x": 0,
+            "y": 0,
+            "width": 720,
+            "height": 772,
+            "top": 0,
+            "right": 720,
+            "bottom": 772,
+            "left": 0
+          },
+          "content": {
+            "x": 0,
+            "y": 295,
+            "width": 720,
+            "height": 2480.5,
+            "top": 295,
+            "right": 720,
+            "bottom": 2775.5,
+            "left": 0
+          },
+          "header": {
+            "x": 0,
+            "y": 64,
+            "width": 720,
+            "height": 231,
+            "top": 64,
+            "right": 720,
+            "bottom": 295,
+            "left": 0
+          },
+          "first": {
+            "x": 24,
+            "y": 311,
+            "width": 672,
+            "height": 679,
+            "top": 311,
+            "right": 696,
+            "bottom": 990,
+            "left": 24
+          },
+          "padding": "16px 24px 24px",
+          "gaps": [
+            16,
+            16,
+            16
+          ],
+          "overflow": false,
+          "navNonOverlapping": true,
+          "navTextFits": true,
+          "navScrollable": true,
+          "headings": [
+            {
+              "text": "临床注册趋势",
+              "font": "16px"
+            },
+            {
+              "text": "研究团队分布",
+              "font": "16px"
+            },
+            {
+              "text": "领域动态",
+              "font": "16px"
+            },
+            {
+              "text": "学术动态",
+              "font": "16px"
+            },
+            {
+              "text": "最新临床注册研究",
+              "font": "16px"
+            },
+            {
+              "text": "活跃研究者 / 学者",
+              "font": "16px"
+            },
+            {
+              "text": "领域观察",
+              "font": "16px"
+            }
+          ]
+        },
+        {
+          "page": "h01",
+          "section": "assets",
+          "width": 720,
+          "url": "https://hub.pengxc.com/pages/h01/?hubKey=lingshu-xinyu&section=assets",
+          "main": {
+            "x": 0,
+            "y": 0,
+            "width": 720,
+            "height": 772,
+            "top": 0,
+            "right": 720,
+            "bottom": 772,
+            "left": 0
+          },
+          "content": {
+            "x": 0,
+            "y": 295,
+            "width": 720,
+            "height": 446,
+            "top": 295,
+            "right": 720,
+            "bottom": 741,
+            "left": 0
+          },
+          "header": {
+            "x": 0,
+            "y": 64,
+            "width": 720,
+            "height": 231,
+            "top": 64,
+            "right": 720,
+            "bottom": 295,
+            "left": 0
+          },
+          "first": {
+            "x": 24,
+            "y": 311,
+            "width": 672,
+            "height": 22,
+            "top": 311,
+            "right": 696,
+            "bottom": 333,
+            "left": 24
+          },
+          "padding": "16px 24px 24px",
+          "gaps": [
+            16
+          ],
+          "overflow": false,
+          "navNonOverlapping": true,
+          "navTextFits": true,
+          "navScrollable": true,
+          "headings": [
+            {
+              "text": "Hub科研成果",
+              "font": "20px"
+            }
+          ]
+        },
+        {
+          "page": "h01",
+          "section": "updates",
+          "width": 720,
+          "url": "https://hub.pengxc.com/pages/h01/?hubKey=lingshu-xinyu&section=updates",
+          "main": {
+            "x": 0,
+            "y": 0,
+            "width": 720,
+            "height": 772,
+            "top": 0,
+            "right": 720,
+            "bottom": 772,
+            "left": 0
+          },
+          "content": {
+            "x": 0,
+            "y": 295,
+            "width": 720,
+            "height": 850,
+            "top": 295,
+            "right": 720,
+            "bottom": 1145,
+            "left": 0
+          },
+          "header": {
+            "x": 0,
+            "y": 64,
+            "width": 720,
+            "height": 231,
+            "top": 64,
+            "right": 720,
+            "bottom": 295,
+            "left": 0
+          },
+          "first": {
+            "x": 24,
+            "y": 311,
+            "width": 672,
+            "height": 810,
+            "top": 311,
+            "right": 696,
+            "bottom": 1121,
+            "left": 24
+          },
+          "padding": "16px 24px 24px",
+          "gaps": [],
+          "overflow": false,
+          "navNonOverlapping": true,
+          "navTextFits": true,
+          "navScrollable": true,
+          "headings": [
+            {
+              "text": "学术动态",
+              "font": "20px"
+            }
+          ]
+        },
+        {
+          "page": "h07",
+          "width": 720,
+          "url": "https://hub.pengxc.com/pages/h07/",
+          "main": {
+            "x": 0,
+            "y": 0,
+            "width": 720,
+            "height": 844,
+            "top": 0,
+            "right": 720,
+            "bottom": 844,
+            "left": 0
+          },
+          "content": {
+            "x": 0,
+            "y": 257,
+            "width": 720,
+            "height": 326.78125,
+            "top": 257,
+            "right": 720,
+            "bottom": 583.78125,
+            "left": 0
+          },
+          "header": {
+            "x": 0,
+            "y": 64,
+            "width": 720,
+            "height": 193,
+            "top": 64,
+            "right": 720,
+            "bottom": 257,
+            "left": 0
+          },
+          "first": {
+            "x": 24,
+            "y": 281,
+            "width": 672,
+            "height": 278.78125,
+            "top": 281,
+            "right": 696,
+            "bottom": 559.78125,
+            "left": 24
+          },
+          "padding": "24px",
+          "gaps": [],
+          "overflow": false,
+          "navNonOverlapping": true,
+          "navTextFits": true,
+          "navScrollable": false,
+          "headings": [
+            {
+              "text": "领域相关研究",
+              "font": "20px"
+            }
+          ]
+        }
+      ],
+      "interactions": {
+        "h07NoResults": true,
+        "h07Detail": "not exercised: real list empty",
+        "h07PaginationDisabled": true,
+        "academicDetailBack": true
+      },
+      "loginStatus": 201
+    }
+  ],
+  "requests": [
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hub-sources/external-documents",
+      "status": 200,
+      "at": "2026-12-16T15:58:40.748Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:40.758Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:40.758Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/overview",
+      "status": 200,
+      "at": "2026-12-16T15:58:41.526Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:41.957Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:41.962Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/follow",
+      "status": 200,
+      "at": "2026-12-16T15:58:42.105Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/assets",
+      "status": 200,
+      "at": "2026-12-16T15:58:42.123Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:42.167Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:43.286Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:43.288Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/admission",
+      "status": 200,
+      "at": "2026-12-16T15:58:43.352Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:43.361Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/academic-content",
+      "status": 200,
+      "at": "2026-12-16T15:58:43.412Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/follow",
+      "status": 200,
+      "at": "2026-12-16T15:58:43.460Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:43.520Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:44.422Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "at": "2026-12-16T15:58:44.423Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "at": "2026-12-16T15:58:44.472Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "at": "2026-12-16T15:58:44.476Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "at": "2026-12-16T15:58:45.508Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:45.517Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "at": "2026-12-16T15:58:45.565Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "at": "2026-12-16T15:58:45.566Z"
+    },
+    {
+      "role": "owner",
+      "method": "POST",
+      "path": "/api/auth/renew",
+      "status": 200,
+      "at": "2026-12-16T15:58:46.471Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "at": "2026-12-16T15:58:46.472Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "at": "2026-12-16T15:58:46.605Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:47.849Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:47.849Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/admission",
+      "status": 200,
+      "at": "2026-12-16T15:58:47.911Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/follow",
+      "status": 200,
+      "at": "2026-12-16T15:58:47.912Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:47.915Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/academic-content",
+      "status": 200,
+      "at": "2026-12-16T15:58:47.973Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:47.986Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/follow",
+      "status": 200,
+      "at": "2026-12-16T15:58:47.988Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:48.076Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:48.934Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:48.940Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/follow",
+      "status": 200,
+      "at": "2026-12-16T15:58:49.004Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/admission",
+      "status": 200,
+      "at": "2026-12-16T15:58:49.006Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:49.006Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:49.281Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:49.282Z"
+    },
+    {
+      "role": "owner",
+      "method": "POST",
+      "path": "/api/auth/renew",
+      "status": 200,
+      "at": "2026-12-16T15:58:49.333Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/follow",
+      "status": 200,
+      "at": "2026-12-16T15:58:49.355Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:49.355Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/admission",
+      "status": 200,
+      "at": "2026-12-16T15:58:49.386Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:49.410Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/follow",
+      "status": 200,
+      "at": "2026-12-16T15:58:49.412Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/academic-content",
+      "status": 200,
+      "at": "2026-12-16T15:58:49.444Z"
+    },
+    {
+      "role": "owner",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T15:58:49.494Z"
+    }
+  ],
+  "pageErrors": [],
+  "blockedBusinessWrites": [],
+  "consoleErrors": [],
+  "unmeasured": [
+    "Native browser 200 percent zoom"
+  ],
+  "status": "failed",
+  "failure": "locator.waitFor: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByText('没有符合条件的已发布内容，可调整筛选。') to be visible\u001b[22m\n",
+  "completedAt": "2026-12-16T15:59:19.788Z"
+}

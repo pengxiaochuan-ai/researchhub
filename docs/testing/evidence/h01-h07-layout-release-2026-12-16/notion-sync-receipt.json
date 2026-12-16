@@ -1,0 +1,214 @@
+{
+  "status": "passed",
+  "checkedAt": "2026-12-16T16:35:29.712Z",
+  "sourceGit": "5103572ccd931eadca7842033daeeca8aa2f3007",
+  "workflowRunId": 49835496051,
+  "documentsUpdated": 9,
+  "sharedSectionsUpdated": 10,
+  "actualFetchReadbacks": 11,
+  "indexReadbacks": 2,
+  "createdDuplicatePages": 0,
+  "warnings": [],
+  "method": "Fresh fetch current pages, targeted update_content for exactly10 sections in6 shared pages; replace owned2 specs and1 release report without child deletion. Eleven actual final fetches compare normalized text and native mention URI identity; both indexes contain exact existing IDs. Self-closing mention tags normalize before paired tags.",
+  "auditRecovery": "Outside-section comparison initially treated native self-closing mention as paired markup, falsely consuming subsequent text. Corrected comparison processes self-closing tags first; all6 original outside-section texts then match. No additional Notion writes were made.",
+  "documents": [
+    {
+      "path": "docs/product/domain-hub-h0-spec-2026-10-30.md",
+      "pageId": "41456479ab58811ab9cec7a268c5f095",
+      "mode": "targeted",
+      "checks": [
+        {
+          "heading": "## 2026-12-16 · H01公共布局收敛（已发布，生产布局复验通过）",
+          "sourceSha256": "9b6e7d56cea279b5ea0a0a8426d9c9961b87128760b7cfa8484f64dd09e76b92",
+          "matches": 1,
+          "pass": true
+        }
+      ],
+      "pass": true
+    },
+    {
+      "path": "docs/product/o01-h07-implementation-2026-11-27.md",
+      "pageId": "42556479ab5881f1acb0e438466af0a8",
+      "mode": "targeted",
+      "checks": [
+        {
+          "heading": "## 2026-12-16 · H07工作区布局对齐（已发布，生产布局复验通过）",
+          "sourceSha256": "48c07224731048038bcbc14f7bca326e6878e466087a324aaa290a508ba0e39c",
+          "matches": 1,
+          "pass": true
+        }
+      ],
+      "pass": true
+    },
+    {
+      "path": "docs/product/06-版本更新记录.md",
+      "pageId": "40956479ab5881b3b349da6baa71221a",
+      "mode": "targeted",
+      "checks": [
+        {
+          "heading": "## 2026-12-16 · H01公共布局收敛（已发布，生产布局复验通过）",
+          "sourceSha256": "9b6e7d56cea279b5ea0a0a8426d9c9961b87128760b7cfa8484f64dd09e76b92",
+          "matches": 1,
+          "pass": true
+        },
+        {
+          "heading": "## 2026-12-16 · H07工作区布局对齐（已发布，生产布局复验通过）",
+          "sourceSha256": "48c07224731048038bcbc14f7bca326e6878e466087a324aaa290a508ba0e39c",
+          "matches": 1,
+          "pass": true
+        }
+      ],
+      "pass": true
+    },
+    {
+      "path": "docs/product/使用说明书.md",
+      "pageId": "3ff56479ab588169b0c1d0c8829934dc",
+      "mode": "targeted",
+      "checks": [
+        {
+          "heading": "## 2026-12-16 · H01公共布局收敛（已发布，生产布局复验通过）",
+          "sourceSha256": "9b6e7d56cea279b5ea0a0a8426d9c9961b87128760b7cfa8484f64dd09e76b92",
+          "matches": 1,
+          "pass": true
+        },
+        {
+          "heading": "## 2026-12-16 · H07工作区布局对齐（已发布，生产布局复验通过）",
+          "sourceSha256": "48c07224731048038bcbc14f7bca326e6878e466087a324aaa290a508ba0e39c",
+          "matches": 1,
+          "pass": true
+        }
+      ],
+      "pass": true
+    },
+    {
+      "path": "docs/product/product-baseline.md",
+      "pageId": "3fe56479ab5881da98e7cf8c8e14ffb8",
+      "mode": "targeted",
+      "checks": [
+        {
+          "heading": "## 2026-12-16 · H01公共布局收敛（已发布，生产布局复验通过）",
+          "sourceSha256": "9b6e7d56cea279b5ea0a0a8426d9c9961b87128760b7cfa8484f64dd09e76b92",
+          "matches": 1,
+          "pass": true
+        },
+        {
+          "heading": "## 2026-12-16 · H07工作区布局对齐（已发布，生产布局复验通过）",
+          "sourceSha256": "48c07224731048038bcbc14f7bca326e6878e466087a324aaa290a508ba0e39c",
+          "matches": 1,
+          "pass": true
+        }
+      ],
+      "pass": true
+    },
+    {
+      "path": "docs/product/product-changes.md",
+      "pageId": "3fe56479ab5881aeb313deb757612283",
+      "mode": "targeted",
+      "checks": [
+        {
+          "heading": "## 2026-12-16 · H01公共布局收敛（已发布，生产布局复验通过）",
+          "sourceSha256": "9b6e7d56cea279b5ea0a0a8426d9c9961b87128760b7cfa8484f64dd09e76b92",
+          "matches": 1,
+          "pass": true
+        },
+        {
+          "heading": "## 2026-12-16 · H07工作区布局对齐（已发布，生产布局复验通过）",
+          "sourceSha256": "48c07224731048038bcbc14f7bca326e6878e466087a324aaa290a508ba0e39c",
+          "matches": 1,
+          "pass": true
+        }
+      ],
+      "pass": true
+    },
+    {
+      "path": "docs/product/h01-layout-alignment-2026-12-16.md",
+      "pageId": "43856479ab58813aab70d52be134749c",
+      "mode": "ownedFullBody",
+      "sourceSha256": "e41a148e46d89753fd76e1861a9ef372d27ce72d56ccb9d992aced3610fe37cc",
+      "pass": true,
+      "lengths": [
+        1931,
+        1931
+      ]
+    },
+    {
+      "path": "docs/product/h07-layout-alignment-2026-12-16.md",
+      "pageId": "43856479ab588182a4c4c5023953fb73",
+      "mode": "ownedFullBody",
+      "sourceSha256": "79ed399f530507bf6c0d1843b1e23f49180ac46a3e3ba9f40117ceec907b15ee",
+      "pass": true,
+      "lengths": [
+        2152,
+        2152
+      ]
+    },
+    {
+      "path": "docs/testing/h01-h07-layout-release-2026-12-16.md",
+      "pageId": "43856479ab58817dae8edbe741b99bf6",
+      "mode": "ownedFullBody",
+      "sourceSha256": "2c137536fe09b28e78f066741685ca57e7f35529b11bdcece0708dcf5e8d626b",
+      "pass": true,
+      "lengths": [
+        3064,
+        3064
+      ]
+    }
+  ],
+  "indexes": [
+    {
+      "pageId": "3fe56479ab58814bb6efcfeb18ade75b",
+      "contains": [
+        "43856479ab58813aab70d52be134749c",
+        "43856479ab588182a4c4c5023953fb73"
+      ],
+      "pass": true
+    },
+    {
+      "pageId": "3fe56479ab5881848e6dc48ce58a841e",
+      "contains": [
+        "43856479ab58817dae8edbe741b99bf6"
+      ],
+      "pass": true
+    }
+  ],
+  "preserved": [
+    {
+      "path": "docs/product/domain-hub-h0-spec-2026-10-30.md",
+      "pageId": "41456479ab58811ab9cec7a268c5f095",
+      "outsideTaskPreserved": true
+    },
+    {
+      "path": "docs/product/o01-h07-implementation-2026-11-27.md",
+      "pageId": "42556479ab5881f1acb0e438466af0a8",
+      "outsideTaskPreserved": true
+    },
+    {
+      "path": "docs/product/06-版本更新记录.md",
+      "pageId": "40956479ab5881b3b349da6baa71221a",
+      "outsideTaskPreserved": true
+    },
+    {
+      "path": "docs/product/使用说明书.md",
+      "pageId": "3ff56479ab588169b0c1d0c8829934dc",
+      "outsideTaskPreserved": true
+    },
+    {
+      "path": "docs/product/product-baseline.md",
+      "pageId": "3fe56479ab5881da98e7cf8c8e14ffb8",
+      "outsideTaskPreserved": true
+    },
+    {
+      "path": "docs/product/product-changes.md",
+      "pageId": "3fe56479ab5881aeb313deb757612283",
+      "outsideTaskPreserved": true
+    }
+  ],
+  "limits": [
+    "H07 detail/enabled next-page not exercised: real visible list empty.",
+    "Admin maintenance expand/collapse read-only only; no save/publish or other business writes.",
+    "Native 200percent zoom not measured.",
+    "Owner720 asset action text wraps readably in2 lines; attribution not established; nonblocking follow-up.",
+    "Original30px/missing-tag snapshot and premature-search driver failures retained."
+  ],
+  "sourceMapping": ".tmp/h01-h07-layout-docs-20261216/notion-final-blocks.json"
+}

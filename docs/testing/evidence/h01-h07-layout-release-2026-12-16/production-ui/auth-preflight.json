@@ -1,0 +1,18 @@
+{
+  "checkedAt": "2026-12-16T15:07:22.354Z",
+  "businessWrites": 0,
+  "output": [
+    {
+      "role": "owner",
+      "login": 201,
+      "assets": 200,
+      "me": 200
+    },
+    {
+      "role": "admin",
+      "login": 201,
+      "assets": 200,
+      "me": 200
+    }
+  ]
+}

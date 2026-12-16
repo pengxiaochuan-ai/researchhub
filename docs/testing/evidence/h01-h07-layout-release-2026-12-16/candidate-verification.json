@@ -1,0 +1,30 @@
+{
+  "candidateGit": "5103572ccd931eadca7842033daeeca8aa2f3007",
+  "baseGit": "3a41ca1cfa534de8b914fc5380569a1eed409371",
+  "runtimePaths": [
+    "pages/h01/src/main.jsx",
+    "pages/h01/src/style.css",
+    "pages/h01/src/layout-alignment.css",
+    "pages/shared/RealRelatedStudies.jsx",
+    "pages/shared/related-studies-layout.css"
+  ],
+  "independentReview": "PASS",
+  "finalRelatedTests": {
+    "tests": 53,
+    "pass": 53,
+    "fail": 0
+  },
+  "finalTenantBuild": {
+    "exitCode": 0,
+    "seconds": 5.47
+  },
+  "runtimeFilesByteIdenticalToReviewed80d": true,
+  "releaseRunId": 49835496051,
+  "releaseTag": "hub-runtime-5103572c-49835496051001",
+  "logDigests": {
+    "current-candidate-tests.log": "9e41355ce6958b3b51c122134d5d2f752b87fa9f4c1e1caba52e30cebadc3c16",
+    "current-candidate-build.log": "487b3927a7dfb9b12a5239639dcdf470f6c3a157a4b574e3b3ad40ab33698d2c"
+  },
+  "sourceLogsRetainedInTaskTmp": true,
+  "note": "Curated source-bound verification, not a substitute for production UI. Historical fixture evidence remains unchanged."
+}

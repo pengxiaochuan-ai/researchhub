@@ -1,0 +1,60 @@
+{
+  "startedAt": "2026-12-16T15:53:19.156Z",
+  "reads": [
+    {
+      "path": "/api/hub-sources/external-documents",
+      "status": 200
+    },
+    {
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "path": "/api/hubs/lingshu-xinyu/overview",
+      "status": 200
+    },
+    {
+      "path": "/api/hubs/lingshu-xinyu/follow",
+      "status": 200
+    },
+    {
+      "path": "/api/hubs/lingshu-xinyu/public-activity",
+      "status": 200
+    },
+    {
+      "path": "/api/hubs/lingshu-xinyu/admission",
+      "status": 200
+    },
+    {
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "path": "/api/hubs/lingshu-xinyu/member/teams/map",
+      "status": 200
+    }
+  ],
+  "login": 201,
+  "at900": {
+    "tag": "SECTION",
+    "text": "临床注册研究2项当前Hub已公开收录研究论文2,282条公开目录记录 · 论文去重待核验指南与教材3份已公开指南及研究标准研究机构3家当前Hub已公开机构档案研究者 / 学者3位当前Hub已公开研究者档案",
+    "marginTop": "0px",
+    "marginBottom": "0px",
+    "gap": 16,
+    "busy": "false"
+  },
+  "settled": {
+    "tag": "SECTION",
+    "text": "临床注册研究2项当前Hub已公开收录研究论文2,282条公开目录记录 · 论文去重待核验指南与教材3份已公开指南及研究标准研究机构3家当前Hub已公开机构档案研究者 / 学者3位当前Hub已公开研究者档案",
+    "marginTop": "0px",
+    "marginBottom": "0px",
+    "gap": 16,
+    "busy": "false"
+  },
+  "status": "observed",
+  "completedAt": "2026-12-16T15:53:22.531Z"
+}

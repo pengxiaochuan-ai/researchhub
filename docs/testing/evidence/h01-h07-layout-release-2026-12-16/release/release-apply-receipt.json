@@ -1,0 +1,21 @@
+{
+  "workflowRunId": 49835496051,
+  "timestamp": "2026-12-16T15:43:04.3805538Z",
+  "status": "paired-release-applied",
+  "tag": "hub-runtime-5103572c-49835496051001",
+  "frontendStatus": 200,
+  "apiStatus": 401,
+  "publicDataStatus": 200,
+  "oldServicesUnchanged": true,
+  "historicalTasksUnchanged": true,
+  "databaseMigrationExecuted": false,
+  "backendPreserved": {
+    "containerId": "30c4857324a6ca2cbdad313ed04e94cb214bbb159b5a59b865dbfeae690cd0ee",
+    "imageId": "sha256:dde8b65d2e4d8b83a645835cd6536bfad913b4a737dab679e14fc64b0aea8b6c",
+    "imageRef": "researchhub-backend:hub-runtime-3a41ca1c-49827693187001",
+    "configSha256": "023b1f90dd0eaf58486f30758c9bb9eec89609b2917bb300000d2a8d3cc954ec",
+    "startedAt": "2026-12-16T15:11:52.729470666Z",
+    "restartCount": 0,
+    "envProdSha256": "e47a762d06d092743054721710f3d3e9e06ff2805c516750585bc259a7b9aae3"
+  }
+}

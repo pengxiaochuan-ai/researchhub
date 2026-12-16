@@ -1,0 +1,295 @@
+{
+  "stage": "after",
+  "base": "https://hub.pengxc.com",
+  "fixture": false,
+  "startedAt": "2026-12-16T16:04:40.549Z",
+  "gate": {
+    "finalized": true,
+    "releaseTag": "hub-runtime-5103572c-49835496051001",
+    "sourceGit": "5103572ccd931eadca7842033daeeca8aa2f3007",
+    "dispatchRef": "codex/h01-h07-layout-current-20261216",
+    "manifestSha256": "ad15e2e3d35fa05defd90d55cbe5d3640e6fc0c09510ac5db34e2782bef3a356",
+    "controlSha256": "87aa7c934f367da6ad2de195aff6a2e925cf4d214f4b1e952f5c12e81638205f",
+    "workflowRunId": 49835496051,
+    "frontendOnly": true,
+    "backendPreserved": true,
+    "finalizedAt": "2026-12-16T15:43:56.8553318Z",
+    "finalizeReceipt": "release-finalize-receipt.json"
+  },
+  "roles": [
+    {
+      "role": "admin",
+      "views": [],
+      "interactions": {
+        "h07NoResults": true,
+        "h07Detail": "not exercised: real list empty",
+        "h07PaginationDisabled": true,
+        "academicDetailBack": true,
+        "academicSearchRestore": true
+      },
+      "loginStatus": 201
+    }
+  ],
+  "requests": [
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T16:04:42.965Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "at": "2026-12-16T16:04:42.965Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "at": "2026-12-16T16:04:43.044Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "at": "2026-12-16T16:04:43.045Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/discovery-admin/related-studies",
+      "status": 200,
+      "at": "2026-12-16T16:04:43.141Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/research-directory",
+      "status": 200,
+      "at": "2026-12-16T16:04:43.303Z"
+    },
+    {
+      "role": "admin",
+      "method": "POST",
+      "path": "/api/auth/renew",
+      "status": 200,
+      "at": "2026-12-16T16:04:43.923Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "at": "2026-12-16T16:04:43.928Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/related-studies",
+      "status": 200,
+      "at": "2026-12-16T16:04:44.063Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T16:04:44.986Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T16:04:44.990Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/follow",
+      "status": 200,
+      "at": "2026-12-16T16:04:45.047Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/admission",
+      "status": 200,
+      "at": "2026-12-16T16:04:45.052Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T16:04:45.067Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T16:04:45.106Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/academic-content",
+      "status": 200,
+      "at": "2026-12-16T16:04:45.127Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/follow",
+      "status": 200,
+      "at": "2026-12-16T16:04:45.141Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T16:04:45.202Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T16:04:46.215Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T16:04:46.222Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/follow",
+      "status": 200,
+      "at": "2026-12-16T16:04:46.275Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/admission",
+      "status": 200,
+      "at": "2026-12-16T16:04:46.278Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T16:04:46.290Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/academic-content/bd537dc5-3f63-4856-b380-cbb20a9173e4",
+      "status": 200,
+      "at": "2026-12-16T16:04:46.342Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T16:04:46.538Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T16:04:46.543Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/admission",
+      "status": 200,
+      "at": "2026-12-16T16:04:46.625Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T16:04:46.636Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/follow",
+      "status": 200,
+      "at": "2026-12-16T16:04:46.822Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/academic-content",
+      "status": 200,
+      "at": "2026-12-16T16:04:46.920Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "at": "2026-12-16T16:04:47.105Z"
+    },
+    {
+      "role": "admin",
+      "method": "POST",
+      "path": "/api/auth/renew",
+      "status": 200,
+      "at": "2026-12-16T16:04:47.225Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/admission",
+      "status": 200,
+      "at": "2026-12-16T16:04:47.260Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/academic-content",
+      "status": 200,
+      "at": "2026-12-16T16:04:47.319Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/admission",
+      "status": 200,
+      "at": "2026-12-16T16:04:47.489Z"
+    },
+    {
+      "role": "admin",
+      "method": "GET",
+      "path": "/api/hubs/lingshu-xinyu/academic-content",
+      "status": 200,
+      "at": "2026-12-16T16:04:47.550Z"
+    }
+  ],
+  "pageErrors": [],
+  "blockedBusinessWrites": [],
+  "consoleErrors": [],
+  "unmeasured": [
+    "Native browser 200 percent zoom"
+  ],
+  "status": "passed",
+  "completedAt": "2026-12-16T16:04:48.764Z"
+}

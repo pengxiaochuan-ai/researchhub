@@ -1,0 +1,36 @@
+{
+  "status": "passed-production-verification-pending",
+  "nextCandidatePending": false,
+  "latestProductionBaseReportedByPublisher": "3a41ca1cfa534de8b914fc5380569a1eed409371",
+  "sourceGit": "5103572ccd931eadca7842033daeeca8aa2f3007",
+  "supersededImportOrderedCandidate": "80d3d9b2dc74c6a9355b8c6a1b3684e0497e1954",
+  "supersededReviewedCandidate": "028b28aa0fd42a0335b0eb632619065a20b94734",
+  "historicalImportOrderReview": "On superseded 80, H01 layout import was moved after RealHub and isHubSourceRealMode to match the fixture; its other four runtime files matched 028 and its parent was 8514f356. Final 510 preserves all five files byte-for-byte on the newer 3a base.",
+  "baseGit": "3a41ca1cfa534de8b914fc5380569a1eed409371",
+  "finalRebaseReview": "Committed source 510 has exact parent 3a, changes exactly five listed layout runtime paths, and those five files are byte-identical to reviewed 80. Relative to live base 3a, server/deploy/services/.github/src trees plus AgentMessages and HubAgentPanel are unchanged. Price, canonical database, current config and backend capabilities are not replaced.",
+  "runtimePaths": [
+    "pages/h01/src/main.jsx",
+    "pages/h01/src/style.css",
+    "pages/h01/src/layout-alignment.css",
+    "pages/shared/RealRelatedStudies.jsx",
+    "pages/shared/related-studies-layout.css"
+  ],
+  "assertions": {
+    "h01EntryOnlyAddsCssImport": true,
+    "legacyColumnRulesOnlyGainHubStudiesScope": true,
+    "h07OnlyImportsClassAndButtonElementsChange": true,
+    "h07ApiLoaderIdentityEventLogicUnchanged": true,
+    "bothCssFilesByteIdenticalToReviewedFixtureSource": true,
+    "stylesScopedToH01OrH07": true,
+    "sharedShellAndBackendUnchanged": true
+  },
+  "independentTests": {
+    "testedHistoricalCandidate": "028b28aa0fd42a0335b0eb632619065a20b94734",
+    "note": "These 11 tests were run on the earlier review. The final 510 review is a pinned committed-source diff and byte-identity check; root separately reran 53 tests on 510.",
+    "files": ["tests/hub-discovery-session.test.mjs", "tests/hub-asset-presentation.test.mjs", "tests/hub-asset-route.test.mjs"],
+    "passed": 11,
+    "failed": 0
+  },
+  "auditRecovery": "An initial reverse-transform helper used moving HEAD after the publisher committed the candidate. The helper was rerun against pinned base 8514f356 and every assertion passed; candidate files were never edited by the reviewer.",
+  "productionResult": "Old 028/80 candidates were not deployed. New 510 was independently reviewed against live base 3a. Real finalize and production read-only UI verification remain pending. No old database fingerprint or config may replace the live baseline."
+}

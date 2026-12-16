@@ -1,0 +1,514 @@
+{
+  "status": "passed",
+  "fixture": false,
+  "release": {
+    "finalized": true,
+    "releaseTag": "hub-runtime-5103572c-49835496051001",
+    "sourceGit": "5103572ccd931eadca7842033daeeca8aa2f3007",
+    "dispatchRef": "codex/h01-h07-layout-current-20261216",
+    "manifestSha256": "ad15e2e3d35fa05defd90d55cbe5d3640e6fc0c09510ac5db34e2782bef3a356",
+    "controlSha256": "87aa7c934f367da6ad2de195aff6a2e925cf4d214f4b1e952f5c12e81638205f",
+    "workflowRunId": 49835496051,
+    "frontendOnly": true,
+    "backendPreserved": true,
+    "finalizedAt": "2026-12-16T15:43:56.8553318Z",
+    "finalizeReceipt": "release-finalize-receipt.json"
+  },
+  "layoutCaseCount": 36,
+  "layoutCases": [
+    {
+      "role": "anonymous",
+      "page": "h01",
+      "section": "overview",
+      "width": 1440,
+      "source": "after/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16,
+        16,
+        16
+      ]
+    },
+    {
+      "role": "anonymous",
+      "page": "h01",
+      "section": "assets",
+      "width": 1440,
+      "source": "after/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16
+      ]
+    },
+    {
+      "role": "anonymous",
+      "page": "h01",
+      "section": "updates",
+      "width": 1440,
+      "source": "after/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": []
+    },
+    {
+      "role": "anonymous",
+      "page": "h07",
+      "section": null,
+      "width": 1440,
+      "source": "after/result.json",
+      "padding": "24px",
+      "firstGap": 24,
+      "blockGaps": []
+    },
+    {
+      "role": "anonymous",
+      "page": "h01",
+      "section": "overview",
+      "width": 390,
+      "source": "after/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16,
+        16,
+        16
+      ]
+    },
+    {
+      "role": "anonymous",
+      "page": "h01",
+      "section": "assets",
+      "width": 390,
+      "source": "after/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16
+      ]
+    },
+    {
+      "role": "anonymous",
+      "page": "h01",
+      "section": "updates",
+      "width": 390,
+      "source": "after/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": []
+    },
+    {
+      "role": "anonymous",
+      "page": "h07",
+      "section": null,
+      "width": 390,
+      "source": "after/result.json",
+      "padding": "24px 24px 80px",
+      "firstGap": 24,
+      "blockGaps": []
+    },
+    {
+      "role": "anonymous",
+      "page": "h01",
+      "section": "overview",
+      "width": 720,
+      "source": "after/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16,
+        16,
+        16
+      ]
+    },
+    {
+      "role": "anonymous",
+      "page": "h01",
+      "section": "assets",
+      "width": 720,
+      "source": "after/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16
+      ]
+    },
+    {
+      "role": "anonymous",
+      "page": "h01",
+      "section": "updates",
+      "width": 720,
+      "source": "after/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": []
+    },
+    {
+      "role": "anonymous",
+      "page": "h07",
+      "section": null,
+      "width": 720,
+      "source": "after/result.json",
+      "padding": "24px",
+      "firstGap": 24,
+      "blockGaps": []
+    },
+    {
+      "role": "owner",
+      "page": "h01",
+      "section": "overview",
+      "width": 1440,
+      "source": "after/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16,
+        16,
+        16
+      ]
+    },
+    {
+      "role": "owner",
+      "page": "h01",
+      "section": "assets",
+      "width": 1440,
+      "source": "after/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16
+      ]
+    },
+    {
+      "role": "owner",
+      "page": "h01",
+      "section": "updates",
+      "width": 1440,
+      "source": "after/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": []
+    },
+    {
+      "role": "owner",
+      "page": "h07",
+      "section": null,
+      "width": 1440,
+      "source": "after/result.json",
+      "padding": "24px",
+      "firstGap": 24,
+      "blockGaps": []
+    },
+    {
+      "role": "owner",
+      "page": "h01",
+      "section": "overview",
+      "width": 390,
+      "source": "after/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16,
+        16,
+        16
+      ]
+    },
+    {
+      "role": "owner",
+      "page": "h01",
+      "section": "assets",
+      "width": 390,
+      "source": "after/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16
+      ]
+    },
+    {
+      "role": "owner",
+      "page": "h01",
+      "section": "updates",
+      "width": 390,
+      "source": "after/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": []
+    },
+    {
+      "role": "owner",
+      "page": "h07",
+      "section": null,
+      "width": 390,
+      "source": "after/result.json",
+      "padding": "24px 24px 80px",
+      "firstGap": 24,
+      "blockGaps": []
+    },
+    {
+      "role": "owner",
+      "page": "h01",
+      "section": "overview",
+      "width": 720,
+      "source": "after-owner-resume/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16,
+        16,
+        16
+      ]
+    },
+    {
+      "role": "owner",
+      "page": "h01",
+      "section": "assets",
+      "width": 720,
+      "source": "after-owner-resume/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16
+      ]
+    },
+    {
+      "role": "owner",
+      "page": "h01",
+      "section": "updates",
+      "width": 720,
+      "source": "after-owner-resume/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": []
+    },
+    {
+      "role": "owner",
+      "page": "h07",
+      "section": null,
+      "width": 720,
+      "source": "after-owner-resume/result.json",
+      "padding": "24px",
+      "firstGap": 24,
+      "blockGaps": []
+    },
+    {
+      "role": "admin",
+      "page": "h01",
+      "section": "overview",
+      "width": 1440,
+      "source": "after-admin/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16,
+        16,
+        16
+      ]
+    },
+    {
+      "role": "admin",
+      "page": "h01",
+      "section": "assets",
+      "width": 1440,
+      "source": "after-admin/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16
+      ]
+    },
+    {
+      "role": "admin",
+      "page": "h01",
+      "section": "updates",
+      "width": 1440,
+      "source": "after-admin/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": []
+    },
+    {
+      "role": "admin",
+      "page": "h07",
+      "section": null,
+      "width": 1440,
+      "source": "after-admin/result.json",
+      "padding": "24px",
+      "firstGap": 24,
+      "blockGaps": [
+        16
+      ]
+    },
+    {
+      "role": "admin",
+      "page": "h01",
+      "section": "overview",
+      "width": 390,
+      "source": "after-admin/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16,
+        16,
+        16
+      ]
+    },
+    {
+      "role": "admin",
+      "page": "h01",
+      "section": "assets",
+      "width": 390,
+      "source": "after-admin/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16
+      ]
+    },
+    {
+      "role": "admin",
+      "page": "h01",
+      "section": "updates",
+      "width": 390,
+      "source": "after-admin/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": []
+    },
+    {
+      "role": "admin",
+      "page": "h07",
+      "section": null,
+      "width": 390,
+      "source": "after-admin/result.json",
+      "padding": "24px 24px 80px",
+      "firstGap": 24,
+      "blockGaps": [
+        16
+      ]
+    },
+    {
+      "role": "admin",
+      "page": "h01",
+      "section": "overview",
+      "width": 720,
+      "source": "after-admin/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16,
+        16,
+        16
+      ]
+    },
+    {
+      "role": "admin",
+      "page": "h01",
+      "section": "assets",
+      "width": 720,
+      "source": "after-admin/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": [
+        16
+      ]
+    },
+    {
+      "role": "admin",
+      "page": "h01",
+      "section": "updates",
+      "width": 720,
+      "source": "after-admin/result.json",
+      "padding": "16px 24px 24px",
+      "firstGap": 16,
+      "blockGaps": []
+    },
+    {
+      "role": "admin",
+      "page": "h07",
+      "section": null,
+      "width": 720,
+      "source": "after-admin/result.json",
+      "padding": "24px",
+      "firstGap": 24,
+      "blockGaps": [
+        16
+      ]
+    }
+  ],
+  "interactions": {
+    "anonymous": {
+      "source": "after/result.json",
+      "h07NoResults": true,
+      "h07Detail": "not exercised: real list empty",
+      "h07PaginationDisabled": true,
+      "academicDetailBack": true,
+      "academicSearchRestore": true
+    },
+    "owner": {
+      "source": "owner-interaction-ready/result.json",
+      "h07NoResults": true,
+      "h07Detail": "not exercised: real list empty",
+      "h07PaginationDisabled": true,
+      "academicDetailBack": true,
+      "academicSearchRestore": true
+    },
+    "admin": {
+      "source": "admin-interaction-ready/result.json",
+      "h07NoResults": true,
+      "h07Detail": "not exercised: real list empty",
+      "h07PaginationDisabled": true,
+      "academicDetailBack": true,
+      "academicSearchRestore": true
+    }
+  },
+  "businessWrites": 0,
+  "pageErrors": 0,
+  "modelCalls": 0,
+  "mailCalls": 0,
+  "realRequestsOnly": true,
+  "visualReviewPending": false,
+  "originalRunFailuresPreserved": [
+    {
+      "raw": "after/result.json",
+      "finding": "Owner720 measurement captured 30px initial element offset; missing original tag/text means loading explanation is inference. Later exact loaded card observation16px and ready-bound resume passed."
+    },
+    {
+      "raw": "after-owner-resume/result.json",
+      "finding": "Views and detail/back passed; immediate search after back timed out. Wait actual list ready before entering query; successful interaction supplement retained separately."
+    },
+    {
+      "raw": "after-admin/result.json",
+      "finding": "All12 views and detail/back passed; same premature search driver timeout. Successful ready-bound interaction supplement retained separately."
+    }
+  ],
+  "limits": [
+    "H07 has no real visible studies; detail and enabled next-page could not be exercised, no data was created to make them pass.",
+    "Native200percent browser zoom not measured.",
+    "Existing expected anonymous401/admin403 HTTP console entries are preserved; pageError0 is not console error0.",
+    "Owner720 asset action label wraps into two readable lines without clipping. Current delta did not change that button layout; pre-existing/regression attribution was not established. Nonblocking presentation follow-up, not a claim all buttons are single-line."
+  ],
+  "adminMaintenance": {
+    "source": "admin-maintenance/result.json",
+    "status": "passed",
+    "widths": [
+      1440,
+      390
+    ],
+    "actions": "Expand and collapse only; no fields entered or saved/published",
+    "businessWrites": 0
+  },
+  "visualReview": {
+    "screenshots": [
+      "after/anonymous-h01-overview-1440.png",
+      "after-owner-resume/owner-h01-assets-720.png",
+      "after-admin/admin-h07-390.png",
+      "admin-maintenance/form-1440.png",
+      "admin-maintenance/form-390.png"
+    ],
+    "originalVideoFrames": "review/original-video-contact-sheet.png",
+    "additionalOriginalVideoFrame": "review/admin-maintenance-frame.png",
+    "method": "Actual screenshots and18 frames extracted from original six WebM recordings plus actual maintenance frame; preserves loading and failed-driver waits."
+  }
+}

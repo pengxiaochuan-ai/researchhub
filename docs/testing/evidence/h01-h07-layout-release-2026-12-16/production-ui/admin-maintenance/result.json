@@ -1,0 +1,38 @@
+{
+  "gate": {
+    "finalized": true,
+    "releaseTag": "hub-runtime-5103572c-49835496051001",
+    "sourceGit": "5103572ccd931eadca7842033daeeca8aa2f3007",
+    "dispatchRef": "codex/h01-h07-layout-current-20261216",
+    "manifestSha256": "ad15e2e3d35fa05defd90d55cbe5d3640e6fc0c09510ac5db34e2782bef3a356",
+    "controlSha256": "87aa7c934f367da6ad2de195aff6a2e925cf4d214f4b1e952f5c12e81638205f",
+    "workflowRunId": 49835496051,
+    "frontendOnly": true,
+    "backendPreserved": true,
+    "finalizedAt": "2026-12-16T15:43:56.8553318Z",
+    "finalizeReceipt": "release-finalize-receipt.json"
+  },
+  "startedAt": "2026-12-16T16:14:50.099Z",
+  "businessWrites": [],
+  "pageErrors": [],
+  "views": [
+    {
+      "width": 1440,
+      "formWidth": 1172,
+      "mainWidth": 1220,
+      "pageOverflow": false,
+      "fieldsOverflow": false,
+      "expanded": true
+    },
+    {
+      "width": 390,
+      "formWidth": 342,
+      "mainWidth": 390,
+      "pageOverflow": false,
+      "fieldsOverflow": false,
+      "expanded": true
+    }
+  ],
+  "status": "passed",
+  "completedAt": "2026-12-16T16:14:53.521Z"
+}

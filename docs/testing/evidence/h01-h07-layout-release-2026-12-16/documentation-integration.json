@@ -1,0 +1,56 @@
+{
+  "time": "2026-12-16T16:36:18.702552+00:00",
+  "mainBase": "a42c152fddd2c42cd022ab634cda058e2500cb14",
+  "runtimeSource": "5103572ccd931eadca7842033daeeca8aa2f3007",
+  "scope": "9docs and only this release evidence; no runtime edits or deployment",
+  "checks": [
+    {
+      "path": "docs/product/domain-hub-h0-spec-2026-10-30.md",
+      "addedSections": 1,
+      "allPriorContentBytePreserved": true,
+      "priorSha256": "dcfb315a9ee920c2f46582b150b85d8830ec8aecf2b5d3f773798f133079d49e"
+    },
+    {
+      "path": "docs/product/o01-h07-implementation-2026-11-27.md",
+      "addedSections": 1,
+      "allPriorContentBytePreserved": true,
+      "priorSha256": "5b5997ad1ab63b91b7ce6fa5b485e8c672639578c5f1c373b9e57450bd5e7939"
+    },
+    {
+      "path": "docs/product/06-版本更新记录.md",
+      "addedSections": 2,
+      "allPriorContentBytePreserved": true,
+      "priorSha256": "ae874ab8449249666e63bf2ae67f0e74159f07c1782e2e8b03e3adb17bba8505"
+    },
+    {
+      "path": "docs/product/使用说明书.md",
+      "addedSections": 2,
+      "allPriorContentBytePreserved": true,
+      "priorSha256": "4627265b134e0e623fb3cf51920db9cd3df15f87a687b2e4623a649b9d6b2411"
+    },
+    {
+      "path": "docs/product/product-baseline.md",
+      "addedSections": 2,
+      "allPriorContentBytePreserved": true,
+      "priorSha256": "a750728fc893e55e236654e50af63a9fd31cf8871b6c13e7554a2ecc043cd4b9"
+    },
+    {
+      "path": "docs/product/product-changes.md",
+      "addedSections": 2,
+      "allPriorContentBytePreserved": true,
+      "priorSha256": "fcad70ef1daca1fb862a8911f66ac8d2c95ad4288508f1589aa2b2a867880e37"
+    },
+    {
+      "path": "docs/product/h01-layout-alignment-2026-12-16.md",
+      "sha256": "e41a148e46d89753fd76e1861a9ef372d27ce72d56ccb9d992aced3610fe37cc"
+    },
+    {
+      "path": "docs/product/h07-layout-alignment-2026-12-16.md",
+      "sha256": "79ed399f530507bf6c0d1843b1e23f49180ac46a3e3ba9f40117ceec907b15ee"
+    },
+    {
+      "path": "docs/testing/h01-h07-layout-release-2026-12-16.md",
+      "sha256": "2c137536fe09b28e78f066741685ca57e7f35529b11bdcece0708dcf5e8d626b"
+    }
+  ]
+}
