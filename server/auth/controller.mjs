@@ -3,7 +3,11 @@ import {createHubSession,readSessionToken,assertSessionOrigin,sessionCookie,sess
 export function createHubAuth({require,load,jwt,prisma,scope,cookieName,origin,secureCookie,profileProjection=async p=>p}){
  const {Controller,Get,Post,Req,Res,Body,HttpCode,HttpException,SetMetadata}=require('@nestjs/common');
  if(new URL(origin).origin!==origin||(!origin.startsWith('https://')&&!/^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(origin)))throw Error('RESEARCHHUB_SESSION_ORIGIN_REQUIRED');
- const session=createHubSession({jwt,scope,transaction:fn=>prisma.elevated.$transaction(fn),lockAuthorization:load('common/worker-publication','lockAuthorizationMutation')}),auth=new(load('auth/auth.service','AuthService'))(prisma,jwt,scope);
+ // Match the study connection acquisition budget. The default 2 s can
+ // expire while the single elevated connection is validating a profile.
+ // Keep the execution timeout and all in-transaction checks unchanged.
+ const transaction=fn=>prisma.elevated.$transaction(fn,{maxWait:8000});
+ const session=createHubSession({jwt,scope,transaction,lockAuthorization:load('common/worker-publication','lockAuthorizationMutation')}),auth=new(load('auth/auth.service','AuthService'))(prisma,jwt,scope);
  const invoke=async(res,fn)=>{res.setHeader('Cache-Control','no-store');try{return await fn();}catch(e){if(e instanceof HttpException)throw e;throw new HttpException({code:e.code==='AUTH_ORIGIN_REJECTED'?e.code:e.status===401?'AUTH_SESSION_EXPIRED':e.status===403?'AUTH_FORBIDDEN':'AUTH_UNAVAILABLE',message:e.status?e.message:'认证服务暂时不可用，请重试。'},e.status??503);}};
  const isSecure=req=>origin.startsWith('https://')||secureCookie(req);
  const setCookie=(req,res,value)=>res.cookie(cookieName,value.token,sessionCookie(value,{secure:isSecure(req)}));
