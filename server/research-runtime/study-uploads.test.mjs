@@ -100,3 +100,28 @@ test('production image and visit uploads support the native XLSX profile reader'
  assert.ok(Object.values(v.rows[0].values).includes(0));
  assert.ok(Object.values(v.rows[0].values).some(v=>v===false||v==='否'));
 });
+
+test('profile inspection rejects Excel formulas even without cached values',async()=>{
+ const {createNativeSubjectProfileAdapter}=await import('../../scripts/subject-profile-native.mjs');
+ const {coreLocation}=await import('./dependencies.mjs');
+ const {load,require}=runtimeDependencies();
+ const XLSX=require('xlsx');
+ const adapter=createNativeSubjectProfileAdapter({load,coreRoot:coreLocation()});
+ for(const cached of [false,true]){
+  const book=XLSX.utils.book_new();
+  const sheet=XLSX.utils.aoa_to_sheet([['被试编号','首发年龄','发作次数','家族史'],['SYN-001',21,2,'否']]);
+  sheet.C2={t:'n',f:'1+1',v:2};
+  XLSX.utils.book_append_sheet(book,sheet,'合成档案');
+  let file=XLSX.write(book,{bookType:'xlsx',type:'buffer'});
+  if(!cached){
+   // openpyxl writes an empty <v> even when no result has been cached.
+   const {zipSync,unzipSync,strFromU8,strToU8}=require('fflate');
+   const parts=unzipSync(file),path='xl/worksheets/sheet1.xml';
+   const xml=strFromU8(parts[path]).replace('<f>1+1</f><v>2</v>','<f>1+1</f><v></v>');
+   assert.ok(xml.includes('<f>1+1</f><v></v>'));
+   parts[path]=strToU8(xml);
+   file=Buffer.from(zipSync(parts));
+  }
+  await assert.rejects(adapter.inspect(file,{targetStudyId:'study'}),{code:'PROFILE_IMPORT_FORMULA_UNSUPPORTED'});
+ }
+});

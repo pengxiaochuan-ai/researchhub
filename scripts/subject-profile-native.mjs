@@ -17,7 +17,7 @@ export function createNativeSubjectProfileAdapter({load,root,executionLogs,coreR
  const XLSX=createRequire(coreRoot+'package.json')('xlsx');
  if(typeof inspect!=='function')throw Error('PROFILE_NATIVE_INSPECTION_REQUIRED');
  const files=['subject-profile-import.ts','xlsx-stream-reader.ts','tabular-skill-classifier.ts'];
- const revisionNow=()=>materialDigest({adapterVersion:4,sources:files.map(p=>createHash('sha256').update(readFileSync(coreRoot+'src/ingest/'+p)).digest('hex'))});
+ const revisionNow=()=>materialDigest({adapterVersion:5,sources:files.map(p=>createHash('sha256').update(readFileSync(coreRoot+'src/ingest/'+p)).digest('hex'))});
  const revision=revisionNow();
  const current=()=>{if(revisionNow()!==revision)fail('PROFILE_IMPORT_PARSER_CHANGED');};
  async function analyze(buffer,{sheetName,recordBindings=[],targetStudyId}={}){
@@ -27,7 +27,7 @@ export function createNativeSubjectProfileAdapter({load,root,executionLogs,coreR
   try{
    await writeFile(path,buffer);
    const metadata=inspect(path,sheetName);
-   const formulaSheet=XLSX.read(buffer,{type:'buffer',cellFormula:true,cellHTML:false,cellStyles:false}).Sheets[metadata.sheetName];
+   const formulaSheet=XLSX.read(buffer,{type:'buffer',cellFormula:true,sheetStubs:true,cellHTML:false,cellStyles:false}).Sheets[metadata.sheetName];
    if(Object.entries(formulaSheet).some(([key,value])=>!key.startsWith('!')&&typeof value?.f==='string'))fail('PROFILE_IMPORT_FORMULA_UNSUPPORTED',400);
    let headers;
    const stream=await streamRows(path,row=>{if(!headers&&row.filter(v=>String(v??'').trim()).length>=2)headers=row.map(v=>String(v??'').trim()).filter(Boolean);});
