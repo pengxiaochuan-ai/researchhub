@@ -10,11 +10,12 @@ export const executionJobAuthorityRepository=Object.freeze({
 });
 
 /** Raw services from one trusted factory; never the public dispatch proxy. */
-export function createExecutionJobAuthority({ordinary,full,hash,sliceManifest=nativeSliceManifest}={}){
- if(![ordinary,full].every(b=>typeof b?.analysis?.assertCurrent==='function'&&typeof b?.core?.authorize==='function'&&typeof b?.methods?.authorizeDescriptiveJobOperatorInTransaction==='function')||typeof full.isTarget!=='function'||typeof hash!=='function'||typeof sliceManifest!=='function')unavailable();
+export function createExecutionJobAuthority({ordinary,full,hash,ordinaryOnly=false,sliceManifest=nativeSliceManifest}={}){
+ const branches=ordinaryOnly===true?[ordinary]:[ordinary,full];
+ if(!branches.every(b=>typeof b?.analysis?.assertCurrent==='function'&&typeof b?.core?.authorize==='function'&&typeof b?.methods?.authorizeDescriptiveJobOperatorInTransaction==='function')||(ordinaryOnly===true?full!==undefined:typeof full.isTarget!=='function')||typeof hash!=='function'||typeof sliceManifest!=='function')unavailable();
  function selected(actor,s){
   const scope={tenantId:s?.tenantId,studyGroupId:s?.studyGroupId,researchProjectId:s?.researchProjectId};if(!Object.values(scope).every(identifier)||!identifier(s?.studyId)||!identifier(actor?.accountId)||actor.tenantId!==scope.tenantId||!Number.isSafeInteger(actor.authVersion)||actor.authVersion<0)changed();
-  const target=full.isTarget(s.studyId);if(typeof target!=='boolean')unavailable();return{scope,branch:target?full:ordinary,kind:target?'full':'ordinary'};
+  const target=ordinaryOnly===true?false:full.isTarget(s.studyId);if(typeof target!=='boolean')unavailable();return{scope,branch:target?full:ordinary,kind:target?'full':'ordinary'};
  }
  return Object.freeze({
   async resolveFixedBasisInTransaction(tx,actor,s,snapshotId){

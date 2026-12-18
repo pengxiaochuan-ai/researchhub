@@ -1,5 +1,5 @@
 export async function setContext(tx,user,group='',project=''){
- await tx.$executeRaw`SELECT set_config('app.tenant_id',${user.tenantId},true),set_config('app.account_id',${user.accountId},true),set_config('app.auth_version',${String(user.authVersion)},true),set_config('app.study_group_id',${group},true),set_config('app.research_project_id',${project},true)`;
+ await tx.$executeRaw`SELECT set_config('TimeZone','UTC',true),set_config('app.tenant_id',${user.tenantId},true),set_config('app.account_id',${user.accountId},true),set_config('app.auth_version',${String(user.authVersion)},true),set_config('app.study_group_id',${group},true),set_config('app.research_project_id',${project},true)`;
 }
 export async function findIntent(tx,user,id,{lock=false}={}){
  const rows=lock?await tx.$queryRaw`SELECT * FROM rh_research.project_intent WHERE tenant_id=${user.tenantId} AND id=${id} FOR UPDATE`:await tx.$queryRaw`SELECT * FROM rh_research.project_intent WHERE tenant_id=${user.tenantId} AND id=${id}`;

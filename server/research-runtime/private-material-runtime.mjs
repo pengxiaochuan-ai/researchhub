@@ -1,3 +1,5 @@
+import {assertNoResearchDataQuestion} from '../ai-agent/research-data-staging.mjs';
+import {assertMediaQuestionReadableInTx} from '../ai-agent/session-media.mjs';
 import{fileURLToPath}from'node:url';import{isDeepStrictEqual}from'node:util';
 import{createMaterialAccess}from'../ai-agent/session-materials-controller.mjs';import{createSessionMaterials}from'../ai-agent/session-materials.mjs';
 import{createPrivateMaterialReader}from'../ai-agent/private-materials.mjs';import{createPrivateMaterialSelection}from'../ai-agent/private-material-selection.mjs';
@@ -58,8 +60,8 @@ export async function createRuntimePrivateMaterials({config,prisma,load,services
   }
  }
  const commands=createConversationCommands({tenantId,consumerKey:PRIVATE_COMMAND_CONSUMER,transaction,authorize:commandAuthorize,
-  async admit(tx,u,sid,input){if(input.networkIntent.enabled)fail('HUB_PRIVATE_NETWORK_DISABLED','请先关闭智能搜索，再分析本人附件。',400);const picked=await selection.captureInTx(tx,u,sid);if(!picked.materials.length)fail('HUB_PRIVATE_MATERIAL_REQUIRED','请先上传可用资料。');return{hubPrivateSelection:picked};},
-  revise:async(tx,u,sid,_old,input)=>{if(input.networkIntent.enabled)fail('HUB_PRIVATE_NETWORK_DISABLED');return{hubPrivateSelection:await selection.captureInTx(tx,u,sid)}},
+  async admit(tx,u,sid,input){if(input.networkIntent.enabled)fail('HUB_PRIVATE_NETWORK_DISABLED','请先关闭智能搜索，再分析本人附件。',400);await assertNoResearchDataQuestion(tx,u,sid);await assertMediaQuestionReadableInTx(tx,u,sid,input.text);const picked=await selection.captureInTx(tx,u,sid);if(!picked.materials.length)fail('HUB_PRIVATE_MATERIAL_REQUIRED','请先上传可用资料。');return{hubPrivateSelection:picked};},
+  revise:async(tx,u,sid,_old,input)=>{if(input.networkIntent.enabled)fail('HUB_PRIVATE_NETWORK_DISABLED');await assertNoResearchDataQuestion(tx,u,sid);await assertMediaQuestionReadableInTx(tx,u,sid,input.text);return{hubPrivateSelection:await selection.captureInTx(tx,u,sid)}},
   async stage(tx,u,job){
    await tx.$executeRawUnsafe('SAVEPOINT hub_private_stage');try{
    await previousCommands(tx,u,job);const pack=await selection.prepareInTx(tx,u,job.sessionId,job.payload.hubPrivateSelection);if(!pack)fail('HUB_PRIVATE_MATERIAL_REQUIRED');

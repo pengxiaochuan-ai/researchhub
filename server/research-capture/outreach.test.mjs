@@ -11,3 +11,11 @@ test('missing mail configuration rejects before any new contact, invitation or r
  let writes=0;const svc=createOutreachService({baseUrl:'https://research.example.test',studies:{withResearchStudyTransaction:async(_u,_s,_p,fn)=>fn(tx,scope)},receipts:{getReceipt:async()=>null,saveReceipt:async()=>{writes++;}},core:{register:async()=>{writes++;},prepare:async()=>{writes++;}}});
  await assert.rejects(svc.send(user,'study','visit',{requestKey:'request-missing',formVersionId:'version',address:'person@example.test',emailConsentConfirmed:true}),e=>e.status===503&&e.code==='OUTREACH_CHANNEL_UNAVAILABLE');assert.equal(writes,0);
 });
+test('new invitations need explicit consent and a single address before writing',async()=>{
+ let writes=0;
+ const svc=createOutreachService({baseUrl:'https://research.example.test',mailer:async()=>{writes++;},studies:{withResearchStudyTransaction:async(_u,_s,_p,fn)=>fn(tx,scope)},receipts:{getReceipt:async()=>null},core:{register:async()=>{writes++;}}});
+ for(const [address,emailConsentConfirmed] of [['person@example.test',false],['a,b@example.test',true]]){
+  await assert.rejects(svc.send(user,'study','visit',{requestKey:'request-invalid',formVersionId:'version',address,emailConsentConfirmed}),e=>e.status===400);
+ }
+ assert.equal(writes,0);
+});

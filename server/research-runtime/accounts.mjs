@@ -1,3 +1,5 @@
+import {runtimeQuestionnaireController} from './questionnaire.mjs';
+import {createRuntimeStudyMailer} from './study-mailer.mjs';
 import{isAbsolute}from'node:path';
 import{withDeploymentTransaction}from'../database/transactions.mjs';
 import{startCapture}from'../wp02/capture.mjs';
@@ -59,6 +61,9 @@ export async function createRuntimeAccounts({env,config,transactionEnv,runtimePo
   };
   const invitations=createInvitationRouter({tenantId,db,targets:[],resolveTarget,resolveInvitationTarget:async row=>{const target=await resolveTarget(row.studyGroupId,row.researchProjectId);return target?.readerRoleId===row.targetRoleId?target:null;},makeService:target=>createMemberInvitations({db,mailer,secret:config.jwtSecret,target,config:settings,allowTenantAdmin:true,readerRoleAllowed:runtimeReaderRoleAllowed})});
   const accounts=captureMode||smtpRegistration?service:disabledMailAccounts(service);
-  return{Controllers:createWp02Controllers({require,load,accounts,invitations:captureMode?invitations:disabledMailInvitations(invitations),origin:config.origin,apiHost:env.HUB_API_AUTHORITY,runtimePolicy}),close:async()=>capture?.close()};
+  const Controllers=createWp02Controllers({require,load,accounts,invitations:captureMode?invitations:disabledMailInvitations(invitations),origin:config.origin,apiHost:env.HUB_API_AUTHORITY,runtimePolicy});
+  Controllers.push(runtimeQuestionnaireController({require,load,config,transactionEnv}));
+  const studyMailer=createRuntimeStudyMailer(settings,{receipt:id=>capture?.receipt(id)});
+  return{Controllers,studyMailer,close:async()=>capture?.close()};
  }catch(error){await capture?.close();throw error;}
 }

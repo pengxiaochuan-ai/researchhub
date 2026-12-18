@@ -61,7 +61,7 @@ export function fenceHubQueue(prisma,authorize,after=async()=>{}){
    const user=current.user;
    // Native enqueue sets these values inside fn. Our pre-write authorization
    // runs first, so bind the same authenticated scope before any RLS read.
-   return bindHubTransactionScope(tx,user).then(()=>authorize(tx,user,current.sessionId)).then(async()=>{const result=await fn(tx);await after(tx,user,result,current.input);return result;});
+   return bindHubTransactionScope(tx,user).then(()=>authorize(tx,user,current.sessionId,current.input)).then(async()=>{const result=await fn(tx);await after(tx,user,result,current.input);return result;});
   },...opts);
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});

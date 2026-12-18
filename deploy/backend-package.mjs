@@ -57,6 +57,19 @@ function copyCode(source,target,root=repository,excluded=runtimeExclusions(root)
  }
 }
 
+const researchFiles=['server/eeglab/inspect.py','services/research-methods/loopback.py',
+ ...['serve.py','data_quality.py','descriptive_statistics.py','statistical_power.py','schema/v1.json'].map(name=>'services/research-methods/'+name)];
+function copyResearchServices(source,target){
+ if(!existsSync(join(source,'server/research-runtime/start.mjs')))return;
+ for(const name of researchFiles){
+  let path=source;
+  for(const part of name.split('/')){
+   path=join(path,part);
+   if(lstatSync(path).isSymbolicLink())throw Error('BACKEND_CODE_SYMLINK_REJECTED');
+  }
+  save(join(target,name),readFileSync(path));
+ }
+}
 const knowledgeFiles=['parser.py','embedding.py','run.py','verify_model.py','parser.Dockerfile','embedding.Dockerfile','dependencies.json','model.json','source-manifest.json'];
 function copyKnowledgeServices(source,target){
  const root=join(source,'services/knowledge');if(!existsSync(root))return;
@@ -76,6 +89,7 @@ export function refreshBackendHub({context,source=repository,sourceGit}){
  rmSync(join(context,'hub'),{recursive:true});
  for(const dir of ['server','src','scripts','integrations','skill','deploy'])if(existsSync(join(source,dir)))copyCode(join(source,dir),join(context,'hub',dir),source);
  copyKnowledgeServices(source,join(context,'hub'));
+ copyResearchServices(source,join(context,'hub'));
  for(const file of bytes)save(join(context,'hub',file.path),file.bytes);
  save(join(context,'hub/package.json'),JSON.stringify({name:'researchhub-backend',private:true,type:'module',version:'1.0.0'})+'\n');
  save(join(context,'Dockerfile'),readFileSync(join(source,'deploy/backend.Dockerfile')));
@@ -102,6 +116,7 @@ export function prepareBackendPackage({core,expectedDigest,output}){
  for(const dir of ['server','src','scripts','integrations','skill','deploy'])if(existsSync(join(repository,dir)))copyCode(join(repository,dir),join(output,'hub',dir));
  const resources=['pages/h01/src/china.json','docs/reference/china-administrative-divisions/mca-2024.html','docs/reference/city-map-2026-11-10/manifest.json',...['Q74881-2548806680','Q956-2565775546','Q8686-2554225580'].map(id=>'docs/reference/city-map-2026-11-10/wikidata/'+id+'.json')];
  copyKnowledgeServices(repository,join(output,'hub'));
+ copyResearchServices(repository,join(output,'hub'));
  for(const path of resources)save(join(output,'hub',path),readFileSync(join(repository,path)));
  save(join(output,'hub/package.json'),JSON.stringify({name:'researchhub-backend',private:true,type:'module',version:'1.0.0'})+'\n');
  save(join(output,'Dockerfile'),readFileSync(new URL('./backend.Dockerfile',import.meta.url)));

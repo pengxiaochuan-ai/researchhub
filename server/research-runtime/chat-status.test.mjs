@@ -10,3 +10,13 @@ test('upload availability follows the assembled service and existing role and fi
 test('current tenant administrator uses its existing product grant and still needs configured file.read',()=>{
  const account={role:'tenant_admin',isTenantAdmin:true};assert.equal(capability({account,roles:[]}).enabled,true);assert.equal(capability({account,roles:[],tools:['knowledge.search']}).enabled,false);assert.equal(capability({account:{...account,isTenantAdmin:false},roles:[]}).enabled,false);
 });
+test('Study upload status requires controller assembly, material permission and effective file tool',()=>{
+ const active=capability({studyUploads:true});
+ assert.ok(active.mediaEnabled&&active.mediaResumable&&active.mediaRegistrationEnabled);
+ assert.ok(active.researchDataEnabled&&active.researchDataOverviewReady);
+ assert.equal(active.mediaContentEnabled,false);
+ assert.equal(active.researchDataAnalysisReady,false);
+ for(const item of[capability(),capability({studyUploads:true,roles:[]}),capability({studyUploads:true,tools:[]}),capability({studyUploads:true,assembled:false})]){
+  assert.ok(!item.researchDataEnabled&&!item.mediaEnabled);
+ }
+});

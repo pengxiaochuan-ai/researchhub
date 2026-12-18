@@ -1,6 +1,11 @@
 import {schemaFields} from './formal-capture-session.js';
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v),exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')===keys.slice().sort().join(',');
-export function readH5Token(path,search='',hash=''){const m=/^\/h5\/questionnaire\/([A-Za-z0-9_-]{32,160})$/.exec(path);if(!m||search||hash)throw Error('邀请链接无效，请联系研究团队获取完整链接。');return m[1];}
+export function readH5Token(path,search='',hash=''){
+ const match=path==='/pages/h5-questionnaire/'? /^#invite=([A-Za-z0-9_-]{43})$/.exec(hash)
+  :!hash&&/^\/h5\/questionnaire\/([A-Za-z0-9_-]{32,160})$/.exec(path);
+ if(!match||search)throw Error('邀请链接无效，请联系研究团队获取完整链接。');
+ return match[1];
+}
 export function validH5Session(v,assignmentId){return !!v&&id(v.assignmentId)&&(!assignmentId||v.assignmentId===assignmentId)&&Number.isSafeInteger(v.version)&&v.version>=0&&Number.isFinite(Date.parse(v.expiresAt))&&['draft','submitted'].includes(v.status)&&!!schemaFields(v.schema)&&v.answers&&typeof v.answers==='object'&&!Array.isArray(v.answers);}
 export function validH5Marker(v,assignmentId){return exact(v,['assignmentId','action','requestKey'])&&v.assignmentId===assignmentId&&id(v.assignmentId)&&id(v.requestKey)&&['draft','submit'].includes(v.action);}
 export function validH5Receipt(v,p){return v?.assignmentId===p.assignmentId&&Number.isSafeInteger(v.version)&&v.version>=0&&['draft','submitted'].includes(v.status)&&(!v.ref||v.ref.assignmentId===p.assignmentId)&&v.receipt?.requestKey===p.requestKey&&v.receipt.action==='h5.'+p.action&&v.receipt.targetId===p.assignmentId;}

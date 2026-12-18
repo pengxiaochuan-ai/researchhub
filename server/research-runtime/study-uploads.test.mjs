@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createLimitedImportReader,contentPrincipal,createRuntimeStudyUploads,studyUploadsAvailable} from './study-uploads.mjs';
+import {createResearchDataImports} from '../ai-agent/research-data-imports.mjs';
+import {runtimeDependencies} from './dependencies.mjs';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+
+const actor={tenantId:'tenant',accountId:'account',authVersion:1,studyGroupId:'sourceGroup',researchProjectId:'sourceProject'};
+const target={studyId:'study',studyGroupId:'targetGroup',executionProjectId:'targetProject'};
+test('content cannot recover scope for another tenant or requester without a session',async()=>{
+ const scope={ids:{tenant:'tenant'}};
+ for(const [u,sid] of [[actor,'../unsafe'],[{...actor,tenantId:'another'},'sid'],[{...actor,accountId:null},'sid']]){
+  await assert.rejects(contentPrincipal(scope,u,sid),{code:'MEDIA_NOT_FOUND'});
+ }
+});
+test('unverified assembly cannot advertise upload services',async()=>{
+ const config={};
+ await assert.rejects(createRuntimeStudyUploads({config,foundation:{},env:{}}),/STUDY_MEDIA_CONFIGURATION_REQUIRED/);
+ assert.equal(studyUploadsAvailable(config),false);
+});
+test('limited import reader rechecks the source grant and restores target context on denial',async()=>{
+ const restores=[];
+ const tx={$queryRawUnsafe:async(sql,...values)=>{
+  if(sql.includes('set_config')){restores.push(values);return [];}
+  assert.equal(values[4],actor.accountId);
+  return ['denied','authorized'].map(id=>({source_session_id:id,source_study_group_id:'sourceGroup',source_research_project_id:'sourceProject'}));
+ }};
+ const sourceAccess={inTransaction:async(db,u,sid,fn)=>{
+  assert.equal(u.researchProjectId,actor.researchProjectId);
+  if(sid==='denied')throw Object.assign(Error('denied'),{status:403});
+  return fn(db,u);
+ }};
+ const authority={currentInTx:async(db,u,c,s,options)=>{
+  assert.equal(options.capability,'result.read');assert.equal(s.sessionId,'authorized');
+  assert.equal(restores.length,2);
+  return{allowedSubjectIds:['s'],allowedVisitIds:['v']};
+ }};
+ const read=createLimitedImportReader({authority,sourceAccess});
+ assert.deepEqual(await read(tx,actor,target),{subjectIds:['s'],visitIds:['v']});
+ assert.deepEqual(restores,[['targetGroup','targetProject','account'],['targetGroup','targetProject','account']]);
+});
+test('Study target discovery skips incomplete studies but rechecks actual upload authority on a direct request',async()=>{
+ const seen=[];
+ const tx={$queryRawUnsafe:async sql=>sql.includes('title')?[{title:'Synthetic'}]:[]};
+ const sourceAccess={inTransaction:(db,u,sid,fn)=>fn(db,u)};
+ const studies={withResearchStudyTransaction:(u,id,op,fn)=>fn(tx,{...target,studyId:id,executionProjectId:'project-'+id})};
+ const authority={currentInTx:async()=>seen.push('grant')};
+ const native={targetInTx:async(db,u,c)=>{
+  if(c.studyId==='draft')throw Object.assign(Error(),{code:'DATA_IMPORT_PROTOCOL_UNAVAILABLE',status:409});
+  return{protocol:{versionNumber:2}};
+ }};
+ const api=createResearchDataImports({scopeKey:'scope',sourceAccess,studies,native,authority,
+  resolveTargetIds:async()=>['draft','study'],
+  authorizeIngest:async(db,u,group,project)=>{
+   assert.equal(group,target.studyGroupId);assert.equal(project,u.researchProjectId);seen.push(project);
+   if(project==='project-other')throw Object.assign(Error('denied'),{status:403});
+  }});
+ assert.deepEqual(await api.targets(actor,'sid'),{items:[{id:'study',name:'Synthetic',protocolVersion:2}]});
+ await assert.rejects(api.prepare(actor,'sid',{studyId:'other',preflightId:'plan',requestKey:'key',preflightVersion:1}),{status:403});
+ assert.deepEqual(seen,['project-draft','grant','project-study','grant','project-other']);
+});
+test('installed core, ffmpeg and EEGLAB assemble all five guarded upload controllers',{skip:!process.env.RH_EEGLAB_PYTHON},async()=>{
+ const config={scope:{product:'researchhub',allowedTenantIds:['tenant']}};
+ const dir=await mkdtemp(join(tmpdir(),'study-controller-'));
+ try{
+  const uploads=await createRuntimeStudyUploads({...runtimeDependencies(),config,env:{RH_EEGLAB_PYTHON:process.env.RH_EEGLAB_PYTHON,HUB_MEDIA_CHUNK_DIR:dir},prisma:{withTenantTransaction(){}},foundation:{ids:{tenant:'tenant'}}});
+  assert.equal(studyUploadsAvailable(config),true);
+  assert.equal(uploads.Controllers.length,5);
+  for(const index of [0,2,4]){
+   assert.equal(Reflect.getMetadata('requireStudyGroup',uploads.Controllers[index]),true);
+   assert.equal(Reflect.getMetadata('requireResearchProject',uploads.Controllers[index]),true);
+  }
+  for(const [i,method,args] of [[0,'list',['sid',{}]],[2,'targets',['sid','media',{}]],[4,'profileTargets',['sid',{}]]]){
+   const controller=new uploads.Controllers[i]();
+   await assert.rejects(controller[method]({user:actor,method:'GET',headers:{host:'untrusted'}},...args),e=>e.getStatus()===403);
+  }
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

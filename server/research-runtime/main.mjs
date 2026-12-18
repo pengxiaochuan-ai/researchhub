@@ -1,3 +1,4 @@
+import {startMethodProcess} from './method-process.mjs';
 import {createHubDiscoveryController} from '../hub-discovery/controller.mjs';
 import {readSessionToken} from '../auth/session.mjs';
 import {createHubStudyScopeGuard} from '../auth/study-scope-guard.mjs';
@@ -43,6 +44,11 @@ function installHttpPolicy(app,config,require,foundation){
   if(foundation){try{assertDeploymentRequest(req,foundation.runtimePolicy,{json:false});}catch{return res.status(403).json({code:'RESEARCH_ORIGIN_REJECTED',message:'请从当前站点提交操作。'});}}
   next();
  });
+ app.use('/api/questionnaire-h5',express.json({limit:'32kb',strict:true}),(error,_req,res,next)=>{
+  if(error?.type==='entity.too.large')return res.status(413).json({code:'H5_REQUEST_TOO_LARGE',message:'问卷内容超过32KiB，请减少输入。'});
+  if(error?.type==='entity.parse.failed')return res.status(400).json({code:'H5_JSON_INVALID',message:'问卷请求格式无效，请核对输入。'});
+  next(error);
+ });
  app.use(express.json({limit:256*1024,strict:true}));
  app.use((error,_req,res,next)=>{
   if(error?.type==='entity.too.large')return res.status(413).json({code:'RESEARCH_REQUEST_TOO_LARGE',message:'输入超过256KiB，请减少内容后重试。'});
@@ -54,7 +60,8 @@ function installHttpPolicy(app,config,require,foundation){
  app.useGlobalFilters({catch(error,host){
   const res=host.switchToHttp().getResponse();
   const status=error instanceof HttpException?error.getStatus():500;
-  // Only this known configuration state has a public 5xx contract. Never echo
+  if(status===503&&error instanceof HttpException&&error.getResponse()?.code==='OUTREACH_CHANNEL_UNAVAILABLE')return res.status(503).json({code:'OUTREACH_CHANNEL_UNAVAILABLE',message:'邮件服务尚不可用，请联系管理员配置后再发送。'});
+  // Only a known configuration state has a public 5xx contract. Never echo
   // arbitrary exception messages (which may contain credentials or endpoints).
   if(status===503&&error instanceof HttpException&&error.getResponse()?.code==='HUB_MAIL_NOT_CONFIGURED')return res.status(503).json({code:'HUB_MAIL_NOT_CONFIGURED',message:'邮件服务尚未启用，请稍后重试或联系管理员。'});
   if(status===503&&error instanceof HttpException&&error.getResponse()?.code==='HUB_CHAT_NOT_CONFIGURED')return res.status(503).json({code:'HUB_CHAT_NOT_CONFIGURED',message:'科研问答尚未配置，请联系管理员。'});
@@ -68,8 +75,8 @@ export async function bootResearchRuntime(env=process.env,options={}){
  const {require,load}=runtimeDependencies(config.core);
  const {Module,ValidationPipe}=require('@nestjs/common');
  const {NestFactory,Reflector}=require('@nestjs/core'),{JwtService}=require('@nestjs/jwt');
- let app,prisma,closing,foundation,accounts;
- const close=()=>closing??=closeRuntimeResources({foundation,accounts,app,prisma});
+ let app,prisma,closing,foundation,accounts,methodProcess;
+ const close=()=>closing??=closeRuntimeResources({foundation,accounts,app,prisma}).finally(()=>methodProcess?.close());
  try{
   prisma=options.prisma??createPrisma(config,load);
   const jwt=new JwtService({secret:config.jwtSecret,signOptions:{expiresIn:'12h'}});
@@ -79,17 +86,19 @@ export async function bootResearchRuntime(env=process.env,options={}){
   const academic=assembleAcademicContent({prisma,scope:config.scope,require,load,origin:config.origin});
   if(config.profile==='full')foundation=await (await import('./foundation.mjs')).createRuntimeFoundation({config,env,load,require,prisma,jwt,readPublicContent:academic.service.publicActivitySources});
   if(foundation)accounts=await (await import('./accounts.mjs')).createRuntimeAccounts({env,config,transactionEnv:foundation.transactionEnv,runtimePolicy:foundation.runtimePolicy,admission:admission.service,require,load});
-  const analysis=foundation?(await import('./analysis.mjs')).runtimeAnalysisFactory({env,load,prisma,storage:foundation.storage,scope:config.scope}):null;
+  const uploads=foundation?await (await import('./study-uploads.mjs')).createRuntimeStudyUploads({foundation,config,load,require,prisma,env}):null;
+  if(foundation)methodProcess=await startMethodProcess(env.RH_EEGLAB_PYTHON);
+  const analysis=foundation?(await import('./analysis.mjs')).runtimeAnalysisFactory({env:methodProcess.settings,reportExportEnabled:true,load,prisma,storage:foundation.storage,scope:config.scope}):null;
   const ingestService=foundation?{ingestPreprocessed:(...args)=>app.get(load('ingest/ingest.service','IngestService')).ingestPreprocessed(...args)}:undefined;
   const controllerFactory=options.controllerFactory??(await import('../research-studies/controller.mjs')).createResearchStudiesController;
-  const StudiesController=await controllerFactory({require,load,prisma,scope:config.scope,origin:config.origin,...(foundation?{storage:foundation.storage,ingestService,createAnalysisServices:analysis?.create}:{} )});
+  const StudiesController=await controllerFactory({require,load,prisma,scope:config.scope,origin:config.origin,...(foundation?{storage:foundation.storage,ingestService,studyMailer:accounts.studyMailer,limitedMediaRead:uploads.limitedMediaRead,limitedImportRead:uploads.limitedImportRead,createAnalysisServices:analysis?.create}:{} )});
   const assets=foundation?(await import('./assets.mjs')).createRuntimeAssets({config,foundation,load,require,readReport:analysis?.readReport}):null;
   if(assets)foundation.setHubCopyWorkspace(createHubCopyWorkspace({readTarget:assets.hubBridge.readTarget}));
   const hubAssets=assets?createHubAssetsService({tenantId:config.scope.defaultTenantId,transact:fn=>withDeploymentTransaction(foundation.transactionEnv,'app',fn),lockAuthorization:load('common/worker-publication','lockAuthorizationMutation'),...assets.hubBridge,readHubSource:createHubAssetSourceReader({verifyReport:createHubReportSourceVerifier({load,syntheticStudyIds:(env.HUB_SYNTHETIC_STUDY_IDS??'').split(',').filter(Boolean)})})}):null;
   const HubAssetsController=hubAssets?createHubAssetsController({require,service:hubAssets,origin:config.origin}):null;
   const materials=foundation?createRuntimeMaterials({foundation,config,load,require,getService:(path,name)=>app.get(load(path,name))}):null;
   class ResearchRuntimeModule{}
-  Module({controllers:[...(foundation?[createHubDiscoveryController({env:foundation.transactionEnv,ids:foundation.ids,require,origin:config.origin,readPrincipal:req=>hubAuth.session.authenticate(readSessionToken(req,config.cookieName))})]:[]),hubAuth.Controller,admission.Controller,...academic.Controllers,StudiesController,...(assets?.Controllers??[]),...(HubAssetsController?[HubAssetsController]:[]),...(materials?[materials.Controller]:[]),...(foundation?.Controllers??[]),...(accounts?.Controllers??[])],providers:foundation?.providers??[{provide:load('prisma/prisma.service','PrismaService'),useValue:prisma}]})(ResearchRuntimeModule);
+  Module({controllers:[...(foundation?[createHubDiscoveryController({env:foundation.transactionEnv,ids:foundation.ids,require,origin:config.origin,readPrincipal:req=>hubAuth.session.authenticate(readSessionToken(req,config.cookieName))})]:[]),hubAuth.Controller,admission.Controller,...academic.Controllers,StudiesController,...(uploads?.Controllers??[]),...(assets?.Controllers??[]),...(HubAssetsController?[HubAssetsController]:[]),...(materials?[materials.Controller]:[]),...(foundation?.Controllers??[]),...(accounts?.Controllers??[])],providers:foundation?.providers??[{provide:load('prisma/prisma.service','PrismaService'),useValue:prisma}]})(ResearchRuntimeModule);
   app=await NestFactory.create(ResearchRuntimeModule,{logger:false,bodyParser:false,abortOnError:false});
   app.setGlobalPrefix('api');
   installHttpPolicy(app,config,require,foundation);
@@ -98,7 +107,7 @@ export async function bootResearchRuntime(env=process.env,options={}){
   app.useGlobalGuards(hubAuth.guard(reflector),admission.guard(reflector),new(load('common/guards/roles.guard','RolesGuard'))(reflector,prisma),createHubStudyScopeGuard({native:new(load('common/guards/study-group.guard','StudyGroupGuard'))(reflector,prisma),reflector,prisma,load,allowedTenantIds:config.scope.allowedTenantIds}));
   if(foundation){foundation.bindWorkers(app);load('common/worker-consumer-assembly','assertWorkerConsumerAssembly')(app);foundation.start();}
   if(options.listen===false)await app.init();else await app.listen(config.port,config.host);
-  return {app,address:app.getHttpServer().address(),close};
+  return {app,address:app.getHttpServer().address(),close,onMethodFailure:methodProcess?.onFailure};
  }catch(error){
   options.onStartupError?.(error);
   await close().catch(()=>{});

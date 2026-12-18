@@ -9,3 +9,16 @@ test('material list is task-focused and links to the actual scoped private docum
  const unknown=renderToStaticMarkup(React.createElement(AgentMaterialsView,{materials:{...materials,items:[],pending:['request-key']},scope:{}}));
  assert(unknown.includes('核对上传'));assert(!unknown.includes('request-key'));assert(!unknown.includes('重试上传'));
 });
+test('file chooser offers only available media and study table formats',async()=>{
+ const {AgentMaterialsView}=await vite.ssrLoadModule('/pages/shared/AgentMaterials.jsx');
+ const chooser=enabled=>{
+  const materials={items:[],pending:[],media:{enabled,items:[],pending:[]},researchData:enabled?{items:[]}:undefined};
+  const html=renderToStaticMarkup(React.createElement(AgentMaterialsView,{materials}));
+  return html.match(/accept="([^"]+)"/)[1].split(',');
+ };
+ const available=chooser(true),restricted=chooser(false);
+ for(const ext of ['.png','.jpg','.jpeg','.wav','.mp3','.m4a','.set','.fdt','.mp4','.csv','.xlsx']){
+  assert.ok(available.includes(ext),ext);assert.ok(!restricted.includes(ext),ext);
+ }
+ assert.ok(restricted.includes('.pdf')&&available.includes('.pdf'));
+});

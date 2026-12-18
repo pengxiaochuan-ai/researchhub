@@ -86,11 +86,12 @@ export function useAgentMaterials({client,identity,sessionId,getSession,enabled,
   const generation=draft.generation,turn=epoch.current,readNumber=++selectionReads.current;
   const valid=()=>alive.current&&turn===epoch.current&&generation===selectionGeneration.current&&readNumber===selectionReads.current&&(sidRef.current==null||sidRef.current===draft.sessionId);
   if(valid())setDataSelection(s=>s?{...s,loading:true,error:''}:s);
-  try{if(!await verified(draft.sessionId,turn,true))return;const value=await client.get(`/sessions/${draft.sessionId}/profile-import-targets`);const studyId=selectUploadStudy(value.items,{contextStudyId:draft.studyId||contextStudyId,pinnedStudyId:draft.pinnedStudyId});if(valid())setDataSelection(s=>({...s,targets:value.items,studyId,loading:false,error:''}));}
+  try{if(!await verified(draft.sessionId,turn,true))throw Error('当前研究数据上传不可用，请核对会话和上传权限后重试。');const value=await client.get(`/sessions/${draft.sessionId}/profile-import-targets`);const studyId=selectUploadStudy(value.items,{contextStudyId:draft.studyId||contextStudyId,pinnedStudyId:draft.pinnedStudyId});if(valid())setDataSelection(s=>({...s,targets:value.items,studyId,loading:false,error:''}));}
   catch(e){if(valid())setDataSelection(s=>({...s,loading:false,error:e.message,targets:[],studyId:''}));}
  }
  async function routeSelection(files){
   let priorIntent;try{if(retryUpload.current&&sessionId)priorIntent=intents(sessionId).forUpload(retryUpload.current.key);}catch(e){setError(e.message);return;}
+  if(!researchData&&files.some(f=>/\.(csv|xlsx)$/i.test(f.name))){setError('当前研究数据上传不可用，请核对会话和上传权限后重试。');return;}
   if(!requiresStudyUpload(files,priorIntent,contextStudyId))return uploadFiles(files);
   if(paused||!enabled||writing.current)return;
   const turn=epoch.current,generation=++selectionGeneration.current,returnFocus=uploadTrigger.current?.isConnected?uploadTrigger.current:document.activeElement;

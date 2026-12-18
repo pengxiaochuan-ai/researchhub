@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "research-methods-worker.v1",
+  "workerVersion": "t19-1",
+  "executorKeys": [
+    "handshake",
+    "statistical-power",
+    "research-data-quality",
+    "descriptive-statistics"
+  ],
+  "implementedExecutorKeys": [
+    "handshake",
+    "statistical-power",
+    "research-data-quality",
+    "descriptive-statistics"
+  ],
+  "maxBodyBytes": 65536,
+  "timeoutMs": 8000,
+  "forbiddenInputKeys": [
+    "thinking",
+    "hiddenChain",
+    "chainOfThought",
+    "hidden_chain",
+    "script",
+    "module",
+    "url",
+    "filePath",
+    "file_path",
+    "path",
+    "code",
+    "bash",
+    "cmd",
+    "wget",
+    "curl",
+    "importlib",
+    "eval",
+    "exec"
+  ]
+}

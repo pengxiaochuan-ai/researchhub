@@ -1,26 +1,71 @@
-import{createT15AnalysisCore}from'../research-analysis/t15-analysis-core.mjs';
-import{createT15AnalysisService}from'../research-analysis/t15-analysis-service.mjs';
-import{createT16Runs}from'../research-analysis/t16-runs.mjs';
-import{createT17Reports}from'../research-analysis/t17-reports.mjs';
-export function runtimeAnalysisFactory({env,load,prisma,storage,scope}){
- const ids=(env.HUB_SYNTHETIC_STUDY_IDS??'').split(',').filter(Boolean);
- if(!ids.length)return null;
- if(ids.some(id=>!/^[A-Za-z0-9_-]{1,160}$/.test(id))||new Set(ids).size!==ids.length)throw Error('RESEARCH_RUNTIME_SYNTHETIC_SCOPE_REQUIRED');
- if(typeof env.RESEARCH_METHODS_WORKER_URL!=='string'||!env.RESEARCH_METHODS_WORKER_URL||typeof env.RESEARCH_METHODS_WORKER_TOKEN!=='string'||env.RESEARCH_METHODS_WORKER_TOKEN.length<32)throw Error('RESEARCH_RUNTIME_METHOD_WORKER_CONFIGURATION_REQUIRED');
- // This adapter deliberately preserves the existing synthetic-only method policy.
- // A real Study is never classified synthetic by a browser request or fallback.
+import {createT15AnalysisCore} from '../research-analysis/t15-analysis-core.mjs';
+import {createT15AnalysisService} from '../research-analysis/t15-analysis-service.mjs';
+import {createT16Runs} from '../research-analysis/t16-runs.mjs';
+import {createT17Reports} from '../research-analysis/t17-reports.mjs';
+import {composeAnalysisJobs} from '../research-analysis/compose-jobs.mjs';
+
+// The app role must use the metadata-only discovery function, never an elevated
+// client or a tenant-wide read of job data. Tenant discovery runs again on start.
+export async function assertJobSchemaReady(prisma,scope){
+ for(const tenant of scope.allowedTenantIds){
+  const [row]=await prisma.withTenantTransaction(tenant,undefined,undefined,tx=>tx.$queryRaw`
+   SELECT c.relrowsecurity AND c.relforcerowsecurity
+     AND p.prosecdef AND 'search_path=pg_catalog'=ANY(p.proconfig)
+     AND NOT(r.rolcanlogin OR r.rolsuper OR r.rolbypassrls OR r.rolinherit)
+     AND NOT pg_has_role(current_user,r.oid,'MEMBER')
+     AND NOT EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid)
+     -- PG16 createrole_self_grant='set' leaves separate ADMIN and SET
+     -- grants to the creator. Never allow inheritance or an app member.
+     AND NOT EXISTS(
+       SELECT 1 FROM pg_auth_members m JOIN pg_roles a ON a.oid=m.member
+       WHERE m.roleid=r.oid AND NOT (
+         a.rolcreaterole AND NOT a.rolsuper AND NOT m.inherit_option
+         AND (m.admin_option <> m.set_option)
+       )
+     )
+     AND (SELECT count(DISTINCT member) FROM pg_auth_members WHERE roleid=r.oid)<=1
+     AND has_function_privilege(current_user,p.oid,'EXECUTE')
+     AND has_table_privilege(current_user,c.oid,'SELECT')
+     AND has_table_privilege(current_user,c.oid,'INSERT')
+     AND has_table_privilege(current_user,c.oid,'UPDATE') AS ready
+   FROM pg_class c, pg_proc p JOIN pg_roles r ON r.oid=p.proowner
+   WHERE c.oid=to_regclass('rh_analysis.execution_job')
+     AND p.oid=to_regprocedure('rh_analysis.discover_execution_jobs(text,text,integer)')`);
+  if(row?.ready!==true)throw Error('ANALYSIS_JOB_SCHEMA_NOT_PREPARED');
+ }
+}
+
+export function runtimeAnalysisFactory({env,load,prisma,storage,scope,reportExportEnabled=false}){
+ const url=env.RESEARCH_METHODS_WORKER_URL,token=env.RESEARCH_METHODS_WORKER_TOKEN;
+ if(typeof url!=='string'||!url||typeof token!=='string'||token.trim().length<32)throw Error('RESEARCH_RUNTIME_METHOD_WORKER_CONFIGURATION_REQUIRED');
  const features=new(load('tenants/tenant-features.service','TenantFeaturesService'))(prisma);
- const worker=new(load('research-methods/research-method-worker.client','ResearchMethodWorkerClient'))({url:env.RESEARCH_METHODS_WORKER_URL,token:env.RESEARCH_METHODS_WORKER_TOKEN});
+ const worker=new(load('research-methods/research-method-worker.client','ResearchMethodWorkerClient'))({url,token});
  const remediation=new(load('remediation/remediation.service','RemediationCasesService'))(prisma);
  const quality=new(load('research-methods/data-quality-release.service','DataQualityReleaseService'))(prisma,remediation);
+ // Only the explicit per-report processExport command owns this claim. No
+ // generic worker subscription and no expansion of deployment tenant scope.
+ const reportScope=reportExportEnabled===true
+  ?{...scope,enabledWorkerKinds:[...new Set([...scope.enabledWorkerKinds,'research-artifact-export'])]}
+  :scope;
  let reports;
- return{
+ function createServices(studies,{jobAdapter}){
+  const core=createT15AnalysisCore({load,requireApprovedSyntheticScope:true});
+  const analysis=createT15AnalysisService({studies,core});
+  const methods=new(load('research-methods/research-methods.service','ResearchMethodsService'))(prisma,features,worker,quality,{assertCurrent:analysis.assertCurrent},jobAdapter);
+  reports=createT17Reports({studies,analysis,storage,load,deploymentScope:reportScope});
+  const services={analysis,runs:createT16Runs({studies,methods}),reports};
+  Object.defineProperty(services,'jobSupport',{value:{ordinary:{analysis,core,methods}}});
+  return services;
+ }
+ return {
   create(studies){
-   const core=createT15AnalysisCore({load,syntheticStudyIds:ids}),analysis=createT15AnalysisService({studies,core});
-   const methods=new(load('research-methods/research-methods.service','ResearchMethodsService'))(prisma,features,worker,quality,{assertCurrent:analysis.assertCurrent});
-   reports=createT17Reports({studies,analysis,storage,load,deploymentScope:scope});
-   return{analysis,runs:createT16Runs({studies,methods}),reports};
+   if(reports)throw Error('ANALYSIS_JOB_CONSUMER_ALREADY_CREATED');
+   return composeAnalysisJobs({studies,prisma,deploymentScope:scope,createServices,load,
+    ordinaryOnly:true,assertSchemaReady:()=>assertJobSchemaReady(prisma,scope)});
   },
-  readReport(...args){if(!reports)throw Error('RESEARCH_RUNTIME_REPORTS_NOT_READY');return reports.readForAssetInTransaction(...args);}
+  readReport(...args){
+   if(!reports)throw Error('RESEARCH_RUNTIME_REPORTS_NOT_READY');
+   return reports.readForAssetInTransaction(...args);
+  }
  };
 }

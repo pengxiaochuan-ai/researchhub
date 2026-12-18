@@ -23,6 +23,7 @@ services:
     restart: unless-stopped
     read_only: true
     volumes:
+      - study-media-chunks:/var/lib/researchhub-media
       - type: bind
         source: /srv/researchhub/ops/chat-runtime/admission
         target: /run/researchhub-admission
@@ -33,7 +34,7 @@ services:
         target: /run/researchhub-ai-ledger
         bind: {create_host_path: false}
     tmpfs:
-      - /tmp:size=128m,mode=1777
+      - /tmp:size=1280m,mode=1777
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
     pids_limit: 256
@@ -102,3 +103,6 @@ networks:
   hub:
     external: true
     name: researchhub_default
+
+volumes:
+  study-media-chunks:

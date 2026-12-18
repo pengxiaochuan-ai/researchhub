@@ -1,14 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
-import {runInNewContext} from 'node:vm';
 import {createExecutionJobConsumer,executionJobConsumerRepository} from './execution-job-consumer.mjs';
-
-const require=createRequire(new URL('../../../app/server/package.json',import.meta.url)),ts=require('typescript');
-function canonical(path){const module={exports:{}};runInNewContext(ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{module,exports:module.exports,require,structuredClone});return module.exports;}
-const {createDescriptiveJobCapabilityIssuer}=canonical('../../../app/server/src/research-methods/descriptive-job-contract.ts');
-const {canonicalManifestHash:hash}=canonical('../../../app/server/src/research-methods/data-quality-release-policy.ts');
+import {runtimeDependencies} from "../research-runtime/dependencies.mjs";
+const {load}=runtimeDependencies();
+const hash=load('research-methods/data-quality-release-policy','canonicalManifestHash');
+const createDescriptiveJobCapabilityIssuer=load('research-methods/descriptive-job-contract','createDescriptiveJobCapabilityIssuer');
 const scope={tenantId:'tenant',studyGroupId:'group',researchProjectId:'project'},actor={...scope,accountId:'actor',authVersion:0};
 const operator={agentId:'agent',skillId:'skill',skillKey:'descriptive-statistics',skillVersion:1,executorVersion:'descriptive-v1',configurationHash:'a'.repeat(64)};
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve};};
@@ -218,4 +214,13 @@ test('availability reports an unavailable background without clearing its error 
 test('availability during stop-discovery never starts a polling timer or loses the stopping state',async()=>{
  const h=fixture([]),entered=deferred(),release=deferred(),discover=h.repo.discover;h.repo.discover=async(...args)=>{entered.resolve();await release.promise;return discover(...args);};const api=h.create(),start=api.start();await entered.promise;assertAvailability(h,api,'starting');const stop=api.stop();
  try{assertAvailability(h,api,'stopping');assert.equal(h.timers.size,0);}finally{release.resolve();await Promise.all([start,stop]);}assertAvailability(h,api,'stopped');assert.equal(h.timers.size,0);
+});
+test('ordinary-only deployment never claims or mutates a full-simulation job',async()=>{
+ const h=fixture([job('full-job','full')]),original=structuredClone(h.state.jobs);
+ const create=h.options.createBranches;
+ h.options.ordinaryOnly=true;
+ h.options.createBranches=deps=>({ordinary:create(deps).ordinary});
+ assert.deepEqual(await h.create().tick(),{status:'idle'});
+ assert.deepEqual(h.state.jobs,original);
+ assert.equal(h.state.audits.length,0);
 });

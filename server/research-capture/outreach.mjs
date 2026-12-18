@@ -1,3 +1,4 @@
+import {registrationEmail} from '../wp02/mailer.mjs';
 import {randomUUID} from 'node:crypto';
 import {invalid,only,validateMutation,requestHash,researchError} from '../research-studies/contract.mjs';
 import * as repository from '../research-studies/repository.mjs';
@@ -28,6 +29,7 @@ export function createOutreachService({studies,core,mailer,baseUrl,receipts=repo
     return saved.result;
    }
    if(typeof mailer!=='function')throw researchError(503,'OUTREACH_CHANNEL_UNAVAILABLE','邮件服务尚不可用，请联系管理员配置后再发送。');
+   if(!registrationEmail(body.address.toLowerCase()))throw researchError(400,'EMAIL_CONTACT_INVALID','请核对邮件地址。');
    const participant=await core.register(tx,user,s,{visitId,address:body.address,emailConsentConfirmed:true});
    const created=await core.prepare(tx,user,s,{visitId,formVersionId:body.formVersionId,participantId:participant.participantId});
    transient=created.capability;

@@ -39,7 +39,7 @@ export const executionJobConsumerRepository={
 };
 
 /** Server composition supplies the canonical issuer/hash and genuine ordinary/full bridges. No work starts at import or construction. */
-export function createExecutionJobConsumer({prisma,withAuthorizationMutation,issuer,canonicalHash:hash,deployment,createBranches,repository=executionJobConsumerRepository,timers=globalThis}){
+export function createExecutionJobConsumer({prisma,withAuthorizationMutation,issuer,canonicalHash:hash,deployment,createBranches,ordinaryOnly=false,repository=executionJobConsumerRepository,timers=globalThis}){
  const required=['discover','lock','read','clock','account','cancellation','replace','audit','auditById','nativeRun','reservations'];
  if(!prisma||typeof withAuthorizationMutation!=='function'||typeof issuer?.issue!=='function'||typeof issuer?.read!=='function'||typeof hash!=='function'||typeof createBranches!=='function'||!id(deployment?.deploymentId)||!Array.isArray(deployment.allowedTenantIds)||!deployment.allowedTenantIds.length||!deployment.allowedTenantIds.every(id)||new Set(deployment.allowedTenantIds).size!==deployment.allowedTenantIds.length||required.some(k=>typeof repository[k]!=='function')||typeof timers.setInterval!=='function'||typeof timers.clearInterval!=='function')fail('ANALYSIS_JOB_CONSUMER_UNAVAILABLE');
  const config=structuredClone(deployment),repo=repository,owner=randomUUID(),leases=new WeakMap(),lockedTransactions=new WeakMap();
@@ -125,7 +125,8 @@ export function createExecutionJobConsumer({prisma,withAuthorizationMutation,iss
   },
  });
  const branches=createBranches({adapter});
- if(!branches||['ordinary','full'].some(k=>['advance','reconcile','settle'].some(m=>typeof branches[k]?.[m]!=='function')))fail('ANALYSIS_JOB_BRIDGE_UNAVAILABLE');
+ const supported=ordinaryOnly===true?['ordinary']:['ordinary','full'];
+ if(!branches||supported.some(k=>['advance','reconcile','settle'].some(m=>typeof branches[k]?.[m]!=='function')))fail('ANALYSIS_JOB_BRIDGE_UNAVAILABLE');
  function context(r,cap,u,stopProofId=null){
   const b=lease(cap).binding,job={id:r.id,branch:r.branch,studyId:r.study_id,snapshotId:r.snapshot_id,planId:r.plan_id,reviewId:r.review_id,manifestHash:r.manifest_hash,operator:structuredClone(r.operator_ref),nativeCreateKey:r.native_create_key,checkpoint:structuredClone(r.checkpoint),generation:r.lease_generation,computeAttempt:r.compute_attempt,status:r.status};
   return{job,actor:structuredClone(u),scope:scope(r),capability:cap,...(b.mode==='settle'?{settlement:structuredClone(b.settlement)}:{}),stopProofId,nativeContext(targetId){const t=expectedTarget(r,targetId);return{scope:scope(r),target:nativeTarget(r,t),operator:structuredClone(r.operator_ref),capability:cap};},checkpointInTransaction:(tx,next)=>commitCheckpoint(tx,cap,next)};
@@ -138,7 +139,7 @@ export function createExecutionJobConsumer({prisma,withAuthorizationMutation,iss
   if(!config.allowedTenantIds.includes(s.tenantId)||![candidate.job_id,candidate.study_id,candidate.actor_id,...Object.values(s)].every(id)||!Number.isSafeInteger(candidate.actor_auth_version)||candidate.actor_auth_version<0)fail('ANALYSIS_JOB_CANDIDATE_INVALID');
   const result=await transact(s,async tx=>{
    const r=validRow(await repo.lock(tx,s,candidate.job_id)),clock=await repo.clock(tx);stamp(clock);if(!equal(scope(r),s)||r.study_id!==candidate.study_id||r.actor_id!==candidate.actor_id||r.actor_auth_version!==candidate.actor_auth_version)lost();
-   if(!active.includes(r.status)||r.lease_expires_at&&+new Date(r.lease_expires_at)>+new Date(clock.now))return null;
+   if(!supported.includes(r.branch)||!active.includes(r.status)||r.lease_expires_at&&+new Date(r.lease_expires_at)>+new Date(clock.now))return null;
    const cancel=r.status==='cancelling'?(await cancellation(tx,r)):null,u=cancel?.actor??actor(r);
    if(!await actorActive(tx,u)){await write(tx,r,{...r,...clearLease,status:'blocked',lease_generation:r.lease_generation+1,error_code:'ANALYSIS_JOB_ACTOR_REVOKED',terminal_at:clock.now},true);return{blocked:true};}
    const mode=cancel||r.compute_attempt>=3?'settle':'compute',settlement=cancel?{kind:'cancel'}:{kind:'runtime-failure',code:'ANALYSIS_JOB_ATTEMPTS_EXHAUSTED'},token=randomUUID(),next={...r,status:cancel?'cancelling':r.status==='queued'?'running':'recovering',lease_generation:r.lease_generation+1,lease_token:token,lease_owner:owner,lease_expires_at:new Date(+new Date(clock.now)+LEASE_MS),heartbeat_at:clock.now};

@@ -1,12 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
 import {composeLocalAnalysisJobs} from './local-analysis-jobs.mjs';
-const require=createRequire(new URL('../../app/server/package.json',import.meta.url)),ts=require('typescript');
-async function nativeModule(path){const source=readFileSync(new URL('../../app/server/src/'+path,import.meta.url),'utf8'),js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;return import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));}
-const {canonicalManifestHash:hash}=await nativeModule('research-methods/data-quality-release-policy.ts');
-const {createDescriptiveJobCapabilityIssuer}=await nativeModule('research-methods/descriptive-job-contract.ts');
+import {runtimeDependencies} from "../server/research-runtime/dependencies.mjs";
+const {load}=runtimeDependencies();
+const hash=load('research-methods/data-quality-release-policy','canonicalManifestHash');
+const createDescriptiveJobCapabilityIssuer=load('research-methods/descriptive-job-contract','createDescriptiveJobCapabilityIssuer');
 const scope={tenantId:'tenant',studyGroupId:'group',researchProjectId:'execution-project'},actor={...scope,accountId:'actor',authVersion:0};
 const operator={agentId:'agent',skillId:'skill',skillKey:'descriptive-statistics',skillVersion:1,executorVersion:'descriptive-v1',configurationHash:'c'.repeat(64)};
 const tick=()=>new Promise(r=>setImmediate(r));
@@ -45,3 +43,16 @@ test('guarded adapter enforces current Hub admission in the same transaction aft
 test('ordinary no-Run settle rechecks current Study/RHA then scope3 then raw source through the real consumer/bridge',async()=>{const h=fixture({work:true}),c=composeLocalAnalysisJobs(h.options);await c.jobLifecycle.start();await until(()=>h.row.status==='failed');await c.jobLifecycle.stop();assert.equal(h.stats.source,1);assert.equal(h.stats.settle,1);const at=h.events.indexOf('resolve-current-study');assert(at>=0);assert.deepEqual(h.events.slice(at,at+3),['resolve-current-study','set-scope3','raw-source']);assert.equal(h.intervals.size,0);});
 for(const flags of [{sourceDenied:true},{wrongStudyScope:true}])test('ordinary no-Run settle fails closed on '+Object.keys(flags)[0]+' before source or Native settlement',async()=>{const h=fixture({work:true,...flags}),c=composeLocalAnalysisJobs(h.options);await c.jobLifecycle.start();await until(()=>h.row.status==='blocked');await c.jobLifecycle.stop();assert.equal(h.stats.source,0);assert.equal(h.stats.settle,0);assert.equal(h.intervals.size,0);});
 test('full uses the existing raw jobBranch rather than a public Study dispatch proxy',async()=>{const h=fixture({work:true,full:true}),c=composeLocalAnalysisJobs(h.options);await c.jobLifecycle.start();await until(()=>h.row.status==='failed');await c.jobLifecycle.stop();assert.equal(h.stats.fullSettle,1);assert.equal(h.stats.settle,0);assert.equal(h.stats.source,0);assert.equal(h.intervals.size,0);});
+test('durable source read reconstructs the current admin role from the live locked account',async()=>{
+ const h=fixture({work:true}),original=h.options.studies.resolveResearchStudyInTransaction;
+ let resolved=false;
+ h.tx.account.findUnique=async()=>({id:'actor',tenantId:'tenant',authVersion:0,status:'active',role:'tenant_admin',isTenantAdmin:true,tenant:{status:'active'}});
+ h.options.studies.resolveResearchStudyInTransaction=async(tx,user,...rest)=>{
+  assert.equal(user.role,'tenant_admin');assert.equal(user.isTenantAdmin,true);resolved=true;
+  return original(tx,user,...rest);
+ };
+ const c=composeLocalAnalysisJobs(h.options);
+ try{await c.jobLifecycle.start();await until(()=>h.row.status==='failed');}
+ finally{await c.jobLifecycle.stop();}
+ assert.equal(resolved,true);assert.equal(h.stats.source,1);
+});

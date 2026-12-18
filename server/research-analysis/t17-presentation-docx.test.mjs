@@ -1,6 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';
 import {buildT17Report} from './t17-report-content.mjs';import {basis,run,presentation} from './t17-presentation-fixture.mjs';
-const require=createRequire(new URL('../../../app/server/package.json',import.meta.url));require('ts-node').register({project:new URL('../../../app/server/tsconfig.json',import.meta.url).pathname,transpileOnly:true});const {renderResearchArtifact}=require('./src/research-artifacts/research-artifact-export.ts');const {unzipSync,strFromU8}=createRequire(require.resolve('docx'))('fflate');
+import {runtimeDependencies} from '../research-runtime/dependencies.mjs';
+const {load,require}=runtimeDependencies();
+const renderResearchArtifact=load('research-artifacts/research-artifact-export','renderResearchArtifact');
+const {unzipSync,strFromU8}=createRequire(require.resolve('docx'))('fflate');
 const input=b=>({id:'rh-formal-report-test',title:b.title,status:'released',typeKey:'analysis_report',versionNo:1,contentMd:b.contentMd,contentBlocks:b.contentBlocks,generatedAt:new Date('2026-11-12T00:00:00Z')});
 test('only marked new formal DOCX has actual exact-width A4 Word tables and copies original values/appendix',async()=>{
  const b=buildT17Report(run(),basis,'合成报告',presentation),rendered=await renderResearchArtifact('docx',input(b)),zip=unzipSync(rendered.buffer),xml=strFromU8(zip['word/document.xml']);

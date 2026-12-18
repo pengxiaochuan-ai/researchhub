@@ -18,12 +18,19 @@ WORKDIR /opt/researchhub
 COPY hub/deploy/opencode-runtime.json hub/deploy/install-opencode.mjs ./deploy/
 RUN node deploy/install-opencode.mjs /opt/researchhub/bin
 
+FROM python:3.12-slim-bookworm AS inspection
+COPY hub/server/eeglab/requirements.txt /tmp/eeglab-requirements.txt
+RUN python -m pip install --only-binary=:all: --no-cache-dir --no-deps -r /tmp/eeglab-requirements.txt
+
 FROM ${NODE_IMAGE}
+COPY --from=inspection /usr/local/ /usr/local/
 ARG DEBIAN_MIRROR=http://deb.debian.org
 RUN sed -i "s#http://deb.debian.org#${DEBIAN_MIRROR}#g" /etc/apt/sources.list.d/debian.sources \
  && apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update \
- && apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends openssl ca-certificates \
- && rm -rf /var/lib/apt/lists/*
+ && apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends openssl ca-certificates ffmpeg procps libgomp1 libexpat1 \
+ && rm -rf /var/lib/apt/lists/* \
+ && ldconfig && install -d -o node -g node -m 0700 /var/lib/researchhub-media
+ENV RH_EEGLAB_PYTHON=/usr/local/bin/python3.12 HUB_MEDIA_CHUNK_DIR=/var/lib/researchhub-media PYTHONDONTWRITEBYTECODE=1
 ARG HUB_SOURCE_SHA
 LABEL org.opencontainers.image.revision=${HUB_SOURCE_SHA}
 WORKDIR /opt/researchhub
@@ -37,5 +44,6 @@ ARG CORE_MANIFEST_SHA256
 ENV HUB_OPENCODE_BIN=/opt/researchhub/bin/opencode NODE_ENV=production HUB_REQUIRE_PRIVATE_CORE=true HUB_CORE_DIR=/opt/researchhub/core HUB_CORE_MANIFEST_SHA256=${CORE_MANIFEST_SHA256}
 WORKDIR /opt/researchhub/hub
 USER node
+RUN OPENBLAS_NUM_THREADS=1 "$RH_EEGLAB_PYTHON" -I server/eeglab/inspect.py --runtime && ffprobe -version >/dev/null && ffmpeg -version >/dev/null
 EXPOSE 19612
 CMD ["node","server/research-runtime/start.mjs"]

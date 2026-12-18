@@ -13,15 +13,17 @@ export async function assertSourcePreflightCancellableInTx(tx,user,sid,preflight
  if(rows.some(r=>r.state==='planned'))fail('DATA_IMPORT_PENDING');
 }
 /** Session-private adaptation; native Study transactions own every write. */
-export function createResearchDataImports({studies,sourceAccess,authority,native,engine,storage,scopeKey,allowedStudyIds}){
- if(!id(scopeKey)||!Array.isArray(allowedStudyIds)||!allowedStudyIds.length)throw Error('DATA_IMPORT_SCOPE_REQUIRED');
+export function createResearchDataImports({studies,sourceAccess,authority,native,engine,storage,scopeKey,allowedStudyIds,resolveTargetIds,authorizeIngest}){
+ const dynamic=typeof resolveTargetIds==='function'&&typeof authorizeIngest==='function'&&allowedStudyIds===undefined;
+ if(!id(scopeKey)||!dynamic&&(!Array.isArray(allowedStudyIds)||!allowedStudyIds.length))throw Error('DATA_IMPORT_SCOPE_REQUIRED');
  const targetOf=ctx=>({studyId:ctx.studyId,studyGroupId:ctx.studyGroupId,executionProjectId:ctx.executionProjectId,projectIntentId:ctx.projectIntentId});
  const setTarget=(tx,u,t)=>tx.$queryRawUnsafe(`SELECT set_config('app.study_group_id',$1,true),set_config('app.research_project_id',$2,true),set_config('app.account_id',$3,true)`,t.studyGroupId,t.executionProjectId,u.accountId);
  async function inSource(tx,user,sid,target,fn){try{return await sourceAccess.inTransaction(tx,user,sid,fn);}finally{await setTarget(tx,user,target);}}
  const run=(user,sid,studyId,fn)=>{
-  if(!id(sid)||!allowedStudyIds.includes(studyId))fail('DATA_IMPORT_TARGET_UNAVAILABLE',403);
+  if(!id(sid)||!id(studyId)||!dynamic&&!allowedStudyIds.includes(studyId))fail('DATA_IMPORT_TARGET_UNAVAILABLE',403);
   return studies.withResearchStudyTransaction(user,studyId,'read',async(tx,ctx)=>{
    const target=targetOf(ctx),current=await inSource(tx,user,sid,target,async(_tx,u)=>u),source={sessionId:sid,studyGroupId:current.studyGroupId,researchProjectId:current.researchProjectId};
+   if(dynamic)await authorizeIngest(tx,{...current,studyGroupId:target.studyGroupId,researchProjectId:target.executionProjectId},target.studyGroupId,target.executionProjectId);
    return fn(tx,current,target,source);
   });
  };
@@ -90,7 +92,10 @@ export function createResearchDataImports({studies,sourceAccess,authority,native
  async function getInTx(tx,u,t,source,{planId,key,lock=false}){const [row]=await tx.$queryRawUnsafe(`SELECT * FROM rh_ai.research_data_imports WHERE ${rowScope} AND scope_key=$4 AND study_id=$5 AND ${planId?'id':'request_key'}=$6${lock?' FOR UPDATE':''}`,u.tenantId,u.accountId,source.sessionId,scopeKey,t.studyId,planId??key);if(!row||row.study_group_id!==t.studyGroupId||row.research_project_id!==t.executionProjectId||row.source_study_group_id!==source.studyGroupId||row.source_research_project_id!==source.researchProjectId)fail('DATA_IMPORT_NOT_FOUND',404);return row;}
  async function read(user,sid,query){const old=await meta(user,sid,query);if(!old)return null;return run(user,sid,old.study_id,async(tx,u,t,source)=>{const row=await getInTx(tx,u,t,source,{planId:old.id});await sourceInTx(tx,u,t,source,row.source_preflight_id,row.source_preflight_version);return view(tx,u,t,source,row);});}
  return{
-  async targets(user,sid){const items=[];for(const studyId of allowedStudyIds){try{const value=await run(user,sid,studyId,async(tx,u,t,source)=>{await authority.currentInTx(tx,u,t,source,{scopeKey,capability:'profile.create'});const info=await native.targetInTx(tx,u,t),[title]=await tx.$queryRawUnsafe('SELECT title FROM rh_research.project_intent WHERE tenant_id=$1 AND id=$2',u.tenantId,t.projectIntentId);return{id:studyId,name:title?.title??'当前研究',protocolVersion:info.protocol.versionNumber};});items.push(value);}catch(e){if((e.status??e.getStatus?.())!==403&&e.status!==404)throw e;}}return{items};},
+  async targets(user,sid){
+   const items=[],ids=dynamic?await resolveTargetIds(user,sid):allowedStudyIds;
+   if(!Array.isArray(ids)||ids.length>10000||!ids.every(id))fail('DATA_IMPORT_TARGET_UNAVAILABLE',403);
+   for(const studyId of ids){try{const value=await run(user,sid,studyId,async(tx,u,t,source)=>{await authority.currentInTx(tx,u,t,source,{scopeKey,capability:'profile.create'});const info=await native.targetInTx(tx,u,t),[title]=await tx.$queryRawUnsafe('SELECT title FROM rh_research.project_intent WHERE tenant_id=$1 AND id=$2',u.tenantId,t.projectIntentId);return{id:studyId,name:title?.title??'当前研究',protocolVersion:info.protocol.versionNumber};});items.push(value);}catch(e){if((e.status??e.getStatus?.())!==403&&e.status!==404&&!(dynamic&&['DATA_IMPORT_PROTOCOL_UNAVAILABLE','DATA_IMPORT_FORM_SELECTION_REQUIRED','DATA_IMPORT_FORM_CHANGED','DATA_IMPORT_POLICY_CHANGED'].includes(e.code)))throw e;}}return{items};},
   prepare(user,sid,body){
    only(body,['requestKey','studyId','preflightId','preflightVersion','mapping','mappingHash']);if(!id(body.requestKey)||!id(body.studyId)||!id(body.preflightId)||!Number.isSafeInteger(body.preflightVersion)||body.preflightVersion<1||body.mapping!==undefined&&(!Array.isArray(body.mapping)||!body.mapping.length||body.mapping.length>10000||body.mapping.some(m=>!m||typeof m!=='object'||Object.keys(m).sort().join(',')!=='column,fileId,sheet,targetKey'||!id(m.fileId)||typeof m.sheet!=='string'||!m.sheet.trim()||!Number.isSafeInteger(m.column)||m.column<1||m.column>100||!id(m.targetKey)))||body.mappingHash!==undefined&&(!hash(body.mappingHash)||!Array.isArray(body.mapping)))fail('DATA_IMPORT_INPUT_INVALID',400);
    return run(user,sid,body.studyId,async(tx,u,t,source)=>{

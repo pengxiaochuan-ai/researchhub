@@ -1,3 +1,5 @@
+import {assertNoResearchDataQuestion} from '../ai-agent/research-data-staging.mjs';
+import {assertMediaQuestionReadableInTx} from '../ai-agent/session-media.mjs';
 import {provisionDesignDiagnosticKey} from './design-diagnostic-key.mjs';
 import {TOKEN_INSUFFICIENT} from '../billing/account-quota.mjs';
 import {createRuntimePrivateMaterials} from './private-material-runtime.mjs';
@@ -58,11 +60,11 @@ export async function createRuntimeChat({config,env,transactionEnv,prisma,load,s
  const article=config.executionProfile==='standard'?createRuntimeArticle({config,prisma,load,services,status,agentId,readPmcAsset:createPmcObjectReader(services.storage,tenantId)}):null;
  const lock=load('common/worker-publication','lockAuthorizationMutation');
  const researchDesign=createDesignSkillAdapter({config,prisma,load,agentId,storage:services.storage,revalidate:current,revalidateRead:(user,sources,tx)=>assertCurrentAiSources({...scope(tx,user),sources}),keyPath:process.env.HUB_DESIGN_DIAGNOSTIC_KEY_FILE??(process.env.NODE_ENV==='production'?provisionDesignDiagnosticKey('/run/researchhub-ai-ledger'):undefined)});await researchDesign.ready;
- const queueFence=fenceHubQueue(prisma,async(tx,user,sessionId)=>{
+ const queueFence=fenceHubQueue(prisma,async(tx,user,sessionId,input)=>{
   await lock(tx,user.tenantId,{includeOfficial:true});
   const session=await tx.session.findFirst({where:{id:sessionId,tenantId:user.tenantId,studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId,accountId:user.accountId,agentId,channel:'knowledge',deletedAt:null}});
   if(!session)invalid();
-  if(isHubConversation(session.contextKey)){await authorize(user,tx);await assertNoLegacyMaterialQuestion(tx,user,sessionId);}
+  if(isHubConversation(session.contextKey)){await authorize(user,tx);await assertNoLegacyMaterialQuestion(tx,user,sessionId);await assertNoResearchDataQuestion(tx,user,sessionId);await assertMediaQuestionReadableInTx(tx,user,sessionId,input.text);}
   else if(knowledge)await authorizeKnowledgeEnqueue({tx,user,sessionId,agentId,load,knowledge});
   else invalid();
  },async(tx,user,result,input)=>{

@@ -58,7 +58,10 @@ const server = createServer(async (request, response) => {
 
     if (apiProxy?.(request, response)) return;
 
-    let filePath = resolve(distRoot, `.${pathname}`);
+    // Preserve links issued before invitations moved to URL fragments.
+    const legacyQuestionnaire = /^\/h5\/questionnaire\/[A-Za-z0-9_-]{32,160}$/.test(pathname);
+    const questionnaire = legacyQuestionnaire || /^\/pages\/h5-questionnaire\/(?:index\.html)?$/.test(pathname);
+    let filePath = resolve(distRoot, legacyQuestionnaire ? 'pages/h5-questionnaire/index.html' : `.${pathname}`);
     if (filePath !== distRoot && !filePath.startsWith(`${distRoot}${sep}`)) {
       response.writeHead(403).end('Forbidden');
       return;
@@ -69,6 +72,7 @@ const server = createServer(async (request, response) => {
     const cacheControl = await p002AssetCacheControl(pathname, filePath, fileStat);
     response.writeHead(200, {
       'Content-Type': contentTypes[extname(filePath)] ?? 'application/octet-stream',
+      ...(questionnaire ? {'Cache-Control':'no-store', 'Referrer-Policy':'no-referrer', 'X-Frame-Options':'DENY'} : {}),
       ...(cacheControl ? { 'Cache-Control': cacheControl } : {}),
     });
     createReadStream(filePath).pipe(response);

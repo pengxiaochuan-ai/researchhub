@@ -1,5 +1,5 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {createH5QuestionnaireController} from './h5-controller.mjs';
-const require=createRequire(new URL('../../../app/server/package.json',import.meta.url));const token='t'.repeat(43),session='s'.repeat(43),origin='https://research.example.test';
+import test from 'node:test';import assert from 'node:assert/strict';import {coreDependencyRequire} from '../research-runtime/dependencies.mjs';import {createH5QuestionnaireController} from './h5-controller.mjs';
+const require=coreDependencyRequire();const token='t'.repeat(43),session='s'.repeat(43),origin='https://research.example.test';
 function response(){const headers={};return {headers,setHeader(k,v){headers[k]=v;},cookie(name,value,opts){this.set={name,value,opts};}};}
 const req=(cookie='')=>({headers:{origin,'content-type':'application/json',cookie}});
 test('every post-exchange public read and write forwards the expected assignment',async()=>{

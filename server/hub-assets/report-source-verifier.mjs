@@ -1,3 +1,4 @@
+import {originalRevisionTime} from '../research-capture/revision-time.mjs';
 import {createT15FormalProjectionReader} from '../research-analysis/t15-formal-projection.mjs';
 import {validateT15Plan,assertT15SyntheticUsePolicy} from '../research-analysis/t15-analysis-core.mjs';
 import {deriveT17Presentation} from '../research-analysis/t17-report-presentation.mjs';
@@ -61,7 +62,7 @@ export function createHubReportSourceVerifier({load,syntheticStudyIds=[]}){
     const raw=one(b.revisions,r=>r.id===response.currentRevisionId&&r.responseId===response.id&&r.assignmentId===assignment.id);
     const review=b.responseReviews.filter(r=>r.responseId===response.id&&r.revisionId===raw.id&&['review_approved','review_returned'].includes(r.action)).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).at(-1);
     if(response.status!=='submitted'||response.lockedRevisionId!==raw.id||review?.action!=='review_approved'||raw.subjectId!==subjectId||raw.enrollmentId!==enrollment.id||raw.subjectVisitId!==visit.id||raw.formVersionId!==formId||raw.protocolVersionId!==protocol.id||raw.policyVersionId!==policy.id||raw.policyHash!==policy.contentHash)fail();
-    const revision=verifyRevision({...raw,createdAt:new Date(raw.createdAt),sourceSubmittedAt:raw.sourceSubmittedAt===null?null:new Date(raw.sourceSubmittedAt)});
+    const revision=verifyRevision(originalRevisionTime({...raw,createdAt:new Date(raw.createdAt),sourceSubmittedAt:raw.sourceSubmittedAt===null?null:new Date(raw.sourceSubmittedAt)},verifyRevision));
     const current={assignment:{...assignment,formVersion:form},response:{...response,ref:revision.ref,locked:true,review:review.action}};
     currentByAssignment.set(assignment.id,current);revisionByAssignment.set(assignment.id,revision);selected.sources.push(revision.ref);
    }

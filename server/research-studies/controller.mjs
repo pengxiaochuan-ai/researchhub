@@ -1,3 +1,4 @@
+import {revisionReader} from '../research-capture/revision-time.mjs';
 import {assertSessionOrigin} from '../auth/session.mjs';
 import {createResearchStudiesService} from './commands.mjs';
 import {createProtocolConfigurationService} from '../research-execution/protocols.mjs';
@@ -75,12 +76,12 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
   authorize:load('study-operations/study-task-authority','assertStudyTaskAuthority'),
   execute:operations.executeHubTaskCommandInTransaction.bind(operations),
   listVisits:load('study-operations/formal-response-visits','listFormalVisitsInTransaction'),
-  source:createFormalTaskSource({readVisit:load('study-operations/formal-response-visits','readFormalVisitInTransaction'),readResponse:load('study-operations/formal-response-query','readFormalResponseInTransaction'),readRevision:load('study-operations/formal-response-history','readFormalResponseRevisionInTransaction'),lockCaptureBinding:load('study-operations/protocol-migration-lock','lockCaptureBinding')}),
+  source:createFormalTaskSource({readVisit:load('study-operations/formal-response-visits','readFormalVisitInTransaction'),readResponse:load('study-operations/formal-response-query','readFormalResponseInTransaction'),readRevision:revisionReader(load,'readFormalResponseRevisionInTransaction'),lockCaptureBinding:load('study-operations/protocol-migration-lock','lockCaptureBinding')}),
  }});
  const imports=createCaptureImportService({studies:service,core:{
   authorize:authorizeFormalResponse,
   lockScope:load('study-operations/protocol-migration-lock','lockCaptureScope'),lockBinding:load('study-operations/protocol-migration-lock','lockCaptureBinding'),
-  readVisit:load('study-operations/formal-response-visits','readFormalVisitInTransaction'),readResponse:load('study-operations/formal-response-query','readFormalResponseInTransaction'),readRevision:load('study-operations/formal-response-history','readFormalResponseRevisionInTransaction'),
+  readVisit:load('study-operations/formal-response-visits','readFormalVisitInTransaction'),readResponse:load('study-operations/formal-response-query','readFormalResponseInTransaction'),readRevision:revisionReader(load,'readFormalResponseRevisionInTransaction'),
   assign:load('study-operations/formal-response-assignment','assignVisitFormInTransaction'),write:formLoad('study-operations/formal-response-commands','writeAnswersInTransaction'),assertMode:load('study-operations/formal-outreach-policy','assertCaptureMode'),
   normalizeSchema:forms.policy.normalizeFormSchema,normalizeAnswers:forms.policy.normalizeAndValidateAnswers,score:forms.policy.scorePublishedFormResponse,
  }});
@@ -100,8 +101,8 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
   receipt:load('study-operations/formal-response-query','readFormalResponseReceiptInTransaction'),
   write:formLoad('study-operations/formal-response-commands','writeAnswersInTransaction'),
   review:load('study-operations/formal-response-review','reviewFormalResponseInTransaction'),
-  listRevisions:load('study-operations/formal-response-history','listFormalResponseRevisionsInTransaction'),
-  readRevision:load('study-operations/formal-response-history','readFormalResponseRevisionInTransaction'),
+  listRevisions:revisionReader(load,'listFormalResponseRevisionsInTransaction'),
+  readRevision:revisionReader(load,'readFormalResponseRevisionInTransaction'),
  }});
  const visitWorkflow=createVisitWorkflowService({studies:service,core:{
   readVisit:async(tx,user,s,visitId)=>presentVisit(tx,s,presentOutreachVisit(tx,s,await projectVisit(tx,user,s,await load('study-operations/formal-response-visits','readFormalVisitInTransaction')(tx,user,s,visitId)))),

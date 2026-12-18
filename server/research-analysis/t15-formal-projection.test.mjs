@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
 import {createT15FormalProjectionReader,assertT15ProjectionCurrent} from './t15-formal-projection.mjs';
-const require=createRequire(new URL('../../../app/server/package.json',import.meta.url));
-require('ts-node').register({project:new URL('../../../app/server/tsconfig.json',import.meta.url).pathname,transpileOnly:true});
-const {canonicalManifestHash}=require('./src/research-methods/data-quality-release-policy.ts');
-const {normalizeFormSchema}=require('./src/study-operations/study-forms-policy.ts');
+import {runtimeDependencies} from '../research-runtime/dependencies.mjs';
+const {load}=runtimeDependencies();
+const canonicalManifestHash=load('research-methods/data-quality-release-policy','canonicalManifestHash');
+const normalizeFormSchema=load('study-operations/study-forms-policy','normalizeFormSchema');
 function setup(){
  const calls=[],scope={tenantId:'tenant',studyGroupId:'group',researchProjectId:'project'},user={tenantId:'tenant',accountId:'actor'};
  const ref={responseId:'response',assignmentId:'assignment',revisionNo:1,contentHash:'a'.repeat(64)};

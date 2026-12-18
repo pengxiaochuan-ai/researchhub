@@ -1,9 +1,14 @@
+import {revisionReader} from '../research-capture/revision-time.mjs';
 import {researchError,only} from '../research-studies/contract.mjs';
 import {createT15FormalProjectionReader} from './t15-formal-projection.mjs';
 const fail=code=>{throw researchError(409,code,'分析计划、来源或使用条件已变化，请重新核对。');};
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(x);
-export function assertT15SyntheticUsePolicy(sections){
- if(['ethics','screening','researchConsent','dataUse','withdrawal'].some(k=>!['configured','not_applicable'].includes(sections?.[k]?.status))||sections?.blinding?.status!=='not_applicable'||sections.dataUse.status==='configured'&&sections.dataUse.rules?.scope!=='synthetic-research-only')fail('ANALYSIS_USE_POLICY_UNAVAILABLE');
+// Earlier approved policies used the human-readable scope. Match the entire field,
+// never a study name, subject code, partial phrase or a client-provided label.
+const syntheticScopes=new Set(['synthetic-research-only','本次合成研究及其固定报告授权测试']);
+export function assertT15SyntheticUsePolicy(sections,{requireExplicitScope=false}={}){
+ if(requireExplicitScope&&sections?.dataUse?.status!=='configured')fail('ANALYSIS_USE_POLICY_UNAVAILABLE');
+ if(['ethics','screening','researchConsent','dataUse','withdrawal'].some(k=>!['configured','not_applicable'].includes(sections?.[k]?.status))||sections?.blinding?.status!=='not_applicable'||sections.dataUse.status==='configured'&&!syntheticScopes.has(sections.dataUse.rules?.scope))fail('ANALYSIS_USE_POLICY_UNAVAILABLE');
 }
 export function validateT15Plan(value){
  only(value,['schemaVersion','dataClassification','purposeKey','method','statisticalUnit','protocolVersionId','visitCode','subjectIds','variables','sapVersion','variableMapVersion','reason']);
@@ -12,14 +17,14 @@ export function validateT15Plan(value){
  return JSON.parse(JSON.stringify(value));
 }
 /** Actual existing TS core functions, never caller-supplied response values or a mock permission default. */
-export function createT15AnalysisCore({load,syntheticStudyIds}){
- if(typeof load!=='function'||!Array.isArray(syntheticStudyIds)||!syntheticStudyIds.length||syntheticStudyIds.some(x=>!id(x)))throw Error('T15_SYNTHETIC_SCOPE_REQUIRED');
+export function createT15AnalysisCore({load,syntheticStudyIds,requireApprovedSyntheticScope=false}){
+ if(typeof load!=='function'||(requireApprovedSyntheticScope===true?syntheticStudyIds!==undefined:!Array.isArray(syntheticStudyIds)||!syntheticStudyIds.length||syntheticStudyIds.some(x=>!id(x))))throw Error('T15_SYNTHETIC_SCOPE_REQUIRED');
  const get=(file,name)=>load('study-operations/'+file,name),lockAuthorization=load('common/worker-publication','lockAuthorizationMutation');
  const auth=get('formal-response-authority','authorizeFormalResponse'),lockScope=get('protocol-migration-lock','lockCaptureScope'),lockBinding=get('protocol-migration-lock','lockCaptureBinding'),capture=get('participation-capture','assertParticipationCapture');
- const readResponse=get('formal-response-query','readFormalResponseInTransaction'),readRevision=get('formal-response-history','readFormalResponseRevisionInTransaction'),readVisit=get('formal-response-visits','readFormalVisitInTransaction'),normalizeSchema=get('study-forms-policy','normalizeFormSchema');
+ const readResponse=get('formal-response-query','readFormalResponseInTransaction'),readRevision=revisionReader(load,'readFormalResponseRevisionInTransaction'),readVisit=get('formal-response-visits','readFormalVisitInTransaction'),normalizeSchema=get('study-forms-policy','normalizeFormSchema');
  const canonicalManifestHash=load('research-methods/data-quality-release-policy','canonicalManifestHash'),createGateEvaluation=load('research-methods/data-quality-release-policy','createGateEvaluation'),releaseGate=load('research-methods/data-quality-release-policy','releaseGate'),assertQualityReleased=load('research-methods/data-quality-release-policy','assertQualityReleased');
  async function authorize(tx,user,s,studyId,admin=false){
-  if(!syntheticStudyIds.includes(studyId))fail('ANALYSIS_SYNTHETIC_SCOPE_REQUIRED');
+  if(syntheticStudyIds&&!syntheticStudyIds.includes(studyId))fail('ANALYSIS_SYNTHETIC_SCOPE_REQUIRED');
   await lockAuthorization(tx,s.tenantId);const current=await auth(tx,user,s.studyGroupId,s.researchProjectId,'read');
   if(current.role==='tenant_admin'&&current.isTenantAdmin)return current;
   if(admin)throw researchError(403,'ANALYSIS_ADMIN_REQUIRED','当前合成计划须由租户管理员提交和复核。');
@@ -28,6 +33,7 @@ export function createT15AnalysisCore({load,syntheticStudyIds}){
  }
  async function lockPlanSources(tx,user,s,studyId,definition){
   await authorize(tx,user,s,studyId);await lockScope(tx,s,[definition.protocolVersionId]);
+  if(requireApprovedSyntheticScope)await approvedPolicy(tx,s,definition);
   const ids=[...definition.subjectIds].sort();const subjects=await tx.$queryRaw`SELECT id FROM public.subject WHERE "tenantId"=${s.tenantId} AND "studyGroupId"=${s.studyGroupId} AND "researchProjectId"=${s.researchProjectId} AND id=ANY(${ids}::text[]) AND "deletedAt" IS NULL AND "acceptanceFixture"=false ORDER BY id FOR UPDATE`;
   if(subjects.length!==ids.length)fail('ANALYSIS_SUBJECT_UNAVAILABLE');
   const observations=[];
@@ -38,12 +44,20 @@ export function createT15AnalysisCore({load,syntheticStudyIds}){
    observations.push({subjectId,enrollmentId:e.id,visitId:visits[0].id,sources:[]});
   }return observations;
  }
- async function usage(tx,user,s,studyId,definition){
-  await authorize(tx,user,s,studyId);
+ async function approvedPolicy(tx,s,definition){
   const protocol=await tx.studyProtocolVersion.findFirst({where:{...s,id:definition.protocolVersionId,acceptanceFixture:false,status:{in:['executing','superseded']}}});
   const policy=protocol?.approvedPolicyVersionId?await tx.studyExecutionPolicyVersion.findFirst({where:{...s,id:protocol.approvedPolicyVersionId,protocolVersionId:protocol.id,status:'approved'}}):null;
   if(!policy||policy.contentHash!==protocol.approvedPolicyHash)fail('ANALYSIS_USE_POLICY_UNAVAILABLE');
-  assertT15SyntheticUsePolicy(policy.sections);
+  assertT15SyntheticUsePolicy(policy.sections,{requireExplicitScope:requireApprovedSyntheticScope});
+  if(requireApprovedSyntheticScope){
+   const hash=get('execution-policy-gate','policyContentHash'),issues=get('execution-policy-gate','executionPolicyIssues');
+   if(hash(policy.sections)!==policy.contentHash||issues({...policy,reviewedAt:policy.reviewedAt?.toISOString()??null}).length)fail('ANALYSIS_USE_POLICY_UNAVAILABLE');
+  }
+  return {protocol,policy};
+ }
+ async function usage(tx,user,s,studyId,definition){
+  await authorize(tx,user,s,studyId);
+  const {protocol,policy}=await approvedPolicy(tx,s,definition);
   const events=await tx.$queryRaw`SELECT id,"subjectId","enrollmentId",sequence,kind,decision,"policyVersionId","effectiveAt" FROM public.study_participation_event WHERE "tenantId"=${s.tenantId} AND "studyGroupId"=${s.studyGroupId} AND "researchProjectId"=${s.researchProjectId} AND "protocolVersionId"=${protocol.id} AND "subjectId"=ANY(${definition.subjectIds}::text[]) ORDER BY "subjectId",sequence`;
   return {decision:'allowed',executionPolicyVersionId:policy.id,consentViewHash:canonicalManifestHash({policyHash:policy.contentHash,events:events.map(e=>({...e,effectiveAt:new Date(e.effectiveAt).toISOString()})),purposeKey:definition.purposeKey}),blindingViewHash:canonicalManifestHash({policyHash:policy.contentHash,blinding:policy.sections.blinding})};
  }

@@ -9,15 +9,15 @@ import {bindingColumn} from '../server/ai-agent/research-data-tabular.mjs';
 const code=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(x);
 const fail=(key,status=409)=>{throw Object.assign(Error(key),{code:key,status});};
 export const profileRecordHash=value=>materialDigest(value==null?null:JSON.parse(JSON.stringify(value)));
-export function createNativeSubjectProfileAdapter({load,root,executionLogs}){
+export function createNativeSubjectProfileAdapter({load,root,executionLogs,coreRoot=root+'app/server/'}){
  const inspect=load('ingest/subject-profile-import','inspectSubjectProfileWorkbook');
  const parse=load('ingest/subject-profile-import','importSubjectProfileWorkbook');
  const streamRows=load('ingest/xlsx-stream-reader','readXlsxRowsStreaming');
  const classify=load('ingest/tabular-skill-classifier','classifyTabularSkill');
- const XLSX=createRequire(root+'app/server/package.json')('xlsx');
+ const XLSX=createRequire(coreRoot+'package.json')('xlsx');
  if(typeof inspect!=='function')throw Error('PROFILE_NATIVE_INSPECTION_REQUIRED');
  const files=['subject-profile-import.ts','xlsx-stream-reader.ts','tabular-skill-classifier.ts'];
- const revisionNow=()=>materialDigest({adapterVersion:4,sources:files.map(p=>createHash('sha256').update(readFileSync(root+'app/server/src/ingest/'+p)).digest('hex'))});
+ const revisionNow=()=>materialDigest({adapterVersion:4,sources:files.map(p=>createHash('sha256').update(readFileSync(coreRoot+'src/ingest/'+p)).digest('hex'))});
  const revision=revisionNow();
  const current=()=>{if(revisionNow()!==revision)fail('PROFILE_IMPORT_PARSER_CHANGED');};
  async function analyze(buffer,{sheetName,recordBindings=[],targetStudyId}={}){
