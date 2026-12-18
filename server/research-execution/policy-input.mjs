@@ -21,3 +21,14 @@ export function canManageRelease({account,projectMember,groupMember}){
  const role=groupMember?.role;
  return account?.role==='researcher'&&account.isTenantAdmin===false&&projectMember?.status==='active'&&projectMember.roleKey==='project_manager'&&groupMember?.status==='active'&&role?.status==='active'&&role.tenantId===account.tenantId&&Array.isArray(role.menuPermissions)&&role.menuPermissions.includes('workbench')&&Array.isArray(role.buttonPermissions)&&role.buttonPermissions.includes('study.configure');
 }
+
+// Recheck legacy policies when an existing study changes protocol versions.
+// Keep the original receiver for all native execution and transaction methods.
+export function migrationPolicyOperations(operations){
+ return new Proxy(operations,{get(target,key){
+  const method=Reflect.get(target,key);
+  if(typeof method!=='function')return method;
+  if(key!=='previewExecutionPolicy')return method.bind(target);
+  return (policy,...args)=>unsupportedScreening(policy)?['screening_method_unsupported']:method.call(target,policy,...args);
+ }});
+}

@@ -31,3 +31,14 @@ test('screening requires a supported selection without rewriting a legacy policy
  assert.throws(()=>draft('由研究人员判断'));
  assert.throws(()=>draft('auto'));
 });
+
+test('migration policy preview rejects unsupported legacy screening and keeps the native transaction receiver',async()=>{
+ const {migrationPolicyOperations}=await import('./policy-input.mjs');
+ const core={previewExecutionPolicy(){assert.equal(this,core);return ['original'];},activateProtocolInTransaction(){assert.equal(this,core);return 'original';}};
+ const policy=decisionMethod=>({sections:{screening:{status:'configured',rules:{decisionMethod}}}});
+ const secured=migrationPolicyOperations(core);
+ assert.deepEqual(secured.previewExecutionPolicy(policy('其它')),['screening_method_unsupported']);
+ assert.deepEqual(secured.previewExecutionPolicy(policy('manual')),['original']);
+ assert.equal(secured.activateProtocolInTransaction(),'original');
+ assert.equal(migrationPolicyOperations({}).previewExecutionPolicy,undefined);
+});

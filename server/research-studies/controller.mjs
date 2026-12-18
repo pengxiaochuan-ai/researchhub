@@ -1,3 +1,4 @@
+import {migrationPolicyOperations} from '../research-execution/policy-input.mjs';
 import {revisionReader} from '../research-capture/revision-time.mjs';
 import {assertSessionOrigin} from '../auth/session.mjs';
 import {createResearchStudiesService} from './commands.mjs';
@@ -54,7 +55,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
  const policies=createPolicyDraftService({studies:service});
  const release=createProtocolReleaseService({studies:service,core:operations});
  const migrationCandidates=createMigrationCandidates({studies:service});
- const migration=createProtocolMigrationService({studies:service,core:operations});
+ const migration=createProtocolMigrationService({studies:service,core:migrationPolicyOperations(operations)});
  const subjectGroups=new(load('subject-groups/subject-groups.service','SubjectGroupsService'))(prisma);
  const subjectsCore=new(load('subjects/subjects.service','SubjectsService'))(prisma,subjectGroups);
  const subjects=createSubjectsService({studies:service,core:subjectsCore,limitedImportRead,limitedMediaRead});

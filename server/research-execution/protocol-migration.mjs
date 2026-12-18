@@ -1,4 +1,3 @@
-import {unsupportedScreening} from './policy-input.mjs';
 import {requestHash} from '../research-studies/contract.mjs';
 
 const policyKeys=['ethics','screening','researchConsent','dataUse','withdrawal','safety','site','blinding','captureReview'];
@@ -47,7 +46,7 @@ async function fixedPolicy(tx,ctx,p,core){
  const row=(await tx.$queryRaw`SELECT id,status,sections,"contentHash","createdBy","reviewedBy","reviewedAt" FROM public.study_execution_policy_version WHERE id=${p.approvedPolicyVersionId} AND "tenantId"=${ctx.tenantId} AND "studyGroupId"=${ctx.studyGroupId} AND "researchProjectId"=${ctx.executionProjectId} AND "protocolVersionId"=${p.id}`)[0];
  if(!row||row.status!=='approved'||row.contentHash!==p.approvedPolicyHash||requestHash(row.sections)!==row.contentHash||!row.reviewedBy||!row.reviewedAt)return null;
  const policy={...row,reviewedAt:new Date(row.reviewedAt).toISOString()};
- if(unsupportedScreening(policy)||typeof core.previewExecutionPolicy!=='function'||core.previewExecutionPolicy(policy).length)return null;
+ if(typeof core.previewExecutionPolicy!=='function'||core.previewExecutionPolicy(policy).length)return null;
  return policy;
 }
 
