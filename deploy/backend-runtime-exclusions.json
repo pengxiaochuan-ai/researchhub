@@ -10,6 +10,7 @@
     "deploy/manual-rds/03-init-researchhub.sql",
     "deploy/manual-rds/07-set-passwords.sql",
     "deploy/retire-historical-chat-queue.sql",
+    "scripts/restore-material-basis.mjs",
     "scripts/restore-study-media.mjs",
     "scripts/ai-session-audio-schema.mjs",
     "scripts/ai-session-eeglab-schema.mjs",
