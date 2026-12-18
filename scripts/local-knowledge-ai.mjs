@@ -50,7 +50,8 @@ import {crfProviderMessages} from './synthetic-crf-methods-ai-contract.mjs';
 import {withFixtureTransaction} from '../server/database/transactions.mjs';
 import {runHubSourceSearch,assertCurrentAiSources,assertHubPublicationSources} from '../server/hub-sources/agent-retrieval.mjs';
 import {assertHubAgent} from '../server/hub-sources/visible-repository.mjs';
-import {HUB_CONTEXT_KEY,HUB_TOOL_KB_ID,isHubSession,assertHubToolResult,hubAnswerProvenance,projectHubMessages,hubCoreQuestion,bindHubSynthesisQuestion} from './hub-agent-contract.mjs';
+import {projectDesignFailures} from '../server/research-runtime/design-failure-feedback.mjs';
+import {HUB_CONTEXT_KEY,HUB_TOOL_KB_ID,isHubConversation,isHubSession,assertHubToolResult,hubAnswerProvenance,projectHubMessages,hubCoreQuestion,bindHubSynthesisQuestion} from './hub-agent-contract.mjs';
 import {createArticleAi} from './local-article-ai.mjs';
 import {parseArticleContext,assertCurrentArticleEvidence,loadArticleEvidence} from '../server/hub-sources/article-evidence.mjs';
 import {articleResponseMessages,articleResponseInputProof,parseArticleResponse,verifyArticleResponse,articleCoreText,restoreArticleCoreResult} from './article-response-policy.mjs';
@@ -575,7 +576,10 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
       result.messages=await privateAnalysis.project(user,session,result.messages);
       result.messages=await dataAnalysis.project(user,session,result.messages);
       result.messages=await videoAnalysis.project(user,session,result.messages);
-      return {...result,hubContext:{kind:'hub',sessionId:session.id}};
+      const jobs=isHubConversation(session.contextKey)
+        ?await projectDesignFailures({read:hubRead},user,session.id,result.jobs)
+        :result.jobs;
+      return {...result,jobs,hubContext:{kind:'hub',sessionId:session.id}};
     }
     result.messages=await Promise.all(result.messages.map(async message=>{
       if(message.role!=='assistant')return message;
