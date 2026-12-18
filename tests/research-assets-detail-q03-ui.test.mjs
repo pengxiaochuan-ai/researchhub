@@ -5,3 +5,8 @@ test('a restricted fixed asset directs the user to its same-page application, an
  const h=renderToStaticMarkup(React.createElement(View,props));assert(!h.includes('请返回资产中心申请'));assert(h.includes('本页'));assert(h.includes('申请使用'));
  const related=renderToStaticMarkup(React.createElement(View,{...props,initialTab:3}));assert.match(related,/class="form-block asset-detail-connections"[^>]*><p role="status">正在读取引用与复用记录/);
 });
+
+// The Hub panel imports platform identity even in a server-rendered detail.
+globalThis.location=new URL('https://example.test/pages/a02/');
+globalThis.window={location:globalThis.location};
+after(()=>{delete globalThis.window;delete globalThis.location;});

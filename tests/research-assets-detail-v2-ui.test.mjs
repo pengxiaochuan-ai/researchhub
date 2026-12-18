@@ -24,3 +24,8 @@ test('read-only compatibility preserves the fixed body and versions while operat
  const html=await render({asset:readOnly});assert(html.includes('合成方案正文'));assert(html.includes('合成作者'));assert(html.includes('当前推荐暂不可核对'));assert(!html.includes('正在读取推荐'));assert(html.includes('内容概览'));assert(html.includes('文件附件'));
  const history=await render({asset:readOnly,initialTab:1});assert(history.includes('比较版本'));assert(history.includes('查看固定版本'));assert(!history.includes('当前内容暂不可核对，请重新读取'));
 });
+
+// The Hub panel imports platform identity even in a server-rendered detail.
+globalThis.location=new URL('https://example.test/pages/a02/');
+globalThis.window={location:globalThis.location};
+after(()=>{delete globalThis.window;delete globalThis.location;});

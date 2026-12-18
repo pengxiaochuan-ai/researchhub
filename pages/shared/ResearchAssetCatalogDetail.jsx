@@ -5,7 +5,8 @@ import HubAssetWorkspace from './HubAssetWorkspace.jsx';
 import {hubAssetSubmissionState} from '../../src/hub-asset-presentation.js';
 import useAssetReuse from './useAssetReuse.jsx';
 import useAssetFiles from './useAssetFiles.jsx';
-import React,{useState,useRef} from 'react';
+import React,{useState,useRef,useMemo,useLayoutEffect} from 'react';
+import {createReportReads} from '../../src/report-asset-reads.js';
 import {Card,Button,Tabs,AIPanel} from './Components.jsx';
 import {RESEARCH_ASSET_LABELS} from '../../src/research-assets-session.js';
 import {makeCatalogAssetUrl} from '../../src/research-assets-catalog-session.js';
@@ -18,8 +19,11 @@ import {AssetDetailCitations,AssetDetailRecommendations} from './ResearchAssetDe
 import './research-assets-detail.css';
 const tabs=['内容概览','版本历史','引用与复用','相关研究','评论与讨论','文件附件','变更记录'];
 const date=x=>x&&!Number.isNaN(Date.parse(x))?new Date(x).toLocaleString('zh-CN',{hour12:false}):'未提供';
-export default function ResearchAssetCatalogDetail({asset,scope,returnTo,user,api,blocked=false,onSaved,onAccessLost,initialTab=0,canProceed}){
+export default function ResearchAssetCatalogDetail({asset,scope,returnTo,user,api:client,blocked=false,onSaved,onAccessLost,initialTab=0,canProceed}){
  const[tab,setTab]=useState(initialTab),kind=RESEARCH_ASSET_LABELS[asset.kind],href=number=>makeCatalogAssetUrl(scope,asset.id,number,returnTo,tab);
+ const reads=useMemo(()=>({active:true,wrap:createReportReads()}),[asset.id,asset.version,user?.tenantId,user?.accountId,user?.authVersion,scope.studyGroupId,scope.researchProjectId]);
+ useLayoutEffect(()=>{reads.active=true;return()=>{reads.active=false;};},[reads]);
+ const api=asset.reportQaEligible?reads.wrap(client,()=>reads.active&&(!canProceed||canProceed())):client;
  const operationsBlocked=blocked||asset.compatibilityReadOnly===true;
  const aiPending=useRef(()=>false),reusePending=useRef(()=>false),filePending=useRef(()=>false),commentPending=useRef(()=>false),usagePending=useRef(()=>false),[more,setMore]=useState(null),[usageTick,setUsageTick]=useState(0);
  const tags=useAssetTags({asset,user,scope,api,blocked:operationsBlocked,onSaved,onAccessLost,canProceed,canOpen:()=>!aiPending.current()&&!usagePending.current()&&!commentPending.current()&&!filePending.current()&&!reusePending.current()});
