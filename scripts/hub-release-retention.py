@@ -250,6 +250,8 @@ def retain_locked(ops, store, candidate, phase, required=0, now=None):
                 except subprocess.CalledProcessError:
                     continue
                 tags = image['RepoTags'] or []
+                if (phase=='audit' and image['Id']==expected and tags==[ref] and 0 <= now-created_timestamp(image)<AGE):
+                    result.setdefault('recentIdleTags',[]).append(ref)
                 if (image['Id'] != expected or ref not in tags or now - created_timestamp(image) < AGE
                         or any(alias.rsplit(':', 1)[0] not in REPOSITORIES.values()
                                or not TAG.fullmatch(alias.rsplit(':', 1)[-1]) for alias in tags)):
