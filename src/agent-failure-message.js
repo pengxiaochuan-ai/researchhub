@@ -1,4 +1,19 @@
+const designFields={
+ summary:'设计摘要',fit:'适用条件',bias:'偏倚分析',controls:'控制方法',limits:'研究局限',
+ methodIds:'方法学依据',examples:'资料例证',missing:'待补充信息',options:'设计建议'
+};
+function designFailureMessage({field,optionNumber,reason,actualTokens}){
+ const label=typeof field==='string'&&Object.hasOwn(designFields,field)?designFields[field]:'研究设计';
+ const section=Number.isInteger(optionNumber)&&optionNumber>=1&&optionNumber<=5?`第 ${optionNumber} 项建议的${label}`:label;
+ const usage=Number.isSafeInteger(actualTokens)&&actualTokens>=0?`本次已用 ${actualTokens.toLocaleString('zh-CN')} Token`:'本次用量尚未核实';
+ const feedback=reason==='quantity'
+  ?`${section}中的数量无法核实，研究设计未交付。问题已保留。可写明分组和比较指标，只问方法与局限。`
+  :`${section}未通过核对，未交付研究设计。问题已保留。请明确研究对象与设计要求后再提问。`;
+ return `${feedback}${usage}。不会自动重试，再次发送将另计用量。`;
+}
+
 export function agentFailureMessage(job){
+ if(job?.status==='failed'&&job.errorCode==='KNOWLEDGE_CHAT_FAILED'&&job.designFailure)return designFailureMessage(job.designFailure);
  if(job?.errorCode==='KNOWLEDGE_CHAT_FAILED'&&job.errorMessage==='HUB_AGENT_NO_EVIDENCE')return '当前领域没有可用依据。请保留必要条件，改用明确的主题词提问。查找公开资料可开启智能搜索，请勿输入私人资料。';
  if(job?.errorCode==='KNOWLEDGE_CHAT_FAILED'){
   if(job.errorMessage==='HUB_ANSWER_NOT_DELIVERABLE:NUMERIC_BOUNDARY')return '回答含无法与依据核对的数值，未予展示。可改问定性结论和研究局限。模型已调用，不会自动重试。';

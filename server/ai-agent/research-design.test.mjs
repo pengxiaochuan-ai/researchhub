@@ -120,3 +120,29 @@ test('anaphoric references to the requested groups never license additional coun
  assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[]),/INVALID:quantity:/);
  for(const fit of ['另设两组进行比较','分为两组进行比较','两组均纳入三十例','两组之间相差六分','两组基线均值为五']){v.options[0].fit=fit;assert.throws(accept,/INVALID:quantity:/);}
 });
+
+test('explicit comparison counts bind only to the specified endpoint and its group references',()=>{
+ for(const [question,fit] of [
+  ['比较两组特征研究设计','需明确两组的界定，确保两组同源，统一分组、统一分析流程。'],
+  ['比较两组多模态特征的研究设计','两组定义应事先明确，两组抽样框须可比。'],
+  ['如何对比 2 组的多模态特征？','比较两组多模态特征时，核对两组是否来自同一总体。'],
+  ['研究对象已分为两组，比较多模态特征','两组的定义和共同来源应先明确。'],
+  ['两组比较基线指标','两组间可能存在选择偏倚。'],
+  ['比较三组临床指标','三组临床指标均需使用统一分层标准。'],
+  ['比较两组特征','评估同一组的选择偏倚，说明两组如何定义。'],
+  ['拟比较两组特征','需核对两组的来源、两组在同期的测量方式及两组间的可比性。']
+ ]){
+  const v=output();v.options[0].fit=fit;
+  assert(acceptDesignOutput(JSON.stringify(v),[],question).text.includes(fit),fit);
+ }
+});
+test('a requested comparison cannot authorize new groups, numbers, outcomes or a different comparison',()=>{
+ const q='如何设计比较两组多模态特征的观察研究？';
+ for(const [question,fit] of [
+  ...['不需要比较两组多模态特征','禁止对比两组多模态特征','并非比较两组多模态特征','如果比较两组多模态特征','是否比较两组多模态特征','比较两组多模态特征还是三组多模态特征','比较十二组多模态特征'].map(x=>[x,'描述两组多模态特征']),
+  ...['设置两组多模态特征','推荐将患者随机分为两组多模态特征','另设 2 组多模态特征','两组定义明确，各三十 例','两 组均二十 名','两组之间差为三','效应值为三','两组各招募50人','两组的临床指标','统一分组后总分为八','两组同源，随访三个月','三组定义相同','两组同源，每组 twenty participants','引入两组多模态特征','两组各有一百例','两组比例为二比一','按两组多模态特征再分成两组','将受试者分为两组进行观察'].map(x=>[q,x])
+ ]){
+  const v=output();v.options[0].fit=fit;
+  assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[],question),/INVALID:quantity:options.0.fit:/,question+' / '+fit);
+ }
+});

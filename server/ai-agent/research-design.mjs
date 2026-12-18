@@ -45,21 +45,47 @@ function boundOptionText(value,methodIds){
  const tail=/[；;]\s*(?:参考|参见)\s*(M[1-6](?:\s*[、,，]\s*M[1-6])*)[。.]?\s*$/.exec(value);
  return tail&&tail[1].split(/\s*[、,，]\s*/).every(id=>methodIds.includes(id))?value.slice(0,tail.index):value;
 }
-// Only a repeated comparison constraint is user-supplied. Preserve the endpoint
-// in the quantity scan so no adjacent result, count or score is exempted.
-const comparison=/(?<!不|未|勿|禁止|避免|无需|不必|不要)(?:比较|对比)两组的?([\p{Script=Han}]{0,10}?(?:特征|指标|结局|差异|表现|变化))/gu;
-// Later fields may elide the comparison verb. Require the same endpoint
-// and keep adjacent digits and additional allocation statements visible.
-const repeatedGroups=/(?<![零〇一二三四五六七八九十百千万亿两\p{N}]|另设|新增|增加|加设|追加|再设|另分|增设)两组的?([\p{Script=Han}]{0,10}?(?:特征|指标|结局|差异|表现|变化))/gu;
-function qualitative(value,path,reject,endpoints){
+// Only use the bound question. Keep the exact proposal for rendering and hashing.
+// An ambiguous or negated comparison never supplies permission to repeat a count.
+const groupCount=/(?<![零〇一二三四五六七八九十百千万亿两\p{N}.])([两二三四五六七八九2-9])组/gu;
+const groupKey=n=>Number(n)||'零一二三四五六七八九'.indexOf(n.replace('两','二'));
+const endpoint=/^的?([\p{Script=Han}]{0,10}?(?:特征|指标|结局|差异|表现|变化))/u;
+// Close spaces in “二十 名” and “2 组”, but preserve English word boundaries.
+const compact=s=>s.normalize('NFKC').replace(/[\u200b-\u200d]/gu,'')
+ .replace(/(?<=[\p{Script=Han}\p{N}])\s+(?=[\p{Script=Han}\p{N}])/gu,'');
+function comparisonScope(question){
+ if(typeof question!=='string')return;
+ const text=compact(question),matches=[...text.matchAll(groupCount)];
+ if(matches.length!==1)return;
+ const [m]=matches,before=text.slice(0,m.index),after=text.slice(m.index+m[0].length);
+ const direct=/(?:比较|对比)$/u.test(before);
+ const supplied=/(?:已分为|分为|设有|已有|指定|包括|共)$/u.test(before)||!before;
+ if(!direct&&!supplied)return;
+ if(/(?:不|未|勿|禁止|避免|无需|并非|取消|排除|否定|拒绝|是否|假如|如果|假设)[^，。？！；]{0,10}$/u.test(before))return;
+ const target=endpoint.exec(direct?after:after.match(/^(?:间)?[，,、：:]?(?:比较|对比)(.+)$/u)?.[1]??'')?.[1];
+ if(target)return {count:groupKey(m[1]),target};
+}
+// A reference in later fields may omit the endpoint, but may not assign new
+// arms. Match the head of the reference only, leaving every other number intact.
+const assignment=/(?:设|设置|设立|增设|新建|新增|增加|另建|引入|多设|选用|增添|另选|另加|再加|再分|分作|分开为|添加|追加|另分|划为|分为|分成|划分|分配|随机分|分至|分到|拆成|扩为|改为|组成|建立|选取|招募|纳入|选定|构建|构成|安排|分出)(?:为|成|至|到|新的|另外的|至少|共)?$/u;
+const reference=/^(?:的)?(?:界定|定义|划分|差异|确定|如何|同源|抽样|纳入|选取|选择|入组|构成|可比|基线|测量|观察|暴露|人群|来源|对象|受试者|患者|条件|匹配|标准|招募|特性|样本|随访|共同|设定|有共同|具有|来自|之间|间|均|都|在|是否|采用|使用|比较|分别|同时|进行|应|需|须|能否|可否|依据|满足|保持|存在|接受|按|分组|[，、。；：！？]|$)/u;
+function scanText(value,scope){
+ let text=compact(value);
+ if(scope)text=text.replace(groupCount,(phrase,n,index)=>{
+  if(groupKey(n)!==scope.count||assignment.test(text.slice(0,index)))return phrase;
+  const after=text.slice(index+phrase.length);
+  if(after.startsWith(scope.target)||after.startsWith('的'+scope.target)||reference.test(after))return '各组';
+  return phrase;
+ });
+ return text.replace(/同一(?=人群|组|时间|时点|来源|标准|总体|时期|方法|批次)/gu,'相同')
+  .replace(/统一(?=分类|分配|分组|分层|分析|评分|方法|测量|采集|口径)/gu,'共同');
+}
+function qualitative(value,path,reject,scope){
  if(typeof value!=='string'||!value.trim()||value.length>700)reject('field',path);
  if(/[<>\[\]]|https?:|www\.|\b(?:M|S)\d+\b/i.test(value))reject('format',path);
- // These fixed idioms contain no quantity. Preserve the displayed text and
- // retain the guard on every remaining character, including any adjacent count.
- const groupReference=endpoints.size?value.replace(/(?<![零〇一二三四五六七八九十百千万亿两\p{N}]|另设|新增|增加|加设|追加|再设|另分|增设|分为|分成|设置|设立)两组(?=有共同|具有|来自|间|均|都|在|可比|的可比|差异|之间|是否|基线|采用|使用|比较|分组|来源|受试者|测量|招募|分别|同时|进行|应|需|须|能否|随访)/gu,'各组'):value;
- const quantityText=groupReference.replace(repeatedGroups,(phrase,endpoint)=>endpoints.has(endpoint)?phrase.replace('两组','组间'):phrase)
-  .replace(/同一人群/gu,'相同人群').replace(/统一分类/gu,'一致分类').replace(/统一分配/gu,'一致分配');
- if(classifyArticleNumbers(quantityText,{fragments:[]},{policy:'qualitative-v5'}).unverified)reject('quantity',path);
+ const quantityText=scanText(value,scope);
+ if(classifyArticleNumbers(quantityText,{fragments:[]},{policy:'qualitative-v5'}).unverified||
+    /(?:效应值|差值|差异|相差|差|比例|比值|组数)(?:约为|等于|为|是|达|约)?[零〇一二两三四五六七八九十百千万亿半]/u.test(quantityText))reject('quantity',path);
  if(/(?:本研究|该研究|此研究).{0,12}(?:低风险|高风险|低偏倚|高偏倚)|(?:偏倚风险|质量评分).{0,8}(?:为|是|属于).{0,3}(?:低|高|\d)/.test(value)
   ||/(?:证实|证明).{0,12}(?:有效|优效|疗效)|领域.{0,12}(?:最常见|最多|占比|首次|唯一)|(?:原文|原研究).{0,8}(?:未做|没有|未实施|未进行)/.test(value))reject('assertion',path);
  return value.trim();
@@ -94,21 +120,21 @@ export function acceptDesignOutput(raw,examples,question){
  const reject=(reason,path)=>{throw Object.assign(Error('HUB_DESIGN_OUTPUT_INVALID:'+reason+':'+path+':'+outputHash),{code:'HUB_DESIGN_OUTPUT_INVALID',status:409});};
  let v;try{if(typeof raw!=='string')reject('json','root');v=JSON.parse(raw);}catch{reject('json','root');}
  if(!v||Array.isArray(v)||Object.keys(v).some(k=>!['summary','options','examples','missing'].includes(k))||!Array.isArray(v.options)||!v.options.length||v.options.length>5||!Array.isArray(v.examples)||v.examples.length>examples.length||!Array.isArray(v.missing)||v.missing.length>8)reject('schema','root');
- const endpoints=new Set(typeof question==='string'?[...question.matchAll(comparison)].map(m=>m[1]):[]);
- const summary=qualitative(v.summary,'summary',reject,endpoints),seen=new Set(),methodIds=new Set();
+ const scope=comparisonScope(question);
+ const summary=qualitative(v.summary,'summary',reject,scope),seen=new Set(),methodIds=new Set();
  const options=v.options.map((o,i)=>{
   const path='options.'+i,d=Object.hasOwn(designFamilies,o?.designId)?designFamilies[o.designId]:null;
   if(!d||seen.has(o.designId)||Object.keys(o).some(k=>!['designId','fit','bias','controls','limits','methodIds'].includes(k)))reject('schema',path);
   if(!Array.isArray(o.methodIds)||!o.methodIds.length||new Set(o.methodIds).size!==o.methodIds.length||o.methodIds.some(id=>!designMethods.some(m=>m.id===id))||!d.methods.every(id=>o.methodIds.includes(id)))reject('method',path+'.methodIds');
   seen.add(o.designId);o.methodIds.forEach(id=>methodIds.add(id));
-  return{designId:o.designId,...Object.fromEntries(['fit','bias','controls','limits'].map(k=>[k,qualitative(boundOptionText(o[k],o.methodIds),path+'.'+k,reject,endpoints)])),methodIds:o.methodIds};
+  return{designId:o.designId,...Object.fromEntries(['fit','bias','controls','limits'].map(k=>[k,qualitative(boundOptionText(o[k],o.methodIds),path+'.'+k,reject,scope)])),methodIds:o.methodIds};
  });
  const used=new Set(),selected=v.examples.map((e,i)=>{
   const s=examples.find(s=>s.index===e?.index);
   if(!s||used.has(s.index)||Object.keys(e).some(k=>!['index','designId'].includes(k))||!(e.designId==='unknown'||s.cues.includes(e.designId)))reject('source','examples.'+i);
   used.add(s.index);return{index:s.index,designId:e.designId};
  });
- const missing=v.missing.map((s,i)=>qualitative(s,'missing.'+i,reject,endpoints)),methodology=designMethods.filter(m=>methodIds.has(m.id));
+ const missing=v.missing.map((s,i)=>qualitative(s,'missing.'+i,reject,scope)),methodology=designMethods.filter(m=>methodIds.has(m.id));
  const labels={...Object.fromEntries(Object.entries(designFamilies).map(([k,v])=>[k,v.label+'线索'])),systematic_review:'系统综述线索',narrative_review:'叙述综述线索',classical:'古籍研究线索',experience:'临床经验线索',unknown:'本次选段不足以确定具体设计'};
  const text='## 设计建议\n\n'+esc(summary)+'\n\n**分类口径**：临床原始研究区分随机／非随机干预及观察性设计；前瞻／回顾是时间属性，集群是分配单位，交叉／平行是结构，务实／可行性／非劣效是目的属性。系统综述与叙述综述、古籍与经验资料另列；机制是研究问题，不能仅凭标题推断实验类型。\n\n'+options.map(o=>'### '+designFamilies[o.designId].label+'\n\n**适用条件**：'+esc(o.fit)+'\n\n**偏倚与控制**：'+esc(o.bias)+' '+esc(o.controls)+'\n\n**取舍与限制**：'+esc(o.limits)+' '+o.methodIds.map(id=>'['+id+']').join(' ')).join('\n\n')+'\n\n## 当前资料例证\n\n'+(selected.length?selected.map(e=>{const s=examples.find(s=>s.index===e.index);return'**'+esc(s.title)+'** — '+labels[e.designId]+(s.protocol?'（研究方案，不能当作完成结果）':'')+' ['+e.index+']\n\n仅据本次'+(s.snippetField==='abstract'?'摘要':'获准选段')+'判断；分配隐藏、盲法及其他执行细节需回看原文。';}).join('\n\n'):(examples.length?'本次检索资料未被选作具体设计例证；可从下方来源回看原材料。':'未取得匹配的已审核临床例证；以上是一般方法条件，不代表相关疾病的疗效或领域设计分布。'))+(missing.length?'\n\n## 下一步需明确\n\n'+missing.map(s=>'- '+esc(s)).join('\n'):'')+'\n\n## 方法学依据\n\n'+methodology.map(m=>'['+m.id+'] ['+esc(m.title)+']('+m.url+') · '+esc(m.section)+' · '+esc(m.version)).join('\n\n')+'\n\n方法规范用于核对设计与报告，不能替代正式偏倚评价或证明临床疗效。';
  return{text,methodology,validation:{schema:DESIGN_POLICY,methodHash:designMethodHash,outputHash:digest(text),proposalHash:digest(v),selected,methodIds:[...methodIds]}};

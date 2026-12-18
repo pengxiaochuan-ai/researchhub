@@ -19,3 +19,30 @@ test('numeric blocking does not invite automatic retry or display the draft',asy
  const html=await render({status:'failed',errorCode:'KNOWLEDGE_CHAT_FAILED',errorMessage:'HUB_ANSWER_NOT_DELIVERABLE:NUMERIC_BOUNDARY'});
  assert.match(html,/无法与依据核对的数值/);assert(!html.includes('NUMERIC_BOUNDARY'));
 });
+const designJob={status:'failed',errorCode:'KNOWLEDGE_CHAT_FAILED',errorMessage:'HUB_DESIGN_OUTPUT_INVALID:quantity:options.2.fit:internal-secret'};
+test('blocked comparison identifies the affected suggestion and settled usage once, with no draft or automatic retry',async()=>{
+ const html=await render({...designJob,designFailure:{reason:'quantity',field:'fit',optionNumber:3,actualTokens:3545}});
+ assert.match(html,/第 3 项建议的适用条件.*数量无法核实/);
+ assert.match(html,/问题已保留.*分组.*比较指标/);
+ assert.match(html,/本次已用 3,545 Token.*不会自动重试.*另计用量/);
+ assert.equal((html.match(/role="status"/g)||[]).length,1);
+ assert.doesNotMatch(html,/internal-secret|HUB_DESIGN|options\.2|<button/);
+});
+test('design feedback never guesses usage or displays untrusted diagnostic fields',async()=>{
+ for(const actualTokens of [null,undefined,-1,1.5,'3545',Number.MAX_SAFE_INTEGER+1]){
+  const html=await render({...designJob,designFailure:{reason:'quantity',field:'internal-secret',optionNumber:9,actualTokens}});
+  assert.match(html,/本次用量尚未核实/);
+  assert.doesNotMatch(html,/internal-secret|第 9 项|\d Token/);
+ }
+ const zero=await render({...designJob,designFailure:{reason:'source',field:'examples',actualTokens:0}});
+ assert.match(zero,/资料例证.*未通过核对.*本次已用 0 Token/);
+ assert.doesNotMatch(zero,/数量无法核实/);
+});
+test('design feedback follows each matching failed job and does not parse older internal messages',async()=>{
+ const designFailure={reason:'quantity',field:'controls',optionNumber:1,actualTokens:123};
+ const html=await render({...designJob,designFailure},[user,{...user,id:'other'}]);
+ assert.equal((html.match(/123 Token/g)||[]).length,1);
+ assert.match(html,/第 1 项建议的控制方法/);
+ assert.doesNotMatch(await render({...designJob,designFailure,status:'completed'}),/123 Token/);
+ assert.doesNotMatch(await render(designJob),/internal-secret|数量无法核实|\d Token/);
+});
