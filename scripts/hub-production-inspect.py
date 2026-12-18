@@ -17,16 +17,15 @@ const config=readResearchRuntimeConfig(process.env),tenant='rh-kb-local-b0e2af9d
 try{
  if(config.identity.database!=='researchhub'||config.identity.tenantId!==tenant)throw Error('INSPECT_TARGET_REJECTED');
  const{load,require}=runtimeDependencies(config.core);prisma=new(load('prisma/prisma.service','PrismaService'))();await prisma.app.$connect();await prisma.elevated.$connect();const env=bindRuntimeTransactions({prisma,expected:config.identity});
- const a=await withDeploymentTransaction(env,'direct',tx=>tx.account.findUnique({where:{id:tenant.replace(/-tenant$/,'-admin')},select:{id:true,role:true,isTenantAdmin:true,authVersion:true}}),{readOnly:true});
- const user={tenantId:tenant,accountId:a.id,role:a.role,isTenantAdmin:a.isTenantAdmin,authVersion:a.authVersion,studyGroupId:tenant.replace(/-tenant$/,'-group'),researchProjectId:tenant.replace(/-tenant$/,'-project')};
- const storage=createRuntimeStorage({load,require,settings:storageSettings(process.env)});await storage.onModuleInit();const readPmcAsset=createPmcObjectReader(storage,tenant),result={status:'hub-production-inspected',databaseWrites:0,modelCalls:0,workersStarted:0};
- for(const kind of['source','runtime'])try{
-  let pack;
-  if(kind==='source')pack=(await withDeploymentTransaction(env,'app',async tx=>{await tx.$executeRawUnsafe("SELECT set_config('app.tenant_id',$1,true),set_config('app.account_id',$2,true),set_config('app.auth_version',$3,true),set_config('app.study_group_id',$4,true),set_config('app.research_project_id',$5,true)",tenant,user.accountId,String(user.authVersion),user.studyGroupId,user.researchProjectId);return loadArticleEvidence({db:tx,tenantId:tenant,hubKey:'lingshu-xinyu',principal:user,recordId:'pmc-PMC13691533',readPmcAsset})},{readOnly:true})).pack;
-  else pack=(await createRuntimeArticle({config,prisma,load,services:{storage,pool:{},provider:{},billing:{},tools:{},grounding:{}},status:async()=>({enabled:true,quota:{canStart:true}}),readPmcAsset}).context(user,'pmc-PMC13691533')).evidence;
-  result[kind]={status:'current',binding:pack.binding,fragments:pack.fragments.length};
- }catch(e){result[kind]={status:'failed',code:/^[A-Za-z][A-Za-z0-9_:.-]{0,100}$/.test(e.code||e.message||'')?(e.code||e.message):e.name||'ARTICLE_READ_FAILED'};}
- console.log(JSON.stringify(result));
+
+ const begin=Date.now(),result={status:'hub-production-inspected'};try{
+ const r=await fetch('https://mcp.exa.ai/mcp',{method:'POST',redirect:'error',headers:{Accept:'application/json, text/event-stream','content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'web_search_exa',arguments:{query:'STROBE Statement official website',numResults:3}}}),signal:AbortSignal.timeout(24000)});
+ result.http=r.status;
+ const raw=await r.text();result.length=raw.length;
+ let data=JSON.parse(raw.startsWith('{')?raw:raw.split('\n').find(t=>t.startsWith('data:')).slice(5));
+ const output=data.result?.content?.[0]?.text||'';result.error=data.error?.code||data.result?.isError||false;result.hasUrl=/www.strobe-statement.org/.test(raw);result.format=output.slice(0,94).replace(/[a-zA-Z0-9_-]{30,}/g,'...');
+ }catch(e){result.code=e.cause?.code||e.name}
+ result.time=Date.now()-begin;console.log(JSON.stringify(result));
 }catch(e){console.log(JSON.stringify({status:'stopped',code:'INSPECT_ARTICLE_FAILED'}));process.exitCode=1;}finally{await prisma?.app?.$disconnect();await prisma?.elevated?.$disconnect();}
 
 '''
@@ -39,17 +38,6 @@ def run(args, stdin=None):
         # Never echo stderr: database libraries may include connection details.
         raise ValueError('INSPECT_COMMAND_FAILED')
     return result.stdout.strip()
-
-
-def legacy_key_presence():
-    # Read only this already-authorized model field; do not source shell config.
-    try:
-        with open('/srv/aisci/ops/.env.prod', encoding='utf-8') as file:
-            matches = [line.partition('=')[2].strip().strip('"\'') for line in file
-                       if re.match(r'^(?:export\s+)?DEEPSEEK_API_KEY\s*=', line)]
-        return len(matches) == 1 and bool(matches[0])
-    except (IOError, OSError):
-        return False
 
 
 def main():
@@ -66,7 +54,7 @@ def main():
     after_ids = run(['docker', 'ps', '--format', '{{.ID}} {{.Image}}'])
     if [' '.join(line.split()[:2]) for line in before.splitlines()] != after_ids.splitlines():
         raise ValueError('INSPECT_CONTAINER_IDENTITY_CHANGED')
-    value['legacyDeepSeekKeyPresent'] = legacy_key_presence()
+
     value['containerIdentitiesUnchanged'] = True
     print(json.dumps(value, sort_keys=True))
 
