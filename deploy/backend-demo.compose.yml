@@ -47,9 +47,9 @@ services:
         - node
         - -e
         - >-
-          fetch('http://127.0.0.1:19612/api/auth/me',{headers:{Host:'hub.pengxc.com'}})
-          .then(r=>{if(r.status!==401)process.exit(1)})
-          .catch(()=>process.exit(1))
+          require('node:http').get({hostname:'127.0.0.1',port:19612,path:'/api/auth/me',headers:{Host:'hub.pengxc.com'}},
+          res=>{res.resume();if(res.statusCode!==401)process.exitCode=1})
+          .on('error',()=>process.exit(1))
       interval: 10s
       timeout: 5s
       retries: 6

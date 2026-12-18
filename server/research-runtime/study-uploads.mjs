@@ -53,6 +53,7 @@ export async function createRuntimeStudyUploads({foundation,config,load,require,
  if(!(await lstat(directory)).isDirectory())throw Error('STUDY_MEDIA_DIRECTORY_REQUIRED');
  await access(directory,constants.R_OK|constants.W_OK|constants.X_OK);
  const [eeglabRuntime]=await Promise.all([assertEeglabRuntimeReady(python),
+  promisify(execFile)('unzip',['-v'],{timeout:5000,maxBuffer:65536}),
   ...['ffmpeg','ffprobe'].map(bin=>promisify(execFile)(bin,['-version'],{timeout:5000,maxBuffer:65536}))]);
  const allowed=req=>{try{return assertDeploymentRequest(req,runtimePolicy,{json:false});}catch{return false;}};
  const sourceAccess=createMaterialAccess({env:transactionEnv,ids,load});

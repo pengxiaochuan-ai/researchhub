@@ -78,3 +78,25 @@ test('installed core, ffmpeg and EEGLAB assemble all five guarded upload control
   }
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test('production image and visit uploads support the native XLSX profile reader',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const dockerfile=await readFile(new URL('../../deploy/backend.Dockerfile',import.meta.url),'utf8');
+ const final=dockerfile.slice(dockerfile.lastIndexOf('\nFROM '));
+ assert.match(final,/install -y --no-install-recommends [^\n]*\bunzip\b/);
+ assert.match(final,/unzip -v/);
+ const {createNativeSubjectProfileAdapter}=await import('../../scripts/subject-profile-native.mjs');
+ const {coreLocation}=await import('./dependencies.mjs');
+ const {load,require}=runtimeDependencies();
+ const XLSX=require('xlsx'),book=XLSX.utils.book_new();
+ XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([
+  ['被试编号','首发年龄','发作次数','家族史','是否服药'],
+  ['SYN-001',0,2,'否','否'],['SYN-002',21,1,'是','否'],
+ ]),'合成档案');
+ const adapter=createNativeSubjectProfileAdapter({load,coreRoot:coreLocation()});
+ const v=await adapter.inspect(XLSX.write(book,{bookType:'xlsx',type:'buffer'}),{targetStudyId:'study'});
+ assert.equal(v.kind,'ready');
+ assert.deepEqual(v.rows.map(r=>r.subjectCode),['SYN-001','SYN-002']);
+ assert.ok(Object.values(v.rows[0].values).includes(0));
+ assert.ok(Object.values(v.rows[0].values).some(v=>v===false||v==='否'));
+});
