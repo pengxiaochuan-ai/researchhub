@@ -10,10 +10,11 @@ const projectItems=items=>items.map(v=>({assignmentId:v.assignmentId,expectedVer
 const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
 export async function visitReviewInputHash(v){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(canonical(v))));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');}
 export function reviewItemEligible(item){const r=item?.response,c=item?.capabilities;return !!r&&r.status==='submitted'&&!r.locked&&fixedRef(r.ref,item.assignmentId)&&integer(r.version)&&!!schemaFields(item.formVersion?.schema)&&((item.action==='review_lock'&&c?.canReview===true)||(item.action==='lock'&&c?.canLock===true&&r.review==='review_approved'));}
-export const visitReviewAwaitingIndependent=item=>item?.response?.status==='submitted'&&item.response.locked===false&&item.response.review!=='review_approved'&&item.capabilities?.disableReasons?.review==='FORM_INDEPENDENT_REVIEW_REQUIRED';
+export const visitReviewAwaitingIndependent=item=>item?.response?.status==='submitted'&&item.response.locked===false&&!['review_approved','review_returned'].includes(item.response.review)&&item.capabilities?.disableReasons?.review==='FORM_INDEPENDENT_REVIEW_REQUIRED';
 export function visitReviewAttention(item,visit){
  if(item.unavailable)return['暂不可核对'];const reasons=[],score=item.response?.score;
  const required=visit?.visitPlan?.requirements?.some(r=>id(r.id)&&r.kind==='form_response'&&r.required===true&&r.config?.formVersionId===item.formVersionId&&visit.fulfillments?.some(f=>f.visitRequirementId===r.id&&['missing','pending','satisfied'].includes(f.status)));
+ if(item.response?.review==='review_returned')reasons.push('已退回');
  if(required&&item.response?.status!=='submitted')reasons.push('必采尚未提交');
  if(score&&typeof score==='object'&&!Array.isArray(score)){
   const labels={incomplete_data:'资料待补齐',awaiting_policy:'待规则确认',review_required:'评分依据待复核'},label=Object.hasOwn(labels,score.processingStatus)?labels[score.processingStatus]:score.scoreComplete===false?'评分尚未完成':Number.isSafeInteger(score.missingRequired)&&score.missingRequired>0||Array.isArray(score.unresolvedItems)&&score.unresolvedItems.length?'有待核条目':null;

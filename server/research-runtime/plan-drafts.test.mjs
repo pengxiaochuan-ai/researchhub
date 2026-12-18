@@ -27,3 +27,19 @@ test('research suggestions use only fixed sources in original order and reviewed
  await assert.rejects(prepareDraftEvidence({turn,plans:design,design,evidence}),/SOURCE_SET_CHANGED/);
  assert.equal(await prepareDraftEvidence({turn,plans,design:plans,evidence}),null);
 });
+test('PICO and design workers replay only the bound search even if other fragments now rank higher',async()=>{
+ const {retrievePlanSources}=await import('../../scripts/research-plan-contract.mjs');
+ const {planQuery}=await retrievePlanSources(async query=>query.includes('随访')?[source]:[]);
+ for(const kind of ['plan','design']){
+  const calls=[],turn={kbId:'kb',user:{},jobId:'job'};
+  const task={sources:[{...source,planQuery}]};
+  const plans={prepare:async()=>kind==='plan'?task:null};
+  const design={prepare:async()=>kind==='design'?task:null,toolEvidence:()=>null};
+  const evidence={prepare:async(user,kb,query,options)=>{
+   assert.equal(kb,'kb');assert.equal(options.fixedQuery,true);calls.push(query);
+   return {sources:[{...source,chunkId:'substitute'}]};
+  }};
+  await assert.rejects(prepareDraftEvidence({turn,plans,design,evidence}),/PLAN_SOURCE_SET_CHANGED/);
+  assert.deepEqual(calls,[planQuery]);
+ }
+});

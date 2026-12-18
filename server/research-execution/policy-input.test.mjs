@@ -23,3 +23,11 @@ test('approval authority requires server verified admin or active project manage
  assert.equal(canManageRelease({account:{role:'tenant_admin',isTenantAdmin:false}}),false);
  assert.equal(canManageRelease({account:{role:'tenant_admin',isTenantAdmin:true}}),true);
 });
+
+test('screening requires a supported selection without rewriting a legacy policy',()=>{
+ const draft=decisionMethod=>normalizePolicySections({screening:{status:'configured',rules:{decisionMethod}}},'actor',new Date());
+ assert.equal(draft('manual').screening.rules.decisionMethod,'manual');
+ assert.equal(draft('').screening.rules.decisionMethod,'');
+ assert.throws(()=>draft('由研究人员判断'));
+ assert.throws(()=>draft('auto'));
+});

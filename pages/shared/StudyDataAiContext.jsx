@@ -29,6 +29,6 @@ export function useStudyDataAiContext({user,route,paused}){
 export default function StudyDataAiContext({state}){
  if(!state.requested)return null;
  return <section className="study-data-ai-context" aria-label="本次采集归属" aria-busy={state.kind==='loading'}>
-  {state.kind==='ready'?<><p><strong>本次采集</strong>：{state.data.studyName}{state.data.subjectCode?' · '+state.data.subjectCode:''}{state.data.visitName?' · '+state.data.visitName:''}</p><p>批量表格按文件中的被试和访视核对。</p><a href={studyDataReturnHref(state.context)}>{state.context.visitId?'返回本次访视':state.context.subjectId?'返回被试数据':'返回研究数据'}</a></>:state.kind==='error'?<><p role="alert">本次采集归属暂时无法核对。{state.message}</p><Button onClick={state.refresh}>重新核对采集归属</Button></>:<p role="status">正在核对本次研究与采集归属…</p>}
+  {state.kind==='ready'?<><p><strong>本次采集</strong>：{state.data.studyName}{state.data.subjectCode?' · '+state.data.subjectCode:''}{state.data.visitName?' · '+state.data.visitName:''}</p><p>{state.context.visitId?'访视表格请上传单份单行文件，核对被试与访视后确认导入。':'批量表格按文件中的被试和访视核对。'}</p><a href={studyDataReturnHref(state.context)}>{state.context.visitId?'返回本次访视':state.context.subjectId?'返回被试数据':'返回研究数据'}</a></>:state.kind==='error'?<><p role="alert">本次采集归属暂时无法核对。{state.message}</p><Button onClick={state.refresh}>重新核对采集归属</Button></>:<p role="status">正在核对本次研究与采集归属…</p>}
  </section>;
 }

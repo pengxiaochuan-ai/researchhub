@@ -22,7 +22,7 @@ export async function prepareDraftEvidence({turn,evidence,plans,design}){
  const current=turn.plan??turn.design;
  if(!current)return null;
  if(turn.plan&&turn.design||!current.sources.every(s=>s.kbId===kbId))throw Error('PLAN_SOURCE_SET_CHANGED');
- const query=planRetrievalQuery('',true);
+ const query=planRetrievalQuery('',true,current.sources);
  const prepared=await evidence.prepare(user,kbId,query,{fixedQuery:true});
  const sources=current.sources.map(s=>prepared.sources.find(hit=>hit.chunkId===s.chunkId));
  if(sources.some(s=>!s))throw Error('PLAN_SOURCE_SET_CHANGED');

@@ -10,7 +10,7 @@ import {mediaFileExtension,mediaMaxBytes} from '../../src/session-media-types.js
 import {isEeglabSelection} from '../../src/eeglab-envelope.js';
 import StudyUploadDialog from './StudyUploadDialog.jsx';
 
-export function useAgentMaterials({client,identity,sessionId,getSession,enabled,analysisReady=false,researchData,media,paused=false,contextStudyId}){
+export function useAgentMaterials({client,identity,sessionId,getSession,enabled,analysisReady=false,researchData,media,paused=false,contextStudyId,acquisitionContext}){
  const input=useRef(null),alive=useRef(true),epoch=useRef(0),reading=useRef(false),readAgain=useRef(false),writing=useRef(false),sequence=useRef(0),getSessionRef=useRef(getSession),readRef=useRef(null),sidRef=useRef(sessionId),previousSession=useRef(sessionId),pendingMemory=useRef(new Map());
  const selectedFiles=useRef(null),retryUpload=useRef(null);
  const uploadTrigger=useRef(null);
@@ -117,7 +117,7 @@ export function useAgentMaterials({client,identity,sessionId,getSession,enabled,
    const sid=sessionId??await getSessionRef.current();
    if(!alive.current||turn!==epoch.current||sidRef.current!=null&&sidRef.current!==sid)return;
    const acceptedData=[],dataKeys=[],requestKeys=files.map(f=>/\.(csv|xlsx)$/i.test(f.name)?originalKey??'research-data-'+crypto.randomUUID():null);
-   if(studyId){if(originalKey){if(!intents(sid).forUpload(originalKey))intents(sid).begin(originalKey,studyId);intents(sid).assertFile(originalKey,files[0]);}else{const dataFiles=files.filter((_,i)=>requestKeys[i]);const batchKeys=requestKeys.filter(Boolean);if(keys(sid).length+batchKeys.length>20)throw Error('请先核对尚未完成的上传，再添加这批文件。');intents(sid).beginBatch(batchKeys,studyId,dataFiles);saveKeys(sid,[...new Set([...keys(sid),...batchKeys])],{required:true});}}
+   if(studyId){if(originalKey){if(!intents(sid).forUpload(originalKey))intents(sid).begin(originalKey,studyId);intents(sid).assertFile(originalKey,files[0]);}else{const dataFiles=files.filter((_,i)=>requestKeys[i]);const batchKeys=requestKeys.filter(Boolean);if(keys(sid).length+batchKeys.length>20)throw Error('请先核对尚未完成的上传，再添加这批文件。');intents(sid).beginBatch(batchKeys,studyId,dataFiles,acquisitionContext?.visitId?acquisitionContext:undefined);saveKeys(sid,[...new Set([...keys(sid),...batchKeys])],{required:true});}}
    for(const [fileIndex,file] of files.entries()){
     const dataFile=/\.(csv|xlsx)$/i.test(file.name),mediaFile=Boolean(mediaFileExtension(file.name));if(!await verified(sid,turn,dataFile,mediaFile))return;
     if(mediaFile){await verification.current.media.upload(file,sid);continue;}

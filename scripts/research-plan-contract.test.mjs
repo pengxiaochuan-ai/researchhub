@@ -53,3 +53,29 @@ test('only exact owned local candidate binding and confirmed PICO version can ex
  for(const c of [{...current,currentVersionNo:5},{...current,id:'foreign'},{...current,confirmation:null}])assert.throws(()=>assertDraftBinding(binding,c),/BINDING/);
  assert.equal(stageRequestText('pico').length<1000,true);assert.throws(()=>stageRequestText('release'),/STAGE/);
 });
+
+test('draft retrieval uses separate keywords, freezes the first matching search and never injects an unrelated topic',async()=>{
+ for(const material of ['本课题评估不同运动干预下的生活质量','随访记录来自社区调查','A comparative cohort study','合成材料仅说明资料归档流程']){
+  const queries=[];
+  const result=await contract.retrievePlanSources(async query=>{
+   const words=query.split(' ');
+   assert.ok(words.length<=6&&words.every(w=>w.length>=2));
+   assert.doesNotMatch(query,/针灸/);
+   queries.push(query);
+   return words.some(word=>material.toLowerCase().includes(word.toLowerCase()))?[{chunkId:'a'}]:[];
+  });
+  assert.deepEqual(result.hits,[{chunkId:'a'}]);
+  assert.equal(result.planQuery,queries.at(-1));
+  const fixed=result.hits.map(source=>({...source,planQuery:result.planQuery}));
+  for(const stage of ['pico','protocol'])assert.equal(contract.planRetrievalQuery(stageRequestText(stage),true,fixed),result.planQuery);
+  assert.throws(()=>contract.planRetrievalQuery('',true,[...fixed,{chunkId:'old'}]),/PLAN_SOURCE_SET_CHANGED/);
+ }
+ assert.throws(()=>contract.planRetrievalQuery('',true,[{planQuery:'自定义替换'}]),/PLAN_SOURCE_SET_CHANGED/);
+});
+test('unmatched material yields no draft sources and authorization failures stop retrieval',async()=>{
+ const attempted=new Set();
+ assert.equal(await contract.retrievePlanSources(async query=>{assert.ok(!attempted.has(query));attempted.add(query);return [];}),null);
+ let calls=0;
+ await assert.rejects(contract.retrievePlanSources(async()=>{calls++;throw Error('AUTHORIZATION_REVOKED');}),/AUTHORIZATION_REVOKED/);
+ assert.equal(calls,1);
+});

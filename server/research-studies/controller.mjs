@@ -251,10 +251,10 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
     if(name==='visitFileTasks')return await files.listTasks(req.user,params.id,params.visitId,params.fileId,query);
     if(name==='visitFileFeatures')return await files.listFeatures(req.user,params.id,params.visitId,params.fileId,params.processingTaskId,query);
     if(name==='simulationContext'||name==='simulationAdvance'){
-     if(!simulation)throw Object.assign(Error('当前课题没有模拟配置。'),{status:404,code:'SIMULATION_UNAVAILABLE'});
+     if(!simulation&&name==='simulationAdvance')throw Object.assign(Error('当前课题没有模拟配置。'),{status:404,code:'SIMULATION_UNAVAILABLE'});
      only(query,[]);return await service.withResearchStudyTransaction(req.user,params.id,'read',async(tx,ctx)=>{
       const s=visitScope(ctx);await authorizeFormalResponse(tx,req.user,s.studyGroupId,s.researchProjectId,'read');
-      return name==='simulationContext'?{studyId:params.id,simulation:await simulation.context(tx,s)}:await simulation.advance(tx,req.user,s,body);
+      return name==='simulationContext'?{studyId:params.id,simulation:simulation?await simulation.context(tx,s):{enabled:false}}:await simulation.advance(tx,req.user,s,body);
      });
     }
     if(name.startsWith('formalReport')){

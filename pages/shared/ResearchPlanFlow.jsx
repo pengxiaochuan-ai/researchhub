@@ -41,7 +41,7 @@ export default function ResearchPlanFlow(){
  async function mutate(kind,payload){
   if(busy||!plan||restricted)return;setBusy(true);setError('');setFeedback('');
   const identity=JSON.stringify([kind,plan.version,payload]);let key=requests.current.get(identity);if(!key){key='rp-'+crypto.randomUUID();requests.current.set(identity,key);}
-  try{const data=await client.current.post(`/research-plan-drafts/${planId}/${kind}`,{baseVersionNo:plan.version,requestKey:key,...payload});if(alive.current){dirty.current=false;apply(data);setFeedback(kind==='jobs'?'请求已入队；等待真实执行，不自动重发。':'已保存版本 v'+data.version+'。');setErrors({});}}
+  try{const data=await client.current.post(`/research-plan-drafts/${planId}/${kind}`,{baseVersionNo:plan.version,requestKey:key,...payload});if(alive.current){dirty.current=false;apply(data);setFeedback(kind==='jobs'?'':'已保存版本 v'+data.version+'。');setErrors({});}}
   catch(e){if(alive.current)setError(e.message+' 当前输入保留；请先刷新核对，不自动重试或覆盖。');}
   finally{if(alive.current)setBusy(false);}
  }
@@ -81,7 +81,7 @@ export default function ResearchPlanFlow(){
        <div className="plan-actions"><Button primary onClick={save} disabled={restricted||busy||running||plan.stage==='protocol_draft'&&!dirty.current} loading={busy}>保存方案草稿</Button><span>{plan.stage==='protocol_draft'&&!dirty.current?'已保存版本':'当前编辑尚未保存'}</span></div>
        <details><summary>阅读当前草稿</summary><div className="plan-reading"><Markdown allowImages={false}>{editor}</Markdown></div></details>
       </Card>}
-      <SyntheticQualityPanel key={plan.id} plan={plan} client={client.current} parentDirty={dirty.current} parentBusy={busy||running} onActivity={activity=>{trialActivity.current=activity;}}/>
+      {plan.extensions===true&&<SyntheticQualityPanel key={plan.id} plan={plan} client={client.current} parentDirty={dirty.current} parentBusy={busy||running} onActivity={activity=>{trialActivity.current=activity;}}/>}
      </div>
      <div className="stack">
       <Card title="本次输入与可追溯来源" className="form-block"><p>使用当前库检索命中的 {plan.sources?.length||0} 个已审核片段，并不表示覆盖全部材料。资料变化会阻断后续操作。</p>{plan.sources?.map((s,i)=><details className="plan-source" key={s.chunkId+'-'+i}><summary>来源 [{i+1}]《{s.docTitle}》· v{s.version}</summary><blockquote className="plan-reading">{s.quote}</blockquote><p className="plan-meta">{s.page?`第${s.page}页 · `:''}{s.section||'未提供章节定位'}</p><p className="plan-meta">正文SHA256：{s.contentHash}</p><p className="plan-meta">分块：{s.chunkId} · {s.retrievedAt}</p></details>)}</Card>

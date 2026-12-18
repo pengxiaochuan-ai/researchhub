@@ -4,6 +4,16 @@ const capabilityOf={screening:'canRecordScreening',research_consent:'canRecordRe
 const valid=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
 const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const TTL=900000;
+// A receipt may serialize the same instant with a different UTC offset or
+// fractional precision. Never accept a local time or a changed instant.
+function matchesRecordedField(key,expected,actual){
+ if(expected===actual)return true;
+ if(key!=='effectiveAt')return false;
+ const stamp=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
+ const validStamp=value=>typeof value==='string'&&stamp.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value.slice(0,10)).toISOString().slice(0,10)===value.slice(0,10);
+ return validStamp(expected)&&validStamp(actual)&&Date.parse(expected)===Date.parse(actual);
+}
+const fieldNames={kind:'条目类型',decision:'决定',effectiveAt:'决定时间',evidence:'依据',reason:'原因',method:'筛选方式',signer:'签署主体',textVersion:'同意版本',scope:'用途范围'};
 const stale=()=>Object.assign(Error('当前账号或页面已变化，请重新核对。'),{code:'ENROLLMENT_CHECK_STALE'});
 const changed=()=>Object.assign(Error('参与记录、研究政策或当前条件已变化；请核对原记录，输入已保留。'),{code:'ENROLLMENT_CHECK_CHANGED',status:409});
 const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
@@ -31,7 +41,7 @@ export function createEnrollmentCheckSession({request,storage=globalThis.session
  const expiries=new Map();
  const storageKey=c=>'researchhub:enrollment-check:v1:'+encodeURIComponent(JSON.stringify([c.accountId,c.authVersion,c.studyId,c.subjectId,c.url]));
  const root=()=>'/research-studies/'+encodeURIComponent(context.studyId)+'/subjects/'+encodeURIComponent(context.subjectId)+'/participation';
- const summary=()=>record?{kind:record.kind,createdAt:record.createdAt,expired:now()-record.createdAt>=TTL,storageUnavailable,index:record.index,total:record.items.length,pending:record.pending?{action:record.pending.action,requestKey:record.pending.requestKey,requestHash:record.pending.requestHash,kind:record.pending.kind}:null,completed:record.completed?{...record.completed}:null,canRetry:checkedMissing&&!!record.pending?.body}:null;
+ const summary=()=>record?{kind:record.kind,createdAt:record.createdAt,expired:now()-record.createdAt>=TTL,storageUnavailable,index:record.index,total:record.items.length,items:record.items.map(i=>i.kind),pending:record.pending?{action:record.pending.action,requestKey:record.pending.requestKey,requestHash:record.pending.requestHash,kind:record.pending.kind}:null,completed:record.completed?{...record.completed}:null,canRetry:checkedMissing&&!!record.pending?.body}:null;
  const notify=()=>onChange(summary());
  function redact(value){let removed=false;for(const item of value.items){if(item.event){for(const name of Object.keys(item.event))delete item.event[name];delete item.event;removed=true;}}if(value.pending?.body){for(const name of Object.keys(value.pending.body))delete value.pending.body[name];delete value.pending.body;removed=true;}return removed;}
  function stopExpiry(name){const job=expiries.get(name);if(!job)return;clearTimeout(job.timer);for(const value of job.refs)redact(value);expiries.delete(name);}
@@ -72,7 +82,11 @@ export function createEnrollmentCheckSession({request,storage=globalThis.session
   if(proof?.proofVersion!==1||!valid(proof.id)||proof.requestKey!==p.requestKey||proof.requestHash!==p.requestHash||proof.actorId!==r.actorId||proof.authVersion!==r.authVersion||proof.studyId!==r.studyId||proof.subjectId!==r.subjectId||proof.targetId!==r.subjectId||proof.action!=='participation.'+p.action||proof.protocolId!==r.protocolId||proof.policyVersionId!==r.policyId||proof.policyHash!==r.policyHash||result.studyId!==r.studyId||result.subject?.id!==r.subjectId||result.protocol?.id!==r.protocolId||result.policy?.id!==r.policyId||result.policy.contentHash!==r.policyHash)throw Object.assign(Error('原操作证据尚不能核定，请继续核对。'),{unknown:true});
   if(p.action==='record'){
    const native=result.event,facts=result.events?.filter(e=>e.id===proof.eventId)??[];
-   if(!valid(proof.eventId)||!Number.isSafeInteger(proof.eventSequence)||proof.eventSequence<1||proof.eventKind!==p.kind||native?.id!==proof.eventId||native.sequence!==proof.eventSequence||native.protocolVersionId!==r.protocolId||native.policyVersionId!==r.policyId||native.policyHash!==r.policyHash||facts.length!==1||facts[0].kind!==p.kind||facts[0].sequence!==proof.eventSequence||facts[0].recordedBy!==r.actorId||p.body?.event&&Object.entries(p.body.event).some(([k,v])=>facts[0][k]!==v))throw Object.assign(Error('原参与事实尚不能核定，请继续核对。'),{unknown:true});
+   if(!valid(proof.eventId)||!Number.isSafeInteger(proof.eventSequence)||proof.eventSequence<1||proof.eventKind!==p.kind||native?.id!==proof.eventId||native.sequence!==proof.eventSequence||native.protocolVersionId!==r.protocolId||native.policyVersionId!==r.policyId||native.policyHash!==r.policyHash||facts.length!==1||facts[0].kind!==p.kind||facts[0].sequence!==proof.eventSequence||facts[0].recordedBy!==r.actorId)throw Object.assign(Error('原记录的修订或记录人暂时无法核对，请核对上次记录结果，勿重复提交。'),{unknown:true});
+   if(p.body?.event){
+    const mismatch=Object.entries(p.body.event).find(([key,value])=>!matchesRecordedField(key,value,facts[0][key]));
+    if(mismatch)throw Object.assign(Error('回执中的'+(fieldNames[mismatch[0]]||'字段')+'与原提交不一致。请核对上次记录结果，勿重复提交。'),{unknown:true});
+   }
   }else if(!valid(result.enrollment?.id)||result.enrollment.subjectId!==r.subjectId||result.enrollment.protocolVersionId!==r.protocolId||result.enrollment.status!=='enrolled')throw Object.assign(Error('原入组事实尚不能核定，请继续核对。'),{unknown:true});
  }
  function accept(value,r,p){verify(value,r,p);checkedMissing=false;if(p.action==='enroll'){record=null;persist();notify();return {phase:'enrolled',result:value};}const item=r.items[r.index];if(item?.event){for(const name of Object.keys(item.event))delete item.event[name];delete item.event;}record={...r,index:r.index+1,lastEventId:value.receipt.eventId,pending:null,completed:{action:p.action,kind:p.kind,requestKey:p.requestKey,requestHash:p.requestHash}};persist();notify();return {phase:'saved',result:value};}

@@ -5,7 +5,7 @@ import ResearchDataImport,{useResearchDataImports} from './ResearchDataImport.js
 import ResearchDataOverview,{useResearchDataOverview} from './ResearchDataOverview.jsx';
 import SubjectProfileImport,{useSubjectProfileImport} from './SubjectProfileImport.jsx';
 import {createUploadStudyIntents} from '../../src/research-data-upload-intent.js';
-export function useResearchData({client,identity,sessionId,enabled=false,overviewEnabled=false,analysisReady=false,paused=false}){
+export function useResearchData({client,acquisitionContext,identity,sessionId,enabled=false,overviewEnabled=false,analysisReady=false,paused=false}){
  const alive=useRef(true),epoch=useRef(0),sidRef=useRef(sessionId),previous=useRef(sessionId),busy=useRef(false);sidRef.current=sessionId;
  const [items,setItems]=useState([]),[plan,setPlan]=useState(null),[uploadIntent,setUploadIntent]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[checked,setChecked]=useState(null),[pending,setPending]=useState(false),[shownKey,setShownKey]=useState(null),[nextCursor,setNextCursor]=useState(null);
  const contextKey=identity+':'+(sessionId??''),key=sid=>'rh-data-plan-pending:'+identity+':'+sid;
@@ -43,8 +43,11 @@ export function useResearchData({client,identity,sessionId,enabled=false,overvie
  async function cancel(){if(!plan||loading||!imports.canCancelSource)return;const sid=sessionId,turn=epoch.current;setLoading(true);try{await imports.cancel();if(!current(sid,turn))return;const value=await client.post(`/sessions/${sid}/data-preflights/${plan.id}/cancellation`,{version:plan.version});if(current(sid,turn)){setPlan(assertDataPlan(value));setError('');}}catch(e){if(current(sid,turn)){setPlan(null);setError(e.message);}}finally{if(current(sid,turn))setLoading(false);}}
  const scopeActive=enabled&&!paused,active=scopeActive&&shownKey===contextKey;
  const boundIntent=active&&plan?.id===uploadIntent?.preflightId&&plan?.version===uploadIntent?.preflightVersion?uploadIntent:null;
- const profiles=useSubjectProfileImport({client,identity,sessionId,preflight:active?plan:null,enabled:active,uploadIntent:boundIntent});
- const legacyImports=useResearchDataImports({client,identity,sessionId,preflight:active?plan:null,enabled:active&&!loading&&profiles.route==='legacy',preferredStudyId:boundIntent?.studyId});
+ const activeVisit=acquisitionContext?.visitId?acquisitionContext:undefined;
+ // Visit files must always go through the single-row form check, never subject creation.
+ const profileCheck=useSubjectProfileImport({client,identity,sessionId,preflight:active?plan:null,enabled:active&&!boundIntent?.captureTarget,uploadIntent:boundIntent});
+ const profiles=boundIntent?.captureTarget?{route:'legacy'}:profileCheck;
+ const legacyImports=useResearchDataImports({client,identity,sessionId,preflight:active?plan:null,enabled:active&&!loading&&profiles.route==='legacy',preferredStudyId:boundIntent?.studyId,captureTarget:boundIntent?.captureTarget,activeVisit});
  const imports=profiles.route==='profile'?profiles:profiles.route==='legacy'?legacyImports:{canChangeSource:false,canCancelSource:false,cancel:async()=>{throw Error('请先核对文件类型。');}};
  const overview=useResearchDataOverview({client,identity,sessionId,item:legacyImports.item,enabled:active&&!loading&&overviewEnabled&&profiles.route==='legacy'});
  return{imports,profiles,overview,analysisReady:analysisReady&&profiles.route==='legacy',analysisAvailable:Boolean(analysisReady&&overview.ready),items:active?items:[],plan:active?plan:null,error:active?(error||(!profiles.route?profiles.error:'')):'',loading:active&&(loading||profiles.loading),pending:active&&pending,nextCursor:active?nextCursor:null,refresh,preview,cancel,more:()=>!loading&&nextCursor?refresh(sessionId,nextCursor):undefined,

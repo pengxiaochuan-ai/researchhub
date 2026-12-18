@@ -13,3 +13,21 @@ test('expired, revoked, unknown capability or stale grant version does not autho
  assert.equal(typeof api.createResearchDataImportAccess,'function');for(const options of [{scopeKey:'round',capability:'form.fill'},{scopeKey:'round',capability:'profile.create',permissionRef:{kind:'study_grant',id:'grant',version:2}}]){const {auth,tx}=setup();await assert.rejects(auth.currentInTx(tx,user,target,source,options));}
  const original=grant.expires_at;grant.expires_at=new Date(0);try{const {auth,tx}=setup();await assert.rejects(auth.currentInTx(tx,user,target,source,{scopeKey:'round',capability:'profile.create'}));}finally{grant.expires_at=original;}
 });
+test('explicit capture only permits the matching owned visit after native fill checks, never an unrelated row or a grant expansion',async()=>{
+ const {auth,tx}=setup(),captureTarget={studyId:'study',subjectId:'s1',visitId:'v1'};
+ const options={scopeKey:'round',capability:'visit.import',subjectId:'s1',visitId:'v1',captureTarget};
+ const denied=e=>e.code==='DATA_IMPORT_OBJECT_FORBIDDEN';
+ await assert.rejects(auth.currentInTx(tx,user,target,source,options),denied);
+ const actions=[];
+ const native=api.createResearchDataImportAccess({authorizeRead:async(_tx,_u,g,p,action)=>{assert.equal(g,target.studyGroupId);assert.equal(p,target.executionProjectId);actions.push(action);return {...user,role:'tenant_admin',isTenantAdmin:true};}});
+ tx.subjectVisit={findFirst:async({where})=>{
+  assert.equal(where.id,'v1');assert.equal(where.subjectId,'s1');assert.equal(where.tenantId,'t');assert.equal(where.researchProjectId,target.executionProjectId);
+  assert.equal(where.subject.is.createdBy,user.accountId);assert.equal(where.subject.is.deletedAt,null);assert.equal(where.acceptanceFixture,false);
+  return {id:'v1'};
+ }};
+ const result=await native.currentInTx(tx,user,target,source,options);
+ assert.deepEqual(actions,['read','form.fill']);assert.deepEqual(result.allowedSubjectIds,['s1']);assert.deepEqual(result.allowedVisitIds,['v1']);
+ for(const patch of [{captureTarget:undefined},{subjectId:'other'},{visitId:'other'},{captureTarget:{...captureTarget,studyId:'another'}},{capability:'profile.create'}])await assert.rejects(native.currentInTx(tx,user,target,source,{...options,...patch}),denied);
+ tx.subjectVisit.findFirst=async()=>null;
+ await assert.rejects(native.currentInTx(tx,user,target,source,options),denied);
+});

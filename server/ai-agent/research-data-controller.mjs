@@ -18,6 +18,7 @@ export function bindResearchDataControllers({load,require,service,imports,profil
     DATA_IMPORT_TARGET_CHANGED:'被试或访视状态已变化，请核对原导入结果和当前记录。',
     DATA_IMPORT_CONFIRMATION_CHANGED:'确认范围或版本已变化，请先核对原导入结果，再重新预检。',
     DATA_IMPORT_PERMISSION_CHANGED:'当前研究的导入授权已失效，请联系研究负责人核对。',
+    DATA_IMPORT_VISIT_MISMATCH:'请上传一份仅含当前被试和本次访视的一行表格，核对被试编号、访视编码与表单后重试。未写入数据。',
     DATA_IMPORT_OBJECT_FORBIDDEN:'本批包含当前无权使用的被试或访视，请核对访问范围与原导入结果。',
     DATA_IMPORT_MAPPING_REQUIRED:'列与固定表单尚未对应，请核对字段选择；原文件仍保留。',
     DATA_IMPORT_MAPPING_CHANGED:'来源、表单或授权已变化，请重新核对字段；原文件仍保留，本次未导入。',

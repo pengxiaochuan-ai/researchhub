@@ -8,3 +8,14 @@ test('upload intent stays bound to identity/session/original operation and exact
 test('unknown uploads and mixed Studies cannot become an automatic import',()=>{const s=createUploadStudyIntents({storage:memory(),identity:'admin',sessionId:'session'});s.begin('one','study-a');assert.throws(()=>s.bind({id:'preflight',version:1,files:[{id:'file',version:2}]},['one']));s.uploaded('one',{id:'file',version:2});s.begin('two','study-b');s.uploaded('two',{id:'other',version:2});assert.throws(()=>s.bind({id:'preflight',version:1,files:[{id:'file',version:2},{id:'other',version:2}]},['one','two']));});
 test('a recovered upload waits for every file in the original batch and never silently splits it',()=>{const s=createUploadStudyIntents({storage:memory(),identity:'admin',sessionId:'session'});s.beginBatch(['one','two'],'study-a',[{name:'one.xlsx',size:10},{name:'two.xlsx',size:20}]);s.uploaded('one',{id:'file1',version:2});assert.equal(s.readyBatch('two'),null);assert.throws(()=>s.assertFile('two',{name:'wrong.xlsx',size:20}));s.assertFile('two',{name:'two.xlsx',size:20});s.uploaded('two',{id:'file2',version:2});assert.deepEqual(s.readyBatch('two'),{keys:['one','two'],files:[{id:'file1',version:2},{id:'file2',version:2}]});assert.throws(()=>s.beginBatch(['two'],'study-a',[{name:'two.xlsx',size:20}]));});
 test('automatic preparation needs this exact upload intent and recovered absence of a fixed or unknown operation',()=>{const input={intent:{studyId:'study-b'},targets,checked:true,route:'profile',loading:false,pending:false,item:null,choice:null,error:''};assert.equal(profileAutoPreparation(input),'study-b');for(const patch of [{intent:null},{checked:false},{pending:true},{loading:true},{item:{state:'planned'}},{item:{state:'committed'}},{choice:{kind:'sheet_required'}},{error:'unknown'},{targets:[targets[0]]}])assert.equal(profileAutoPreparation({...input,...patch}),null);});
+test('the current visit is pinned to the exact uploaded files and cannot be relabelled on recovery',()=>{
+ const storage=memory(),s=createUploadStudyIntents({storage,identity:'user',sessionId:'session'});
+ const target={studyId:'study-a',subjectId:'sub',visitId:'visit'},f={name:'visit.csv',size:31},ref={id:'f',version:1};
+ assert.throws(()=>s.beginBatch(['k'],'study-b',[f],target));
+ s.beginBatch(['k'],'study-a',[f],target);s.uploaded('k',ref);
+ const plan={id:'plan',version:1,files:[ref]};
+ assert.deepEqual(s.bind(plan,['k']).captureTarget,target);
+ assert.throws(()=>s.beginBatch(['k'],'study-a',[f],{...target,visitId:'other'}));
+ assert.throws(()=>s.beginBatch(['k'],'study-a',[f]));
+ assert.deepEqual(s.forBatch(plan).captureTarget,target);
+});

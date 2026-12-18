@@ -48,3 +48,17 @@ test('expiry during awaited dispatch hash never POSTs an absent body and keeps o
   assert.equal((await api.recover()).found,false);assert.equal(calls.length,1);assert.equal(calls[0].options,undefined);assert.match(calls[0].path,/receipts\/original_request\?action=record&requestHash=[a-f0-9]{64}/);await assert.rejects(api.retryOriginal(),/过期|正文/);assert.equal(calls.length,1);
  }
 });
+
+test('same instant with a documented offset verifies, strict checks still reject changed fields',async()=>{
+ const f=fixture();
+ f.hooks.write=(action,body)=>{const result=f.proof(action,body);result.events.at(-1).effectiveAt='2026-11-16T08:00:00+08:00';return result;};
+ assert.equal((await f.api.startRecords(f.view,kinds.map(event))).phase,'savedAll');
+ for(const [key,value] of [['effectiveAt','2026-11-16T08:00:01+08:00'],['effectiveAt','2026-11-16T00:00:00'],['evidence','changed'],['method','other']]){
+  const g=fixture();
+  g.hooks.write=(action,body)=>{const result=g.proof(action,body);result.events.at(-1)[key]=value;return result;};
+  await assert.rejects(()=>g.api.startRecords(g.view,kinds.map(event)),/不一致/);
+  assert.deepEqual(g.api.summary().items,kinds);assert.equal(g.api.summary().pending.kind,'screening');
+  await assert.rejects(()=>g.api.recover(),/不一致/);
+  assert.equal(g.calls.filter(c=>c.method==='POST').length,1);
+ }
+});

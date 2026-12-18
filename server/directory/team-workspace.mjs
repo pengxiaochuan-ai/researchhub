@@ -4,6 +4,7 @@ import {normalizeTeamData,teamSeed,planTeamChanges,chosenOrg} from './team-contr
 import {directoryRevision,projectDirectory} from './read-model.mjs';
 import {holdDirectorySources,resolveDirectorySource} from './sources.mjs';
 import {resolveLocation} from '../reference/divisions.mjs';
+import {planTeamWithdrawal} from './team-withdrawal.mjs';
 import {buildAdminVerification} from './admin-verification.mjs';
 const fail=(code,status,message)=>{throw directoryError(code,status,message);};
 function command(v,allowed){if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!allowed.includes(k))||typeof v.requestKey!=='string'||!/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(v.requestKey))fail('DIRECTORY_INVALID_INPUT',400,'团队提交字段或编号不正确。');}
@@ -44,14 +45,19 @@ export function teamWorkspaceMethods({db,transaction,graph,audit,child}){
   const publicExposure=audience==='public'&&(plan.jointInstitutions.some(x=>!publicIds.has(x.id))||plan.creates.length>0);
   return {d,g,plan,output:{id,version:d.version,planHash,audience,publicExposure,jointInstitutions:plan.jointInstitutions,canApprove:plan.issues.length===0&&plan.facts.length>0,issues:[...new Set(plan.issues)],changes:plan.facts.map(x=>({label:x.label,kind:x.kind,action:x.existingId?'审核现有资料':'保存并审核修订',name:x.payload.name??null})),newObjects:plan.creates.map(x=>({kind:x.kind})),data:d.data,current:projectDirectory(view,audience).find(x=>x.id===id)??null,sources:sourceStates}};
  }
+ async function withdrawalPlan(tx,ctx,id,draft,g){
+  if(!draft?.verifications?.length)return null;
+  const entities=await tx.$queryRaw`SELECT id,kind,stable_key AS "stableKey" FROM rh_directory.entity WHERE tenant_id=${t} AND creation_hub_key=${h} AND archived_at IS NULL AND (id=${id} OR stable_key LIKE ${id+'-new-%'})`;
+  return planTeamWithdrawal({id,draft,entities,graph:g,actor:ctx.user});
+ }
  const methods={
   teamWorkspaces:(ctx,{q='',page=1}={})=>admin(ctx,false,async tx=>{
    if(typeof q!=='string'||q.length>120||!Number.isSafeInteger(page)||page<1)fail('DIRECTORY_INVALID_INPUT',400,'团队搜索条件不正确。');
    const g=await graph(tx,ctx),rows=await tx.$queryRaw`SELECT id,team_draft AS draft FROM rh_directory.entity WHERE tenant_id=${t} AND creation_hub_key=${h} AND kind='team' AND archived_at IS NULL ORDER BY created_at,id`;
-   const published=new Set(projectDirectory(g,'tenant').map(x=>x.id));const items=rows.map(r=>{const p=g.heads.find(x=>x.entityId===r.id&&x.kind==='profile');return {id:r.id,name:r.draft?.data.name??p?.payload.name??'待填写团队',savedAt:r.draft?.savedAt??null,version:r.draft?.version??0,hasDraft:Boolean(r.draft),hasPublished:published.has(r.id),reviewed:r.draft? r.draft.reviewedVersion===r.draft.version:p?.decision?.decision==='approve'};}).filter(x=>x.name.includes(q));return {items:items.slice((page-1)*20,page*20),pagination:{page,pageSize:20,totalItems:items.length,totalPages:Math.ceil(items.length/20)}};
+   const published=new Set(projectDirectory(g,'tenant').map(x=>x.id));const items=rows.map(r=>{const p=g.heads.find(x=>x.entityId===r.id&&x.kind==='profile');return {id:r.id,name:r.draft?.data.name??p?.payload.name??'待填写团队',savedAt:r.draft?.savedAt??null,version:r.draft?.version??0,withdrawn:!!r.draft?.withdrawnAt,hasDraft:Boolean(r.draft),hasPublished:published.has(r.id),reviewed:r.draft? r.draft.reviewedVersion===r.draft.version:p?.decision?.decision==='approve'};}).filter(x=>x.name.includes(q));return {items:items.slice((page-1)*20,page*20),pagination:{page,pageSize:20,totalItems:items.length,totalPages:Math.ceil(items.length/20)}};
   }),
   teamWorkspace:(ctx,id)=>admin(ctx,false,async tx=>{
-   const g=await graph(tx,ctx),d=await row(tx,id,g),currentRevision=directoryRevision(g),hasPublished=projectDirectory(g,'tenant').some(x=>x.id===id),isPublic=projectDirectory(await graph(tx,ctx,'public'),'public').some(x=>x.id===id);return {id,version:d?.version??0,reviewedVersion:d?.reviewedVersion??null,data:d?.data??teamSeed(g,id),verifications:d?.verifications??[],baseRevision:d?.baseRevision??currentRevision,currentRevision,currentData:teamSeed(g,id),hasPublished,publishedAudience:isPublic?'public':hasPublished?'tenant':null,hasDraft:Boolean(d),savedAt:d?.savedAt??null,history:(d?.operations??[]).map(o=>({operation:o.operation,version:o.result.version,at:o.result.savedAt??o.result.reviewedAt}))};
+   const g=await graph(tx,ctx),d=await row(tx,id,g),currentRevision=directoryRevision(g),hasPublished=projectDirectory(g,'tenant').some(x=>x.id===id),isPublic=projectDirectory(await graph(tx,ctx,'public'),'public').some(x=>x.id===id);const withdrawal=hasPublished?await withdrawalPlan(tx,ctx,id,d,g):null;return {id,withdrawal:withdrawal?.summary??null,withdrawn:!!d?.withdrawnAt,version:d?.version??0,reviewedVersion:d?.reviewedVersion??null,data:d?.data??teamSeed(g,id),verifications:d?.verifications??[],baseRevision:d?.baseRevision??currentRevision,currentRevision,currentData:teamSeed(g,id),hasPublished,publishedAudience:isPublic?'public':hasPublished?'tenant':null,hasDraft:Boolean(d),savedAt:d?.savedAt??null,history:(d?.operations??[]).map(o=>({operation:o.operation,version:o.result.version,at:o.result.savedAt??o.result.reviewedAt??o.result.withdrawnAt}))};
   }),
   createTeamWorkspace:(ctx,input)=>admin(ctx,true,async(tx,actor)=>{
    command(input,['data','requestKey']);const data=normalizeTeamData(input.data),service=child(tx),e=await service.createEntity(ctx,{kind:'team',stableKey:'team-form-'+input.requestKey,requestKey:input.requestKey});
@@ -87,8 +93,21 @@ export function teamWorkspaceMethods({db,transaction,graph,audit,child}){
    for(const f of facts){let fact;if(f.existingId)fact=await s.adminAssertion(ctx,f.existingId);else {const result=await s.appendAssertion(ctx,ids.get(f.entityId)??f.entityId,{assertionKey:f.assertionKey.replace(/new-org-[A-Za-z0-9_-]+$/,m=>ids.get(m)??m),kind:f.kind,relatedEntityId:ids.get(f.relatedEntityId)??f.relatedEntityId,expectedRevision:f.expectedRevision,payload:f.payload,provenance:f.provenance,requestKey:randomUUID()});fact={...result,decision:null};}
     await s.decide(ctx,fact.id,{expectedDecisionVersion:fact.decision?.version??0,assertionHash:fact.hash,decision:'approve',audience:f.audience??input.audience,reason:reviewNote||'审核通过（未填写备注）',requestKey:randomUUID()});
    }
-   g=await graph(tx,ctx);const version=d.version+1,reviewedAt=new Date().toISOString(),next={...d,version,reviewedVersion:version,data:{...teamSeed(g,id),...(d.data.verificationMethod?{verificationMethod:d.data.verificationMethod}:{}),notes:d.data.notes},baseRevision:directoryRevision(g),savedAt:reviewedAt};
+   g=await graph(tx,ctx);const version=d.version+1,reviewedAt=new Date().toISOString(),next={...d,version,reviewedVersion:version,withdrawnAt:null,data:{...teamSeed(g,id),...(d.data.verificationMethod?{verificationMethod:d.data.verificationMethod}:{}),notes:d.data.notes},baseRevision:directoryRevision(g),savedAt:reviewedAt};
    return store(tx,id,next,actor,'review',input.requestKey,hash,{id,version,reviewedAt,changedFacts:facts.length});
+  }),
+  withdrawTeamWorkspace:(ctx,id,input)=>admin(ctx,true,async(tx,actor)=>{
+   command(input,['expectedVersion','planHash','requestKey']);
+   if(!integer(input.expectedVersion)||!sha(input.planHash))fail('DIRECTORY_INVALID_INPUT',400,'请先核对停止展示的范围。');
+   const g=await graph(tx,ctx),d=await row(tx,id,g),hash=directoryHash({operation:'withdraw',id,...input});
+   const old=replay(d,actor,input.requestKey,'withdraw',hash);if(old)return old;
+   const plan=await withdrawalPlan(tx,ctx,id,d,g);
+   if(!plan||d.version!==input.expectedVersion||plan.summary.planHash!==input.planHash)fail('DIRECTORY_VERSION_CONFLICT',409,'团队或关联资料已变化，请重新打开并核对停止展示的范围。');
+   const s=child(tx);
+   for(const fact of plan.facts)await s.decide(ctx,fact.id,{expectedDecisionVersion:fact.decision.version,assertionHash:fact.hash,decision:'revoke',audience:'none',reason:'管理员确认停止展示团队及其独立核实资料',requestKey:randomUUID()});
+   const version=d.version+1,withdrawnAt=new Date().toISOString();
+   const next={...d,version,reviewedVersion:null,withdrawnAt,savedAt:withdrawnAt,baseRevision:directoryRevision(await graph(tx,ctx))};
+   return store(tx,id,next,actor,'withdraw',input.requestKey,hash,{id,version,withdrawnAt,changedFacts:plan.facts.length});
   }),
   teamWorkspaceReceipt:(ctx,id,key)=>admin(ctx,false,async(tx,actor)=>{const d=await row(tx,id,await graph(tx,ctx)),o=d?.operations.find(x=>x.key===directoryId(key)&&x.actor===actor.id);if(!o)fail('DIRECTORY_RECEIPT_NOT_FOUND',404,'尚未找到原提交回执，不代表未提交。');return {operation:o.operation,result:o.result};}),
   teamWorkspaceChoices:(ctx,{kind='organization',q='',page=1}={})=>admin(ctx,false,async tx=>{

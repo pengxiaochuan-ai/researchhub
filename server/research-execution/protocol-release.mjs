@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {invalid,only,researchError,requestHash,validateMutation} from '../research-studies/contract.mjs';
 import * as repository from '../research-studies/repository.mjs';
+import {unsupportedScreening} from './policy-input.mjs';
 import {presentProtocol} from './protocols.mjs';
 import {authorizeReleaseContext,latestPolicy} from './policy-drafts.mjs';
 const fail=(status,code,message)=>{throw researchError(status,code,message);};
@@ -41,7 +42,12 @@ export function createProtocolReleaseService({studies,core}){
    const protocol=await find(tx,ctx,protocolId),saved=await repository.getReceipt(tx,user,body.requestKey),key='protocol.'+action;
    if(saved){if(saved.request_hash!==requestHash(body)||saved.action!==key||saved.target_id!==protocolId)fail(409,'RESEARCH_REQUEST_KEY_CONFLICT','该请求已用于其他内容，请重新操作。');if(saved.result?.receipt?.proofVersion===1&&(saved.result.receipt.authVersion!==user.authVersion||saved.result.receipt.actorId!==user.accountId||saved.result.receipt.studyId!==studyId||saved.result.receipt.requestHash!==saved.request_hash||saved.result.receipt.requestKey!==body.requestKey||saved.result.receipt.action!==key||saved.result.receipt.targetId!==protocolId))fail(409,'RESEARCH_RECEIPT_UNCONFIRMED','原操作证据与当前会话不一致，请核对当前方案。');return saved.result;}
    if(presentProtocol(protocol).revision!==body.expectedRevision)fail(409,'RESEARCH_VERSION_CONFLICT','方案已改变，请刷新核对；输入已保留。');
-   if(policyBound&&['check','submit'].includes(action)){const policy=await latestPolicy(tx,ctx,protocolId);if(protocol.status!=='draft'||!policy||policy.id!==body.policyVersionId||policy.contentHash!==body.expectedPolicyHash||policy.status!=='draft')fail(409,'EXECUTION_POLICY_CONFLICT','研究政策或方案状态已变化，请重新核对。');}
+   if(['submit','approve','activate'].includes(action)||action==='check'&&policyBound){
+    const policy=await latestPolicy(tx,ctx,protocolId);
+    if(policyBound&&['check','submit','approve'].includes(action)&&(!policy||policy.id!==body.policyVersionId||policy.contentHash!==body.expectedPolicyHash||policy.status!=='draft'||action!=='approve'&&protocol.status!=='draft'))fail(409,'EXECUTION_POLICY_CONFLICT','研究政策或方案状态已变化，请重新核对。');
+    if(action==='activate'&&protocol.approvedPolicyVersionId&&policy?.id!==protocol.approvedPolicyVersionId)fail(409,'EXECUTION_POLICY_CONFLICT','批准的研究政策已变化，请重新核对。');
+    if(action!=='check'&&unsupportedScreening(policy))fail(409,'SCREENING_METHOD_UNSUPPORTED','当前筛选方式无法执行。请在政策草稿中核实并选择人工筛选与记录。');
+   }
    const current=actor(user,ctx);let impact=null,check=null;
    if(action==='check'){const raw=await core.runProtocolReleaseCheckInTransaction(current,protocolId,tx,ctx.studyGroupId,ctx.executionProjectId);const fixedReferences=await core.fixedReferenceStatusInTransaction(tx,ctx.tenantId,ctx.studyGroupId,ctx.executionProjectId,protocolId);check={...raw,fixedReferences,gate:{...raw.gate,ready:raw.gate.ready&&fixedReferences.ready}};}
    if(action==='submit')await core.transitionProtocolInTransaction(current,protocolId,'pending_review',undefined,tx,ctx.studyGroupId,ctx.executionProjectId);
@@ -77,7 +83,9 @@ export function createProtocolReleaseService({studies,core}){
   },
   get:(principal,studyId,protocolId)=>run(principal,studyId,async(tx,ctx,canManage,user)=>{
    const p=await find(tx,ctx,protocolId),policy=await latestPolicy(tx,ctx,protocolId),release=await core.protocolReleaseStatusInTransaction(tx,ctx.studyGroupId,ctx.executionProjectId,protocolId),fixedReferences=await core.fixedReferenceStatusInTransaction(tx,ctx.tenantId,ctx.studyGroupId,ctx.executionProjectId,protocolId);
-   const policyIssues=policy?core.previewExecutionPolicy(policy,user.accountId):['policy_missing'],submissionPolicyIssues=policy?core.previewSubmissionPolicy(policy):['policy_missing'];
+   const screeningIssues=unsupportedScreening(policy)?['screening_method_unsupported']:[];
+   const policyIssues=policy?[...core.previewExecutionPolicy(policy,user.accountId),...screeningIssues]:['policy_missing'];
+   const submissionPolicyIssues=policy?[...core.previewSubmissionPolicy(policy),...screeningIssues]:['policy_missing'];
    return{approvedPolicy:p.approvedPolicyVersionId?{id:p.approvedPolicyVersionId,contentHash:p.approvedPolicyHash}:null,protocol:presentProtocol(p),policy:await releasePolicyPeople(tx,ctx,policy),release,fixedReferences,policyIssues,submissionPolicyIssues,capabilities:releaseCapabilities(canManage,p,policyIssues,release,fixedReferences,submissionPolicyIssues)};
   }),
   check:(user,studyId,protocolId,body)=>command('check',user,studyId,protocolId,body),

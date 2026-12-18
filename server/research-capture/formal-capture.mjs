@@ -1,3 +1,4 @@
+import {currentReturnReason} from './current-return-reason.mjs';
 import {randomUUID} from 'node:crypto';
 import {invalid,only,validateMutation,requestHash,researchError} from '../research-studies/contract.mjs';
 import * as repository from '../research-studies/repository.mjs';
@@ -34,7 +35,10 @@ export function createFormalCaptureService({studies,core,receipts=repository,cur
   },
   read:(user,studyId,assignmentId)=>{
    if(!id(assignmentId))invalid();
-   return run(user,studyId,async(tx,s)=>({studyId,...await core.read(tx,user,s,assignmentId)}));
+   return run(user,studyId,async(tx,s)=>{
+    const value=await core.read(tx,user,s,assignmentId);
+    return {studyId,...value,response:await currentReturnReason(tx,s,assignmentId,value.response)};
+   });
   },
   receipt:(user,studyId,assignmentId,requestKey,query={})=>{
    if(!id(assignmentId))invalid();validateMutation({requestKey});only(query,['operation']);

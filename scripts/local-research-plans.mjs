@@ -15,5 +15,5 @@ export async function createLocalResearchPlans(options){
   await tx.permissionRole.update({where:{id:ids.role},data:{menuPermissions:[...new Set([...role.menuPermissions,'artifacts'])],buttonPermissions:[...new Set([...role.buttonPermissions,'artifact.read','artifact.create','artifact.edit'])]}});
   await tx.auditLog.create({data:{tenantId:ids.tenant,studyGroupId:ids.group,researchProjectId:ids.project,accountId:ids.admin,action:'local_research_plan_authorized',target:ids.role,meta:{accounts:[ids.owner,ids.admin],menus:['artifacts'],buttons:['artifact.read','artifact.create','artifact.edit'],scope:'local-own-current-study-protocol-candidate-only',reviewReleaseExport:false}}});
  });
- return createResearchPlans({...options,scopeAllowed:user=>user.studyGroupId===ids.group&&user.researchProjectId===ids.project&&[ids.owner,ids.admin].includes(user.accountId)});
+ return createResearchPlans({...options,extensions:true,scopeAllowed:user=>user.studyGroupId===ids.group&&user.researchProjectId===ids.project&&[ids.owner,ids.admin].includes(user.accountId)});
 }

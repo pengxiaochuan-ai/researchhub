@@ -32,6 +32,7 @@ export function createResearchDataImportNative({load,authority}){
   const current=await authority.currentInTx(tx,user,target,source,{...options,capability:mapped.mode==='subjects'?'profile.create':'visit.import'});
   for(const row of mapped.rows){
    const subject=await tx.subject.findFirst({where:{...s,subjectId:row.subjectCode},select:{id:true,subjectId:true,createdBy:true,createdAt:true,deletedAt:true,acceptanceFixture:true,group:true,syndrome:true,sex:true,age:true,clinicalLabelSource:true,consentScope:true}});
+   if(options.captureTarget&&subject?.id!==options.captureTarget.subjectId)fail('DATA_IMPORT_VISIT_MISMATCH');
    if(subject&&(subject.createdBy!==user.accountId||subject.deletedAt||subject.acceptanceFixture||!current.allowedSubjectIds.includes(subject.id)))fail('DATA_IMPORT_OBJECT_FORBIDDEN',403);
    if(mapped.mode==='subjects')manifest.push({source:row.source,subjectCode:row.subjectCode,subject:subject?{...subject,createdAt:subject.createdAt.toISOString(),deletedAt:null}:null});
   }

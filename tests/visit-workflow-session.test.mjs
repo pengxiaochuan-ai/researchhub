@@ -102,3 +102,10 @@ test('review view binding requires current session scope and exact URL and inclu
  const zero={...scope,authVersion:0};assert.equal(typeof ui.visitReviewViewBinding(s,zero,{...session,authVersion:0},route,url),'string');
  delete s.items[0].response.score;const absent=binding();s.items[0].response.score=null;assert.notEqual(binding(),absent);
 });
+
+test('returned responses are highlighted, never pending independent review',()=>{
+ const item={response:{review:'review_returned',status:'submitted',locked:false},capabilities:{disableReasons:{review:'FORM_INDEPENDENT_REVIEW_REQUIRED'}}};
+ assert.equal(ui.visitReviewAwaitingIndependent(item),false);
+ assert.deepEqual(ui.visitReviewAttention(item),['已退回']);
+ item.response.review=null;assert.equal(ui.visitReviewAwaitingIndependent(item),true);
+});

@@ -466,7 +466,7 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
       if(opts.kbIds?.length!==1||opts.kbIds[0]!==kbId)throw error('QA_SCOPE_CHANGED','当前会话的知识库不匹配',403);
       const crfPlan=applicabilityPlan?null:await crfAi.prepare(user,opts.execution.claim.taskId),edcPlan=applicabilityPlan?null:await edcAi.prepare(user,opts.execution.claim.taskId),preparationPlan=applicabilityPlan?null:await preparation.prepare(user,opts.execution.claim.taskId),designPlan=applicabilityPlan?null:await design.prepare(user,opts.execution.claim.taskId),plan=applicabilityPlan?null:await plans.prepare(user,opts.execution.claim.taskId),boundPlan=applicabilityPlan??crfPlan??edcPlan??preparationPlan??designPlan??plan;
       if(!boundPlan)return normalKnowledge.sessions.sendMessage(user,sessionId,text,opts);
-      const retrievalQuery=planRetrievalQuery(text,Boolean(boundPlan)),retrieved=await knowledge.search(user,{query:retrievalQuery,kbIds:[kbId],topK:6});
+      const retrievalQuery=planRetrievalQuery(text,true,boundPlan.sources),retrieved=await knowledge.search(user,{query:retrievalQuery,kbIds:[kbId],topK:6});
       const hits=boundPlan?bindPlanHits(retrieved,boundPlan.sources):retrieved;
       if(!hits.length)throw error('QA_NO_EVIDENCE','当前库没有足以回答问题的已审核资料；未调用模型。',422);
       const sources=await withCurrentKnowledgeRead(prisma,user,async tx=>{

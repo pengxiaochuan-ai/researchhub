@@ -3,6 +3,11 @@ import {GENERAL_TABULAR_RULES,mappingDescription} from './research-data-tabular.
 const fail=(code,status=409)=>{throw Object.assign(Error(code),{code,status});};
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(x),hash=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 function only(body,keys){if(!body||Array.isArray(body)||Object.keys(body).some(k=>!keys.includes(k)))fail('DATA_IMPORT_INPUT_INVALID',400);}
+function checkCaptureTarget(c,studyId){
+ if(c===undefined)return;
+ only(c,['studyId','subjectId','visitId']);
+ if(c.studyId!==studyId||!id(c.subjectId)||!id(c.visitId))fail('DATA_IMPORT_INPUT_INVALID',400);
+}
 const rowScope='tenant_id=$1 AND account_id=$2 AND session_id=$3';
 /** The P04 caller already holds current source authority and the tenant lock.
  * Protect every dependent import of this private source, including another
@@ -43,12 +48,12 @@ export function createResearchDataImports({studies,sourceAccess,authority,native
    const preview=engine.preview({...u,sessionId:source.sessionId},{files,destinations:[],rulesVersion:p.result?.rulesVersion??'legacy.v1'});if(preview.previewHash!==p.preview_hash)fail('DATA_IMPORT_SOURCE_CHANGED');return{row:p,preview};
   });
  }
- async function prepareInTx(tx,u,t,source,preflightId,version,mapping,permissionRef,{allowChoices=false,mappingHash,requestKey}={}){
+ async function prepareInTx(tx,u,t,source,preflightId,version,mapping,permissionRef,{allowChoices=false,mappingHash,requestKey,captureTarget}={}){
   const loaded=await sourceInTx(tx,u,t,source,preflightId,version),info=await native.targetInTx(tx,u,t);
   async function currentChoice(){
    const draft=describeDataMapping(loaded.preview,info.fields);
    if(!draft)return null;
-   const current=await authority.currentInTx(tx,u,t,source,{scopeKey,capability:'visit.import'});return{draft,hash:materialDigest({previewHash:loaded.preview.previewHash,studyId:t.studyId,formHash:info.formHash,protocol:info.protocol,policy:info.policy,permissionRef:current.permissionRef,draft})};
+   const current=await authority.currentInTx(tx,u,t,source,{scopeKey,capability:'visit.import'});return{draft,hash:materialDigest({previewHash:loaded.preview.previewHash,studyId:t.studyId,formHash:info.formHash,protocol:info.protocol,policy:info.policy,permissionRef:current.permissionRef,...(captureTarget?{captureTarget}:{}),draft})};
   }
   if(allowChoices&&mapping!==undefined&&loaded.preview.rulesVersion===GENERAL_TABULAR_RULES){
    const choice=await currentChoice();
@@ -67,14 +72,21 @@ export function createResearchDataImports({studies,sourceAccess,authority,native
    const [title]=await tx.$queryRawUnsafe('SELECT title FROM rh_research.project_intent WHERE tenant_id=$1 AND id=$2',u.tenantId,t.projectIntentId);
    return{choice:{state:'mapping_required',confirmationReady:false,requestKey,preflight:{id:preflightId,version},study:{id:t.studyId,name:title?.title??'当前研究'},mapping:{schema:'hub-data-mapping-choice.v1',hash:choice.hash,...choice.draft}}};
   }
-  const options={scopeKey,info,sourceHash:materialDigest(loaded.row.source_refs),...(permissionRef?{permissionRef}:{})};
+  if(captureTarget&&(mapped.mode!=='visit_form'||mapped.rows.length!==1||loaded.row.source_refs.length!==1))fail('DATA_IMPORT_VISIT_MISMATCH');
+  const options={scopeKey,info,...(captureTarget?{captureTarget}:{}),sourceHash:materialDigest(loaded.row.source_refs),...(permissionRef?{permissionRef}:{})};
   const prepared=await native.prepareInTx(tx,u,t,source,options,mapped),target={tenantId:u.tenantId,...t};
+  if(captureTarget){
+   const [record]=prepared.manifest;
+   if(prepared.manifest.length!==1||record.subjectId!==captureTarget.subjectId||record.visitId!==captureTarget.visitId)fail('DATA_IMPORT_VISIT_MISMATCH');
+   record.captureTarget=captureTarget;
+  }
   if(mapped.mode==='visit_form')Object.assign(target,{protocolVersionId:info.protocol.id,protocolVersionNumber:info.protocol.versionNumber,protocolStatus:info.protocol.status,policyVersionId:info.policy.id,policyHash:info.policy.contentHash,formVersionId:info.form.id,formStatus:info.form.status,formHash:info.formHash,requiredFormVersionId:info.form.id});
   const p=loaded.row,snapshot=compileImportConfirmation({mode:mapped.mode,source:{tenantId:u.tenantId,accountId:u.accountId,authVersion:u.authVersion,sessionId:source.sessionId,studyGroupId:source.studyGroupId,researchProjectId:source.researchProjectId,preflightId:p.id,version:p.version,state:p.state,previewHash:p.preview_hash,files:p.source_refs},target,targetManifestHash:materialDigest(prepared.manifest),mapping:mapped.mapping,permissionRef:prepared.current.permissionRef});
   return{snapshot,prepared,mapped,options};
  }
  async function view(tx,u,t,source,row){
-  await authority.currentInTx(tx,u,t,source,{scopeKey,capability:row.state==='committed'?'result.read':row.snapshot.mode==='subjects'?'profile.create':'visit.import'});
+  const record=row.target_manifest[0],captureTarget=record?.captureTarget;
+  await authority.currentInTx(tx,u,t,source,{scopeKey,...(row.state==='planned'&&captureTarget?{captureTarget}:{}),capability:row.state==='committed'?'result.read':row.snapshot.mode==='subjects'?'profile.create':'visit.import'});
   if(row.receipt){
    for(const ref of row.receipt.subjects){const subject=await tx.subject.findFirst({where:{tenantId:u.tenantId,studyGroupId:t.studyGroupId,researchProjectId:t.executionProjectId,id:ref.id,subjectId:ref.subjectCode,createdBy:u.accountId,deletedAt:null,acceptanceFixture:false},select:{id:true}});if(!subject)fail('DATA_IMPORT_RESULT_RESTRICTED',403);}
    for(const ref of row.receipt.visits){
@@ -86,7 +98,7 @@ export function createResearchDataImports({studies,sourceAccess,authority,native
   const unmapped=(p?.result?.files??[]).flatMap(f=>(f.fields??[]).filter(h=>!row.snapshot.mapping.some(m=>m.fileId===f.fileId&&m.sheet===h.sheet&&m.column===h.column)).map(h=>h.name));
   let transforms;
   if(p?.result?.rulesVersion===GENERAL_TABULAR_RULES){const info=await native.targetInTx(tx,u,t);if(row.snapshot.mode==='visit_form'&&info.formHash!==row.snapshot.target.formHash)fail('DATA_IMPORT_FORM_CHANGED');transforms=row.snapshot.mapping.flatMap(m=>{const field=info.fields.find(f=>f.key===m.targetKey),header=p.result.files.find(f=>f.fileId===m.fileId)?.fields.find(h=>h.sheet===m.sheet&&h.column===m.column);return field&&header?[{fileId:m.fileId,sheet:m.sheet,column:m.column,...mappingDescription(header.name,field,info.fields)}]:[];});}
-  return{id:row.id,requestKey:row.request_key,version:row.version,hash:row.confirmation_hash,state:row.state,confirmationReady:row.state==='planned',preflight:{id:row.source_preflight_id,version:row.source_preflight_version},study:{id:t.studyId,name:name?.title??'当前研究',protocolVersion:row.snapshot.target.protocolVersionNumber??null},mode:row.snapshot.mode,summary:{subjects:new Set(row.target_manifest.map(r=>r.subjectCode)).size,visits:row.snapshot.mode==='visit_form'?row.target_manifest.length:0,fields:[...new Set(transforms?transforms.map(m=>m.targetLabel+(m.targetDisambiguator?' · '+m.targetDisambiguator:'')):row.snapshot.mapping.map(m=>m.targetKey).filter(k=>!['subjectCode','visitCode'].includes(k)))],unmapped,...(transforms?{transforms}:{})},...(row.receipt?{receipt:row.receipt}:{})};
+  return{...(captureTarget?{captureTarget:{...captureTarget,subjectCode:record.subjectCode,visitCode:record.visitCode}}:{}),id:row.id,requestKey:row.request_key,version:row.version,hash:row.confirmation_hash,state:row.state,confirmationReady:row.state==='planned',preflight:{id:row.source_preflight_id,version:row.source_preflight_version},study:{id:t.studyId,name:name?.title??'当前研究',protocolVersion:row.snapshot.target.protocolVersionNumber??null},mode:row.snapshot.mode,summary:{subjects:new Set(row.target_manifest.map(r=>r.subjectCode)).size,visits:row.snapshot.mode==='visit_form'?row.target_manifest.length:0,fields:[...new Set(transforms?transforms.map(m=>m.targetLabel+(m.targetDisambiguator?' · '+m.targetDisambiguator:'')):row.snapshot.mapping.map(m=>m.targetKey).filter(k=>!['subjectCode','visitCode'].includes(k)))],unmapped,...(transforms?{transforms}:{})},...(row.receipt?{receipt:row.receipt}:{})};
  }
  async function meta(user,sid,{planId,key,preflightId}={}){return sourceAccess.transaction(user,sid,async tx=>{const [row]=await tx.$queryRawUnsafe(`SELECT * FROM rh_ai.research_data_imports WHERE ${rowScope} AND scope_key=$4${planId?' AND id=$5':key?' AND request_key=$5':preflightId?' AND source_preflight_id=$5':''} ORDER BY created_at DESC,id DESC LIMIT 1`,user.tenantId,user.accountId,sid,scopeKey,...(planId?[planId]:key?[key]:preflightId?[preflightId]:[]));return row??null;});}
  async function getInTx(tx,u,t,source,{planId,key,lock=false}){const [row]=await tx.$queryRawUnsafe(`SELECT * FROM rh_ai.research_data_imports WHERE ${rowScope} AND scope_key=$4 AND study_id=$5 AND ${planId?'id':'request_key'}=$6${lock?' FOR UPDATE':''}`,u.tenantId,u.accountId,source.sessionId,scopeKey,t.studyId,planId??key);if(!row||row.study_group_id!==t.studyGroupId||row.research_project_id!==t.executionProjectId||row.source_study_group_id!==source.studyGroupId||row.source_research_project_id!==source.researchProjectId)fail('DATA_IMPORT_NOT_FOUND',404);return row;}
@@ -97,11 +109,13 @@ export function createResearchDataImports({studies,sourceAccess,authority,native
    if(!Array.isArray(ids)||ids.length>10000||!ids.every(id))fail('DATA_IMPORT_TARGET_UNAVAILABLE',403);
    for(const studyId of ids){try{const value=await run(user,sid,studyId,async(tx,u,t,source)=>{await authority.currentInTx(tx,u,t,source,{scopeKey,capability:'profile.create'});const info=await native.targetInTx(tx,u,t),[title]=await tx.$queryRawUnsafe('SELECT title FROM rh_research.project_intent WHERE tenant_id=$1 AND id=$2',u.tenantId,t.projectIntentId);return{id:studyId,name:title?.title??'当前研究',protocolVersion:info.protocol.versionNumber};});items.push(value);}catch(e){if((e.status??e.getStatus?.())!==403&&e.status!==404&&!(dynamic&&['DATA_IMPORT_PROTOCOL_UNAVAILABLE','DATA_IMPORT_FORM_SELECTION_REQUIRED','DATA_IMPORT_FORM_CHANGED','DATA_IMPORT_POLICY_CHANGED'].includes(e.code)))throw e;}}return{items};},
   prepare(user,sid,body){
-   only(body,['requestKey','studyId','preflightId','preflightVersion','mapping','mappingHash']);if(!id(body.requestKey)||!id(body.studyId)||!id(body.preflightId)||!Number.isSafeInteger(body.preflightVersion)||body.preflightVersion<1||body.mapping!==undefined&&(!Array.isArray(body.mapping)||!body.mapping.length||body.mapping.length>10000||body.mapping.some(m=>!m||typeof m!=='object'||Object.keys(m).sort().join(',')!=='column,fileId,sheet,targetKey'||!id(m.fileId)||typeof m.sheet!=='string'||!m.sheet.trim()||!Number.isSafeInteger(m.column)||m.column<1||m.column>100||!id(m.targetKey)))||body.mappingHash!==undefined&&(!hash(body.mappingHash)||!Array.isArray(body.mapping)))fail('DATA_IMPORT_INPUT_INVALID',400);
+   only(body,['requestKey','studyId','preflightId','preflightVersion','mapping','mappingHash','captureTarget']);
+   checkCaptureTarget(body.captureTarget,body.studyId);
+   if(!id(body.requestKey)||!id(body.studyId)||!id(body.preflightId)||!Number.isSafeInteger(body.preflightVersion)||body.preflightVersion<1||body.mapping!==undefined&&(!Array.isArray(body.mapping)||!body.mapping.length||body.mapping.length>10000||body.mapping.some(m=>!m||typeof m!=='object'||Object.keys(m).sort().join(',')!=='column,fileId,sheet,targetKey'||!id(m.fileId)||typeof m.sheet!=='string'||!m.sheet.trim()||!Number.isSafeInteger(m.column)||m.column<1||m.column>100||!id(m.targetKey)))||body.mappingHash!==undefined&&(!hash(body.mappingHash)||!Array.isArray(body.mapping)))fail('DATA_IMPORT_INPUT_INVALID',400);
    return run(user,sid,body.studyId,async(tx,u,t,source)=>{
     const [saved]=await tx.$queryRawUnsafe(`SELECT * FROM rh_ai.research_data_imports WHERE ${rowScope} AND request_key=$4`,u.tenantId,u.accountId,sid,body.requestKey);
-    if(saved){if(saved.study_id!==t.studyId||saved.source_preflight_id!==body.preflightId||saved.source_preflight_version!==body.preflightVersion||body.mapping&&materialDigest([...body.mapping].sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))))!==materialDigest([...saved.snapshot.mapping].sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))))fail('DATA_IMPORT_REQUEST_CONFLICT');await sourceInTx(tx,u,t,source,saved.source_preflight_id,saved.source_preflight_version);return view(tx,u,t,source,saved);}
-    const result=await prepareInTx(tx,u,t,source,body.preflightId,body.preflightVersion,body.mapping,undefined,{allowChoices:true,mappingHash:body.mappingHash,requestKey:body.requestKey});if(result.choice)return result.choice;
+    if(saved){if(materialDigest(saved.target_manifest[0]?.captureTarget??null)!==materialDigest(body.captureTarget??null)||saved.study_id!==t.studyId||saved.source_preflight_id!==body.preflightId||saved.source_preflight_version!==body.preflightVersion||body.mapping&&materialDigest([...body.mapping].sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))))!==materialDigest([...saved.snapshot.mapping].sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))))fail('DATA_IMPORT_REQUEST_CONFLICT');await sourceInTx(tx,u,t,source,saved.source_preflight_id,saved.source_preflight_version);return view(tx,u,t,source,saved);}
+    const result=await prepareInTx(tx,u,t,source,body.preflightId,body.preflightVersion,body.mapping,undefined,{allowChoices:true,captureTarget:body.captureTarget,mappingHash:body.mappingHash,requestKey:body.requestKey});if(result.choice)return result.choice;
     const {snapshot,prepared}=result,planId='rh-import-'+randomUUID(),auditId=await audit(tx,u,t,'planned',planId);
     const [row]=await tx.$queryRawUnsafe(`INSERT INTO rh_ai.research_data_imports(id,tenant_id,account_id,session_id,source_study_group_id,source_research_project_id,study_id,study_group_id,research_project_id,scope_key,source_preflight_id,source_preflight_version,request_key,confirmation_hash,snapshot,target_manifest,audit_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,$17) RETURNING *`,planId,u.tenantId,u.accountId,sid,source.studyGroupId,source.researchProjectId,t.studyId,t.studyGroupId,t.executionProjectId,scopeKey,body.preflightId,body.preflightVersion,body.requestKey,snapshot.hash,JSON.stringify(snapshot),JSON.stringify(prepared.manifest),auditId);
     return view(tx,u,t,source,row);
@@ -125,7 +139,7 @@ export function createResearchDataImports({studies,sourceAccess,authority,native
     const row=await getInTx(tx,u,t,source,{planId,lock:true});if(row.confirmation_hash!==body.hash)fail('DATA_IMPORT_CONFIRMATION_CHANGED');
     if(row.state==='committed'&&row.version===body.version+1){await sourceInTx(tx,u,t,source,row.source_preflight_id,row.source_preflight_version);return view(tx,u,t,source,row);}
     if(row.state!=='planned'||row.version!==body.version)fail('DATA_IMPORT_CONFIRMATION_CHANGED');
-    const prepared=await prepareInTx(tx,u,t,source,row.source_preflight_id,row.source_preflight_version,row.snapshot.mapping,row.snapshot.permissionRef);
+    const prepared=await prepareInTx(tx,u,t,source,row.source_preflight_id,row.source_preflight_version,row.snapshot.mapping,row.snapshot.permissionRef,{captureTarget:row.target_manifest[0]?.captureTarget});
     if(prepared.snapshot.hash!==row.confirmation_hash||materialDigest(prepared.prepared.manifest)!==row.snapshot.targetManifestHash)fail('DATA_IMPORT_CONFIRMATION_CHANGED');
     const result=await native.commitInTx(tx,u,t,source,prepared.options,prepared.mapped,prepared.prepared,row.request_key),receipt={schema:'hub-data-import-receipt.v1',confirmationHash:row.confirmation_hash,studyId:t.studyId,...result},auditId=await audit(tx,u,t,'committed',row.id);
     const [saved]=await tx.$queryRawUnsafe(`UPDATE rh_ai.research_data_imports SET state='committed',version=version+1,receipt=$1::jsonb,audit_id=$2 WHERE id=$3 AND version=$4 AND state='planned' RETURNING *`,JSON.stringify(receipt),auditId,row.id,row.version);if(!saved)fail('DATA_IMPORT_CONFIRMATION_CHANGED');return view(tx,u,t,source,saved);

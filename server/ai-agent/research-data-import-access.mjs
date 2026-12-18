@@ -1,11 +1,12 @@
 const fail=(code='DATA_IMPORT_PERMISSION_CHANGED')=>{throw Object.assign(Error(code),{code,status:403});};
+const sameActor=(a,b)=>a.tenantId===b?.tenantId&&a.accountId===b.accountId&&a.authVersion===b.authVersion&&b.role==='tenant_admin'&&b.isTenantAdmin===true;
 const sameRef=(a,b)=>a?.kind===b?.kind&&a?.id===b?.id&&a?.version===b?.version;
 /** Caller holds the shared tenant authorization lock and sets the target GUC.
  * This supplements native current-account/feature/member checks; it never
  * changes a role or authorizes the ordinary form endpoints. */
 export function createResearchDataImportAccess({authorizeRead,additionalObjects=()=>({subjectIds:[],visitIds:[]})}){
  if(typeof authorizeRead!=='function')throw Error('DATA_IMPORT_AUTHORITY_REQUIRED');
- return{async currentInTx(tx,user,target,source,{scopeKey,capability,permissionRef,subjectId,visitId}={}){
+ return{async currentInTx(tx,user,target,source,{scopeKey,capability,permissionRef,subjectId,visitId,captureTarget}={}){
   if(!['profile.create','visit.import','result.read'].includes(capability)||!scopeKey||!source?.sessionId||!target?.studyId)fail();
   const actor=await authorizeRead(tx,user,target.studyGroupId,target.executionProjectId,'read');
   if(actor.tenantId!==user.tenantId||actor.accountId!==user.accountId||actor.authVersion!==user.authVersion)fail();
@@ -23,6 +24,22 @@ export function createResearchDataImportAccess({authorizeRead,additionalObjects=
   const extra=admin?await additionalObjects(actor,target,source,scopeKey):grant.objects;
   const subjects=new Set(extra?.subjectIds??[]),visits=new Set(extra?.visitIds??[]);
   for(const {receipt}of receipts){for(const s of receipt?.subjects??[])if(typeof s.id==='string')subjects.add(s.id);for(const v of receipt?.visits??[])if(typeof v.id==='string')visits.add(v.id);}
+  if(captureTarget){
+   // A visit link narrows an operation. It is never sufficient authority to
+   // access historical data, and cannot extend another member's grant.
+   const {studyId,subjectId:subject,visitId:visit}=captureTarget;
+   if(capability!=='visit.import'||studyId!==target.studyId||!subject||!visit||
+      subjectId&&subjectId!==subject||visitId&&visitId!==visit)fail('DATA_IMPORT_OBJECT_FORBIDDEN');
+   if(admin){
+    const fill=await authorizeRead(tx,user,target.studyGroupId,target.executionProjectId,'form.fill');
+    if(!sameActor(actor,fill))fail();
+    const scope={tenantId:user.tenantId,studyGroupId:target.studyGroupId,researchProjectId:target.executionProjectId,acceptanceFixture:false};
+    const owned=await tx.subjectVisit.findFirst({where:{...scope,id:visit,subjectId:subject,
+     subject:{is:{...scope,id:subject,createdBy:user.accountId,deletedAt:null}}},select:{id:true}});
+    if(!owned)fail('DATA_IMPORT_OBJECT_FORBIDDEN');
+    subjects.add(subject);visits.add(visit);
+   }else if(!subjects.has(subject)||!visits.has(visit))fail('DATA_IMPORT_OBJECT_FORBIDDEN');
+  }
   if(subjectId&&!subjects.has(subjectId)||visitId&&!visits.has(visitId))fail('DATA_IMPORT_OBJECT_FORBIDDEN');
   return{actor,permissionRef:ref,scopeKey,allowedSubjectIds:[...subjects],allowedVisitIds:[...visits]};
  }};

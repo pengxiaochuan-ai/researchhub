@@ -57,6 +57,7 @@ export async function createDirectoryController({env,ids,require,runtimePolicy})
  route('saveTeamWorkspace',Post,'directory-admin/team-workspaces/:id',(ctx,req,id,input)=>{directoryQuery(req,[]);return service.saveTeamWorkspace(ctx,id,input);},{body:true,teamWorkspaceWrite:true});
  route('previewTeamWorkspace',Get,'directory-admin/team-workspaces/:id/preview',(ctx,req,id)=>service.previewTeamWorkspace(ctx,id,directoryQuery(req,['audience']).audience??'tenant'));
  route('reviewTeamWorkspace',Post,'directory-admin/team-workspaces/:id/reviews',(ctx,req,id,input)=>{directoryQuery(req,[]);return service.reviewTeamWorkspace(ctx,id,input);},{body:true,teamWorkspaceWrite:true});
+ route('withdrawTeamWorkspace',Post,'directory-admin/team-workspaces/:id/withdrawals',(ctx,req,id,input)=>{directoryQuery(req,[]);return service.withdrawTeamWorkspace(ctx,id,input);},{body:true,teamWorkspaceWrite:true});
  route('teamWorkspaceReceipt',Get,'directory-admin/team-workspaces/:id/receipts',(ctx,req,id)=>service.teamWorkspaceReceipt(ctx,id,directoryQuery(req,['key']).key));
  route('createEntity',Post,'directory-admin/entities',(ctx,req,_id,input)=>{directoryQuery(req,[]);return service.createEntity(ctx,input);},{body:true,status:201});
  route('entity',Get,'directory-admin/entities/:id',(ctx,req,id)=>{directoryQuery(req,[]);return service.adminEntity(ctx,id);});

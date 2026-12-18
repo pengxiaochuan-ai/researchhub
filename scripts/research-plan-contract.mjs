@@ -2,7 +2,30 @@ import assert from 'node:assert/strict';
 import {hashText} from './knowledge-ai-contract.mjs';
 
 export const PLAN_MARKER='rh-research-plan-candidate.v1';
-export function planRetrievalQuery(text,bound){return bound?'当前合成资料的研究人群、针灸干预、对照、结局与研究限制':text;}
+// Native keyword retrieval uses up to six whitespace-separated terms. Keep the
+// successful query with the sealed fragments so later stages never broaden it.
+const planQueries=[
+ '人群 干预 对照 结局 受试者 PICO',
+ '研究对象 研究设计 观察指标 研究方案 样本 随访',
+ 'population intervention comparison comparator outcome cohort',
+ '合成材料 合成资料 合成研究 合成案例 合成验收 合成样例',
+];
+export async function retrievePlanSources(search){
+ for(const planQuery of planQueries){
+  const hits=await search(planQuery);
+  assert.ok(Array.isArray(hits)&&hits.length<=6,'PLAN_SOURCE_SET_CHANGED');
+  if(hits.length)return{planQuery,hits};
+ }
+ return null;
+}
+export function planRetrievalQuery(text,bound,sources=[]){
+ if(!bound)return text;
+ const query=sources[0]?.planQuery;
+ assert.ok(sources.every(source=>source.planQuery===query),'PLAN_SOURCE_SET_CHANGED');
+ if(query===undefined)return '当前合成资料的研究人群、针灸干预、对照、结局与研究限制';
+ assert.ok(planQueries.includes(query),'PLAN_SOURCE_SET_CHANGED');
+ return query;
+}
 export function editablePlanContent(text){
  return text.replace(/\n\n<!-- rh-plan-provenance -->\n\n## 来源与确认记录\n\n仅限合成研究候选；来源快照不代表正式方法学确认。\n\n[\s\S]*?\n\n上下文SHA256：[a-f0-9]{64}(?:\n<!-- \/rh-plan-provenance -->)?/g,'');
 }
