@@ -1,3 +1,4 @@
+import {researchTool,researchRequest,researchRecord} from './public-research-search.mjs';
 import {createServer} from 'node:http';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {mkdtemp,realpath,rm,writeFile} from 'node:fs/promises';
@@ -14,7 +15,9 @@ const fail=code=>{throw Object.assign(Error(code),{code});};
 export const modelTokenBound=(messages,tools)=>Buffer.byteLength(JSON.stringify({messages,tools}))+2048;
 export function smartModelStep(query,messages,state,networkEnabled){
  const fixed=state.readResults.size>0||!networkEnabled;
- return{tools:fixed?[]:SMART_TOOLS,messages:fixed?[{role:'system',content:SMART_INSTRUCTION},{role:'user',content:JSON.stringify({question:query,scope:'本批实际网页证据已固定，不再调用工具；仅搜索摘要不作全文依据，多源比较若仅部分已读须明确未完成范围。',sources:state.sources.filter(s=>s.text?.trim()),unavailableSources:[...(state.readFailures?.values()??[])]})}]:messages};
+ const tool=networkEnabled&&!fixed?researchTool(query):null;
+ const tools=fixed?[]:tool?[tool]:state.sources.some(s=>s.coverage==='user-url')&&/读取|访问|阅读|打开/.test(query)?SMART_TOOLS.filter(t=>t.function.name==='hub_public_webfetch'):SMART_TOOLS;
+ return{tools,messages:fixed?[{role:'system',content:SMART_INSTRUCTION},{role:'user',content:JSON.stringify({question:query,scope:'本批实际网页证据已固定，不再调用工具；仅搜索摘要不作全文依据，多源比较若仅部分已读须明确未完成范围。',sources:state.sources.filter(s=>s.text?.trim()),unavailableSources:[...(state.readFailures?.values()??[])]})}]:messages};
 }
 export function assertWebTrace(tools,trace){
  for(const tool of tools){
@@ -44,6 +47,14 @@ export function approveWebToolCalls(calls,state,networkEnabled){
   if(typeof call.id!=='string'||!/^[\w-]{1,160}$/.test(call.id)||state.callIds.has(call.id))fail('SMART_TOOL_DENIED');
   let args;try{args=JSON.parse(call.arguments);}catch{fail('SMART_TOOL_INPUT');}
   if(!args||Array.isArray(args)||typeof args!=='object')fail('SMART_TOOL_INPUT');
+  if(state.indexTool){
+   if(call.name!==state.indexTool||calls.length!==1||state.sources.length)fail('SMART_TOOL_DENIED');
+   const url=researchRequest(call.name,args);
+   state.sources.push({id:'W1',url,title:url,text:'',coverage:'search-request'});
+   state.callIds.add(call.id);state.searches++;
+   approved.push({id:call.id,type:'function',function:{name:'hub_public_webfetch',arguments:JSON.stringify({url})}});
+   continue;
+  }
   if(call.name==='websearch'){
    if(Object.keys(args).some(k=>!['query','numResults'].includes(k))||state.searches>=2||!Number.isInteger(args.numResults??3)||(args.numResults??3)<1||(args.numResults??3)>5)fail('SMART_TOOL_LIMIT');
    args={query:safePublicQuery(args.query),numResults:args.numResults??3};state.searches++;
@@ -86,7 +97,7 @@ function reply(res,input,message,usage){
 export async function runSmartSearch({root,tenantId,query,sources=[],networkEnabled,authorize,authorizeNetwork,providerCall,recordUsage,tokenBudget,signal,filterText,readPage=fetchPublicPage,startRuntime=startHubPreflightRuntime}){
  const check=async external=>{signal?.throwIfAborted();if(await authorize()!==true)fail('SMART_ACCESS_DENIED');if(external&&(!networkEnabled||await authorizeNetwork()!==true))fail('HUB_NETWORK_DISABLED');};
  await check(false);
- const token=randomBytes(32).toString('hex'),state={sources:structuredClone(sources),tools:[],searches:0,reads:0,callIds:new Set(),pending:[],readResults:new Map(),readFailures:new Map()};
+ const token=randomBytes(32).toString('hex'),state={indexTool:networkEnabled?researchTool(query)?.function.name:null,sources:structuredClone(sources),tools:[],searches:0,reads:0,callIds:new Set(),pending:[],readResults:new Map(),readFailures:new Map()};
  if(networkEnabled)for(const match of query.matchAll(/https:\/\/[^\s，。；）)]+/g)){const url=publicWebUrl(match[0]).href;if(!state.sources.some(s=>s.url===url))state.sources.push({id:'W'+(state.sources.length+1),url,title:url,text:'',coverage:'user-url',retrievedAt:new Date().toISOString()});}
  const messages=[{role:'system',content:SMART_INSTRUCTION},{role:'user',content:JSON.stringify({question:query,scope:networkEnabled?'公开网页检索':'仅本次固定网页证据，不联网',sources:state.sources})}];
  const modelInputs=[];let runtime,workspaceRoot,paths,proxyError,active=false,calls=0,knownTokens=0,final,finalRaw,providerPending;
@@ -98,7 +109,7 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
     await check(true);
     const pending=state.pending.find(c=>c.name==='hub_public_webfetch'&&JSON.parse(c.arguments).url===input.url&&!state.readResults.has(c.id));if(!pending||Object.keys(input).join(',')!=='url')fail('SMART_READ_NOT_REQUESTED');
     let page;
-    try{page=await readPage(input.url,{authorize:async()=>{await check(true);return true;},signal,maxCharacters:4500});}
+    try{page=await readPage(input.url,{authorize:async()=>{await check(true);return true;},signal,maxCharacters:4500,...state.indexTool&&{readRecord:body=>researchRecord(state.indexTool,body)}});}
     catch(error){
      await check(true);const code=error.code??error.message;
      if(!/^WEB_(?:HTTP_\d+|PAGE_UNAVAILABLE|CONTENT_TYPE_REJECTED|CONTENT_ENCODING_REJECTED|ENCODING_UNSUPPORTED|RESPONSE_TOO_LARGE)$|^(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|ECONNREFUSED)$/.test(code)&&error.name!=='TimeoutError')throw error;
@@ -109,7 +120,7 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
     await check(true);
     const original=state.sources.find(s=>s.url===input.url);if(!original)fail('SMART_SOURCE_NOT_DISCOVERED');
     const source={...page,id:original.id,discoveredUrl:original.url};Object.assign(original,source);state.readResults.set(pending.id,source);
-    state.tools.push({tool:'hub_public_webfetch',callId:pending.id,status:'completed',at:new Date().toISOString(),url:source.url,requestedUrl:input.url,textHash:source.textHash});
+    state.tools.push({tool:'hub_public_webfetch',callId:pending.id,status:'completed',at:new Date().toISOString(),url:source.url,requestedUrl:input.url,textHash:source.textHash,...state.indexTool&&{search:state.indexTool}});
     res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({source}));return;
    }
    if(active||final||calls>=5||!Array.isArray(input.messages))fail('SMART_NO_AUTOMATIC_RETRY');active=true;
@@ -128,7 +139,7 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
    }
    const message={role:'assistant',content:result.content??null,...(approved.length?{tool_calls:approved}:{})};messages.push(message);
    reply(res,input,message,{prompt_tokens:result.usage.promptTokens,completion_tokens:result.usage.completionTokens,total_tokens:result.usage.totalTokens});active=false;
-  }catch(error){proxyError??=error;res.writeHead(503,{'Content-Type':'application/json'});res.end(JSON.stringify({error:{message:'SMART_EXECUTION_UNAVAILABLE',type:'server_error'}}));}
+  }catch(error){proxyError??=error;res.writeHead(400,{'Content-Type':'application/json'});res.end(JSON.stringify({error:{message:'SMART_EXECUTION_UNAVAILABLE',type:'invalid_request_error'}}));}
  });
  await new Promise((resolve,reject)=>{proxy.once('error',reject);proxy.listen(0,'127.0.0.1',resolve);});
  try{
@@ -136,6 +147,16 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
   paths=await prepareHubWorkspace({root:workspaceRoot,tenantId,deploymentId:'hub-smart-search',mode:'smart-search',instruction:SMART_INSTRUCTION,mcp:networkEnabled?{hub_public:{type:'local',command:[process.execPath,fileURLToPath(new URL('./public-web-mcp-bridge.mjs',import.meta.url))],enabled:true,timeout:20000}}:{},provider:{baseURL:`http://127.0.0.1:${proxy.address().port}/v1`,apiKey:token,model:'deepseek-v4-pro'}});
   await writeFile(paths.workspace+'/public-bridge.json',JSON.stringify({url:`http://127.0.0.1:${proxy.address().port}/tools/read`,token}),{mode:0o600,flag:'wx'});
   runtime=await startRuntime({bin:await hubOpenCodeBinary(),paths});
+  if(networkEnabled&&startRuntime===startHubPreflightRuntime){
+   const deadline=Date.now()+20000;
+   for(;;){
+    signal?.throwIfAborted();
+    const row=await runtime.client.json(runtime.client.locationPath('/api/mcp'));
+    if(row.data?.some(x=>x.name==='hub_public'&&x.status?.status==='connected'))break;
+    if(Date.now()>=deadline)fail('SMART_READER_UNAVAILABLE');
+    await new Promise(resolve=>setTimeout(resolve,180));
+   }
+  }
   const session=await runtime.client.createSession('Hub public smart search');
   const response=await runtime.client.sendMessage(session.id,{agent:'qiyan',providerID:'deepseek',modelID:'deepseek-v4-pro',text:query,timeoutMs:120000,signal,tools:networkEnabled?{websearch:true,hub_public_webfetch:true}:{}});
   if(proxyError)throw proxyError;

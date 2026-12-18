@@ -48,12 +48,15 @@ function boundOptionText(value,methodIds){
 // Only a repeated comparison constraint is user-supplied. Preserve the endpoint
 // in the quantity scan so no adjacent result, count or score is exempted.
 const comparison=/(?<!不|未|勿|禁止|避免|无需|不必|不要)(?:比较|对比)两组的?([\p{Script=Han}]{0,10}?(?:特征|指标|结局|差异|表现|变化))/gu;
+// Later fields may elide the comparison verb. Require the same endpoint
+// and keep adjacent digits and additional allocation statements visible.
+const repeatedGroups=/(?<![零〇一二三四五六七八九十百千万亿两\p{N}]|另设|新增|增加|加设|追加|再设|另分|增设)两组的?([\p{Script=Han}]{0,10}?(?:特征|指标|结局|差异|表现|变化))/gu;
 function qualitative(value,path,reject,endpoints){
  if(typeof value!=='string'||!value.trim()||value.length>700)reject('field',path);
  if(/[<>\[\]]|https?:|www\.|\b(?:M|S)\d+\b/i.test(value))reject('format',path);
  // These fixed idioms contain no quantity. Preserve the displayed text and
  // retain the guard on every remaining character, including any adjacent count.
- const quantityText=value.replace(comparison,(phrase,endpoint)=>endpoints.has(endpoint)?phrase.replace('两组','组间'):phrase)
+ const quantityText=value.replace(repeatedGroups,(phrase,endpoint)=>endpoints.has(endpoint)?phrase.replace('两组','组间'):phrase)
   .replace(/同一人群/gu,'相同人群').replace(/统一分类/gu,'一致分类').replace(/统一分配/gu,'一致分配');
  if(classifyArticleNumbers(quantityText,{fragments:[]},{policy:'qualitative-v5'}).unverified)reject('quantity',path);
  if(/(?:本研究|该研究|此研究).{0,12}(?:低风险|高风险|低偏倚|高偏倚)|(?:偏倚风险|质量评分).{0,8}(?:为|是|属于).{0,3}(?:低|高|\d)/.test(value)

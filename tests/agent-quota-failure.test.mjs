@@ -10,3 +10,8 @@ test('a verified empty Hub search suggests a narrower question without exposing 
  const html=await render({status:'failed',errorCode:'KNOWLEDGE_CHAT_FAILED',errorMessage:'HUB_AGENT_NO_EVIDENCE'});
  assert.match(html,/当前领域没有可用依据/);assert(!html.includes('HUB_AGENT_NO_EVIDENCE'));
 });
+test('failed search and empty records remain distinct',async()=>{
+ const show=errorMessage=>render({status:'failed',errorCode:'KNOWLEDGE_CHAT_FAILED',errorMessage});
+ assert.match(await show('SMART_SEARCH_UNAVAILABLE'),/本次未取得可核对的网页依据/);
+ assert.match(await show('SMART_NO_RECORD'),/未找到可核对的记录/);
+});

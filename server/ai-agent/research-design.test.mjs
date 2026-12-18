@@ -103,3 +103,13 @@ test('a group comparison is a design constraint only for the same explicitly req
   assert.throws(()=>acceptDesignOutput(JSON.stringify(changed),[],question),/HUB_DESIGN_OUTPUT_INVALID:quantity:summary:/);
  }
 });
+
+test('later options can refer to the same named groups without repeating the verb',()=>{
+ const question='如何设计比较两组多模态特征的观察研究？', v=output();
+ v.options[0].fit='适于描述某时点两组多模态特征的分布。';
+ assert(acceptDesignOutput(JSON.stringify(v),[],question).text.includes(v.options[0].fit));
+ for(const fit of ['另设两组多模态特征','新增两组多模态特征','描述两组临床特征','两组多模态特征差异为两分','两组多模态特征各测三项','比较十二组多模态特征']){
+  v.options[0].fit=fit;
+  assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[],question),/INVALID:quantity:/);
+ }
+});

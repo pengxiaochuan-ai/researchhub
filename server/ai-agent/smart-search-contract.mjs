@@ -30,7 +30,7 @@ export function acceptWebAnswer(raw,sources,filterText=text=>text){
  const escape=s=>String(s).replace(/[\\\[\]`*<>]/g,' ').replace(/[\r\n]/g,' ');
  const render=text=>filterText(text).replace(/\[(W\d+)\]/g,(_,id)=>'['+label.get(id)+']').replace(/\bW\d+\b/g,id=>label.has(id)?'['+label.get(id)+']':`检索候选“${escape(sources.find(s=>s.id===id).title)}”（未用于本次引用）`).replaceAll('【待确定性 Skill 结果】','【数值待核对】').replaceAll('已隐藏未获用户原文或确定性 Skill 证据支持的数值；其余说明继续保留。','部分数值尚未可靠核对，请结合来源确认。');
  const answer=render(value.answer),limits=render(value.limitations);
- const text=answer+'\n\n### 来源与阅读范围\n\n'+selected.map((s,i)=>`- [${i+1}] [${escape(s.title)}](${s.url}) · ${s.coverage==='webpage-excerpt'?'已读取网页选段':'仅搜索摘要'}${s.truncated?'（有截断）':''} · 获取于 ${s.retrievedAt}`).join('\n')+'\n\n'+limits+'\n\nAI整理需结合原文判断；本次网页未自动进入Hub审核资料库。';
+ const text=answer+'\n\n### 来源与阅读范围\n\n'+selected.map((s,i)=>`- [${i+1}] [${escape(s.title)}](${s.url}) · ${s.kind==='public-research-record'?s.scope:s.coverage==='webpage-excerpt'?'已读取网页选段':'仅搜索摘要'}${s.truncated?'（有截断）':''} · 获取于 ${s.retrievedAt}`).join('\n')+'\n\n'+limits+'\n\nAI整理需结合原文判断；本次网页未自动进入Hub审核资料库。';
  return{text,validation:{schema:'hub-smart-answer.v1',policyHash:SMART_POLICY_HASH,textHash:routeDigest(text),sourcesHash:routeDigest(sources),sourceIds:value.sourceIds}};
 }
 export function webCandidateAnswer(sources){

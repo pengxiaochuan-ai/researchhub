@@ -36,7 +36,7 @@ function pageText(body,contentType){
  const converter=new Turndown({headingStyle:'atx'});converter.remove(['script','style','iframe','form']);
  return{title,text:converter.turndown(main).trim()};
 }
-export async function fetchPublicPage(raw,{authorize,signal:callerSignal,lookup=dnsLookup,request=pinnedRequest,maxBytes=2097152,maxCharacters=16000,timeoutMs=15000}={}){
+export async function fetchPublicPage(raw,{authorize,signal:callerSignal,lookup=dnsLookup,request=pinnedRequest,maxBytes=2097152,maxCharacters=16000,timeoutMs=15000,readRecord}={}){
  if(typeof authorize!=='function')fail('WEB_ACCESS_DENIED');
  const signal=callerSignal?AbortSignal.any([callerSignal,AbortSignal.timeout(timeoutMs)]):AbortSignal.timeout(timeoutMs);
  const check=async()=>{signal.throwIfAborted();if(await authorize()!==true)fail('WEB_ACCESS_DENIED');signal.throwIfAborted();};
@@ -49,11 +49,15 @@ export async function fetchPublicPage(raw,{authorize,signal:callerSignal,lookup=
   await check();const pinned=addresses.find(a=>a.family===4)??addresses[0],response=await request(url,{...pinned,signal,maxBytes});await check();
   if(response.body?.length>maxBytes)fail('WEB_RESPONSE_TOO_LARGE');
   if([301,302,303,307,308].includes(response.status)){
-   if(hop===3||typeof response.headers.location!=='string')fail('WEB_REDIRECT_LIMIT');
+   if(readRecord||hop===3||typeof response.headers.location!=='string')fail('WEB_REDIRECT_LIMIT');
    const next=publicWebUrl(new URL(response.headers.location,url).href);redirects.push({from:url.href,to:next.href,status:response.status});url=next;continue;
   }
   if(response.status!==200)fail('WEB_HTTP_'+response.status);
-  const type=String(response.headers['content-type']??'');if(!/^text\/(?:html|plain)(?:\s*;|$)|^application\/xhtml\+xml(?:\s*;|$)/i.test(type))fail('WEB_CONTENT_TYPE_REJECTED');
+  const type=String(response.headers['content-type']??'');if(readRecord){
+   if(!/^application\/json(?:\s*;|$)/i.test(type))fail('WEB_CONTENT_TYPE_REJECTED');
+   return{...readRecord(response.body),requestedUrl:original.href,redirects};
+  }
+  if(!/^text\/(?:html|plain)(?:\s*;|$)|^application\/xhtml\+xml(?:\s*;|$)/i.test(type))fail('WEB_CONTENT_TYPE_REJECTED');
   if(response.headers['content-encoding']&&!/^identity$/i.test(response.headers['content-encoding']))fail('WEB_CONTENT_ENCODING_REJECTED');
   const {title,text}=pageText(response.body,type);if(!text||/checking your browser|verify you are human|enable javascript and cookies|人机验证|您的访问被阻断/i.test(text.slice(0,2000)))fail('WEB_PAGE_UNAVAILABLE');
   await check();const selected=text.slice(0,maxCharacters);

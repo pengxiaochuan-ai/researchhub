@@ -28,3 +28,5 @@ export HUB_CORE_DIR="$(realpath .private/core)"
 export HUB_CORE_MANIFEST_SHA256="$(node -p 'require("./deploy/release-policy.json").coreDigest')"
 node --test server/ai-agent/research-design.test.mjs server/research-runtime/design*.test.mjs scripts/replay-design-failure.test.mjs
 ```
+
+生产复测发现，原回答的摘要经校验后，后文“描述某时点两组多模态特征”仍因省略比较动词被拒。新一轮同题也命中相同字段。修正为按问题授权的完整指标短语核对，不要求后文重复动词，不放过“另设两组”、新增样本量、效应量或不同指标。
