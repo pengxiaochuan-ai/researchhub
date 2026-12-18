@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {AIPanel,Button} from './Components.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
-import {reportQaPath,reportQaHref,materialApprovalPath,materialRevocationPath} from '../../src/report-asset-qa.js';
+import {notifyReportAccess,reportQaPath,reportQaHref,materialApprovalPath,materialRevocationPath} from '../../src/report-asset-qa.js';
 
 function statusText(value){
  if(value.canSearch)return '已允许本人基于本研究报告问答。';
@@ -56,7 +56,7 @@ export default function ReportAssetQaPanel({asset,scope,user,api,blocked,onAcces
   if(request.current&&request.current.signature!==signature){setError('请先核对上次用途操作的结果。');return;}
   request.current??={signature,body:{...input,requestKey:crypto.randomUUID()}};
   pending.current=true;setBusy(true);const token=turn.current;setError('');
-  try{await apiRef.current.post(path,request.current.body);if(token===turn.current){request.current=null;refresh();}}
+  try{await apiRef.current.post(path,request.current.body);notifyReportAccess();if(token===turn.current){request.current=null;refresh();}}
   catch(e){if(token===turn.current){
    setError(e.message+' 请先重新核对用途状态。');
    if(e.status===400)request.current=null;

@@ -109,7 +109,7 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
     await check(true);
     const pending=state.pending.find(c=>c.name==='hub_public_webfetch'&&JSON.parse(c.arguments).url===input.url&&!state.readResults.has(c.id));if(!pending||Object.keys(input).join(',')!=='url')fail('SMART_READ_NOT_REQUESTED');
     let page;
-    try{page=await readPage(input.url,{authorize:async()=>{await check(true);return true;},signal,maxCharacters:4500,...state.indexTool&&{readRecord:body=>researchRecord(state.indexTool,body)}});}
+    try{page=await readPage(input.url,{authorize:async()=>{await check(true);return true;},signal,maxCharacters:4500,...state.indexTool&&{readRecord:body=>researchRecord(state.indexTool,body,input.url)}});}
     catch(error){
      await check(true);const code=error.code??error.message;
      if(!/^WEB_(?:HTTP_\d+|PAGE_UNAVAILABLE|CONTENT_TYPE_REJECTED|CONTENT_ENCODING_REJECTED|ENCODING_UNSUPPORTED|RESPONSE_TOO_LARGE)$|^(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|ECONNREFUSED)$/.test(code)&&error.name!=='TimeoutError')throw error;

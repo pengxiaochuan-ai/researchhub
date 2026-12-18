@@ -27,7 +27,7 @@ export function researchRequest(name,args){
   if(args.condition!=='')url.searchParams.set('query.cond',term(args.condition));
   if(args.intervention!=='')url.searchParams.set('query.intr',term(args.intervention));
   if(!url.search)reject();
-  url.searchParams.set('fields','NCTId,BriefTitle');url.searchParams.set('pageSize','1');return url.href;
+  url.searchParams.set('fields','NCTId,BriefTitle');url.searchParams.set('pageSize','30');return url.href;
  }
  if(name==='hub_public_papers'&&Object.keys(args).join(',')==='keywords'){
   const url=new URL(papers);
@@ -36,12 +36,18 @@ export function researchRequest(name,args){
  }
  reject();
 }
-export function researchRecord(name,body){
+export function researchRecord(name,body,requestUrl){
  const r=JSON.parse(body.toString('utf8'));
  const hash=value=>createHash('sha256').update(value).digest('hex');
  let url,title,text,scope;
  if(name==='hub_public_trials'){
-  const {nctId,briefTitle}=r?.studies?.[0]?.protocolSection?.identificationModule??{};
+  const search=new URL(requestUrl).searchParams;
+  const terms=['query.cond','query.intr'].map(k=>search.get(k)).filter(Boolean).map(term);
+  if(!terms.length||!Array.isArray(r.studies))reject('SMART_NO_RECORD');
+  // Registry ranking can match secondary outcomes alone. Require all
+  // requested topics in the title before offering a record for reuse.
+  const {nctId,briefTitle}=r.studies.slice(0,30).map(s=>s?.protocolSection?.identificationModule)
+   .find(m=>typeof m?.briefTitle==='string'&&terms.every(t=>new RegExp('(?:^|[^a-z0-9])'+t.replaceAll(' ','[ -]+')+'(?=$|[^a-z0-9])','iu').test(m.briefTitle)))??{};
   if(!/^NCT\d{8}$/.test(nctId)||typeof briefTitle!=='string'||!briefTitle.trim())reject('SMART_NO_RECORD');
   url='https://clinicaltrials.gov/study/'+nctId;title=nctId+' · '+briefTitle;
   text='ClinicalTrials.gov registration: '+nctId+'\nBrief title: '+briefTitle;scope='注册记录，非研究结果';

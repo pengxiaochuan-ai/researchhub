@@ -73,3 +73,11 @@ test('history projection checks many answers in one bounded sequential read', as
   assert.equal(projected[5].meta.sourceStatus,'restricted');
   assert.match(projected[5].content,/不再交付/);
 });
+test('topic overviews avoid unrelated numbers without modifying evidence or numeric requests',()=>{
+ const messages=[{role:'system',content:'original'},{role:'user',content:'用户问题：'+contract.hubCoreQuestion+'\n[1] source'}];
+ const q='请概述针灸与抑郁症的研究现状，并列出来源。';
+ const bound=contract.bindHubSynthesisQuestion(messages,q);
+ assert.match(bound[0].content,/只作定性概述/);
+ assert.equal(bound[1].content,'用户问题：'+q+'\n[1] source');
+ assert.doesNotMatch(contract.bindHubSynthesisQuestion(messages,q+'样本量是多少？')[0].content,/只作定性概述/);
+});

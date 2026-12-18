@@ -104,7 +104,7 @@ export function createDesignSkillAdapter({config,prisma,load,agentId,routing:pro
   input(prepared,question,retrieval){
    if(prepared?.marker?.methodHash!==designMethodHash||typeof question!=='string'||prepared.route?.inputHash!==routeDigest(question.trim()))fail();
    const examples=designExamples(retrieval.meta.sources,retrieval.meta.sourceTexts);
-   return{examples,messages:[{role:'system',content:prepared.instruction},{role:'user',content:JSON.stringify({question,mode:'design_fit',methodHash:designMethodHash,designFamilies,methods:designMethods,examples,scope:'固定方法规则与当前获准选段；未匹配资料不代表领域缺乏研究；不执行联网或数值计算'})}]};
+   return{examples,messages:[{role:'system',content:prepared.instruction},{role:'user',content:JSON.stringify({question,mode:'design_fit',methodHash:designMethodHash,designFamilies,methods:designMethods,examples,scope:'固定方法规则与当前获准选段；未匹配资料不代表领域缺乏研究；不执行联网或数值计算。使用“组间”“各组”“相同时间点”等定性措辞，不重复分组数量，不写数词、序号或文献代号。方法编号仅放入 methodIds。'})}]};
   },
   accept:acceptDesignOutput,
   provenance(prepared,input,accepted){return{schema:DESIGN_POLICY,skill:prepared.receipt,marker:prepared.marker,examples:input.examples,methodology:accepted.methodology,validation:accepted.validation};},

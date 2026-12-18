@@ -27,3 +27,24 @@ export function readReportQaCitation(hash){
  return{id:p.get('fragmentId'),quoteHash:p.get('quoteHash'),startLine:Number(p.get('startLine')),endLine:Number(p.get('endLine'))};
 }
 export function reportQaLoginCandidate({pathname,search='',hash=''}){const quote=pathname==='/pages/a02/'?readReportQaCitation(hash):null;return pathname+search+(quote&&!quote.invalid?hash:'');}
+
+// Status invalidation only. No identity, report identifier, or content is shared.
+function reportAccessChannel(){
+ try{return new BroadcastChannel('qiyan.report-access.v1');}catch{return null;}
+}
+export function notifyReportAccess(){
+ const channel=reportAccessChannel();
+ try{channel?.postMessage('recheck');}finally{channel?.close();}
+}
+export function watchReportAccess(refresh){
+ const channel=reportAccessChannel();
+ if(channel)channel.onmessage=event=>{if(event.data==='recheck')refresh();};
+ const visible=()=>{if(!document.hidden)refresh();};
+ document.addEventListener('visibilitychange',visible);
+ window.addEventListener('pageshow',visible);
+ return()=>{
+  channel?.close();
+  document.removeEventListener('visibilitychange',visible);
+  window.removeEventListener('pageshow',visible);
+ };
+}

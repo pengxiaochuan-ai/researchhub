@@ -113,3 +113,10 @@ test('later options can refer to the same named groups without repeating the ver
   assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[],question),/INVALID:quantity:/);
  }
 });
+test('anaphoric references to the requested groups never license additional counts',()=>{
+ const q='如何设计比较两组多模态特征的研究？',v=output(),accept=()=>acceptDesignOutput(JSON.stringify(v),[],q);
+ v.options[0].fit='暴露在结局前确定，且两组有共同随访起点。';
+ assert(accept().text.includes(v.options[0].fit));
+ assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[]),/INVALID:quantity:/);
+ for(const fit of ['另设两组进行比较','分为两组进行比较','两组均纳入三十例','两组之间相差六分','两组基线均值为五']){v.options[0].fit=fit;assert.throws(accept,/INVALID:quantity:/);}
+});

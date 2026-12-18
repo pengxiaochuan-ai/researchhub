@@ -3,7 +3,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createAssetCatalogClient} from '../../src/research-assets-catalog-client.js';
 import {createKnowledgeClient} from '../../src/knowledge-session.js';
 import {makeCatalogAssetUrl} from '../../src/research-assets-catalog-session.js';
-import {reportQaPath,reportQaCitationHref} from '../../src/report-asset-qa.js';
+import {watchReportAccess,reportQaPath,reportQaCitationHref} from '../../src/report-asset-qa.js';
 import AgentHistory from './AgentHistory.jsx';
 import {agentQuestionError} from '../../src/agent-question.js';
 import Markdown from '../../src/knowledge-reuse/components/Markdown';
@@ -51,6 +51,9 @@ function ReportSession({storageKey,user,route,paused}){
  const active=useRef(0),pending=useRef(null),unresolved=useRef(null),revision=useRef(null);
  useEffect(()=>{try{sessionStorage.setItem(storageKey,question);}catch{}},[storageKey,question]);
  useEffect(()=>{const leave=e=>{if(question.trim()||pending.current){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',leave);return()=>window.removeEventListener('beforeunload',leave);},[question]);
+ useEffect(()=>watchReportAccess(()=>{
+  active.current++;setStatus(null);setTick(x=>x+1);
+ }),[]);
  useEffect(()=>{
   const token=++active.current;setStatus(null);setError('');
   function discard(){pending.current=null;setBusy('');setResult(null);revision.current=null;}

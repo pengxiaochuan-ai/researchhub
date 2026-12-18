@@ -15,3 +15,7 @@ test('failed search and empty records remain distinct',async()=>{
  assert.match(await show('SMART_SEARCH_UNAVAILABLE'),/本次未取得可核对的网页依据/);
  assert.match(await show('SMART_NO_RECORD'),/未找到可核对的记录/);
 });
+test('numeric blocking does not invite automatic retry or display the draft',async()=>{
+ const html=await render({status:'failed',errorCode:'KNOWLEDGE_CHAT_FAILED',errorMessage:'HUB_ANSWER_NOT_DELIVERABLE:NUMERIC_BOUNDARY'});
+ assert.match(html,/无法与依据核对的数值/);assert(!html.includes('NUMERIC_BOUNDARY'));
+});

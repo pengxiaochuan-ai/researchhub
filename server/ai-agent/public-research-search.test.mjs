@@ -13,21 +13,21 @@ test('index searches are explicit, limited to public terms and cannot send a fre
  for(const a of [{...args,site:'http://other.test'}, {...args,intervention:'user@us'}, {...args,condition:'subject 148867210'}, {...args,condition:'token=foo'}, {condition:'',intervention:''}]){
   assert.throws(()=>researchRequest(name,a));
  }
- assert.throws(()=>researchRecord(name,Buffer.from('{"studies":[]}')),/SMART_NO_RECORD/);
+ assert.throws(()=>researchRecord(name,Buffer.from('{"studies":[]}'),researchRequest(name,args)),/SMART_NO_RECORD/);
  const record=researchRecord('hub_public_papers',Buffer.from(JSON.stringify({resultList:{result:[{source:'MED',id:'1234',title:'Synthetic article'}]}})));
  assert.equal(record.scope,'仅题名');assert.equal(record.url,'https://europepmc.org/article/MED/1234');
 });
 test('OpenCode uses the approved registry URL and delivers an independently sourced identifier and title',async()=>{
- const fixture={studies:[{protocolSection:{identificationModule:{nctId:'NCT00000000',briefTitle:'Synthetic public research registration'}}}]};
+ const fixture={studies:[{protocolSection:{identificationModule:{nctId:'NCT00000001',briefTitle:'Unrelated record'}}},{protocolSection:{identificationModule:{nctId:'NCT00000000',briefTitle:'Synthetic public research registration on acupuncture and depression'}}}]};
  const readPage=async(url,options)=>fetchPublicPage(url,{...options,lookup:async()=>[{address:'1.1.1.1',family:4}],request:async()=>({status:200,headers:{'content-type':'application/json'},body:Buffer.from(JSON.stringify(fixture))})});
  let calls=0;
  const result=await runSmartSearch({tenantId:'synthetic-smart-registry',query,networkEnabled:true,authorize:async()=>true,authorizeNetwork:async()=>true,tokenBudget:12288,recordUsage:()=>{},readPage,providerCall:async(messages,tools)=>{
   const response={usedMock:false,usage:{promptTokens:10,completionTokens:5,totalTokens:15}};
   if(!calls++){assert.equal(tools[0].function.name,name);return{...response,content:'',toolCalls:[{id:'search',name,arguments:JSON.stringify(args)}]};}
   assert.equal(tools.length,0);
-  return{...response,content:JSON.stringify({claims:[{kind:'source_fact',text:'登记题名可供核对。',sourceIds:['W1'],quotes:[{sourceId:'W1',text:'Synthetic public research registration'}]}],limitations:'注册不代表结论。'})};
+  return{...response,content:JSON.stringify({claims:[{kind:'source_fact',text:'登记题名可供核对。',sourceIds:['W1'],quotes:[{sourceId:'W1',text:'Synthetic public research registration on acupuncture and depression'}]}],limitations:'注册不代表结论。'})};
  }});
  assert.equal(calls,2);assert.equal(result.tools[0].requestedUrl,researchRequest(name,args));
- assert.match(result.text,/NCT00000000 · Synthetic public research registration/);assert.match(result.text,/注册记录，非研究结果/);
+ assert.match(result.text,/NCT00000000 · Synthetic public research registration on acupuncture and depression/);assert.match(result.text,/注册记录，非研究结果/);
  assert.equal(result.sources[0].url,'https://clinicaltrials.gov/study/NCT00000000');
 });

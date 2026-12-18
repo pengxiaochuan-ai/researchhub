@@ -56,7 +56,8 @@ function qualitative(value,path,reject,endpoints){
  if(/[<>\[\]]|https?:|www\.|\b(?:M|S)\d+\b/i.test(value))reject('format',path);
  // These fixed idioms contain no quantity. Preserve the displayed text and
  // retain the guard on every remaining character, including any adjacent count.
- const quantityText=value.replace(repeatedGroups,(phrase,endpoint)=>endpoints.has(endpoint)?phrase.replace('两组','组间'):phrase)
+ const groupReference=endpoints.size?value.replace(/(?<![零〇一二三四五六七八九十百千万亿两\p{N}]|另设|新增|增加|加设|追加|再设|另分|增设|分为|分成|设置|设立)两组(?=有共同|具有|来自|间|均|都|在|可比|的可比|差异|之间|是否|基线|采用|使用|比较|分组|来源|受试者|测量|招募|分别|同时|进行|应|需|须|能否|随访)/gu,'各组'):value;
+ const quantityText=groupReference.replace(repeatedGroups,(phrase,endpoint)=>endpoints.has(endpoint)?phrase.replace('两组','组间'):phrase)
   .replace(/同一人群/gu,'相同人群').replace(/统一分类/gu,'一致分类').replace(/统一分配/gu,'一致分配');
  if(classifyArticleNumbers(quantityText,{fragments:[]},{policy:'qualitative-v5'}).unverified)reject('quantity',path);
  if(/(?:本研究|该研究|此研究).{0,12}(?:低风险|高风险|低偏倚|高偏倚)|(?:偏倚风险|质量评分).{0,8}(?:为|是|属于).{0,3}(?:低|高|\d)/.test(value)
