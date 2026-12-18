@@ -17,16 +17,32 @@ const config=readResearchRuntimeConfig(process.env),tenant='rh-kb-local-b0e2af9d
 try{
  if(config.identity.database!=='researchhub'||config.identity.tenantId!==tenant)throw Error('INSPECT_TARGET_REJECTED');
  const{load,require}=runtimeDependencies(config.core);prisma=new(load('prisma/prisma.service','PrismaService'))();await prisma.app.$connect();await prisma.elevated.$connect();const env=bindRuntimeTransactions({prisma,expected:config.identity});
- const a=await withDeploymentTransaction(env,'direct',tx=>tx.account.findUnique({where:{id:tenant.replace(/-tenant$/,'-admin')},select:{id:true,role:true,isTenantAdmin:true,authVersion:true}}),{readOnly:true});
- const user={tenantId:tenant,accountId:a.id,role:a.role,isTenantAdmin:a.isTenantAdmin,authVersion:a.authVersion,studyGroupId:tenant.replace(/-tenant$/,'-group'),researchProjectId:tenant.replace(/-tenant$/,'-project')};
- const storage=createRuntimeStorage({load,require,settings:storageSettings(process.env)});await storage.onModuleInit();const readPmcAsset=createPmcObjectReader(storage,tenant),result={status:'hub-production-inspected',databaseWrites:0,modelCalls:0,workersStarted:0};
- for(const kind of['source','runtime'])try{
-  let pack;
-  if(kind==='source')pack=(await withDeploymentTransaction(env,'app',async tx=>{await tx.$executeRawUnsafe("SELECT set_config('app.tenant_id',$1,true),set_config('app.account_id',$2,true),set_config('app.auth_version',$3,true),set_config('app.study_group_id',$4,true),set_config('app.research_project_id',$5,true)",tenant,user.accountId,String(user.authVersion),user.studyGroupId,user.researchProjectId);return loadArticleEvidence({db:tx,tenantId:tenant,hubKey:'lingshu-xinyu',principal:user,recordId:'pmc-PMC13691533',readPmcAsset})},{readOnly:true})).pack;
-  else pack=(await createRuntimeArticle({config,prisma,load,services:{storage,pool:{},provider:{},billing:{},tools:{},grounding:{}},status:async()=>({enabled:true,quota:{canStart:true}}),readPmcAsset}).context(user,'pmc-PMC13691533')).evidence;
-  result[kind]={status:'current',binding:pack.binding,fragments:pack.fragments.length};
- }catch(e){result[kind]={status:'failed',code:/^[A-Za-z][A-Za-z0-9_:.-]{0,100}$/.test(e.code||e.message||'')?(e.code||e.message):e.name||'ARTICLE_READ_FAILED'};}
- console.log(JSON.stringify(result));
+
+const {createMaterialAccess}=await import('./server/ai-agent/session-materials-controller.mjs'),{createResearchStudiesService}=await import('./server/research-studies/commands.mjs'),{createDataAgentTargets}=await import('./server/ai-agent/data-agent-targets.mjs'),{createNativeSubjectProfileAdapter}=await import('./scripts/subject-profile-native.mjs'),{createSubjectProfileImports}=await import('./server/ai-agent/subject-profile-imports.mjs'),{coreLocation}=await import('./server/research-runtime/dependencies.mjs');
+const sid='cmxsxe2fq0043oj07isdd27o9', studyId='rh-study-05037b13-f967-41a0-90a5-f8cbe8bda23f', preflightId='rh-data-plan-566b024e-cd29-49e7-8d37-69a75449d9d7';
+const result={status:'hub-production-inspected',phase:'init'};
+try{
+ const user=await withDeploymentTransaction(env,'direct',async tx=>{
+ const session=await tx.session.findFirstOrThrow({where:{id:sid,tenantId:tenant,deletedAt:null},select:{accountId:true,tenantId:true,studyGroupId:true,researchProjectId:true}});
+ const account=await tx.account.findFirstOrThrow({where:{id:session.accountId,tenantId:tenant,isTenantAdmin:true,status:'active'},select:{authVersion:true,role:true,isTenantAdmin:true,username:true}});
+ return {...session,...account};
+ },{readOnly:true});
+ const storage=createRuntimeStorage({load,require,settings:storageSettings(process.env)});await storage.onModuleInit();
+ const access=createMaterialAccess({env,ids:{tenant},load});
+ const studies=createResearchStudiesService({prisma,scope:config.scope,lockAuthorization:load('common/worker-publication','lockAuthorizationMutation'),createResearchProject:()=>{throw Error('DENIED')}});
+ const source=createDataAgentTargets({studies,sourceAccess:access,authorizeIngest:load('ingest/ingest-authorization','authorizeIngestInTransaction')});
+ const adapter=createNativeSubjectProfileAdapter({load,coreRoot:coreLocation(config.core)});
+ const targets={withTarget:(u,sid,id,fn)=>source.withTarget(u,sid,id,async(tx,b)=>{
+ result.phase='matching';const v=await fn(tx,b);result.phase=v.kind==='mapping_required'?'mapping':'planned';throw Error('ROLLBACK_PROFILE_TEST');})};
+ const service=createSubjectProfileImports({access,targets,storage,native:{...adapter,inspect:async(...args)=>{result.phase='parse';const v=await adapter.inspect(...args);result.phase='parsed';result.ready=v.kind==='ready';return v}},lockCaptureScope:load('study-operations/protocol-migration-lock','lockCaptureScope')});
+ result.phase='capture';await service.prepare(user,sid,{studyId,preflightId,requestKey:'check-'+crypto.randomUUID()});
+}catch(e){
+ result.code=[e.code,e.meta?.code,String(e.message).match(/PROFILE_IMPORT_[A-Z_]+/)?.[0]].filter(x=>/^[A-Z0-9_]{3,58}$/.test(x??''));
+ result.type=e.constructor.name;result.frame=[...String(e.stack).matchAll(/([\w-]+\.(?:ts|mjs|js):\d+:\d+)/g)].map(x=>x[1]).slice(-6);
+ result.permission=String(e.message).match(/permission denied for (?:table|schema|relation) [a-z_]+/)?.[0];
+ result.rolledBack=e.message==='ROLLBACK_PROFILE_TEST';
+}
+console.log(JSON.stringify(result))
 }catch(e){console.log(JSON.stringify({status:'stopped',code:'INSPECT_ARTICLE_FAILED'}));process.exitCode=1;}finally{await prisma?.app?.$disconnect();await prisma?.elevated?.$disconnect();}
 
 '''
@@ -39,17 +55,6 @@ def run(args, stdin=None):
         # Never echo stderr: database libraries may include connection details.
         raise ValueError('INSPECT_COMMAND_FAILED')
     return result.stdout.strip()
-
-
-def legacy_key_presence():
-    # Read only this already-authorized model field; do not source shell config.
-    try:
-        with open('/srv/aisci/ops/.env.prod', encoding='utf-8') as file:
-            matches = [line.partition('=')[2].strip().strip('"\'') for line in file
-                       if re.match(r'^(?:export\s+)?DEEPSEEK_API_KEY\s*=', line)]
-        return len(matches) == 1 and bool(matches[0])
-    except (IOError, OSError):
-        return False
 
 
 def main():
@@ -66,7 +71,7 @@ def main():
     after_ids = run(['docker', 'ps', '--format', '{{.ID}} {{.Image}}'])
     if [' '.join(line.split()[:2]) for line in before.splitlines()] != after_ids.splitlines():
         raise ValueError('INSPECT_CONTAINER_IDENTITY_CHANGED')
-    value['legacyDeepSeekKeyPresent'] = legacy_key_presence()
+
     value['containerIdentitiesUnchanged'] = True
     print(json.dumps(value, sort_keys=True))
 
