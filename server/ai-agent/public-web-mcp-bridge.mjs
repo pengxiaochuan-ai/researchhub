@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const {url,token}=JSON.parse(readFileSync('public-bridge.json','utf8'));
 const endpoint=new URL(url);
 if(endpoint.protocol!=='http:'||endpoint.hostname!=='127.0.0.1'||endpoint.pathname!=='/tools/read'||!/^[a-f0-9]{64}$/.test(token))throw Error('BRIDGE_CONFIGURATION');
-const tools=[{name:'webfetch',description:'读取本轮搜索返回或用户给出的公开HTTPS网页。',inputSchema:{type:'object',properties:{url:{type:'string'}},required:['url'],additionalProperties:false}}];
+const tools=[{name:'websearch',description:'检索公开科研主题并返回本轮候选索引。',inputSchema:{type:'object',properties:{query:{type:'string'},numResults:{type:'integer',minimum:1,maximum:5}},required:['query','numResults'],additionalProperties:false}},{name:'webfetch',description:'读取本轮搜索返回或用户给出的公开HTTPS网页。',inputSchema:{type:'object',properties:{url:{type:'string'}},required:['url'],additionalProperties:false}}];
 const respond=(id,result,error)=>process.stdout.write(JSON.stringify({jsonrpc:'2.0',id,...(error?{error}:{result})})+'\n');
 for await(const line of createInterface({input:process.stdin,crlfDelay:Infinity})){
  let message;
@@ -15,7 +15,7 @@ for await(const line of createInterface({input:process.stdin,crlfDelay:Infinity}
   else if(message.method==='ping')respond(message.id,{});
   else if(message.method==='tools/list')respond(message.id,{tools});
   else if(message.method==='tools/call'){
-   if(message.params?.name!=='webfetch')throw Error('BRIDGE_TOOL_DENIED');
+   if(!['websearch','webfetch'].includes(message.params?.name))throw Error('BRIDGE_TOOL_DENIED');
    const response=await fetch(url,{method:'POST',headers:{authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(message.params.arguments),signal:AbortSignal.timeout(18000)});
    const text=await response.text();if(!response.ok)throw Error('PUBLIC_PAGE_UNAVAILABLE');
    respond(message.id,{content:[{type:'text',text}]});

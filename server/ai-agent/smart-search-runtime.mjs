@@ -1,3 +1,4 @@
+import {searchPublicWeb} from './public-search-provider.mjs';
 import {researchTool,researchRequest,researchRecord} from './public-research-search.mjs';
 import {createServer} from 'node:http';
 import {randomBytes,randomUUID} from 'node:crypto';
@@ -22,6 +23,10 @@ export function smartModelStep(query,messages,state,networkEnabled){
 export function assertWebTrace(tools,trace){
  for(const tool of tools){
   const actual=trace.find(t=>t.callId===tool.callId&&t.tool===tool.tool&&t.status==='completed');
+  if(tool.tool==='hub_public_websearch'){
+   if(!actual||actual.input?.query!==tool.query||actual.input?.numResults!==tool.numResults||actual.outputHash!==tool.outputHash)fail('SMART_TOOL_TRACE_MISSING');
+   continue;
+  }
   if(!actual||(tool.tool==='websearch'?(actual.metadata?.provider!=='exa'||actual.input?.query!==tool.query||actual.outputHash!==tool.outputHash):actual.input?.url!==tool.requestedUrl))fail('SMART_TOOL_TRACE_MISSING');
  }
 }
@@ -72,10 +77,12 @@ export function canonicalToolResults(messages,state){
   const found=messages.filter(m=>m.role==='tool'&&m.tool_call_id===call.id);if(found.length!==1||typeof found[0].content!=='string')fail('SMART_TOOL_RESULT_MISSING');
   let content;
   if(call.name==='websearch'){
-   const candidates=parseWebCandidates(found[0].content);if(!candidates.length)fail('SMART_SEARCH_UNAVAILABLE');
+   const receipt=state.searchReceipts?.get(call.id);
+   if(receipt&&routeDigest(found[0].content)!==receipt.outputHash)fail('SMART_TOOL_TRACE_MISSING');
+   const candidates=receipt?.candidates??parseWebCandidates(found[0].content);if(!candidates.length)fail('SMART_SEARCH_UNAVAILABLE');
    for(const source of candidates)if(!state.sources.some(s=>s.url===source.url))state.sources.push({...source,id:'W'+(state.sources.length+1)});
    content={sources:candidates.map(s=>state.sources.find(t=>t.url===s.url))};
-   state.tools.push({tool:call.name,callId:call.id,query:JSON.parse(call.arguments).query,status:'completed',at:new Date().toISOString(),outputHash:routeDigest(found[0].content),urls:candidates.map(s=>s.url)});
+   state.tools.push({tool:call.name,...receipt&&{tool:'hub_public_websearch',numResults:JSON.parse(call.arguments).numResults,provider:'exa'},callId:call.id,query:JSON.parse(call.arguments).query,status:'completed',at:new Date().toISOString(),outputHash:routeDigest(found[0].content),urls:candidates.map(s=>s.url)});
   }else{
    const failure=state.readFailures?.get(call.id),source=state.readResults.get(call.id);
    if(failure){if(!found[0].content.includes(failure.hash))fail('SMART_READ_NOT_EXECUTED');content={unavailableSource:failure,notRead:true};}
@@ -94,10 +101,10 @@ function reply(res,input,message,usage){
 }
 // All model calls and tools run inside a fresh Hub-owned OpenCode session.
 // Harness metadata is never forwarded; the canonical transcript is server-owned.
-export async function runSmartSearch({root,tenantId,query,sources=[],networkEnabled,authorize,authorizeNetwork,providerCall,recordUsage,tokenBudget,signal,filterText,readPage=fetchPublicPage,startRuntime=startHubPreflightRuntime}){
+export async function runSmartSearch({root,tenantId,query,sources=[],networkEnabled,authorize,authorizeNetwork,providerCall,recordUsage,tokenBudget,signal,filterText,readPage=fetchPublicPage,search=searchPublicWeb,startRuntime=startHubPreflightRuntime}){
  const check=async external=>{signal?.throwIfAborted();if(await authorize()!==true)fail('SMART_ACCESS_DENIED');if(external&&(!networkEnabled||await authorizeNetwork()!==true))fail('HUB_NETWORK_DISABLED');};
  await check(false);
- const token=randomBytes(32).toString('hex'),state={indexTool:networkEnabled?researchTool(query)?.function.name:null,sources:structuredClone(sources),tools:[],searches:0,reads:0,callIds:new Set(),pending:[],readResults:new Map(),readFailures:new Map()};
+ const token=randomBytes(32).toString('hex'),state={indexTool:networkEnabled?researchTool(query)?.function.name:null,sources:structuredClone(sources),tools:[],searches:0,reads:0,searchReceipts:new Map(),callIds:new Set(),pending:[],readResults:new Map(),readFailures:new Map()};
  if(networkEnabled)for(const match of query.matchAll(/https:\/\/[^\s，。；）)]+/g)){const url=publicWebUrl(match[0]).href;if(!state.sources.some(s=>s.url===url))state.sources.push({id:'W'+(state.sources.length+1),url,title:url,text:'',coverage:'user-url',retrievedAt:new Date().toISOString()});}
  const messages=[{role:'system',content:SMART_INSTRUCTION},{role:'user',content:JSON.stringify({question:query,scope:networkEnabled?'公开网页检索':'仅本次固定网页证据，不联网',sources:state.sources})}];
  const modelInputs=[];let runtime,workspaceRoot,paths,proxyError,active=false,calls=0,knownTokens=0,final,finalRaw,providerPending;
@@ -107,6 +114,17 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
    let body='';for await(const chunk of req){body+=chunk;if(body.length>256000)fail('SMART_PROXY_LIMIT');}const input=JSON.parse(body);
    if(req.url==='/tools/read'){
     await check(true);
+    if(Object.hasOwn(input,'query')){
+     const pending=state.pending.find(c=>c.name==='websearch'&&routeDigest(JSON.parse(c.arguments))===routeDigest(input)&&!state.searchReceipts.has(c.id));
+     if(!pending)fail('SMART_SEARCH_NOT_REQUESTED');
+     state.searchReceipts.set(pending.id,null);
+     const candidates=await search(input,{signal});
+     await check(true);
+     if(!candidates.length)fail('SMART_SEARCH_UNAVAILABLE');
+     const output=JSON.stringify({candidateHash:routeDigest(candidates)});
+     state.searchReceipts.set(pending.id,{candidates,outputHash:routeDigest(output)});
+     res.writeHead(200,{'Content-Type':'application/json'});res.end(output);return;
+    }
     const pending=state.pending.find(c=>c.name==='hub_public_webfetch'&&JSON.parse(c.arguments).url===input.url&&!state.readResults.has(c.id));if(!pending||Object.keys(input).join(',')!=='url')fail('SMART_READ_NOT_REQUESTED');
     let page;
     try{page=await readPage(input.url,{authorize:async()=>{await check(true);return true;},signal,maxCharacters:4500,...state.indexTool&&{readRecord:body=>researchRecord(state.indexTool,body,input.url)}});}
@@ -138,7 +156,10 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
     if(state.readFailures.size){final.text+='\n\n部分网页未能读取，本次未完成这些来源的正文核对：\n'+[...state.readFailures.values()].map(f=>`- [未读取的网页](${f.url}) · ${f.code==='WEB_TIMEOUT'?'读取超时':'网站限制或内容暂不可读取'}；不得据此作完整比较。`).join('\n');final.validation={...final.validation,status:'partial',textHash:routeDigest(final.text)};}
    }
    const message={role:'assistant',content:result.content??null,...(approved.length?{tool_calls:approved}:{})};messages.push(message);
-   reply(res,input,message,{prompt_tokens:result.usage.promptTokens,completion_tokens:result.usage.completionTokens,total_tokens:result.usage.totalTokens});active=false;
+   // Provider uses its canonical tool name. OpenCode runs the isolated MCP
+   // tool; its actual call ID, inputs and response digest are checked below.
+   const harness=approved.length?{...message,tool_calls:approved.map(call=>call.function.name==='websearch'?{...call,function:{...call.function,name:'hub_public_websearch'}}:call)}:message;
+   reply(res,input,harness,{prompt_tokens:result.usage.promptTokens,completion_tokens:result.usage.completionTokens,total_tokens:result.usage.totalTokens});active=false;
   }catch(error){proxyError??=error;res.writeHead(400,{'Content-Type':'application/json'});res.end(JSON.stringify({error:{message:'SMART_EXECUTION_UNAVAILABLE',type:'invalid_request_error'}}));}
  });
  await new Promise((resolve,reject)=>{proxy.once('error',reject);proxy.listen(0,'127.0.0.1',resolve);});
@@ -158,7 +179,7 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
    }
   }
   const session=await runtime.client.createSession('Hub public smart search');
-  const response=await runtime.client.sendMessage(session.id,{agent:'qiyan',providerID:'deepseek',modelID:'deepseek-v4-pro',text:query,timeoutMs:120000,signal,tools:networkEnabled?{websearch:true,hub_public_webfetch:true}:{}});
+  const response=await runtime.client.sendMessage(session.id,{agent:'qiyan',providerID:'deepseek',modelID:'deepseek-v4-pro',text:query,timeoutMs:120000,signal,tools:networkEnabled?{hub_public_websearch:true,hub_public_webfetch:true}:{}});
   if(proxyError)throw proxyError;
   if(response.info?.error||!final||state.pending.length)fail('SMART_EXECUTION_FAILED');
   if(response.parts.filter(p=>p.type==='text').map(p=>p.text).join('').trim()!==finalRaw.trim())fail('SMART_RESULT_CHANGED');

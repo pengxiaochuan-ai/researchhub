@@ -96,8 +96,8 @@ export function createSmartSearchAdapter({config,prisma,load,researchDesign,run}
    return checked.map(m=>{
     const p=m.meta?.provenance;
     if(!p?.webEvidence)return m;
-    const sources=p.webEvidence.sources.map(({id,url,title,coverage,retrievedAt})=>({id,url,title,coverage,retrievedAt}));
-    const tools=p.webEvidence.tools.map(({tool,status,requestedUrl,at})=>({tool,status,requestedUrl,at}));
+    const sources=p.webEvidence.sources.map(({id,url,title,coverage,retrievedAt,scope})=>({id,url,title,coverage,retrievedAt,...scope&&{scope}}));
+    const tools=p.webEvidence.tools.map(({tool,status,requestedUrl,at,query})=>({tool,status,requestedUrl,at,...tool==='hub_public_websearch'&&{query}}));
     return{...m,meta:{...m.meta,sourceStatus:'snapshot',provenance:{mode,answerScope:p.answerScope,webOutput:{status:p.webOutput.status},webEvidence:{sources,tools}}}};
    });
   },

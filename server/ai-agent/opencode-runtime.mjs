@@ -53,7 +53,7 @@ export async function prepareHubWorkspace({ root, deploymentId, tenantId, provid
   const paths = { workspace, smartSearch:mode==='smart-search', password:randomBytes(32).toString('hex'),providerCapability:provider.apiKey,configPath: join(workspace, 'opencode.json'),
     data: join(workspace, 'data'), config: join(workspace, 'config'), cache: join(workspace, 'cache'),state:join(workspace,'state') };
   for (const name of ['data', 'config', 'cache','state']) await mkdir(paths[name], { mode: 0o700 });
-  const permissions=[{action:'*',resource:'*',effect:'deny'},...(mode==='smart-search'?[{action:'websearch',resource:'*',effect:'allow'},{action:'hub_public_webfetch',resource:'*',effect:'allow'}]:[])];
+  const permissions=[{action:'*',resource:'*',effect:'deny'},...(mode==='smart-search'?[{action:'hub_public_websearch',resource:'*',effect:'allow'},{action:'hub_public_webfetch',resource:'*',effect:'allow'}]:[])];
   const config = { $schema: 'https://opencode.ai/config.json',
     enabled_providers: ['deepseek'], model: `deepseek/${provider.model}`,
     providers: { deepseek: { package: '@opencode/ai/providers/openai-compatible', name: 'DeepSeek',env:['HUB_OPENCODE_CAPABILITY'],
@@ -76,7 +76,7 @@ export function hubChildEnvironment(paths, ambient = process.env) {
     OPENCODE_CONFIG: paths.configPath, OPENCODE_CONFIG_DIR: paths.config,
     OPENCODE_DISABLE_AUTOUPDATE: 'true', OPENCODE_DISABLE_SHARE: 'true',
     OPENCODE_DISABLE_CLAUDE_CODE: 'true', OPENCODE_DISABLE_EXTERNAL_SKILLS: 'true',
-    ...(paths.smartSearch?{OPENCODE_ENABLE_EXA:'true',OPENCODE_WEBSEARCH_PROVIDER:'exa',OPENCODE_DISABLE_DEFAULT_PLUGINS:'true'}:{}),
+    ...(paths.smartSearch?{OPENCODE_DISABLE_DEFAULT_PLUGINS:'true'}:{}),
   };
 }
 
@@ -118,7 +118,7 @@ export async function startHubPreflightRuntime({ bin, paths, readyMs = 45000 }) 
       });
     });
     ownedPorts.set(port,paths.workspace);
-    client = new HubOpenCodeClient(port,{password:paths.password,directory:paths.workspace,allowedTools:paths.smartSearch?['websearch','hub_public_webfetch']:[]});
+    client = new HubOpenCodeClient(port,{password:paths.password,directory:paths.workspace,allowedTools:paths.smartSearch?['hub_public_websearch','hub_public_webfetch']:[]});
     const identity=await client.getInfo();if(identity.pid!==child.pid||identity.version!==HUB_OPENCODE_VERSION)throw Error('HUB_OPENCODE_WRONG_PROCESS');
     const path = await client.getPath();
     if (path.directory !== paths.workspace) throw new Error('HUB_OPENCODE_WRONG_WORKSPACE');
