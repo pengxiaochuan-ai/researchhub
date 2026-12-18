@@ -18,17 +18,29 @@ try{
  if(config.identity.database!=='researchhub'||config.identity.tenantId!==tenant)throw Error('INSPECT_TARGET_REJECTED');
  const{load,require}=runtimeDependencies(config.core);prisma=new(load('prisma/prisma.service','PrismaService'))();await prisma.app.$connect();await prisma.elevated.$connect();const env=bindRuntimeTransactions({prisma,expected:config.identity});
 
-const {catalogFingerprintSql}=await import('./deploy/migration-plan.mjs');
-const result={status:'hub-production-inspected'};
+async function assertJobSchemaReady(prisma,scope){
+ for(const tenant of scope.allowedTenantIds){
+  const [row]=await prisma.withTenantTransaction(tenant,undefined,undefined,tx=>tx.$queryRaw`
+   SELECT c.relrowsecurity AND c.relforcerowsecurity
+     AND p.prosecdef AND 'search_path=pg_catalog'=ANY(p.proconfig)
+     AND NOT(r.rolcanlogin OR r.rolsuper OR r.rolbypassrls OR r.rolinherit)
+     AND NOT EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.roleid=r.oid OR m.member=r.oid)
+     AND has_function_privilege(current_user,p.oid,'EXECUTE')
+     AND has_table_privilege(current_user,c.oid,'SELECT')
+     AND has_table_privilege(current_user,c.oid,'INSERT')
+     AND has_table_privilege(current_user,c.oid,'UPDATE') AS ready
+   FROM pg_class c, pg_proc p JOIN pg_roles r ON r.oid=p.proowner
+   WHERE c.oid=to_regclass('rh_analysis.execution_job')
+     AND p.oid=to_regprocedure('rh_analysis.discover_execution_jobs(text,text,integer)')`);
+  if(row?.ready!==true)throw Error('ANALYSIS_JOB_SCHEMA_NOT_PREPARED');
+ }
+}
+
+const result={status:'hub-production-inspected'},study='rh-study-05037b13-f967-41a0-90a5-f8cbe8bda23f';
+try{await assertJobSchemaReady(prisma,config.scope);result.jobs=true}catch{result.jobs=false}
 await withDeploymentTransaction(env,'direct',async tx=>{
- const agents=await tx.agent.findMany({where:{tenantId:tenant,type:'research',status:'active'},select:{id:true}});
- const aa=await tx.skillAssignment.findMany({where:{agentId:{in:agents.map(a=>a.id)},scopeKey:'*',skill:{status:'published',key:'descriptive-statistics'}},select:{enabled:true,skill:{select:{version:true,backend:true,rules:true}}}});
- result.agents=agents.length;result.grants=aa.map(({enabled,skill:{version,backend:b,rules:r}})=>({enabled,version,ready:b?.lib==='research-methods-worker'&&b?.executorKey==='descriptive-statistics'&&b?.call==='descriptive-statistics'&&b?.operatorVersion==='descriptive-v1'&&b?.runtime_state==='ready'&&r?.llm_forbidden===true}));
- result.skills=await tx.skill.count({where:{key:'descriptive-statistics',status:'published'}});
- result.jobs=await tx.$queryRawUnsafe("select proname,has_function_privilege('researchhub_demo_app',oid,'EXECUTE') exec from pg_proc where pronamespace='rh_analysis'::regnamespace");
- result.media=await tx.$queryRawUnsafe("SELECT conname,pg_get_constraintdef(oid) AS def,convalidated FROM pg_constraint WHERE conrelid='rh_ai.session_media_uploads'::regclass AND conname IN ('session_media_uploads_extension_check','session_media_mime') ORDER BY conname");
- result.guard=await tx.$queryRawUnsafe("SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') AS body_hash,prosecdef,proconfig,proowner::regrole::text FROM pg_proc WHERE oid='rh_ai.check_session_media_ingest()'::regprocedure");
- await tx.$executeRawUnsafe("SET LOCAL search_path=pg_catalog");result.fingerprint=await tx.$queryRawUnsafe(catalogFingerprintSql(JSON.parse((await import('node:fs')).readFileSync('deploy/release-policy.json')).target.managedSchemas));
+ result.scope=await tx.$queryRawUnsafe(`WITH s AS (SELECT b.tenant_id t,b.study_group_id g,b.execution_project_id p,i.owner_id u FROM rh_research.study_binding b JOIN rh_research.project_intent i ON i.tenant_id=b.tenant_id AND i.id=b.project_intent_id WHERE b.id=$1 AND b.tenant_id=$2) SELECT a.key,(SELECT count(*)::int FROM public.session x WHERE x."agentId"=a.id AND x."studyGroupId"=s.g AND x."accountId"=s.u AND x."deletedAt" IS NULL) AS owner_group_sessions,(SELECT count(*)::int FROM public.session x WHERE x."agentId"=a.id AND x."researchProjectId"=s.p AND x."deletedAt" IS NULL) AS study_sessions,(SELECT jsonb_agg(jsonb_build_object('enabled',z.enabled,'owner',z."accountId"=s.u,'admin',u."isTenantAdmin",'version',k.version,'ready',k.backend->>'runtime_state')) FROM public.skill_assignment z JOIN public.skill k ON k.id=z."skillId" LEFT JOIN public.account u ON u.id=z."accountId" WHERE z."agentId"=a.id AND k.key='descriptive-statistics') AS grants,(SELECT jsonb_agg(jsonb_build_object('enabled',z.enabled,'owner',z."accountId"=s.u,'global',z."scopeKey"='*')) FROM public.agent_access z WHERE z."agentId"=a.id AND (z."scopeKey"='*' OR z."accountId"=s.u)) AS access FROM s JOIN public.agent a ON a."tenantId"=s.t WHERE a.type='research' AND a.status='active'`,study,tenant);
+ result.s=await tx.$queryRawUnsafe(`SELECT version,backend->>'runtime_state' ready,backend->>'operatorVersion' op, backend->>'executorKey' executor,rules->>'llm_forbidden' noai from public.skill where key='descriptive-statistics' and status='published'`);
  },{readOnly:true});console.log(JSON.stringify(result));
 }catch(e){console.log(JSON.stringify({status:'stopped',code:'INSPECT_ARTICLE_FAILED'}));process.exitCode=1;}finally{await prisma?.app?.$disconnect();await prisma?.elevated?.$disconnect();}
 
