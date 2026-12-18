@@ -5,7 +5,7 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {directoryRollback} from '../server/directory/test-support.mjs';
 import {createDirectoryService} from '../server/directory/commands.mjs';
-import {localDirectoryBudget} from '../server/directory/controller.mjs';
+import {localDirectoryBudget} from './governance-p1-team-fixture-budget.mjs';
 const out=new URL('../docs/testing/evidence/governance-p1-team-write-2026-11-12/admission-'+Date.now()+'/',import.meta.url);
 mkdirSync(out,{recursive:true});const result={checks:[],persistentWrites:0};
 try{

@@ -11,6 +11,9 @@ import{createMemberInvitations}from'../wp02/invitation-service.mjs';
 import{createInvitationRouter}from'../wp02/invitation-router.mjs';
 import{createWp02Controllers}from'../wp02/controllers.mjs';
 export const runtimeReaderRoleAllowed=role=>role?.dataScope==='group'&&Array.isArray(role.menuPermissions)&&role.menuPermissions.every(k=>['workbench','knowledge','artifacts'].includes(k))&&Array.isArray(role.buttonPermissions)&&role.buttonPermissions.every(k=>k==='artifact.read');
+// Group-wide workbench access grants unrelated studies. Never offer it as
+// a per-study invitation, even when the existing role has no write buttons.
+export const runtimeInvitationRoleAllowed=role=>runtimeReaderRoleAllowed(role)&&role.menuPermissions.every(k=>k==='knowledge')&&!role.buttonPermissions.length;
 const mailUnavailable=()=>{throw Object.assign(Error('邮件服务尚未启用，请稍后重试或联系管理员。'),{status:503,code:'HUB_MAIL_NOT_CONFIGURED'});};
 export function disabledMailAccounts(accounts){
  return {...accounts,checkRegistration:mailUnavailable,checkReset:mailUnavailable,requestRegistration:mailUnavailable,requestReset:mailUnavailable,confirmRegistration:mailUnavailable,confirmReset:mailUnavailable};
@@ -54,14 +57,15 @@ export async function createRuntimeAccounts({env,config,transactionEnv,runtimePo
    if(![groupId,projectId].every(x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(x)))return null;
    return db.transaction(async tx=>{
     const group=await tx.studyGroup.findFirst({where:{id:groupId,tenantId,status:'active'},select:{id:true}}),project=await tx.researchProject.findFirst({where:{id:projectId,tenantId,studyGroupId:groupId,status:'active'},select:{id:true}});
-    if(!captureMode)return group&&project?{tenantId,groupId,projectId}:null;
+    if(!group||!project)return null;
+    if(!captureMode)return {tenantId,groupId,projectId,readerRoleId:env.HUB_INVITATION_READER_ROLE_ID||null};
     const role=await tx.permissionRole.findFirst({where:{id:env.HUB_INVITATION_READER_ROLE_ID,tenantId,status:'active'}});
     return group&&project&&runtimeReaderRoleAllowed(role)?{tenantId,groupId,projectId,readerRoleId:role.id}:null;
    });
   };
-  const invitations=createInvitationRouter({tenantId,db,targets:[],resolveTarget,resolveInvitationTarget:async row=>{const target=await resolveTarget(row.studyGroupId,row.researchProjectId);return target?.readerRoleId===row.targetRoleId?target:null;},makeService:target=>createMemberInvitations({db,mailer,secret:config.jwtSecret,target,config:settings,allowTenantAdmin:true,readerRoleAllowed:runtimeReaderRoleAllowed})});
+  const invitations=createInvitationRouter({tenantId,db,targets:[],resolveTarget,resolveInvitationTarget:async row=>{const target=await resolveTarget(row.studyGroupId,row.researchProjectId);if(!target||target.readerRoleId&&target.readerRoleId!==row.targetRoleId)return null;return {...target,readerRoleId:row.targetRoleId};},makeService:target=>createMemberInvitations({db,mailer,secret:config.jwtSecret,target,config:settings,allowTenantAdmin:true,readerRoleAllowed:smtpRegistration?runtimeInvitationRoleAllowed:runtimeReaderRoleAllowed})});
   const accounts=captureMode||smtpRegistration?service:disabledMailAccounts(service);
-  const Controllers=createWp02Controllers({require,load,accounts,invitations:captureMode?invitations:disabledMailInvitations(invitations),origin:config.origin,apiHost:env.HUB_API_AUTHORITY,runtimePolicy});
+  const Controllers=createWp02Controllers({require,load,accounts,invitations:captureMode||smtpRegistration?invitations:disabledMailInvitations(invitations),origin:config.origin,apiHost:env.HUB_API_AUTHORITY,runtimePolicy});
   Controllers.push(runtimeQuestionnaireController({require,load,config,transactionEnv}));
   const studyMailer=createRuntimeStudyMailer(settings,{receipt:id=>capture?.receipt(id)});
   return{Controllers,studyMailer,close:async()=>capture?.close()};

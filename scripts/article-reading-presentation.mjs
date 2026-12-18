@@ -22,9 +22,9 @@ function readableReview(review){
 
 // Call only after verifyArticleResponse and current authorization/source checks.
 // This disposable projection never changes a sealed answer or its receipt.
-export function articleReadingProjection(accepted){
+export function articleReadingProjection(accepted,pack){
  const {text,validation,numericEvidence}=accepted??{};
- if(validation?.schema!=='rh-article-response.v11'||typeof text!=='string'||hash(text)!==validation.textHash||!Array.isArray(validation.sourceReview?.items)||!['complete','partial'].includes(validation.delivery?.status)||!Array.isArray(numericEvidence))return null;
+ if(!['rh-article-response.v11','rh-article-response.v12'].includes(validation?.schema)||typeof text!=='string'||hash(text)!==validation.textHash||!Array.isArray(validation.sourceReview?.items)||!['complete','partial'].includes(validation.delivery?.status)||!Array.isArray(numericEvidence))return null;
  const headings=[...text.matchAll(/^## (.+)$/gm)];
  if(headings.length!==4||headings.some((m,i)=>m[1]!==titles[i]))return null;
  const sections=headings.map((m,i)=>({title:m[1],body:text.slice(m.index+m[0].length,headings[i+1]?.index??text.length).trim()}));
@@ -52,7 +52,19 @@ export function articleReadingProjection(accepted){
   sections[index].body=key==='observations'&&review.items.some(i=>i.kind.startsWith('planned-'))?block+'\n\n### 解读\n\n'+body:body+'\n\n'+block;
  }
  if(warningSections.length)sections[2].body='**本次未交付内容**\n\n'+warningSections.join('、')+'中的部分模型数值转述未交付。未交付的是AI转述，不表示原文数值已被判定错误；'+(appendix.length?'原文依据仍完整保留在末尾':'请核对右侧固定原文')+'，本轮未新增计算。\n\n'+sections[2].body;
- const intro=text.slice(0,headings[0].index).trim();
+ let intro=text.slice(0,headings[0].index).trim();
+ if(pack&&pack.packHash===validation.packHash&&Array.isArray(pack.fragments)){
+  const roles={abstract:'摘要',methods:'方法',results:'结果',discussion:'讨论',limitations:'局限',table:'表格',body:'正文'};
+  const labels=new Map(pack.fragments.map((f,i)=>[f.id,(Object.hasOwn(roles,f.role)?roles[f.role]:Object.hasOwn(roles,f.field)?roles[f.field]:'原文')+'第 '+(i+1)+' 段']));
+  for(const section of sections){
+   section.body=section.body.replace(/^依据片段：(fragment-\d+(?:、fragment-\d+)*) \[1\]$/gm,(line,list)=>{
+    const ids=list.split('、');
+    return ids.every(id=>labels.has(id))?'核对依据：'+ids.map(id=>labels.get(id)).join('、')+' [1]':line;
+   });
+  }
+  const tables=pack.fragments.filter(f=>f.field==='table').length;
+  intro+='\n\n本次选段共 '+pack.fragments.length+' 段，'+(tables?'含 '+tables+' 段表格内容':'未选入表格')+'。序号按本次选段顺序排列，不代表全文。';
+ }
  const readingText=intro+'\n\n'+sections.map(s=>'## '+s.title+'\n\n'+s.body.trim()).join('\n\n')+(appendix.length?'\n\n---\n\n**附：原文数值依据**\n\n'+appendix.map(a=>'对应原回答：'+a.title+'\n\n'+a.quote).join('\n\n'):'');
  return{schema:'rh-article-reading.v1',sourceTextHash:validation.textHash,textHash:hash(readingText),deliveryStatus:validation.delivery.status,text:readingText};
 }

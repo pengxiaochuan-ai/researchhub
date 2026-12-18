@@ -1,3 +1,4 @@
+import PmcFigure from '../../shared/PmcFigure.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { hubVisibleRequest } from '../../../src/hub-source-api.js';
 import { pmcTableRows } from '../../../src/pmc-table-spans.js';
@@ -18,21 +19,6 @@ try{articleLocation=readArticleLocation(globalThis.location?.search??'');}catch(
 export function ArticleFieldText({text,field,location}){
   const range=location?.field===field?articleRawRange(text,location.offset,location.length):null;
   return range?<>{text.slice(0,range.start)}<mark className="article-evidence-mark" tabIndex={-1}>{text.slice(range.start,range.end)}</mark>{text.slice(range.end)}</>:<>{text}</>;
-}
-
-function ApprovedPmcImage({ asset }) {
-  const [failed, setFailed] = useState(false);
-  const prefix = asset.visibility === 'tenant' ? 'tenant-pmc' : 'pmc';
-  return <figure className="real-evidence-figure">
-    {!failed ? <img src={`/api/hub-sources/${prefix}-images/${asset.id}`}
-      alt={asset.label ? `${asset.label}：${asset.caption || '原文图片'}` : `原文附加图片 ${asset.componentRef}`}
-      loading="lazy" decoding="async" onError={() => setFailed(true)} />
-      : <p role="status">该图片当前无法读取，未从外部站点回退加载。</p>}
-    <figcaption><strong>{asset.label || '原文附加图片（未在 JATS 图序中引用）'}</strong>
-      {asset.caption && <span> · {asset.caption}</span>}</figcaption>
-    <p><a href={`/api/hub-sources/${prefix}-images/${asset.id}`} target="_blank" rel="noopener noreferrer">原尺寸查看图片</a>
-      {' · '}<a href={`/api/hub-sources/${prefix}-assets/${asset.id}`}>下载已获准原件</a></p>
-  </figure>;
 }
 
 export function EvidenceDetailSkeleton(){return <article className="real-evidence-skeleton" aria-label="论文详情待核验布局"><section className="detail-paper"><div className="detail-cover">原刊封面<br/>待核验</div><div><h2>暂无可交付的文献内容</h2><p>来源与书目信息以本次授权核验结果为准。</p></div><div className="detail-actions"><button disabled>来源与原文状态</button><button disabled>复制书目信息</button><button disabled>收藏</button><button disabled>岐研 AI 解读</button></div></section><div className="detail-split"><section className="detail-read"><div className="detail-tabs">{['概览','方法与设计','研究结果','讨论与局限','引用与关联'].map(label=><button key={label} disabled>{label}</button>)}</div><p className="detail-abstract">当前内容无法交付，请核对来源状态。</p></section><aside className="detail-side">{['研究价值','证据质量','Hub相关性','相关内容','来源与追溯'].map(label=><section key={label}><h3>{label}</h3><p>未核验</p></section>)}</aside></div></article>;}
@@ -113,7 +99,7 @@ export function RealEvidenceDetail() {
             {table.footnote && <p>{table.footnote}</p>}</div>)}</section>}
         {item.assets?.length > 0 && <section><h2>已获准原文图片与附件</h2>
           {item.assets.filter(asset => asset.assetKind === 'image').map(asset =>
-            <ApprovedPmcImage key={asset.id} asset={asset} />)}
+            <PmcFigure key={asset.id} asset={asset} />)}
           {item.assets.some(asset => asset.assetKind === 'supplement') && <ul>{item.assets
             .filter(asset => asset.assetKind === 'supplement').map(asset =>
               <li key={asset.id}>补充材料 · {asset.componentRef} · SHA-256 {asset.sha256}

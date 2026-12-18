@@ -19,11 +19,11 @@ export function bindKnowledgeSynthesisQuestion(messages,question,originalQuestio
 
 // Candidate adapter only. Production mounting additionally requires the reviewed
 // KB Worker-parent branch, sealed-core migration and exact execution admission.
-export function createKnowledgeTurnRuntime({prisma,NativeSessions,NativeOrchestrator,agentId,evidence,tools,provider,pool,storage,grounding,billing,ingest,modelExecution,knownUsageSample,adminToolKeys,mutate,onSessionEnsured,accounting,publicError=error=>error}){
+export function createKnowledgeTurnRuntime({drafts,prisma,NativeSessions,NativeOrchestrator,agentId,evidence,tools,provider,pool,storage,grounding,billing,ingest,modelExecution,knownUsageSample,adminToolKeys,mutate,onSessionEnsured,accounting,publicError=error=>error}){
  if(typeof modelExecution!=='function')throw Error('KNOWLEDGE_BOUNDED_EXECUTION_REQUIRED');
  const context=new AsyncLocalStorage();
  const current=()=>{const turn=context.getStore();if(!turn)reject();return turn;};
- const verify=async(turn,tx)=>{await evidence.authorize(turn.user,turn.kbId,tx);await evidence.validate(turn.user,turn.kbId,turn.sources,tx);};
+ const verify=async(turn,tx)=>{await evidence.authorize(turn.user,turn.kbId,tx);await evidence.validate(turn.user,turn.kbId,turn.sources,tx);if(tx&&(turn.plan||turn.design))await drafts.validate(tx,turn);};
  const accounted=accounting?.({context,verify});
  const restricted={toolDefs:()=>tools.toolDefs().filter(t=>t.function?.name==='kb_search'),async execute(user,name,args){
   const turn=current(),input=JSON.parse(args);
@@ -36,7 +36,10 @@ export function createKnowledgeTurnRuntime({prisma,NativeSessions,NativeOrchestr
   const turn=current();if(!turn.toolExecuted||turn.modelStarted)reject();turn.modelStarted=true;
   try{
    await turn.assertExecution();await verify(turn);
-   const call=()=>provider.chat(bindKnowledgeSynthesisQuestion(messages,turn.text),model,options);
+   const bound=bindKnowledgeSynthesisQuestion(messages,turn.text);
+   const structured=turn.plan||turn.design;
+   if(structured)bound[0].content+=drafts.prompt(turn);
+   const call=()=>provider.chat(bound,model,structured?{...options,jsonMode:true}:options);
    const result=await modelExecution({...turn.user,sessionId:turn.sessionId,jobId:turn.options.execution.claim.taskId,requestKey:turn.options.requestKey,assertExecution:turn.assertExecution,dispatch:accounted?.dispatch},call);
    turn.modelCompleted=result?.usedMock!==true;return result;
   }catch(error){turn.modelError=error;if(error.knownUsage&&knownUsageSample&&turn.onProviderUsage)turn.onProviderUsage(knownUsageSample(error.knownUsage));throw error;}
@@ -47,12 +50,15 @@ export function createKnowledgeTurnRuntime({prisma,NativeSessions,NativeOrchestr
   if(!same(input.user,turn.user)||!same(input.ctx,turn.user)||input.ctx.sessionId!==turn.sessionId||input.ctx.requestKey!==turn.options.requestKey||input.ctx.execution!==turn.options.execution||typeof input.ctx.assertExecution!=='function')reject();
   turn.assertExecution=input.ctx.assertExecution;turn.onProviderUsage=input.ctx.onProviderUsage;
   await turn.assertExecution();await evidence.authorize(turn.user,turn.kbId);
-  const prepared=await evidence.prepare(turn.user,turn.kbId,turn.text);
+  const prepared=await drafts?.prepare(turn,evidence)??await evidence.prepare(turn.user,turn.kbId,turn.text);
   turn.sources=prepared.sources;turn.retrieval=prepared.tool;turn.retrievalQuery=prepared.retrievalQuery;turn.retrievalPolicy=prepared.retrievalPolicy;
   const result=await core.run({...input,history:[],userMessage:hubCoreQuestion,ctx:{...input.ctx,kbIds:[turn.kbId],kbGrounding:'只允许一次当前知识库只读检索，再依据已审核资料回答并引用[n]；无依据不生成。'}},emit);
   // Native catch/fallback paths must not convert a failed Provider into an answer.
   if(turn.modelError||!turn.modelCompleted)throw turn.modelError??Error('KNOWLEDGE_MODEL_NOT_EXECUTED');
-  if(!turn.toolExecuted)reject();assertGroundedAnswer(result,turn.sources);await verify(turn);
+  if(!turn.toolExecuted)reject();
+  if(turn.plan||turn.design)drafts.accept(result,turn);
+  else assertGroundedAnswer(result,turn.sources);
+  await verify(turn);
   result.provenance={...result.provenance,knowledgeSources:turn.sources,knowledgeTools:turn.tools,answerScope:'current-reviewed-knowledge-base',sourcePolicy:KNOWLEDGE_SOURCE_POLICY};
   if(turn.tokenExecution)turn.tokenExecution.resultUsage=result.usage;
   turn.accepted=result;return result;

@@ -30,6 +30,8 @@ body[data-hub-source-real="true"] .scholar-card h2,body[data-hub-source-real="tr
 }
 .scholar-card header { display: flex; align-items: center; gap: 8px; }
 .scholar-card h2 { margin: 0; font-size: 16px; line-height: 24px; }
+.scholar-card h2 a { color: inherit; text-decoration: none; }
+.scholar-card h2 a:is(:hover, :focus-visible) { text-decoration: underline; }
 .scholar-card header em { padding: 0 8px; border-radius: 4px; background: #e7f8f2; color: var(--success); font-style: normal; font-size: 12px; font-weight: 500; line-height: 20px; }
 .scholar-card header em.hot { background: #fff4e5; color: #d97706; }
 .scholar-card p { margin: 6px 0 0; color: var(--text-secondary); font-size: 13px; line-height: 20px; }

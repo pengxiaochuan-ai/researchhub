@@ -1,19 +1,10 @@
+import PmcFigure from './PmcFigure.jsx';
 import React,{useEffect,useState} from 'react';
 import {pmcTableRows} from '../../src/pmc-table-spans.js';
 import {pmcContentInventory} from '../../src/pmc-review-content.js';
 import {hubSourceRequest} from '../../src/hub-source-api.js';
 import {Button} from './Components.jsx';
 import PmcArticleReading,{PmcReadingTable,articleAnchor,jumpToArticle,readingBacklinks} from './PmcArticleReading.jsx';
-
-function PreviewImage({asset,figure}) {
-  const [failed,setFailed]=useState(false);
-  return <figure className="hub-pmc-figure">
-    {!failed?<img src={`/api/hub-sources/pmc-review-images/${asset.id}`} alt={`${figure?.label||'原文图片'}：${figure?.caption||asset.componentRef}`}
-      loading="lazy" decoding="async" onError={()=>setFailed(true)}/>:<p role="status">图片暂时无法读取，请核对原件或稍后重试。</p>}
-    <figcaption><strong>{figure?.label||'原文未标注图号'}</strong>{figure?.caption&&` · ${figure.caption}`}</figcaption>
-    {!failed&&<a href={`/api/hub-sources/pmc-review-images/${asset.id}`} target="_blank" rel="noopener noreferrer">原尺寸查看图片</a>}
-  </figure>;
-}
 
 export default function PmcReviewPreview({item,onRestricted,onStale}) {
   const [article,setArticle]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[retry,setRetry]=useState(0);
@@ -37,7 +28,7 @@ export default function PmcReviewPreview({item,onRestricted,onStale}) {
   const imageEntry=asset=>{
     const figure=figureFor(asset),target=article?.targets[figure?.ref_id];
     return <div className="hub-review-asset" key={asset.id} id={target?articleAnchor(item.versionId,target):undefined} tabIndex={-1}>
-      <PreviewImage asset={asset} figure={figure}/>
+      <PmcFigure review asset={asset} figure={figure}/>
       {figure&&backlinks[figure.ref_id]&&<p><a href={'#'+articleAnchor(item.versionId,backlinks[figure.ref_id])} onClick={event=>jumpToArticle(event,articleAnchor(item.versionId,backlinks[figure.ref_id]))}>返回正文引用位置</a></p>}
     </div>;
   };

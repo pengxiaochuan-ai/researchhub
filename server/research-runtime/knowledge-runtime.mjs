@@ -16,7 +16,7 @@ export async function assertImportedKnowledgeSource(tx,u,kbId,source,allowed){
  const imported=await tx.knowledgeImportTask.findFirst({where:{id:allowed.importTaskId,tenantId:u.tenantId,studyGroupId:u.studyGroupId,kbId,createdBy:u.accountId,docId:source.docId,status:'complete'},include:{sourceFile:true}});
  if(!imported||imported.status!=='complete'||imported.sourceFile?.sha256!==pdfHashes[u.accountId]||imported.sourceFile.docId!==source.docId||imported.sourceFile.kbId!==kbId||imported.sourceFile.createdBy!==u.accountId)reject();
 }
-export function createRuntimeKnowledge({prisma,load,services,agentId,chatBudget,config}){
+export function createRuntimeKnowledge({drafts,prisma,load,services,agentId,chatBudget,config}){
  const admission=chatBudget?.admission;
  if(chatBudget&&admission?.schema!=='hub-chat-admission.v2'||!chatBudget&&config.executionProfile!=='standard')return null;
  const tenantId=admission?.tenantId??config.scope.defaultTenantId;
@@ -49,7 +49,7 @@ export function createRuntimeKnowledge({prisma,load,services,agentId,chatBudget,
   },
   accessibleKbIds:(u,ids,tx)=>retrieval.accessibleKbIds(u,ids,tx),search:(u,input)=>knowledge.search(u,input),
  });
- const runtime=createKnowledgeTurnRuntime({prisma,agentId,evidence,...services,
+ const runtime=createKnowledgeTurnRuntime({drafts,prisma,agentId,evidence,...services,
   accounting:!admission&&services.billing?({context,verify})=>createKnowledgeAccounting({prisma,context,billing:services.billing,verify,scope:config.scope,load}):undefined,
   publicError:knowledgePublicError,
   NativeSessions:load('sessions/sessions.service','SessionsService'),NativeOrchestrator:load('orchestrator/orchestrator.service','OrchestratorService'),

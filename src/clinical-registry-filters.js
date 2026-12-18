@@ -23,3 +23,32 @@ export function filterClinicalRegistries(items,{query='',studyType='',disease=''
     (!disease||item.sourceTargetCondition===disease)&&(!intervention||interventions(item).includes(intervention))&&
     [item.title,item.externalKey,item.sourceTargetCondition,item.sourceName].some(value=>String(value??'').toLocaleLowerCase().includes(q)));
 }
+
+// Keep one same-tab trip, never the result rows or search terms in URLs.
+// Failure to use browser storage must not block opening the source.
+const tripKey='rh.clinicalRegistry.trip.v1';
+export function rememberClinicalTrip(browser,{identity,detail,query,filters}){
+  if(!identity)return;
+  try{
+    browser.sessionStorage.setItem(tripKey,JSON.stringify({identity,detail,query,filters,at:Date.now()}));
+  }catch{}
+}
+export function takeClinicalTrip(browser,identity){
+  if(!identity)return null;
+  try{
+    const stored=browser.sessionStorage.getItem(tripKey);
+    browser.sessionStorage.removeItem(tripKey);
+    if(!stored)return null;
+    const trip=JSON.parse(stored),age=Date.now()-trip.at;
+    if(trip.identity!==identity||!Number.isFinite(age)||age<0||age>30*60*1000||
+       typeof trip.query!=='string'||!/^\/pages\/c03\/\?documentId=rhed-[a-f0-9]{40}$/.test(trip.detail))return null;
+    if(browser.document.referrer!==browser.location.origin+trip.detail&&
+       browser.performance.getEntriesByType('navigation')[0]?.type!=='back_forward')return null;
+    const filters=emptyClinicalFilters();
+    for(const key of Object.keys(filters)){
+      if(typeof trip.filters[key]!=='string')return null;
+      filters[key]=trip.filters[key];
+    }
+    return {query:trip.query,filters};
+  }catch{return null;}
+}

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { FilterBar, STUDIES, ViewTabs, diseaseTone, matchStudy, methodTone, useRegistryState } from './chrome.jsx';
 import './style.css';
 import { isHubSourceRealMode } from '../../../src/hub-source-api.js';
+import {getPlatformUser} from '../../../src/platform-user.js';
 import { RealClinicalRegistries } from './RealClinicalRegistries.jsx';
 
 function App() {
@@ -85,4 +86,4 @@ function normalizeDeferredView() {
 }
 normalizeDeferredView();
 window.addEventListener('hashchange', normalizeDeferredView);
-createRoot(document.getElementById('root')).render(isHubSourceRealMode() ? <RealClinicalRegistries /> : <App />);
+createRoot(document.getElementById('root')).render(isHubSourceRealMode() ? <RealClinicalRegistries getIdentity={getPlatformUser} /> : <App />);

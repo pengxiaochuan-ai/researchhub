@@ -35,3 +35,13 @@ test('registration SMTP requires authenticated TLS and records only an accepted 
  await assert.rejects(m.send({...input,tokenUrl:input.tokenUrl+'&extra=x'}));
  accepted=[];assert.equal((await m.send(input)).status,'unknown');
 });
+
+test('member SMTP only accepts the scoped invite URL and explicit consent, independent of registration and reset',async()=>{
+ const settings={mode:'smtp-registration',baseUrl:'https://hub.example.com',smtp:{host:'smtp.example.com',port:587,secure:false,from:'hub@example.com',user:'hub',pass:'private'}};
+ const sent=[],mailer=createAccountMailer(settings,{transportFactory:()=>({sendMail:async m=>{sent.push(m);return{accepted:[m.to]};}})});
+ const input={purpose:'invite',to:'member@university.edu',tokenUrl:settings.baseUrl+'/pages/p010/#invite='+'a'.repeat(43),expiresAt:new Date(Date.now()+72*3600000),recipientConsent:true};
+ for(const patch of [{recipientConsent:false},{recipientConsent:1},{tokenUrl:input.tokenUrl+'&leak=1'},{to:'a@example.org,b@example.org'},{tokenUrl:input.tokenUrl.replace('p010','p004')}])await assert.rejects(mailer.send({...input,...patch}));
+ assert.equal(sent.length,0);
+ assert.equal((await mailer.send(input)).status,'captured');
+ assert.equal(sent.length,1);assert.match(sent[0].subject,/研究成员邀请/);assert.match(sent[0].text,/审核/);assert.ok(sent[0].text.includes(input.tokenUrl));assert.doesNotMatch(sent[0].text,/合成|15 分钟/);
+});

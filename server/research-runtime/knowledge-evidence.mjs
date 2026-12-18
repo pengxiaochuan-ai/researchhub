@@ -46,10 +46,10 @@ export function createKnowledgeEvidence({readCurrent,authorizeInTransaction,auth
  }
  return{
   authorize:(user,kbId,tx)=>read(user,actual=>base(actual,user,kbId),tx),
-  async prepare(user,kbId,query){
+  async prepare(user,kbId,query,{fixedQuery=false}={}){
    if(typeof query!=='string'||!query.trim())fail('KNOWLEDGE_QUERY_INVALID',400);
    await read(user,tx=>base(tx,user,kbId));
-   const compiled=compileQuery(query);
+   const compiled=fixedQuery?{query,policy:'draft-fixed-fragments'}:compileQuery(query);
    if(!compiled?.query?.trim())fail('QA_NO_EVIDENCE',422);
    const hits=await search(user,{query:compiled.query,kbIds:[kbId],topK:6});
    if(!Array.isArray(hits)||hits.length>6)fail('KNOWLEDGE_SOURCE_CHANGED');

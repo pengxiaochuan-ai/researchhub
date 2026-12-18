@@ -19,7 +19,12 @@ function navigate(route) {
 }
 
 export function goToPage(pageId, context = {}) {
-  navigate(buildPageRoute(pageRoutes, pageId, {...readContext(window.location.search), ...context}));
+  const current = readContext(window.location.search);
+  // Detail return links and source-page filters are not list query parameters.
+  const inherited = pageId === 'r01' || pageId === 't01'
+    ? (current.hubId === 'lingshu-xinyu' ? {hubId: current.hubId} : {})
+    : current;
+  navigate(buildPageRoute(pageRoutes, pageId, {...inherited, ...context}));
 }
 
 export function goToWorkspace(pageId) {

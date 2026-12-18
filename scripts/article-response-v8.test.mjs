@@ -6,7 +6,7 @@ const articleResponseMessages=(s,q,p)=>messages(s,q,p,{policy:'rh-article-respon
 const saved=JSON.parse(readFileSync('docs/testing/evidence/opencode-v2-upgrade-20261201/actual-article-task.json')),pack=saved.message.meta.provenance.articleEvidence;
 const raw=()=>({...structuredClone(saved.message.meta.provenance.articleResponseValidation.response),limitations:{...saved.message.meta.provenance.articleResponseValidation.response.limitations,sourceComparison:{status:'differences',checkedFragmentIds:['fragment-1','fragment-9'],pairs:[{dimension:'intervention',summary:'摘要与正文对睡眠时长和潜伏期相关方案的表述不同；是否属于同一比较尚待核对。',abstract:{fragmentId:'fragment-1',quote:'Acu alone, Acu + auriculotherapy + point embedding and Acu + western medicine had better effects on prolonging sleep duration and shortening sleep latency.'},body:{fragmentId:'fragment-9',quote:'The results showed that Acu, Acu + AT, and Acu + Med were superior to Med alone in prolonging sleep duration and shortening sleep latency ( P < .05; Fig. 5 ).'}}]}}});
 test('v8 requires an actual scoped comparison, binds it into the input proof and execution admission',()=>{
- assert.equal(ARTICLE_RESPONSE_POLICY,'rh-article-response.v11');
+ assert.equal(ARTICLE_RESPONSE_POLICY,'rh-article-response.v12');
  const m=articleResponseMessages('医学文献方法','解读下研究结果',pack),p=articleResponseInputProof(m,pack,'解读下研究结果');
  assert.equal(p.schema,'rh-article-response-input.v8');assert(JSON.parse(m[1].content).responseShape.limitations.sourceComparison);assert.match(m[0].content,/逐字原句/);
  const j=structuredClone(saved.job);j.payload.articleResponsePolicy=ARTICLE_RESPONSE_POLICY;assert.doesNotThrow(()=>assertArticleExecutionJob(j));

@@ -56,3 +56,17 @@ test('React sidebar callbacks and AI shortcut use clean destinations and stop du
   assert.deepEqual(calls,['/pages/p01/','/pages/h01/','/pages/ai01/','/pages/a01/','/pages/g02/','/pages/ai01/']);
   assert.equal(stopped,6);
 });
+
+test('directory tabs start their own filters without carrying a detail return or study scope',()=>{
+  const source='?team=a&returnTo='+encodeURIComponent('/pages/t01/?q=针灸#team-a');
+  const n=navigation(source,'/pages/t02/');
+  n.goToPage('r01');
+  assert.deepEqual(n.calls,['/pages/r01/']);
+  const other=navigation('?hubId=lingshu-xinyu&view=asset&projectId=p&returnTo=%2Fpages%2Fr01%2F','/pages/r02/');
+  other.goToPage('t01');
+  other.goToPage('r01');
+  assert.deepEqual(other.calls,['/pages/t01/?hubId=lingshu-xinyu','/pages/r01/?hubId=lingshu-xinyu']);
+  const unrelated=navigation('?hubId=unsupported&subjectId=id');
+  unrelated.goToPage('t01',{view:'map'});
+  assert.deepEqual(unrelated.calls,['/pages/t01/?view=map']);
+});

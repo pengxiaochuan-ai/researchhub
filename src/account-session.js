@@ -1,4 +1,5 @@
 const errors={
+ WP02_RECIPIENT_CONSENT_REQUIRED:'请确认受邀人同意接收本次邀请。',HUB_ADMISSION_REQUIRED:'请先完成灵枢心域加入审核，再打开邀请。',
  HUB_MAIL_NOT_CONFIGURED:'邮件服务暂未启用，请联系管理员。',WP02_INVALID_EMAIL:'请填写此服务支持的有效邮箱。',WP02_NOT_CONFIGURED:'账号自助服务尚未配置。',WP02_INVALID_RESPONSE:'服务响应无法确认，请先核对会话或邮件，不要重复提交。',
  WP02_NETWORK:'连接中断或超时，操作结果未确认；请先核对邮件或会话，不会自动重发。',
  WP02_RATE_LIMITED:'请求过于频繁；重发至少间隔60秒，仍受邮箱和来源速率限制。',
@@ -9,7 +10,13 @@ const errors={
  WP02_INVITATION_CHANGED:'邀请状态已变化，请刷新核对；不会覆盖或自动重发。',WP02_MEMBERSHIP_CONFLICT:'成员已有不同或停用配置，请联系负责人，系统不会覆盖或恢复。',
 };
 const failure=(code,status)=>Object.assign(new Error(errors[code]??errors.WP02_UNAVAILABLE),{code,status});
-const invitationRoleName=value=>{if(value==='科研资产成员'||value==='该Study最小只读成员')return value;if(value===undefined)return '该Study最小只读成员';throw failure('WP02_INVALID_RESPONSE');};
+function invitationDelivery(value){
+ if(value.deliveryMode!=='smtp')return value.deliveryEnabled===false?{deliveryEnabled:false}:{};
+ const {readerRoles,deliveryEnabled}=value;
+ if(!Array.isArray(readerRoles)||deliveryEnabled!==(readerRoles.length>0)||readerRoles.some(r=>typeof r?.id!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(r.id)||typeof r.name!=='string'||!r.name||typeof r.knowledge!=='boolean'))throw failure('WP02_INVALID_RESPONSE');
+ return {deliveryMode:'smtp',deliveryEnabled,readerRoles:readerRoles.map(({id,name,knowledge})=>({id,name,knowledge}))};
+}
+const invitationRoleName=value=>{if(['科研资产成员','该Study最小只读成员','研究成员（含知识库入口）','仅研究成员身份'].includes(value))return value;if(value===undefined)return '该Study最小只读成员';throw failure('WP02_INVALID_RESPONSE');};
 const exact=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
 export function createAccountAccessClient({enabled=false,fetchImpl=globalThis.fetch}={}){
  const scopeHeaders=scope=>{if(!exact(scope,['groupId','projectId'])||![scope.groupId,scope.projectId].every(v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v)))throw failure('WP02_INVALID_RESPONSE');return{'X-Study-Group-Id':scope.groupId,'X-Research-Project-Id':scope.projectId};};
@@ -33,11 +40,11 @@ export function createAccountAccessClient({enabled=false,fetchImpl=globalThis.fe
   confirmReset:async value=>done(await request('account-access/password-reset-confirmations','POST',input(value,['token','password','requestKey'])),'reset'),
   readProfile:async()=>profile(await request('account-access/profile','GET')),
   updateProfile:async value=>profile(await request('account-access/profile','PATCH',input(value,['displayName','baseVersion','requestKey']))),
-  invitationContext:async(scope,{signal}={})=>{const v=await request('member-invitations/context','GET',undefined,scope,signal);if(typeof v?.canInvite!=='boolean'||typeof v.roleName!=='string'||!(typeof v.projectRoleKey==='string'||v.projectRoleKey===null&&v.roleName==='租户管理员'&&v.canInvite===true)||v.studyGroup?.id!==scope.groupId||v.researchProject?.id!==scope.projectId)throw failure('WP02_INVALID_RESPONSE');return{studyGroup:named(v.studyGroup),researchProject:named(v.researchProject),canInvite:v.canInvite,...(v.deliveryEnabled===false?{deliveryEnabled:false}:{}),roleName:v.roleName,projectRoleKey:v.projectRoleKey,targetRoleName:'该Study最小只读成员'};},
+  invitationContext:async(scope,{signal}={})=>{const v=await request('member-invitations/context','GET',undefined,scope,signal);if(typeof v?.canInvite!=='boolean'||typeof v.roleName!=='string'||!(typeof v.projectRoleKey==='string'||v.projectRoleKey===null&&v.roleName==='租户管理员'&&v.canInvite===true)||v.studyGroup?.id!==scope.groupId||v.researchProject?.id!==scope.projectId)throw failure('WP02_INVALID_RESPONSE');return{studyGroup:named(v.studyGroup),researchProject:named(v.researchProject),canInvite:v.canInvite,...invitationDelivery(v),roleName:v.roleName,projectRoleKey:v.projectRoleKey,targetRoleName:'该Study最小只读成员'};},
   listInvitations:async(scope,query={},{signal}={})=>{if(Object.keys(query).some(k=>!['cursor','limit'].includes(k)))throw failure('WP02_INVALID_RESPONSE');const params=new URLSearchParams(query),v=await request('member-invitations'+(params.size?'?'+params:''),'GET',undefined,scope,signal);if(!Array.isArray(v?.items)||v.items.length>50||(v.nextCursor!==null&&(typeof v.nextCursor!=='string'||!/^[A-Za-z0-9_-]{1,512}$/.test(v.nextCursor))))throw failure('WP02_INVALID_RESPONSE');return{items:v.items.map(invitation),nextCursor:v.nextCursor};},
-  issueInvitation:async(scope,value)=>invitation(await request('member-invitations','POST',input(value,['email','requestKey']),scope)),
+  issueInvitation:async(scope,value)=>invitation(await request('member-invitations','POST',input(value,value?.recipientConsent===true?['email','requestKey','readerRoleId','recipientConsent']:['email','requestKey']),scope)),
   revokeInvitation:async(scope,inviteId,value)=>invitation(await request('member-invitations/'+id(inviteId)+'/revocations','POST',input(value,['baseVersion','requestKey']),scope)),
-  resendInvitation:async(scope,inviteId,value)=>invitation(await request('member-invitations/'+id(inviteId)+'/resends','POST',input(value,['baseVersion','requestKey']),scope)),
+  resendInvitation:async(scope,inviteId,value)=>invitation(await request('member-invitations/'+id(inviteId)+'/resends','POST',input(value,value?.recipientConsent===true?['baseVersion','requestKey','recipientConsent']:['baseVersion','requestKey']),scope)),
   previewInvitation:async value=>{const v=await request('member-invitation-previews','POST',input(value,['token']));if(typeof v?.alreadyAccepted!=='boolean'||!Number.isFinite(Date.parse(v.expiresAt)))throw failure('WP02_INVALID_RESPONSE');return{studyGroup:named(v.studyGroup),researchProject:named(v.researchProject),alreadyAccepted:v.alreadyAccepted,expiresAt:v.expiresAt,targetRoleName:invitationRoleName(v.targetRoleName)};},
   acceptInvitation:async value=>{const v=await request('member-invitation-acceptances','POST',input(value,['token','requestKey']));if(v?.accepted!==true||typeof v.studyGroupId!=='string'||typeof v.researchProjectId!=='string')throw failure('WP02_INVALID_RESPONSE');return{accepted:true,studyGroupId:v.studyGroupId,researchProjectId:v.researchProjectId};},
  });

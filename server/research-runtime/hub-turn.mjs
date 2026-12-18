@@ -53,7 +53,7 @@ export async function bindHubTransactionScope(tx,user){
  await tx.$executeRawUnsafe("SELECT set_config('app.tenant_id',$1,true),set_config('app.study_group_id',$2,true),set_config('app.research_project_id',$3,true),set_config('app.account_id',$4,true),set_config('app.auth_version',$5,true)",user.tenantId,user.studyGroupId,user.researchProjectId,user.accountId,String(user.authVersion));
 }
 
-export function fenceHubQueue(prisma,authorize,after=async()=>{}){
+export function fenceHubQueue(prisma,authorize,after=async()=>{},wrap=tx=>tx){
  const context=new AsyncLocalStorage();
  const app=new Proxy(prisma.app,{get(target,key){
   if(key==='$transaction')return (fn,...opts)=>target.$transaction(tx=>{
@@ -62,7 +62,7 @@ export function fenceHubQueue(prisma,authorize,after=async()=>{}){
    const user=current.user;
    // Native enqueue sets these values inside fn. Our pre-write authorization
    // runs first, so bind the same authenticated scope before any RLS read.
-   return bindHubTransactionScope(tx,user).then(()=>authorize(tx,user,current.sessionId,current.input)).then(async()=>{const result=await fn(tx);await after(tx,user,result,current.input);return result;});
+   return bindHubTransactionScope(tx,user).then(()=>authorize(tx,user,current.sessionId,current.input)).then(async()=>{const result=await fn(wrap(tx));await after(tx,user,result,current.input);return result;});
   },...opts);
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});

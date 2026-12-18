@@ -9,7 +9,7 @@ test('new policy retains sourced RoB method and nonnumeric qualitative phrases, 
 });
 test('recorded v4 receipt remains byte-identical; new response delivers study type/method, truthful partial',()=>{
  assert.equal(parseArticleResponse(JSON.stringify(raw),pack,{policy:'rh-article-response.v4'}).text,recorded.answer);
- const next=parseArticleResponse(JSON.stringify(raw),pack);assert.equal(ARTICLE_RESPONSE_POLICY,'rh-article-response.v11');assert(!next.text.includes('本研究为系统综述与贝叶斯网络荟萃分析'));assert(next.text.includes('RoB 2.0'));assert(!next.text.includes('纳入107项'));assert.equal(next.validation.delivery.status,'partial');
+ const next=parseArticleResponse(JSON.stringify(raw),pack);assert.equal(ARTICLE_RESPONSE_POLICY,'rh-article-response.v12');assert(!next.text.includes('本研究为系统综述与贝叶斯网络荟萃分析'));assert(next.text.includes('RoB 2.0'));assert(!next.text.includes('纳入107项'));assert.equal(next.validation.delivery.status,'partial');
 });
 test('method prefix never borrows title or negated or unselected methods',()=>{const p=structuredClone(pack),r=structuredClone(raw);for(const part of Object.values(r)){part.fragmentIds=['fragment-1'];part.numericFactIds=[];part.text='作者报告结果。';}r.researchType.text='本研究为系统综述与贝叶斯网络荟萃分析，纳入107篇文章。';p.fragments[0].text='This pilot trial is not a systematic review. It is not a Bayesian network meta-analysis.';assert(!parseArticleResponse(JSON.stringify(r),p).text.includes('本研究为系统综述与贝叶斯网络荟萃分析'));});
 test('RoB source identities cannot lend version prefixes to Greek/sign/numeric suffixes',()=>{for(const suffix of ['α','+','-','1','.1'])assert.equal(classifyArticleNumbers('采用RoB 2.0'+suffix+'评估。',{fragments:[{id:'f',text:'The RoB 2.0 tool was used.'}]},{policy:'qualitative-v2'}).unverified,true,suffix);});

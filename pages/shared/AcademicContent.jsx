@@ -9,13 +9,12 @@ import {academicHref,readAcademicRoute} from '../../src/academic-content-route.j
 import {normalizeDraft,canonicalContent} from '../../server/academic-content/contract.mjs';
 import {validatePublication,safeUrl} from '../../server/academic-content/policy.mjs';
 import './academic-content.css';
-import {AcademicReading} from './AcademicReading.jsx';
+import {AcademicReading,autoSummary} from './AcademicReading.jsx';
 const types={news:'资讯',progress:'研究进展',notice:'项目通知',event:'活动'},states={draft:'草稿',published:'已发布',withdrawn:'已撤下'},phases={upcoming:'即将举行',ongoing:'进行中',past:'活动回顾',cancelled:'已取消'};
 const blank=()=>({title:'',type:'news',body:'',summary:'',source:'',sourceUrl:'',rights:'',audience:'members',resources:[],event:null});
 const date=value=>value?new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'';
 const localTime=value=>value?new Date(Date.parse(value)+8*3600000).toISOString().slice(0,16):'';
 const isoTime=value=>value?new Date(value+':00+08:00').toISOString():'';
-const autoSummary=value=>[...String(value??'').trim().split(/\n\s*\n/)[0].replace(/\s+/g,' ')].slice(0,160).join('');
 function initialFilter(){try{const r=readAcademicRoute('g02',location.search);return{status:r?.status??'all',type:r?.type??'all',q:r?.q??'',page:r?.page??1};}catch{return{status:'all',type:'all',q:'',page:1};}}
 export {AcademicReading} from './AcademicReading.jsx';
 export function AcademicManagement(){

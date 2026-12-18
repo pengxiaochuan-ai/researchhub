@@ -5,8 +5,8 @@ import {createKnowledgeQueueFence} from './knowledge-queue.mjs';
 
 // Both launchers use this K01 assembly. It creates no fixtures, permissions,
 // grants, services or model calls; connection bindings belong to the launcher.
-export function assembleKnowledgeModule({prisma,load,config,env,read,services,chatBudget,agentId=config.scope.defaultTenantId+'-kb-research'}){
- const knowledge=createRuntimeKnowledge({prisma,load,config,services,chatBudget,agentId});
+export function assembleKnowledgeModule({drafts,prisma,load,config,env,read,services,chatBudget,agentId=config.scope.defaultTenantId+'-kb-research'}){
+ const knowledge=createRuntimeKnowledge({drafts,prisma,load,config,services,chatBudget,agentId});
  if(!knowledge)return null;
  const status=createRuntimeChatStatus({read,load,services,tenantId:config.scope.defaultTenantId,agentId,env,config,chatBudget,
   invalid:()=>{throw Object.assign(Error('当前问答身份无法核对，请重新登录。'),{code:'KNOWLEDGE_CONTEXT_INVALID',status:403});},

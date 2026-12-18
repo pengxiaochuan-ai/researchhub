@@ -31,3 +31,23 @@ test('routine same-account auth refresh preserves filters; only a confirmed iden
  assert.equal(clinicalFilterIdentity({mode:'real',status:'anonymous'}),'real:anonymous');
  assert.notEqual(clinicalFilterIdentity({mode:'real',id:'admin',status:'authenticated'}),'real:owner');
 });
+
+import {rememberClinicalTrip,takeClinicalTrip} from '../src/clinical-registry-filters.js';
+test('one registry detail trip restores only this identity, then reconciles approval',()=>{
+ const saved=new Map(),origin='https://example.test',detail='/pages/c03/?documentId=rhed-'+'a'.repeat(40);
+ const browser={location:{origin},document:{referrer:origin+detail},sessionStorage:{setItem:(k,v)=>saved.set(k,v),getItem:k=>saved.get(k),removeItem:k=>saved.delete(k)},performance:{getEntriesByType:()=>[{type:'navigate'}]}};
+ const filters={studyType:'干预性研究',disease:'抑郁症',intervention:'电刺激+药物'};
+ const remember=()=>rememberClinicalTrip(browser,{identity:'real:owner',detail,query:'first',filters});
+ remember();
+ assert.equal(takeClinicalTrip(browser,null),null);
+ const trip=takeClinicalTrip(browser,'real:owner');
+ assert.deepEqual(trip,{query:'first',filters});
+ assert.deepEqual(reconcileClinicalFilters(trip.filters,clinicalRegistryOptions(rows.slice(1))),{...emptyClinicalFilters(),studyType:'干预性研究'});
+ assert.equal(takeClinicalTrip(browser,'real:owner'),null);
+ remember();assert.equal(takeClinicalTrip(browser,'real:other'),null);
+ remember();browser.document.referrer=origin+'/pages/t02/';assert.equal(takeClinicalTrip(browser,'real:owner'),null);
+ remember();browser.performance.getEntriesByType=()=>[{type:'back_forward'}];
+ assert.deepEqual(takeClinicalTrip(browser,'real:owner'),trip);
+ assert.doesNotThrow(()=>rememberClinicalTrip({},{identity:'real:owner',detail,query:'first',filters}));
+ assert.equal(takeClinicalTrip({},'real:owner'),null);
+});

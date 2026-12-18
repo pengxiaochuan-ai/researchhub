@@ -1,4 +1,5 @@
 // Read-only, local ResearchHub P01 projection over the existing shared schema.
+import {setContext} from '../server/research-studies/repository.mjs';
 import {readMyResearchEnrollment} from './my-research-enrollment.mjs';
 import {draftWorkspace} from './my-research-draft-workspace.mjs';
 import {FORMAL_REPORT_PREFIX} from '../server/research-analysis/t17-report-content.mjs';
@@ -52,10 +53,19 @@ export function createMyResearchOverview({prisma,lockAuthorization,tenantId,ids,
     draftWhere?tx.researchArtifact.count({where:draftWhere}):0,
     draftWhere?tx.researchArtifact.findMany({where:draftWhere,select:{id:true,studyGroupId:true,researchProjectId:true,typeKey:true,title:true,updatedAt:true,currentVersionNo:true,ownerAccountId:true,createdBy:true,idempotencyKey:true},orderBy:[{updatedAt:'desc'},{id:'desc'}],take:pageSize,skip:(draftPage-1)*pageSize}):[],
     taskWhere?tx.studyTask.count({where:taskWhere}):0,
-    taskWhere?tx.studyTask.findMany({where:taskWhere,select:{id:true,studyGroupId:true,researchProjectId:true,name:true,taskType:true,status:true,dueAt:true},orderBy:[{dueAt:'asc'},{createdAt:'desc'},{id:'desc'}],take:pageSize,skip:(taskPage-1)*pageSize}):[],
+    taskWhere?tx.studyTask.findMany({where:taskWhere,select:{id:true,studyGroupId:true,researchProjectId:true,name:true,taskType:true,status:true,dueAt:true},orderBy:[...(query.taskPage===undefined?[{dueAt:'asc'}]:[]),{createdAt:'desc'},{id:'desc'}],take:pageSize,skip:(taskPage-1)*pageSize}):[],
     query.draftPage===undefined&&query.taskPage===undefined?readMyResearchEnrollment(tx,{tenantId,account,accountId:user.accountId,projects}):undefined
    ]);
    const versions=drafts.length?await tx.researchArtifactVersion.findMany({where:{tenantId,OR:drafts.map(d=>({artifactId:d.id,versionNo:d.currentVersionNo}))},select:{artifactId:true,versionNo:true,contentBlocks:true},take:pageSize}):[];
+   // Only resolve projects on the current authorized page. A missing binding
+   // in the formal runtime must not route to an unmounted legacy endpoint.
+   let bindings=[];
+   if(runtime&&tasks.length){
+    await setContext(tx,user);
+    const projectIds=[...new Set(tasks.map(t=>t.researchProjectId))];
+    bindings=await tx.$queryRaw`SELECT id,study_group_id,execution_project_id FROM rh_research.study_binding
+      WHERE tenant_id=${tenantId} AND execution_project_id=ANY(${projectIds}::text[]) AND is_default`;
+   }
    const projectedDrafts=[];
    for(const d of drafts){
     const allowed=projects.some(p=>p.id===d.researchProjectId&&p.studyGroupId===d.studyGroupId&&canOpenDesignWorkspace(p,user.accountId,ids)),version=versions.find(v=>v.artifactId===d.id&&v.versionNo===d.currentVersionNo);
@@ -71,7 +81,7 @@ export function createMyResearchOverview({prisma,lockAuthorization,tenantId,ids,
     summary:{projectCount:projects.length,ownDraftCount,myOpenTaskCount},
     pagination:{drafts:{page:draftPage,pageSize,hasNext:draftPage*pageSize<ownDraftCount},tasks:{page:taskPage,pageSize,hasNext:taskPage*pageSize<myOpenTaskCount}},
     drafts:projectedDrafts,
-    tasks:tasks.map(t=>({id:t.id,studyGroupId:t.studyGroupId,researchProjectId:t.researchProjectId,title:t.name||t.taskType,status:t.status,dueAt:t.dueAt?.toISOString()??null})),
+    tasks:tasks.map(t=>({id:t.id,...(runtime?{studyId:bindings.find(b=>b.study_group_id===t.studyGroupId&&b.execution_project_id===t.researchProjectId)?.id??null}:{}),studyGroupId:t.studyGroupId,researchProjectId:t.researchProjectId,title:t.name||t.taskType,status:t.status,dueAt:t.dueAt?.toISOString()??null})),
     activity:drafts.map(d=>({id:d.id,title:d.title,updatedAt:d.updatedAt.toISOString(),researchProjectId:d.researchProjectId}))
    };
   },{maxWait:5000,timeout:10000});

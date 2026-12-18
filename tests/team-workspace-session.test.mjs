@@ -24,3 +24,9 @@ test('only team workspace mutations carry the dedicated browser submission marke
  assert.equal(calls[1].headers['X-ResearchHub-Request'],'team-workspace-v1');
  assert.equal(calls[2].headers['X-ResearchHub-Request'],undefined);
 });
+
+test('fixture capacity errors distinguish a full directory from a stale version', async()=>{
+ const c=createDirectoryClient({fetchImpl:async()=>Response.json({code:'DIRECTORY_FIXTURE_BUDGET'},{status:409})});
+ await assert.rejects(c.createTeamWorkspace({data:{name:'团队'},requestKey:'key'}),e=>
+   e.status===409&&e.code==='DIRECTORY_FIXTURE_BUDGET'&&/上限/.test(e.message)&&!/版本|来源/.test(e.message));
+});

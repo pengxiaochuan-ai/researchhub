@@ -18,6 +18,7 @@ import{createGovernanceUsers}from'../governance-users/service.mjs';
 import{createGovernanceUsersController}from'../governance-users/controller.mjs';
 import{createMyResearchController}from'../../scripts/my-research-overview.mjs';
 import{boundWorkerLifecycle}from'./worker-lifecycle.mjs';
+import {createPlanDrafts} from './plan-drafts.mjs';
 import{createRuntimeChat,createRuntimeChatController}from'./chat.mjs';
 import{createPmcObjectReader}from'./pmc-storage.mjs';
 import{loadChatAdmission,createChatBudget}from'./chat-budget.mjs';
@@ -57,12 +58,13 @@ export async function createRuntimeFoundation({config,env,load,require,prisma,jw
  const billing=createHubBilling({scope:config.scope,transaction:fn=>withDeploymentTransaction(transactionEnv,'direct',fn),billing:createRuntimeQuotaReader({load,accountPolicy:true})});
  const BillingController=createHubBillingController({require,origin:config.origin,service:billing});
  const ChatController=createRuntimeChatController({require,load,getChat:()=>chat,getQueue:()=>queue});
- const Controllers=[load('knowledge/knowledge.controller','KnowledgeController'),ChatController,BillingController,
+ const drafts=config.executionProfile==='standard'?await createPlanDrafts({ids,prisma,load,require,storage,getChat:()=>chat}):null;
+ const Controllers=[...drafts?.Controllers??[],load('knowledge/knowledge.controller','KnowledgeController'),ChatController,BillingController,
   createHubController({env:transactionEnv,ids,require,readPublicContent}),createHubSourceReadController({env:transactionEnv,ids,require,secret:config.jwtSecret,readPmcAsset:createPmcObjectReader(storage,ids.tenant)}),createHubSourceReviewController({env:transactionEnv,ids,require,readPmcAsset:createPmcObjectReader(storage,ids.tenant)}),createHubSourceAgentController({env:transactionEnv,ids,require}),
   await createDirectoryController({env:transactionEnv,ids,require,runtimePolicy}),await createReferenceController({env:transactionEnv,require,runtimePolicy}),await createResearchIdentityController({env:transactionEnv,ids,load,require,runtimePolicy}),
   createGovernanceAuditController({env:transactionEnv,ids,require,load}),createGovernanceSystemController({env:transactionEnv,ids,require,readState}),createGovernanceUsersController({require,service:users,origin:config.origin}),
   createMyResearchController({ids,prisma,load,require,runtime:true,canOpenHubCopy:(...args)=>hubCopyWorkspace?hubCopyWorkspace(...args):false})];
- const providers=createRuntimeProviders({load,require,prisma,scope:config.scope,cookieName:config.cookieName,jwt,storage,embeddingMode,stopGates,modelEnabled:env.HUB_PAID_AI_ENABLED==='true',chatBudget,coreDigest:config.core.digest,executionProfile:config.executionProfile,createChat:async services=>(chat=await createRuntimeChat({config,env,transactionEnv,prisma,load,services,chatBudget}))});
+ const providers=createRuntimeProviders({load,require,prisma,scope:config.scope,cookieName:config.cookieName,jwt,storage,embeddingMode,stopGates,modelEnabled:env.HUB_PAID_AI_ENABLED==='true',chatBudget,coreDigest:config.core.digest,executionProfile:config.executionProfile,createChat:async services=>(chat=await createRuntimeChat({drafts,config,env,transactionEnv,prisma,load,services,chatBudget}))});
  return{Controllers,providers,storage,transactionEnv,runtimePolicy,ids,
   generateReport:config.executionProfile==='standard'&&env.HUB_PAID_AI_ENABLED==='true'?input=>{
    if(!chat?.generateReport)throw Error('REPORT_AI_UNAVAILABLE');

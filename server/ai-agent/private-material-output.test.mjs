@@ -36,7 +36,8 @@ test('reservation bound covers the exact UTF8 prompt and response, not only the 
 test('a storage-validation note cannot establish statistical imputation/deletion rules or deny an explicit purpose',()=>{
  const body=structuredClone(packBody);body.sources[0].title='Synthetic research upload validation';body.sources[0].fragments[0].text='Synthetic research upload validation. Missing observations remain missing. Zero and false are observed values, not blanks. No treatment effect is claimed.';
  const p={...body,packHash:materialDigest(body)},raw={sections:[{kind:'inference',text:'缺失值规则暗示后续分析不进行均值填补或删除。零和假应与缺失值区分。材料未说明其用途、目标读者或验证标准。',fragmentIds:['M1-F1']}]};
- const a=api.acceptPrivateMaterialOutput(JSON.stringify(raw),p);assert(!a.text.includes('不进行均值填补或删除'));assert(!a.text.includes('材料未说明其用途'));assert(a.text.includes('零和假应与缺失值区分'));assert(a.text.includes('按研究方案确认'));assert.equal(a.validation.policy,'hub-private-claims.v2');
+ const a=api.acceptPrivateMaterialOutput(JSON.stringify(raw),p);assert(!a.text.includes('不进行均值填补或删除'));assert(!a.text.includes('材料未说明其用途'));assert(a.text.includes('零和假应与缺失值区分'));assert(a.text.includes('按研究方案确认'));assert.equal(a.validation.policy,'hub-private-claims.v3');
+ const old={...a.validation,policy:'hub-private-claims.v2'};assert.equal(api.verifyPrivateMaterialOutput(old,p,a.text).text,a.text);
  assert.equal(api.verifyPrivateMaterialOutput(a.validation,p,a.text).text,a.text);
  // Legacy text/receipt and billing remain verifiable; current projection may
  // show a corrected view without silently rewriting that historical record.
@@ -44,4 +45,23 @@ test('a storage-validation note cannot establish statistical imputation/deletion
  const legacy={schema:'hub-private-output.v1',packHash:p.packHash,response:raw,sections:[{kind:'inference',fragmentIds:['M1-F1'],issues:[],delivered:true}],textHash:materialDigest(text)};
  assert.equal(api.verifyPrivateMaterialOutput(legacy,p,text).text,text);
  const storage=api.acceptPrivateMaterialOutput(JSON.stringify({sections:[{kind:'fact',text:'缺失观测值保持缺失，不进行填补或推断。',fragmentIds:['M1-F1']}]}),p);assert(storage.text.includes('缺失观测值保持缺失，不进行填补或推断。'));
+});
+
+function documentReply(...claims){
+ const data=structuredClone(packBody);
+ data.sources[0].title='合成演示3109复核规程｜制作工具';
+ data.sources[0].fragments[0].text='## 第 1 页\n合成演示3109复核规程\n第二节　材料复核\n复核标记为青松七号。\n本文件没有随访结论。';
+ const current={...data,packHash:materialDigest(data)},raw={sections:claims.map(text=>({kind:'fact',text,fragmentIds:['M1-F1']}))};
+ return {current,raw,result:api.acceptPrivateMaterialOutput(JSON.stringify(raw),current)};
+}
+test('exact document titles, section headings and named markers can be cited without making adjacent quantities safe',()=>{
+ const claim='材料复核标记为“青松七号”，出自《合成演示3109复核规程》第二节“材料复核”。';
+ const {current,result}=documentReply(claim,'本文件没有随访结论。','《合成演示3109复核规程》第二节给出结果为3109人。','《合成演示3109复核规程》第二节为98.73%。');
+ assert.match(result.text,/青松七号/);assert.match(result.text,/第二节“材料复核”/);assert.match(result.text,/没有随访结论/);
+ assert(!result.text.includes('3109人'));assert(!result.text.includes('98.73'));assert.equal(result.text.match(/数值/g)?.length,1);
+ assert.deepEqual(api.verifyPrivateMaterialOutput(result.validation,current,result.text),result);
+});
+test('title, section or marker mismatches cannot be exempted by unrelated text',()=>{
+ const {result}=documentReply('本文件没有随访结论。','复核标记为“青松八号”，出自《合成演示3109复核规程》第二节。','出自《合成演示3109复核规程》第三节。','出自《合成演示3109复核规程》第二节“主要结果”。','出自《合成演示3019复核规程》第二节。');
+ assert(!/八号|第三节|主要结果|3019/.test(result.text));
 });

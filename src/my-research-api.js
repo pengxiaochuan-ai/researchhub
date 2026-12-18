@@ -30,7 +30,7 @@ export function validateMyResearchOverview(value){
  for(const group of value.studyGroups){if(!str(group?.id)||!str(group.name)||!list(group.projects))invalid();for(const p of group.projects)if(!str(p?.id)||!str(p.name)||typeof p.canReadDrafts!=='boolean'||typeof p.canReadTasks!=='boolean'||typeof p.canOpenDesignWorkspace!=='boolean')invalid();}
  for(const d of value.drafts)if(!str(d?.id)||!str(d.title)||!str(d.studyGroupId)||!str(d.researchProjectId)||!str(d.updatedAt)||!count(d.version)||typeof d.canOpenPlanFlow!=='boolean')invalid();
  for(const draft of value.drafts)try{myResearchDraftLink(draft);}catch{invalid();}
- for(const task of value.tasks)if(!str(task?.id)||!str(task.title)||!str(task.studyGroupId)||!str(task.researchProjectId)||!str(task.status))invalid();
+ for(const task of value.tasks)if(!id(task?.id)||task.studyId!=null&&!id(task.studyId)||!str(task.title)||!str(task.studyGroupId)||!str(task.researchProjectId)||!str(task.status))invalid();
  for(const event of value.activity)if(!str(event?.id)||!str(event.title)||!str(event.updatedAt))invalid();
  if(value.pagination!==undefined)for(const kind of ['drafts','tasks']){const p=value.pagination?.[kind];if(!p||!Number.isSafeInteger(p.page)||p.page<1||p.page>100000||p.pageSize!==5||typeof p.hasNext!=='boolean')invalid();}
  if(value.enrollment!==undefined)validateEnrollment(value.enrollment);

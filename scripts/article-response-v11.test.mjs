@@ -36,9 +36,9 @@ test('timepoint-containing prose remains withheld while source-bound qualitative
 });
 
 test('new obligations are part of the model input proof and cannot be changed or borrowed from another pack',()=>{
- assert.equal(ARTICLE_RESPONSE_POLICY,'rh-article-response.v11');
+ assert.equal(ARTICLE_RESPONSE_POLICY,'rh-article-response.v12');
  const {pack}=saved(records[1]),question='解释本篇方法';const messages=articleResponseMessages('研究',question,pack),body=JSON.parse(messages[1].content);
  assert(body.sourceReview.items.some(x=>x.kind==='planned-mixed-model'));
- assert.equal(articleResponseInputProof(messages,pack,question).schema,'rh-article-response-input.v11');
+ assert.equal(articleResponseInputProof(messages,pack,question).schema,'rh-article-response-input.v12');
  body.sourceReview.items[0].sources[0].quote+=' invented';const forged=structuredClone(messages);forged[1].content=JSON.stringify(body);assert.throws(()=>articleResponseInputProof(forged,pack,question),/ARTICLE_MODEL_INPUT_CHANGED/);
 });

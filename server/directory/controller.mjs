@@ -20,7 +20,6 @@ export function validateDirectoryRequest(req,body,{teamWorkspaceWrite=false,runt
  if(body!==undefined&&Buffer.byteLength(JSON.stringify(body))>49152)throw directoryError('DIRECTORY_REQUEST_TOO_LARGE',413,'目录请求超过48KiB，请减少输入。');return{user:req.user};
 }
 const natural=(v,fallback)=>{if(v===undefined)return fallback;if(!/^[1-9]\d*$/.test(v)||!Number.isSafeInteger(Number(v))||Number(v)>10000)throw directoryError('DIRECTORY_INVALID_QUERY',400,'页码格式不正确。');return Number(v);};
-export const localDirectoryBudget=Object.freeze({organization:4,team:4,researcher:5});
 export async function createDirectoryController({env,ids,require,runtimePolicy}){
  if(runtimePolicy)assertVerifiedRuntimeSchema(env);
  if(!runtimePolicy){
@@ -30,7 +29,7 @@ export async function createDirectoryController({env,ids,require,runtimePolicy})
  evaluateDirectorySchema(await inspectDirectorySchema(env),directorySchemaHash);evaluateDirectorySourceLock(await inspectDirectorySourceLock(env),directorySourceLockHash);
  if(evaluateTeamDraftSchema(await inspectTeamDraftSchema(env),teamDraftSchemaHash)!=='existing')throw Error('DIRECTORY_TEAM_DRAFT_SCHEMA_REQUIRED');
  }
- const db={tenantId:ids.tenant,hubKey:'lingshu-xinyu',budget:localDirectoryBudget,transaction:fn=>withFixtureTransaction(env,'app',fn)},service=createDirectoryService({db});
+ const db={tenantId:ids.tenant,hubKey:'lingshu-xinyu',transaction:fn=>withFixtureTransaction(env,'app',fn)},service=createDirectoryService({db});
  const {Controller,Get,Post,Req,Res,Body,Param,HttpCode,HttpException,SetMetadata}=require('@nestjs/common');
  const invoke=async(req,res,hub,operation,browserProof)=>{res.setHeader('Cache-Control','no-store');try{if(hub!=='lingshu-xinyu')throw directoryError('DIRECTORY_NOT_FOUND',404,'该领域目录尚未开放。');validateDirectoryRequest(req,req.body,{...browserProof,runtimePolicy});return await operation({user:req.user});}catch(e){throw new HttpException({code:e.code??'DIRECTORY_UNAVAILABLE',message:e.status?e.message:'目录服务暂不可用，请保留输入并重新核对；不会自动重复提交。',...(Number.isInteger(e.totalPages)?{totalPages:e.totalPages}:{})},e.status??503);}};
  const listKeys=['q','direction','region','organizationType','teamType','sort','page','pageSize'];

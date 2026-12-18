@@ -24,3 +24,19 @@ test('history authority uses the same current Hub account and explicit Agent che
  await visibility.assertHubAgent(args);assert.equal(calls.length,3);assert.equal(calls[0][1].where.authVersion,3);assert.deepEqual(calls[0][1].where.tenant,{status:'active'});assert.equal(calls[2][1].where.enabled,true);assert.equal(calls[2][1].where.scopeKey,'a');assert.deepEqual(calls[2][1].where.agent,{status:'active',type:'research'});
  access=false;await assert.rejects(visibility.assertHubAgent(args),/HUB_SOURCE_SCOPE_REJECTED/);access=true;active=false;await assert.rejects(visibility.assertHubAgent(args),/HUB_SOURCE_SCOPE_REJECTED/);active=true;context='other';await assert.rejects(visibility.assertHubAgent(args),/HUB_SOURCE_SCOPE_REJECTED/);await assert.rejects(visibility.assertHubAgent({...args,principal:{...user,tenantId:'other'}}),/HUB_SOURCE_SCOPE_REJECTED/);
 });
+
+test('a verified owner-private material session remains a Hub conversation in mixed history and pagination',async()=>{
+ const {privateMaterialContext}=await import('../server/ai-agent/private-material-context.mjs');
+ assert.equal(history.hubHistoryQuery(user,'agent').select.channel,true);
+ const file={...hub('file'),channel:'knowledge',contextKey:privateMaterialContext('file','hub:lingshu-xinyu'),title:'原文复核',pinned:true};
+ const another={...file,id:'private2',contextKey:privateMaterialContext('private2','hub:lingshu-xinyu:conversation:fbab753b-62f5-45e3-bfe8-2c4885f435c2')};
+ const db={auditLog:{findMany:async({where})=>{assert.deepEqual(where.target.in,['file','normal','private2']);return [{target:'file'}];}},
+  knowledgeChatJob:{findFirst:()=>assert.fail('unexpected article recovery')}};
+ const rows=await history.projectHubHistoryPage([file,hub('normal'),another,hub('sentinel')],user,db,3);
+ assert.deepEqual(rows.map(r=>[r.id,r.kind,r.title,r.pinned]),[
+  ['file','hub','原文复核',true],['normal','hub','保留完整的首条问题',false],['private2','hub','保留完整的首条问题',true]]);
+ assert(!JSON.stringify(rows).includes('hub-private'));
+ for(const changed of [{channel:'other'},{id:'other'},{contextKey:'hub-private:v1:file:forged'}]){
+  assert.throws(()=>history.projectHubHistory({...file,...changed}));
+ }
+});

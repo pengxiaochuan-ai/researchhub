@@ -84,3 +84,21 @@ test('local design links require exact approved study, accounts and role grants'
  assert.equal(canOpenPlanFlow({typeKey:'protocol_draft',ownerAccountId:'u1',createdBy:'u1',idempotencyKey:'rh-plan-20261022:u1:x'},'u1',true),true);
  assert.equal(canOpenPlanFlow({typeKey:'protocol_draft',ownerAccountId:'u1',createdBy:'u1',idempotencyKey:'other'},'u1',true),false);
 });
+
+test('workbench resolves the current formal task scope once and opens all tasks newest first',async()=>{
+ const calls=[],actor={tenantId:'t1',accountId:'u1',authVersion:1};
+ const tx={
+  account:{findFirst:async()=>({displayName:'本人',tenant:{name:'租户'}})},studyGroupMembership:{findMany:async()=>groups},
+  researchProjectMembership:{findMany:async()=>memberships},researchArtifact:{count:async()=>0,findMany:async()=>[]},
+  studyTask:{count:async()=>249,findMany:async q=>{calls.push(q);return [{id:'task1',studyGroupId:'g1',researchProjectId:'p1',name:'任务',status:'open'}];}},
+  $executeRaw:async(_,tenant,account)=>{assert.equal(tenant,'t1');assert.equal(account,'u1');},
+  $queryRaw:async(sql,tenant,projects)=>{assert.match(sql.join(''),/rh_research.study_binding/);assert.equal(tenant,'t1');assert.deepEqual(projects,['p1']);return [{id:'study1',study_group_id:'g1',execution_project_id:'p1'}];}
+ };
+ const overview=createMyResearchOverview({runtime:true,prisma:{elevated:{$transaction:fn=>fn(tx)}},tenantId:'t1',ids:{},lockAuthorization:async()=>{}});
+ const preview=await overview(actor,{draftPage:'1'}),all=await overview(actor,{taskPage:'1'});
+ assert.equal(preview.tasks[0].studyId,'study1');assert.equal(all.tasks[0].studyId,'study1');
+ assert.equal(calls[0].orderBy[0].dueAt,'asc');assert.deepEqual(calls[1].orderBy,[{createdAt:'desc'},{id:'desc'}]);
+ assert.deepEqual(calls[0].where,calls[1].where);assert.equal(all.summary.myOpenTaskCount,249);
+ tx.$queryRaw=async()=>[{id:'foreign',study_group_id:'other',execution_project_id:'p1'}];
+ assert.equal((await overview(actor,{taskPage:'1'})).tasks[0].studyId,null);
+});

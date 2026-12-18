@@ -16,6 +16,8 @@ import { useAuth, isAdmin } from '../../store/auth';
 import { useSystemDialog } from '../../components/SystemDialogProvider';
 import type { WikiMode } from './WikiEditor';
 import KbAgentPanel from './KbAgentPanel';
+import RecentImports from './RecentImports';
+import {parseRecentBatch,prepareImportBatch,type RecentBatch} from './knowledge-import-batch';
 import VersionDrawer from './VersionDrawer';
 import EditorBoundary from './EditorBoundary';
 import OriginalDocumentView from './OriginalDocumentView';
@@ -168,7 +170,7 @@ export default function KnowledgeBasePage({
     if(value.id===initialDocId)await assertMaterialDocumentVersion(value,{docId:initialDocId,kbId:initialKbId,docVersion:initialDocVersion,contentSha256:initialContentSha256});
   },[initialDocId,initialKbId,initialDocVersion,initialContentSha256]);
   const aliveRef = useRef(true);
-  useEffect(() => () => { aliveRef.current = false; }, []);
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; }; }, []);
 
   const [bases, setBases] = useState<KbBase[]>([]);
   const [kbId, setKbId] = useState('');
@@ -179,8 +181,29 @@ export default function KnowledgeBasePage({
   const importCacheKey = ['rh-knowledge-import', user?.tenantId, user?.accountId, scope?.studyGroupId, scope?.researchProjectId, kbId].join(':');
   const [recoverableImports, setRecoverableImports] = useState<string[]>([]);
   const recoverableNames = useRef(new Map<string, string>());
+  const skippedImports = useRef<string[]>([]);
+  const [recent,setRecent]=useState<{key:string;batch:RecentBatch}|null>(null);
+  const [checkingFiles,setCheckingFiles]=useState(false);
+  function finishImportBatch(taskIds:string[]){
+    if(!taskIds.length||activeKbRef.current!==kbId)return;
+    const batch={taskIds,filenames:Object.fromEntries(taskIds.map(id=>[id,recoverableNames.current.get(id)||'导入文献'])),skipped:skippedImports.current};
+    setRecent({key:importCacheKey,batch});
+    setRecoverableImports([]);
+    try{
+      sessionStorage.setItem(importCacheKey+':recent',JSON.stringify(batch));
+      sessionStorage.removeItem(importCacheKey);
+    }catch{ /* The status API still works while this tab remains open. */ }
+  }
   useEffect(() => {
     try {
+      setImportFails([]);
+      skippedImports.current=[];
+      setRecent(null);
+      try {
+        const saved=parseRecentBatch(sessionStorage.getItem(importCacheKey+':recent'));
+        if(saved)setRecent({key:importCacheKey,batch:saved});
+        skippedImports.current=parseRecentBatch(sessionStorage.getItem(importCacheKey))?.skipped||[];
+      } catch { /* Progress may be available through an explicit link. */ }
       let cached: {taskIds?:unknown;filenames?:Record<string,unknown>} | string[] = [];
       try { cached = JSON.parse(sessionStorage.getItem(importCacheKey) || '[]') ?? []; } catch { /* The exact current link still provides its recoverable task. */ }
       const value = Array.isArray(cached) ? cached : cached.taskIds;
@@ -643,6 +666,8 @@ export default function KnowledgeBasePage({
         '/knowledge/docs/import/status',
         { taskIds },
       );
+      if(activeKbRef.current!==kbId||!aliveRef.current)throw new Error('已切换资料库，请返回原库查看导入进度。');
+      if(statuses.length!==taskIds.length||new Set(statuses.map(task=>task.id)).size!==taskIds.length||statuses.some(task=>!taskIds.includes(task.id)))throw new ApiError('部分任务当前无法核对，请确认资料库和访问权限。');
       tasks = statuses.map((task) => ({
         ...task,
         filename: filenameById.get(task.id) || '导入文献',
@@ -669,7 +694,7 @@ export default function KnowledgeBasePage({
       const unfinished = tasks.filter(task => !isImportTaskTerminal(task));
       setImportFails(tasks.filter(task => task.status !== 'complete' && isImportTaskTerminal(task)).map(task => ({filename:task.filename,ok:false,taskId:task.id,error:task.errorMessage || task.errorCode || '未完成导入，请核对任务状态'})));
       setBanner(`已查询导入状态：完成 ${tasks.filter(task => task.status === 'complete').length} 篇；未完成或被阻断 ${tasks.filter(task => task.status !== 'complete').length} 篇。`);
-      if (!unfinished.length) { sessionStorage.removeItem(importCacheKey); setRecoverableImports([]); }
+      if (!unfinished.length) finishImportBatch(recoverableImports);
     } catch (error) { setBanner(error instanceof Error ? error.message : '查询导入状态失败，请重试；不会重新上传。'); }
     finally { setImporting(false); }
   }
@@ -677,22 +702,33 @@ export default function KnowledgeBasePage({
   function onImport(files: FileList | File[]) {
     const arr = Array.from(files);
     if (!kbId || !canWrite || arr.length === 0) return;
+    if (arr.length > 20) { setBanner('每次最多导入 20 个文件，请分批选择。'); return; }
     requestDiscardNavigation('导入并切换到新文章', () => {
       void importFiles(arr);
     });
   }
 
   async function importFiles(arr: File[]) {
-    const form = new FormData();
-    for (const f of arr) form.append('files', f); // 后端字段名逐字 files（可多个）
-    form.append('kbId', kbId);
     setImporting(true); setImportCount(arr.length); setImportFails([]); setImportTasks([]); setUploadProgress(null);
     try {
-      const r = await api.upload<ImportResponse>('/knowledge/docs/import', form, {
+      setCheckingFiles(true);
+      const batch=await prepareImportBatch(arr);
+      setCheckingFiles(false);
+      if(!aliveRef.current||activeKbRef.current!==kbId)return;
+      const form=new FormData();
+      for(const file of batch.selected)form.append('files',file);
+      form.append('kbId',kbId);
+      setImportCount(batch.selected.length);
+      const submitted = await api.upload<ImportResponse>('/knowledge/docs/import', form, {
         attempts: 1,
         onProgress: setUploadProgress,
       });
       setUploadProgress(null);
+      if(!aliveRef.current||activeKbRef.current!==kbId)return;
+      // Native upload results are ordered and deliberately contain safe names only.
+      const r={...submitted,results:submitted.results.map((item,i)=>({
+        ...item,filename:submitted.results.length===batch.names.length&&new RegExp('^import-'+(i+1)+'\\.[a-z0-9]{1,8}$').test(item.filename)?batch.names[i]:item.filename,
+      }))};
       const fails = r.results.filter((x) => !x.ok);
       setImportFails(fails);
       const queued = r.results.filter(
@@ -710,7 +746,8 @@ export default function KnowledgeBasePage({
       const filenameById = new Map(queued.map((item) => [item.taskId, item.filename]));
       // 最长等待约 30 分钟；用户离开页面不影响后端任务，重新进入仍可从任务 API 查询。
       const taskIds = queued.map((item) => item.taskId);
-      try { sessionStorage.setItem(importCacheKey, JSON.stringify({ taskIds, filenames: Object.fromEntries(filenameById) })); recoverableNames.current = filenameById; setRecoverableImports(taskIds); }
+      recoverableNames.current = filenameById; skippedImports.current=batch.skipped; setRecoverableImports(taskIds);
+      try { if(taskIds.length)sessionStorage.setItem(importCacheKey, JSON.stringify({ taskIds, filenames: Object.fromEntries(filenameById), skipped:batch.skipped })); }
       catch { setBanner('导入已提交，但浏览器未能保存进度标识，请勿刷新，等待本页完成。'); }
       finalTasks = await pollImportTasks(taskIds, filenameById, finalTasks);
 
@@ -786,9 +823,9 @@ export default function KnowledgeBasePage({
         (task) => task.errorCode === DIRECT_IDENTIFIER_DISCARDED,
       ).length;
       const failedCount = fails.length + decisionFailures.length + taskFailures.length;
-      if (finalTasks.every(isImportTaskTerminal)) { try { sessionStorage.removeItem(importCacheKey); } catch {} setRecoverableImports([]); }
+      if (finalTasks.every(isImportTaskTerminal)) finishImportBatch(taskIds);
       setBanner(
-        `成功导入 ${completed.length} 篇${discarded ? `，用户选择不保存 ${discarded} 篇` : ''}${failedCount ? `，失败 ${failedCount} 篇` : ''}`,
+        `成功导入 ${completed.length} 篇${batch.skipped.length?'，已跳过 '+batch.skipped.length+' 个重复文件':''}${batch.unchecked?'，部分文件无法核对重复内容':''}${discarded ? `，用户选择不保存 ${discarded} 篇` : ''}${failedCount ? `，失败 ${failedCount} 篇` : ''}`,
       );
       await loadTree(kbId);
       const firstOk = completed.find((task) => task.docId);
@@ -799,7 +836,7 @@ export default function KnowledgeBasePage({
         onRouteChange?.({ kbId, docId: firstOk.docId });
       }
     } catch (e) {
-      setBanner(e instanceof ApiError ? e.message : '导入失败');
+      setBanner(e instanceof ApiError ? e.message : '导入结果尚未确认，请先查看导入任务再决定是否重试。');
     } finally {
       setImporting(false);
       setUploadProgress(null);
@@ -949,11 +986,12 @@ export default function KnowledgeBasePage({
           <input ref={fileRef} type="file" multiple accept=".pdf,.doc,.docx,.pptx,.html,.htm,.epub,.msg,.ipynb,.md,.markdown,.txt" className="hidden"
             onChange={(e) => { const fs = e.target.files; if (fs && fs.length) void onImport(fs); e.target.value = ''; }} />
         </div>
+        {canWrite&&!importing&&recent?.key===importCacheKey&&<RecentImports key={importCacheKey} batch={recent.batch} onOpen={openDoc}/>}
         {importing && (
           <div className="shrink-0 border-b border-brand-100 bg-brand-50/70 px-3 py-2 text-xs text-brand-800">
             <div className="mb-1 flex items-center justify-between gap-2">
               <span className="font-medium">
-                {uploadProgress ? '正在上传原始文献' : '正在解析、OCR 与建立索引'}
+                {checkingFiles?'正在核对重复文件':uploadProgress ? '正在上传原始文献' : '正在解析、OCR 与建立索引'}
               </span>
               <span>
                 {uploadProgress?.percent !== null && uploadProgress?.percent !== undefined
