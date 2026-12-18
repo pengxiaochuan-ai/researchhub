@@ -40,3 +40,15 @@ test('configured PDF parser rejects a missing range or textless document', async
   endPage=1;
   await assert.rejects(extractor.extract('file.pdf',Buffer.from('fixture')), /未提取到可用文本/);
 });
+
+test('OCR text preserves existing inner spaces and never guesses gaps for a joined code',async t=>{
+ const contentMd='## 第 1 页\n\nOCR   TEST 1218\n\nOCRTEST1218syntheticcodeWAVE496';
+ t.mock.method(globalThis,'fetch',async()=>Response.json({
+  startPage:1,endPage:1,pageCount:1,contentMd,usedOcr:true,metadataSource:'pdf_ocr'
+ }));
+ const extractor=createRuntimeDocExtractor({Native:class{},parserUrl:'http://parser:8200',resolveMetadata:({metadataSource})=>({metadataSource})});
+ const result=await extractor.extract('scan.pdf',Buffer.from('fixture'));
+ assert.equal(result.contentMd,contentMd);
+ assert.equal(result.metadataSource,'pdf_ocr');
+ assert.equal(result.usedOcr,true);
+});

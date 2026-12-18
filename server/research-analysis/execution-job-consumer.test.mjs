@@ -224,3 +224,83 @@ test('ordinary-only deployment never claims or mutates a full-simulation job',as
  assert.deepEqual(h.state.jobs,original);
  assert.equal(h.state.audits.length,0);
 });
+
+const pollOnce=async h=>{
+ const polls=[...h.timers.values()].filter(t=>t.ms===1000);
+ assert.equal(polls.length,1);polls[0].fn();await new Promise(setImmediate);
+};
+const connectionDrop=()=>Object.assign(Error('PRIVATE_DATABASE_SECRET'),{code:'P2010',meta:{code:'08006',message:'PRIVATE_DB_HOST'}});
+async function pollingFixture(){
+ const h=fixture([]),events=[];
+ h.options.diagnostic=event=>events.push(event);
+ const api=h.create();await api.start();await new Promise(setImmediate);
+ const discover=h.repo.discover;
+ h.repo.discover=async()=>{throw connectionDrop();};
+ await pollOnce(h);
+ assertAvailability(h,api,'unavailable');
+ assert.equal(h.timers.size,1,'a transient discovery failure must retain a single recovery timer');
+ await assert.rejects(api.tick(),e=>e.code==='ANALYSIS_JOB_CONSUMER_UNAVAILABLE');
+ return{h,api,events,discover};
+}
+test('transient read-only discovery outage recovers after a probe, without duplicating the job or exposing database details',async()=>{
+ const {h,api,events,discover}=await pollingFixture();
+ h.state.jobs.push(job());h.repo.discover=discover;
+ await pollOnce(h);assertAvailability(h,api,'ready');assert.equal(h.state.jobs[0].status,'queued');
+ await pollOnce(h);await pollOnce(h);
+ assert.equal(h.state.jobs[0].status,'completed');assert.equal(h.state.jobs[0].compute_attempt,1);
+ assert.deepEqual(events,[{event:'ANALYSIS_DISCOVERY_RETRY',code:'08006',retrySeconds:1},{event:'ANALYSIS_DISCOVERY_RECOVERED'}]);
+ assert.doesNotMatch(JSON.stringify(events),/PRIVATE|tenant|actor|job_id/);
+ await api.stop();assert.equal(h.timers.size,0);
+});
+test('discovery retries back off to 30 seconds and cannot overlap, resume or claim during stop',async()=>{
+ const {h,api,events}=await pollingFixture();
+ let calls=0;
+ h.repo.discover=async()=>{calls++;throw Object.assign(Error('PRIVATE'),{code:'P2024'});};
+ for(const delay of [1,2,4,8,16,30,30]){
+  const before=calls;
+  for(let i=1;i<delay;i++)await pollOnce(h);
+  assert.equal(calls,before);await pollOnce(h);assert.equal(calls,before+1);assertAvailability(h,api,'unavailable');
+ }
+ const hold=deferred();h.repo.discover=async()=>{calls++;return hold.promise;};
+ for(let i=0;i<35;i++)await pollOnce(h);
+ assert.equal(calls,8);assertAvailability(h,api,'unavailable');
+ const pending=api.stop();assertAvailability(h,api,'stopping');hold.resolve([]);await pending;
+ assertAvailability(h,api,'stopped');assert.equal(h.timers.size,0);
+ assert.equal(events.some(v=>v.event==='ANALYSIS_DISCOVERY_RECOVERED'),false);
+});
+test('read-only recovery rechecks every tenant, rejects invalid candidates and never retries permission failures',async()=>{
+ for(const fault of ['permission','invalid']){
+  const {h,api,events}=await pollingFixture();
+  h.repo.discover=async()=>{if(fault==='permission')throw Object.assign(Error('PRIVATE'),{code:'P2010',meta:{code:'42501'}});return [{tenant_id:'other'}];};
+  await pollOnce(h);assertAvailability(h,api,'unavailable');assert.equal(h.timers.size,0);
+  assert.equal(events.at(-1).event,'ANALYSIS_CONSUMER_HALTED');assert.doesNotMatch(JSON.stringify(events),/PRIVATE/);await api.stop();
+ }
+});
+test('a connection failure while claiming is not a read-only retry and revoked actors stay blocked after discovery recovers',async()=>{
+ for(const revoked of [true,false]){
+  const {h,api,discover}=await pollingFixture();h.repo.discover=discover;h.revoked=revoked;h.state.jobs.push(job());
+  if(!revoked)h.repo.lock=async()=>{throw connectionDrop();};
+  await pollOnce(h);await pollOnce(h);
+  assert.equal(h.state.nativeWrites,0);assert.equal(h.state.jobs[0].status,revoked?'blocked':'queued');
+  assertAvailability(h,api,revoked?'ready':'unavailable');await api.stop();
+ }
+});
+test('all configured tenants must be healthy before reopening, and explicit start cannot bypass retry',async()=>{
+ const h=fixture([]),seen=[];h.options.deployment.allowedTenantIds.push('tenant2');h.options.diagnostic=()=>{};
+ const api=h.create();await api.start();await new Promise(setImmediate);
+ let down=true;
+ h.repo.discover=async(_p,tenant)=>{seen.push(tenant);if(tenant==='tenant2'&&down)throw connectionDrop();return [];};
+ await pollOnce(h);await pollOnce(h);
+ assertAvailability(h,api,'unavailable');await assert.rejects(api.start(),e=>e.code==='ANALYSIS_JOB_CONSUMER_UNAVAILABLE');
+ assert.deepEqual(seen,['tenant','tenant2','tenant','tenant2']);
+ down=false;await pollOnce(h);assertAvailability(h,api,'unavailable');await pollOnce(h);
+ assertAvailability(h,api,'ready');assert.equal(seen.length,6);await api.stop();
+});
+test('startup outage still fails admission and stopping in-flight background discovery cannot reschedule',async()=>{
+ const h=fixture([]),discover=h.repo.discover,hold=deferred();h.repo.discover=async()=>{throw connectionDrop();};
+ const api=h.create();await assert.rejects(api.start(),e=>e.code==='ANALYSIS_JOB_CONSUMER_UNAVAILABLE');
+ assert.equal(h.timers.size,0);h.repo.discover=discover;await api.start();await new Promise(setImmediate);
+ h.repo.discover=async()=>{await hold.promise;throw connectionDrop();};await pollOnce(h);
+ const pending=api.stop();hold.resolve();await pending;
+ assertAvailability(h,api,'stopped');assert.equal(h.timers.size,0);
+});

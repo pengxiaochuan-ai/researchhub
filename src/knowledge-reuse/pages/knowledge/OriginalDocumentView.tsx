@@ -8,9 +8,11 @@ import {
 export default function OriginalDocumentView({
   docId,
   sourceFile,
+  page,
 }: {
   docId: string;
   sourceFile: KnowledgeSourceFileMeta;
+  page?: number;
 }) {
   const [objectUrl, setObjectUrl] = useState('');
   const [filename, setFilename] = useState(sourceFile.filename);
@@ -73,7 +75,7 @@ export default function OriginalDocumentView({
       {sourceFile.contentType === 'application/pdf' ? (
         <iframe
           title="原始 PDF 文献"
-          src={`${objectUrl}#toolbar=1&navpanes=0`}
+          src={`${objectUrl}#${page?'page='+page+'&':''}toolbar=1&navpanes=0`}
           className="min-h-0 flex-1 border-0 bg-white"
         />
       ) : inline ? (

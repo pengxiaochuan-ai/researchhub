@@ -17,12 +17,12 @@ import { useSystemDialog } from '../../components/SystemDialogProvider';
 import type { WikiMode } from './WikiEditor';
 import KbAgentPanel from './KbAgentPanel';
 import RecentImports from './RecentImports';
-import {parseRecentBatch,prepareImportBatch,type RecentBatch} from './knowledge-import-batch';
+import {parseRecentBatch,prepareImportBatch,rejectedImport,type RecentBatch,type RejectedImport} from './knowledge-import-batch';
 import VersionDrawer from './VersionDrawer';
 import EditorBoundary from './EditorBoundary';
 import OriginalDocumentView from './OriginalDocumentView';
 import {
-  defaultKnowledgeDocumentView,
+  defaultKnowledgeDocumentView,spacingReviewPage,
   type KnowledgeDocumentView,
   type KnowledgeSourceFileMeta,
 } from './knowledge-document-view';
@@ -83,7 +83,7 @@ interface KbBase {
   canManage?: boolean; // 后端契约：仅租户管理员（官方库为平台超管）可治理库本身
   unreviewedCount?: number; // 后端契约：库内待审文档数
 }
-interface DocDetail { id: string; kbId: string; title: string; contentMd: string; reviewed: boolean; status: string; version: number; canEdit: boolean; scope?: string; safetyLevel?: 'allow' | 'warning' | 'blocked'; safetyCodes?: string[]; sourceFile?: KnowledgeSourceFileMeta | null }
+interface DocDetail { metadataSource?: string | null; id: string; kbId: string; title: string; contentMd: string; reviewed: boolean; status: string; version: number; canEdit: boolean; scope?: string; safetyLevel?: 'allow' | 'warning' | 'blocked'; safetyCodes?: string[]; sourceFile?: KnowledgeSourceFileMeta | null }
 interface SearchHit { chunkId: string; docId: string; kbId: string; docTitle: string; kbName: string; snippet: string; score: number; via?: string; page?: number | null; section?: string | null; kind?: string }
 /* 批量导入契约（K10 后端）：POST /knowledge/docs/import multipart，字段 files[] + kbId → 逐文件结果 */
 interface ImportResult { filename: string; ok: boolean; taskId?: string; status?: string; error?: string }
@@ -182,11 +182,12 @@ export default function KnowledgeBasePage({
   const [recoverableImports, setRecoverableImports] = useState<string[]>([]);
   const recoverableNames = useRef(new Map<string, string>());
   const skippedImports = useRef<string[]>([]);
+  const rejectedImports = useRef<RejectedImport[]>([]);
   const [recent,setRecent]=useState<{key:string;batch:RecentBatch}|null>(null);
   const [checkingFiles,setCheckingFiles]=useState(false);
   function finishImportBatch(taskIds:string[]){
-    if(!taskIds.length||activeKbRef.current!==kbId)return;
-    const batch={taskIds,filenames:Object.fromEntries(taskIds.map(id=>[id,recoverableNames.current.get(id)||'导入文献'])),skipped:skippedImports.current};
+    if((!taskIds.length&&!rejectedImports.current.length)||activeKbRef.current!==kbId)return;
+    const batch={taskIds,filenames:Object.fromEntries(taskIds.map(id=>[id,recoverableNames.current.get(id)||'导入文献'])),skipped:skippedImports.current,rejected:rejectedImports.current};
     setRecent({key:importCacheKey,batch});
     setRecoverableImports([]);
     try{
@@ -197,12 +198,14 @@ export default function KnowledgeBasePage({
   useEffect(() => {
     try {
       setImportFails([]);
-      skippedImports.current=[];
+      skippedImports.current=[];rejectedImports.current=[];
       setRecent(null);
       try {
-        const saved=parseRecentBatch(sessionStorage.getItem(importCacheKey+':recent'));
+        const pending=parseRecentBatch(sessionStorage.getItem(importCacheKey));
+        const saved=pending??parseRecentBatch(sessionStorage.getItem(importCacheKey+':recent'));
         if(saved)setRecent({key:importCacheKey,batch:saved});
-        skippedImports.current=parseRecentBatch(sessionStorage.getItem(importCacheKey))?.skipped||[];
+        skippedImports.current=pending?.skipped||[];
+        rejectedImports.current=pending?.rejected||[];
       } catch { /* Progress may be available through an explicit link. */ }
       let cached: {taskIds?:unknown;filenames?:Record<string,unknown>} | string[] = [];
       try { cached = JSON.parse(sessionStorage.getItem(importCacheKey) || '[]') ?? []; } catch { /* The exact current link still provides its recoverable task. */ }
@@ -227,6 +230,9 @@ export default function KnowledgeBasePage({
   const pendingTemplateRef = useRef<{id:string;kbId:string;identity:string;contentMd:string}|null>(null);
   const [viewMode, setViewMode] = useState<KnowledgeDocumentView>('wysiwyg');
   const [dirty, setDirty] = useState(false);
+  const ocrPdf=doc?.sourceFile?.contentType==='application/pdf'&&doc.metadataSource==='pdf_ocr';
+  const checkPage=useMemo(()=>ocrPdf&&!doc?.reviewed?spacingReviewPage(doc?.contentMd??''):null,[ocrPdf,doc]);
+  const [originalTarget,setOriginalTarget]=useState<{id:string;page:number}|null>(null);
   const [saving, setSaving] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [banner, setBanner] = useState('');
@@ -746,8 +752,11 @@ export default function KnowledgeBasePage({
       const filenameById = new Map(queued.map((item) => [item.taskId, item.filename]));
       // 最长等待约 30 分钟；用户离开页面不影响后端任务，重新进入仍可从任务 API 查询。
       const taskIds = queued.map((item) => item.taskId);
-      recoverableNames.current = filenameById; skippedImports.current=batch.skipped; setRecoverableImports(taskIds);
-      try { if(taskIds.length)sessionStorage.setItem(importCacheKey, JSON.stringify({ taskIds, filenames: Object.fromEntries(filenameById), skipped:batch.skipped })); }
+      const rejected=fails.map(item=>rejectedImport(item.filename,item.error));
+      recoverableNames.current = filenameById; skippedImports.current=batch.skipped; rejectedImports.current=rejected; setRecoverableImports(taskIds);
+      const pendingBatch={taskIds,filenames:Object.fromEntries(filenameById),skipped:batch.skipped,rejected};
+      setRecent({key:importCacheKey,batch:pendingBatch});
+      try { if(taskIds.length)sessionStorage.setItem(importCacheKey, JSON.stringify(pendingBatch)); }
       catch { setBanner('导入已提交，但浏览器未能保存进度标识，请勿刷新，等待本页完成。'); }
       finalTasks = await pollImportTasks(taskIds, filenameById, finalTasks);
 
@@ -1153,7 +1162,7 @@ export default function KnowledgeBasePage({
                   'markdown' as const,
                   'preview' as const,
                 ]).map((item) => (
-                  <button key={item} onClick={() => setViewMode(item)} disabled={!doc.canEdit && item !== 'preview' && item !== 'original'}
+                  <button key={item} onClick={() => {setOriginalTarget(null);setViewMode(item);}} disabled={!doc.canEdit && item !== 'preview' && item !== 'original'}
                     className={`px-2.5 py-1 ${viewMode === item ? 'bg-brand-600 text-white' : 'text-ink-500 hover:bg-ink-50'} disabled:opacity-40`}>
                     {item === 'original' ? '原件' : item === 'wysiwyg' ? '富文本' : item === 'markdown' ? 'Markdown' : '抽取预览'}
                   </button>
@@ -1179,8 +1188,14 @@ export default function KnowledgeBasePage({
                 本文献检测到{formatSafetyCodes(doc.safetyCodes)}；请核对数据授权、使用范围和内容准确性后再审核发布。
               </div>
             )}
+            {checkPage&&viewMode==='preview'&&(
+              <div role="note" className="shrink-0 border-b border-amber-100 bg-amber-50 px-4 py-2 text-sm text-amber-800">
+                识别文本中有较长的连续英文或编号，请核对空格。
+                <button type="button" className="ml-2 text-brand-700 underline" onClick={()=>{setOriginalTarget({id:doc.id,page:checkPage});setViewMode('original');}}>对照第 {checkPage} 页原件</button>
+              </div>
+            )}
             {viewMode === 'original' && doc.sourceFile ? (
-              <OriginalDocumentView docId={doc.id} sourceFile={doc.sourceFile} />
+              <OriginalDocumentView docId={doc.id} sourceFile={doc.sourceFile} page={originalTarget?.id===doc.id?originalTarget.page:undefined} />
             ) : (
               <EditorBoundary resetKeys={[doc.id, viewMode]} onReset={() => setViewMode('markdown')}>
                 <Suspense
@@ -1190,7 +1205,7 @@ export default function KnowledgeBasePage({
                     </div>
                   )}
                 >
-                  <WikiEditor value={draftMd} onChange={(md) => { setDraftMd(md); setDirty(md !== doc.contentMd || draftTitle !== doc.title); }} editable={doc.canEdit} mode={viewMode as WikiMode} />
+                  <WikiEditor preserveSpacing={ocrPdf} value={draftMd} onChange={(md) => { setDraftMd(md); setDirty(md !== doc.contentMd || draftTitle !== doc.title); }} editable={doc.canEdit} mode={viewMode as WikiMode} />
                 </Suspense>
               </EditorBoundary>
             )}

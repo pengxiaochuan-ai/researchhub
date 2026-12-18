@@ -56,12 +56,24 @@ function installHttpPolicy(app,config,require,foundation){
   if(error)return res.status(400).json({code:'RESEARCH_REQUEST_INVALID',message:'请求无法读取，请重试。'});
   next();
  });
- const {HttpException}=require('@nestjs/common');
+ installRuntimeErrorFilter(app,require('@nestjs/common').HttpException);
+}
+
+export function installRuntimeErrorFilter(app,HttpException){
+ const jobErrors=new Map([
+  ['ANALYSIS_JOB_CONSUMER_UNAVAILABLE','分析服务暂时无法接收新任务。请稍后核对原结果，再按提示继续本次分析。'],
+  ['ANALYSIS_JOB_AUTHORITY_UNAVAILABLE','暂时无法核对分析权限和来源。请保留原记录，稍后再核对。'],
+  ['ANALYSIS_JOB_SERVICE_UNAVAILABLE','当前无法受理后台分析。请保留原记录并联系管理员。']
+ ]);
  app.useGlobalFilters({catch(error,host){
   const res=host.switchToHttp().getResponse();
   const status=error instanceof HttpException?error.getStatus():500;
   if(status===503&&error instanceof HttpException&&error.getResponse()?.code==='OUTREACH_CHANNEL_UNAVAILABLE')return res.status(503).json({code:'OUTREACH_CHANNEL_UNAVAILABLE',message:'邮件服务尚不可用，请联系管理员配置后再发送。'});
-  // Only a known configuration state has a public 5xx contract. Never echo
+  if(status===503){
+   const code=error.getResponse()?.code;
+   if(jobErrors.has(code))return res.status(status).json({code,message:jobErrors.get(code)});
+  }
+  // Only known service states have a public 5xx contract. Never echo
   // arbitrary exception messages (which may contain credentials or endpoints).
   if(status===503&&error instanceof HttpException&&error.getResponse()?.code==='HUB_MAIL_NOT_CONFIGURED')return res.status(503).json({code:'HUB_MAIL_NOT_CONFIGURED',message:'邮件服务尚未启用，请稍后重试或联系管理员。'});
   if(status===503&&error instanceof HttpException&&error.getResponse()?.code==='HUB_CHAT_NOT_CONFIGURED')return res.status(503).json({code:'HUB_CHAT_NOT_CONFIGURED',message:'科研问答尚未配置，请联系管理员。'});

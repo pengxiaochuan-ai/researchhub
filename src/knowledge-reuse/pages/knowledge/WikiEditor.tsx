@@ -106,11 +106,12 @@ function Toolbar({
 }
 
 export default function WikiEditor({
-  value, onChange, editable = true, mode, placeholder = '开始编写知识文档…支持富文本 / Markdown / 预览三种模式',
+  value, onChange, editable = true, preserveSpacing = false, mode, placeholder = '开始编写知识文档…支持富文本 / Markdown / 预览三种模式',
 }: {
   value: string;
   onChange: (md: string) => void;
   editable?: boolean;
+  preserveSpacing?: boolean;
   mode: WikiMode;
   placeholder?: string;
 }) {
@@ -161,7 +162,7 @@ export default function WikiEditor({
 
   if (mode === 'preview') {
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4" style={preserveSpacing?{whiteSpace:'pre-wrap'}:undefined}>
         {value?.trim() ? <Markdown_>{value}</Markdown_> : <div className="text-sm text-ink-400">（空文档）</div>}
       </div>
     );

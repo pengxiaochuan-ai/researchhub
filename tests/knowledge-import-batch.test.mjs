@@ -20,3 +20,23 @@ test('cached names cannot prescribe status, document ids or arbitrary links',()=
  assert.deepEqual(parseRecentBatch(JSON.stringify(raw)),{taskIds:['f'],filenames:{f:'合成.pdf'},skipped:[]});
  for(const taskIds of [['missing'],['f','f'],['../x'],[],null])assert.equal(parseRecentBatch(JSON.stringify({...raw,taskIds})),null);
 });
+
+test('pre-queue failures survive refresh with names and known categories, never server errors or document authority',async()=>{
+ const {rejectedImport}=await import('../src/knowledge-reuse/pages/knowledge/knowledge-import-batch.ts');
+ assert.equal(rejectedImport('坏件.pdf','附件内容不是受支持的安全文件格式').reason,'unsafe');
+ const rejected=[rejectedImport('/x/破损.pdf','附件扩展名与服务端检测到的文件签名不一致'),rejectedImport('另一个.pdf','PRIVATE-raw')];
+ assert.deepEqual(rejected,[{filename:'破损.pdf',reason:'format'},{filename:'另一个.pdf',reason:'other'}]);
+ for(const taskIds of [[],['queued']]){
+  const batch=parseRecentBatch(JSON.stringify({taskIds,filenames:{queued:'成功.pdf'},skipped:[],rejected:rejected.map(r=>({...r,docId:'evil',error:'PRIVATE-raw'}))}));
+  assert.deepEqual(batch.rejected,rejected);assert.deepEqual(batch.taskIds,taskIds);assert(!/evil|PRIVATE/.test(JSON.stringify(batch)));
+ }
+ for(const change of [{reason:'bad'},{filename:null},{filename:''}])assert.equal(parseRecentBatch(JSON.stringify({taskIds:[],filenames:{},rejected:[{...rejected[0],...change}]})),null);
+ assert.equal(parseRecentBatch(JSON.stringify({taskIds:[],filenames:{},rejected:Array(21).fill(rejected[0])})),null);
+});
+test('OCR spacing review identifies only a source page, never inserts inferred spaces or changes a code',async()=>{
+ const {spacingReviewPage}=await import('../src/knowledge-reuse/pages/knowledge/knowledge-document-view.ts');
+ const text='## 第 1 页\n\nA   B\n\n## 第 2 页\n\nOCRTEST1218syntheticcodeWAVE496';
+ assert.equal(spacingReviewPage(text),2);
+ assert.equal(spacingReviewPage(text.replace('OCRTEST1218syntheticcodeWAVE496','OCR TEST 1218 synthetic code WAVE 496')),null);
+ for(const value of ['OCRTEST1218syntheticcodeWAVE496','## 第 2000 页\n\nOCRTEST1218syntheticcodeWAVE496','## 第 1 页\n\n1234567890123456789'])assert.equal(spacingReviewPage(value),null);
+});

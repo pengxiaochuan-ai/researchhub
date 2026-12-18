@@ -2,6 +2,14 @@ import {randomUUID} from 'node:crypto';
 
 const active=['queued','running','recovering','cancelling'],published=['needs_review','completed','needs_input'];
 const POLL_MS=1000,HEARTBEAT_MS=20000,LEASE_MS=120000;
+// Only failures from the read-only discovery query can enter automatic recovery.
+// Never infer retryability from error messages, nor retry a claim or native write.
+const transientCodes=new Set(['P1001','P1002','P1008','P1017','P2024','P2034',
+ '08000','08001','08003','08006','40001','40P01','53300','55P03','57P01','57P02','57P03',
+ 'ECONNRESET','ECONNREFUSED','ETIMEDOUT','EPIPE']);
+class DiscoveryInterrupted extends Error {
+ constructor(code){super('ANALYSIS_DISCOVERY_INTERRUPTED');this.code=code;}
+}
 const fullSourceFaults=new Set(['ANALYSIS_BASIS_STALE','FULL_STUDY_CASE_CHANGED','FULL_STUDY_PROTOCOL_CHANGED',
  'FULL_STUDY_POLICY_CHANGED','FULL_STUDY_SUBJECT_CHANGED','FULL_STUDY_FORM_CHANGED','FULL_STUDY_ENROLLMENT_CHANGED',
  'FULL_STUDY_VISIT_CHANGED','FULL_STUDY_ASSIGNMENT_DUPLICATE','FULL_STUDY_SOURCE_NOT_LOCKED','FULL_STUDY_SOURCE_CHANGED',
@@ -39,7 +47,7 @@ export const executionJobConsumerRepository={
 };
 
 /** Server composition supplies the canonical issuer/hash and genuine ordinary/full bridges. No work starts at import or construction. */
-export function createExecutionJobConsumer({prisma,withAuthorizationMutation,issuer,canonicalHash:hash,deployment,createBranches,ordinaryOnly=false,repository=executionJobConsumerRepository,timers=globalThis}){
+export function createExecutionJobConsumer({prisma,withAuthorizationMutation,issuer,canonicalHash:hash,deployment,createBranches,ordinaryOnly=false,repository=executionJobConsumerRepository,timers=globalThis,diagnostic=event=>console.warn(JSON.stringify(event))}){
  const required=['discover','lock','read','clock','account','cancellation','replace','audit','auditById','nativeRun','reservations'];
  if(!prisma||typeof withAuthorizationMutation!=='function'||typeof issuer?.issue!=='function'||typeof issuer?.read!=='function'||typeof hash!=='function'||typeof createBranches!=='function'||!id(deployment?.deploymentId)||!Array.isArray(deployment.allowedTenantIds)||!deployment.allowedTenantIds.length||!deployment.allowedTenantIds.every(id)||new Set(deployment.allowedTenantIds).size!==deployment.allowedTenantIds.length||required.some(k=>typeof repository[k]!=='function')||typeof timers.setInterval!=='function'||typeof timers.clearInterval!=='function')fail('ANALYSIS_JOB_CONSUMER_UNAVAILABLE');
  const config=structuredClone(deployment),repo=repository,owner=randomUUID(),leases=new WeakMap(),lockedTransactions=new WeakMap();
@@ -134,9 +142,11 @@ export function createExecutionJobConsumer({prisma,withAuthorizationMutation,iss
  function readContext(r,cap,u,stopProofId){const{job,actor,scope,settlement}=context(r,cap,u,stopProofId);return{job,actor,scope,...(settlement?{settlement}:{}),stopProofId,readOnly:true};}
  async function withLease(cap,fn){const l=lease(cap);return transact(l.binding.scope,async tx=>{const r=await repo.lock(tx,l.binding.scope,l.binding.jobId),clock=await repo.clock(tx);await check(tx,cap,r,clock);remember(tx,cap,clock);const u=actor(r,l.binding.actorId,l.binding.authVersion),stopProofId=l.binding.mode==='settle'&&l.binding.settlement.kind==='cancel'?(await cancellation(tx,r)).proofId:null;return fn(tx,r,u,clock,stopProofId);});}
  async function actorActive(tx,u){const a=await repo.account(tx,u.accountId);return a&&a.id===u.accountId&&a.tenantId===u.tenantId&&a.authVersion===u.authVersion&&a.status==='active'&&a.tenant?.status==='active'&&['researcher','tenant_admin'].includes(a.role)&&a.isTenantAdmin===(a.role==='tenant_admin');}
+ function validateCandidate(candidate){
+  if(![candidate.job_id,candidate.study_id,candidate.actor_id,candidate.study_group_id,candidate.research_project_id].every(id)||!Number.isSafeInteger(candidate.actor_auth_version)||candidate.actor_auth_version<0)fail('ANALYSIS_JOB_CANDIDATE_INVALID');
+ }
  async function claim(candidate){
   const s={tenantId:candidate.tenant_id,studyGroupId:candidate.study_group_id,researchProjectId:candidate.research_project_id};
-  if(!config.allowedTenantIds.includes(s.tenantId)||![candidate.job_id,candidate.study_id,candidate.actor_id,...Object.values(s)].every(id)||!Number.isSafeInteger(candidate.actor_auth_version)||candidate.actor_auth_version<0)fail('ANALYSIS_JOB_CANDIDATE_INVALID');
   const result=await transact(s,async tx=>{
    const r=validRow(await repo.lock(tx,s,candidate.job_id)),clock=await repo.clock(tx);stamp(clock);if(!equal(scope(r),s)||r.study_id!==candidate.study_id||r.actor_id!==candidate.actor_id||r.actor_auth_version!==candidate.actor_auth_version)lost();
    if(!supported.includes(r.branch)||!active.includes(r.status)||r.lease_expires_at&&+new Date(r.lease_expires_at)>+new Date(clock.now))return null;
@@ -203,13 +213,69 @@ export function createExecutionJobConsumer({prisma,withAuthorizationMutation,iss
    }catch(late){if(late?.code==='DESCRIPTIVE_JOB_FENCE_LOST')return{status:'lease-lost',jobId:found.r.id};throw late;}
   }finally{if(heartbeatTimer!==null)timers.clearInterval(heartbeatTimer);heartbeatTimer=null;await heartbeatPending;}
  }
- async function work(){for(const tenant of config.allowedTenantIds){const candidates=await repo.discover(prisma,tenant,config.deploymentId,20);if(!Array.isArray(candidates)||candidates.length>20)fail('ANALYSIS_JOB_CANDIDATE_INVALID');for(const c of candidates){if(c.tenant_id!==tenant)fail('ANALYSIS_JOB_CANDIDATE_INVALID');const found=await claim(c);if(found?.blocked)return{status:'blocked',jobId:c.job_id};if(found)return consume(found);}}return{status:'idle'};}
+ async function discover(tenant){
+  let candidates;
+  try{candidates=await repo.discover(prisma,tenant,config.deploymentId,20);}
+  catch(error){
+   const code=error?.code==='P2010'?error.meta?.code:error?.code;
+   if(transientCodes.has(code))throw new DiscoveryInterrupted(code);
+   throw error;
+  }
+  if(!Array.isArray(candidates)||candidates.length>20)fail('ANALYSIS_JOB_CANDIDATE_INVALID');
+  for(const candidate of candidates){
+   if(candidate?.tenant_id!==tenant)fail('ANALYSIS_JOB_CANDIDATE_INVALID');
+   validateCandidate(candidate);
+  }
+  return candidates;
+ }
+ async function probe(){
+  for(const tenant of config.allowedTenantIds){if(stopping)return;await discover(tenant);}
+ }
+ async function work(){
+  for(const tenant of config.allowedTenantIds){
+   if(stopping)return{status:'stopped'};
+   const candidates=await discover(tenant);
+   for(const candidate of candidates){
+    if(stopping)return{status:'stopped'};
+    const found=await claim(candidate);
+    if(found?.blocked)return{status:'blocked',jobId:candidate.job_id};
+    if(found)return consume(found);
+   }
+  }
+  return{status:'idle'};
+ }
  function tick(){if(unavailable)return Promise.reject(unavailable);if(stopping)return Promise.resolve({status:'stopped'});if(running)return Promise.resolve({status:'busy'});running=work().finally(()=>{running=null;});return running;}
- const background=()=>{tick().catch(()=>{unavailable=Object.assign(Error('ANALYSIS_JOB_CONSUMER_UNAVAILABLE'),{code:'ANALYSIS_JOB_CONSUMER_UNAVAILABLE'});if(pollTimer!==null)timers.clearInterval(pollTimer);pollTimer=null;});};
+ let retrySeconds=0,pollsUntilProbe=0;
+ function report(event){try{diagnostic(event);}catch{/* Logging must not change admission. */}}
+ function interrupted(error){
+  if(stopping)return;
+  unavailable=Object.assign(Error('ANALYSIS_JOB_CONSUMER_UNAVAILABLE'),{code:'ANALYSIS_JOB_CONSUMER_UNAVAILABLE'});
+  if(error instanceof DiscoveryInterrupted){
+   const previous=retrySeconds;
+   retrySeconds=Math.min(30,previous*2||1);pollsUntilProbe=retrySeconds*1000/POLL_MS;
+   if(previous!==retrySeconds)report({event:'ANALYSIS_DISCOVERY_RETRY',code:error.code,retrySeconds});
+   return;
+  }
+  if(pollTimer!==null)timers.clearInterval(pollTimer);pollTimer=null;
+  report({event:'ANALYSIS_CONSUMER_HALTED'});
+ }
+ function background(){
+  if(stopping||running||pollTimer===null)return;
+  if(!unavailable){running=work().catch(interrupted).finally(()=>{running=null;});return;}
+  if(--pollsUntilProbe>0)return;
+  // Keep admissions closed until every tenant has passed a fresh read. The
+  // next normal poll must rediscover candidates and reauthorize each claim.
+  running=probe().then(()=>{
+   if(stopping)return;
+   unavailable=null;retrySeconds=0;report({event:'ANALYSIS_DISCOVERY_RECOVERED'});
+  },interrupted).finally(()=>{running=null;});
+ }
  function start(){
   if(stopPromise)return Promise.reject(Object.assign(Error('ANALYSIS_JOB_CONSUMER_STOPPING'),{code:'ANALYSIS_JOB_CONSUMER_STOPPING'}));
-  if(starting)return starting;if(pollTimer!==null)return Promise.resolve({status:'started'});stopping=false;unavailable=null;
-  starting=(async()=>{try{for(const tenant of config.allowedTenantIds){const candidates=await repo.discover(prisma,tenant,config.deploymentId,20);if(!Array.isArray(candidates)||candidates.length>20)fail('ANALYSIS_JOB_CANDIDATE_INVALID');}}catch{fail('ANALYSIS_JOB_CONSUMER_UNAVAILABLE');}
+  if(starting)return starting;
+  if(pollTimer!==null)return unavailable?Promise.reject(unavailable):Promise.resolve({status:'started'});
+  stopping=false;unavailable=null;retrySeconds=0;
+  starting=(async()=>{try{await probe();}catch{fail('ANALYSIS_JOB_CONSUMER_UNAVAILABLE');}
    if(stopping)return{status:'stopped'};pollTimer=timers.setInterval(background,POLL_MS);background();return{status:'started'};
   })().finally(()=>{starting=null;});return starting;
  }
