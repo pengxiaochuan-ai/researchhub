@@ -23,7 +23,7 @@ export function createAdmissionService({transact,lockAuthorization,tenantId,hubK
   if(admin&&!isAdmin(a))fail(403,'HUB_ADMISSION_FORBIDDEN','当前账号无权审核加入申请。');
   return a;
  }
- const run=(p,fn,{admin=false}={})=>transact(async tx=>{await lockAuthorization(tx,tenantId);const a=await current(tx,p,admin);if(admin)await assertApprovedInTransaction(tx,p,hubKey);return fn(tx,a);});
+ const run=(p,fn,{admin=false,transactionOptions}={})=>transact(async tx=>{await lockAuthorization(tx,tenantId);const a=await current(tx,p,admin);if(admin)await assertApprovedInTransaction(tx,p,hubKey);return fn(tx,a);},transactionOptions);
  const find=async(tx,id,lock=false)=>{const rows=await tx.$queryRawUnsafe('SELECT * FROM rh_admission.application WHERE tenant_id=$1 AND hub_key=$2 AND id=$3'+(lock?' FOR UPDATE':''),tenantId,hubKey,id);if(!rows[0])fail(404,'HUB_ADMISSION_NOT_FOUND','未找到当前有权查看的申请。');return rows[0];};
  async function present(tx,row){
   const events=await tx.$queryRawUnsafe('SELECT action,reason,revision,actor_id AS "actorId",created_at AS "createdAt" FROM rh_admission.event WHERE tenant_id=$1 AND application_id=$2 ORDER BY revision',tenantId,row.id);
@@ -52,7 +52,9 @@ export function createAdmissionService({transact,lockAuthorization,tenantId,hubK
   hubKey,
   registerInTransaction:(tx,account,requestKey)=>initial(tx,{accountId:account.id,tenantId,authVersion:account.authVersion},account,{source:'registration_review',requestKey}),
   legacyInTransaction:(tx,p,account,requestKey)=>initial(tx,p,account,{source:'legacy_confirmed',requestKey}),
-  assertApproved:p=>run(p,tx=>assertApprovedInTransaction(tx,p,hubKey)),
+  // The per-request guard shares one connection with profile verification.
+  // Keep this bounded wait local to the guard, never to approval writes.
+  assertApproved:p=>run(p,tx=>assertApprovedInTransaction(tx,p,hubKey),{transactionOptions:{maxWait:8000,timeout:10000}}),
   self:p=>run(p,async tx=>{const rows=await tx.$queryRawUnsafe('SELECT * FROM rh_admission.application WHERE tenant_id=$1 AND hub_key=$2 AND account_id=$3',tenantId,hubKey,p.accountId);return rows[0]?present(tx,rows[0]):{accountId:p.accountId,status:'unregistered',revision:null,canSupplement:false,canResubmit:false,reason:'账号准入记录待核对，请联系管理员。'};}),
   list:(p,q={})=>run(p,async tx=>{
    only(q,['status','q','page']);const status=q.status??'pending',search=q.q??'',page=Number(q.page??1);
