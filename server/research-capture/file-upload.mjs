@@ -31,13 +31,30 @@ export function createVisitFileUploadService({studies,core,storage}){
   if(mark&&storageIntegrity.status==='mismatch')recorded=false;
   return {...value,storageIntegrity:{...storageIntegrity,recorded}};
  });}
- async function savedReceipt(user,studyId,visitId,key){validateMutation({requestKey:key});return binding(user,studyId,visitId,async(tx,s,visit)=>{
-   const [saved]=await tx.$queryRaw`SELECT action,target_id,result FROM rh_research.operation WHERE tenant_id=${s.tenantId} AND actor_id=${user.accountId} AND request_key=${key}`;
+ async function receiptInTx(tx,user,s,studyId,visitId,visit,key,replay){
+   const [saved]=await tx.$queryRaw`SELECT action,target_id,result,request_hash FROM rh_research.operation WHERE tenant_id=${s.tenantId} AND actor_id=${user.accountId} AND request_key=${key}`;
+   if(replay){
+    if(!saved)throw researchError(409,'VISIT_ANCHOR_UNRESOLVED','访视时间尚未确定，当前仅可回看资料。');
+    // Match the pinned native ingest operation without invoking storage writes or import.
+    const {modality,filename,buffer}=replay,digest=createHash('sha256').update(buffer).digest('hex');
+    const expected=createHash('sha256').update(JSON.stringify({parserVersion:'parseFormalFeatureFile-v1',studyId,visitId,subjectId:visit.subjectId,modality,filename,digest})).digest('hex');
+    if(saved.action!=='file.preprocessed'||saved.target_id!==visitId||saved.request_hash!==expected)throw researchError(409,'RESEARCH_REQUEST_KEY_CONFLICT','该请求已用于其他内容。');
+   }
    const out=saved?.result;if(!saved||saved.action!=='file.preprocessed'||saved.target_id!==visitId||out?.studyId!==studyId||out.visitId!==visitId||out.receipt?.requestKey!==key||out.receipt?.action!=='file.preprocessed'||out.receipt?.targetId!==visitId||out.receipt?.studyId!==studyId||!id(out.fileId)||!id(out.taskId))throw researchError(404,'FILE_RECEIPT_NOT_FOUND','尚未查到导入回执，请保留原操作状态。');
    const task=await tx.processingTask.findFirst({where:{...s,id:out.taskId,subjectId:visit.subjectId,modalityFileId:out.fileId},select:{id:true}});if(!task)throw researchError(409,'FILE_SOURCE_CHANGED','原导入来源已变化，请重新核对。');return out;
-  });}
+ }
+ function savedReceipt(user,studyId,visitId,key){
+  validateMutation({requestKey:key});
+  return binding(user,studyId,visitId,(tx,s,visit)=>receiptInTx(tx,user,s,studyId,visitId,visit,key));
+ }
  return {
-  upload:async(user,studyId,visitId,body)=>{const buffer=input(body);const base=await binding(user,studyId,visitId,async(_tx,s,visit)=>({s,subjectCode:visit.subject.subjectId}));
+  upload:async(user,studyId,visitId,body)=>{const buffer=input(body);const base=await binding(user,studyId,visitId,async(tx,s,visit)=>{
+   const fresh=await tx.subjectVisit.findFirst({where:{...s,id:visitId,subjectId:visit.subjectId,enrollmentId:visit.enrollmentId,protocolVersionId:visit.protocolVersionId,acceptanceFixture:false},select:{scheduleState:true}});
+   if(!fresh)throw researchError(409,'FILE_BINDING_CHANGED','访视来源已变化，请重新核对。');
+   if(fresh.scheduleState==='pending_anchor')return {saved:await receiptInTx(tx,user,s,studyId,visitId,visit,body.requestKey,{modality:body.modality,filename:body.filename,buffer})};
+   return {s,subjectCode:visit.subject.subjectId};
+  });
+   if(base.saved)return verify(user,studyId,visitId,base.saved);
    const value=await core.ingest({...user,...base.s},{subjectId:base.subjectCode,subjectVisitId:visitId,modality:body.modality,bindMode:'existing'},{originalname:body.filename,mimetype:body.filename.toLowerCase().endsWith('.json')?'application/json':'text/csv',buffer},{studyId,visitId,requestKey:body.requestKey});
    return verify(user,studyId,visitId,value,true);
   },
