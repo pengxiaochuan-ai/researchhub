@@ -21,8 +21,8 @@ try{
 const result={status:'hub-production-inspected',configured:Object.fromEntries(['SMTP_HOST','SMTP_USER','SMTP_PASS','HUB_MAIL_MODE','HUB_SYNTHETIC_STUDY_IDS','RESEARCH_METHODS_WORKER_TOKEN','RESEARCH_METHODS_WORKER_URL','RH_EEGLAB_PYTHON'].map(k=>[k,Boolean(process.env[k])]))};
  const study='rh-study-05037b13-f967-41a0-90a5-f8cbe8bda23f';
  await withDeploymentTransaction(env,'direct',async tx=>{
- result.tables=(await tx.$queryRawUnsafe("select table_schema as s,table_name as t from information_schema.tables where table_schema in ('rh_ai','rh_analysis') or table_schema='public' and table_name ~ '(outreach|method_run|analysis_job)' order by 1,2")).map(r=>r.s+'.'+r.t);
- result.guards=(await tx.$queryRawUnsafe("SELECT conname FROM pg_constraint c JOIN pg_namespace ns ON ns.oid=c.connamespace where ns.nspname='rh_ai' AND conname ~ '(media|ingest|research_data)' AND contype='c'")).map(x=>x.conname);
+ result.features=await tx.tenantFeatureEntitlement.findMany({where:{tenantId:tenant},select:{featureKey:true,enabled:true}});
+result.media=await tx.$queryRawUnsafe("select conname,pg_get_constraintdef(oid) as def from pg_constraint where conname in ('session_media_uploads_extension_check','session_media_mime')");
  const bound=await tx.$queryRawUnsafe("select execution_project_id as id from rh_research.study_binding where tenant_id=$1 and id=$2",tenant,study);
  if(bound.length!==1){result.missing=true;return}
  const scope={tenantId:tenant,researchProjectId:bound[0].id};
@@ -31,7 +31,9 @@ const result={status:'hub-production-inspected',configured:Object.fromEntries(['
  result.codes=await tx.visitPlan.findMany({where:scope,select:{code:true}});
  const verify=load('study-operations/formal-response-history','verifyFormalRevisionEnvelope');
  const rev=await tx.$queryRawUnsafe('SELECT * FROM public.form_response_revision WHERE "tenantId"=$1 AND "researchProjectId"=$2',tenant,bound[0].id);
- result.revisions=rev.map(r=>{try{verify(r);return [r.revisionNo,true]}catch{return [r.revisionNo,false]}});
+ result.timezone=await tx.$queryRawUnsafe('SHOW TIMEZONE');
+ result.revisions=rev.map(r=>{let match=[];for(const h of [0,-8,8])try{verify({...r,createdAt:new Date(+r.createdAt+h*3600000)});match.push(h)}catch{}
+ return {source:r.source,version:r.hashVersion,timestamp:r.createdAt?.toISOString(),match,hasTime:r.sourceSubmittedAt!==null,hasScore:r.score!==null,changes:Object.keys(r.changes??{})}});
  result.actions=await tx.$queryRawUnsafe('select action,count(*)::int n from rh_research.operation where tenant_id=$1 and target_id=$2 group by 1',tenant,study);
  },{readOnly:true});console.log(JSON.stringify(result));
 }catch(e){console.log(JSON.stringify({status:'stopped',code:'INSPECT_ARTICLE_FAILED'}));process.exitCode=1;}finally{await prisma?.app?.$disconnect();await prisma?.elevated?.$disconnect();}
