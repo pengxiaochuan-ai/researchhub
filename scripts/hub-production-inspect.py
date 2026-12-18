@@ -17,16 +17,22 @@ const config=readResearchRuntimeConfig(process.env),tenant='rh-kb-local-b0e2af9d
 try{
  if(config.identity.database!=='researchhub'||config.identity.tenantId!==tenant)throw Error('INSPECT_TARGET_REJECTED');
  const{load,require}=runtimeDependencies(config.core);prisma=new(load('prisma/prisma.service','PrismaService'))();await prisma.app.$connect();await prisma.elevated.$connect();const env=bindRuntimeTransactions({prisma,expected:config.identity});
- const a=await withDeploymentTransaction(env,'direct',tx=>tx.account.findUnique({where:{id:tenant.replace(/-tenant$/,'-admin')},select:{id:true,role:true,isTenantAdmin:true,authVersion:true}}),{readOnly:true});
- const user={tenantId:tenant,accountId:a.id,role:a.role,isTenantAdmin:a.isTenantAdmin,authVersion:a.authVersion,studyGroupId:tenant.replace(/-tenant$/,'-group'),researchProjectId:tenant.replace(/-tenant$/,'-project')};
- const storage=createRuntimeStorage({load,require,settings:storageSettings(process.env)});await storage.onModuleInit();const readPmcAsset=createPmcObjectReader(storage,tenant),result={status:'hub-production-inspected',databaseWrites:0,modelCalls:0,workersStarted:0};
- for(const kind of['source','runtime'])try{
-  let pack;
-  if(kind==='source')pack=(await withDeploymentTransaction(env,'app',async tx=>{await tx.$executeRawUnsafe("SELECT set_config('app.tenant_id',$1,true),set_config('app.account_id',$2,true),set_config('app.auth_version',$3,true),set_config('app.study_group_id',$4,true),set_config('app.research_project_id',$5,true)",tenant,user.accountId,String(user.authVersion),user.studyGroupId,user.researchProjectId);return loadArticleEvidence({db:tx,tenantId:tenant,hubKey:'lingshu-xinyu',principal:user,recordId:'pmc-PMC13691533',readPmcAsset})},{readOnly:true})).pack;
-  else pack=(await createRuntimeArticle({config,prisma,load,services:{storage,pool:{},provider:{},billing:{},tools:{},grounding:{}},status:async()=>({enabled:true,quota:{canStart:true}}),readPmcAsset}).context(user,'pmc-PMC13691533')).evidence;
-  result[kind]={status:'current',binding:pack.binding,fragments:pack.fragments.length};
- }catch(e){result[kind]={status:'failed',code:/^[A-Za-z][A-Za-z0-9_:.-]{0,100}$/.test(e.code||e.message||'')?(e.code||e.message):e.name||'ARTICLE_READ_FAILED'};}
- console.log(JSON.stringify(result));
+
+const {subscribe}=await import('node:diagnostics_channel');
+subscribe('http.server.request.start',({request:req})=>{
+ if(!req.url.endsWith('completions'))return;let raw='';req.on('data',b=>raw+=b);req.on('end',()=>{try{const input=JSON.parse(raw);info.times=(info.times||[]).concat(Date.now()-info.start);info.harnessTools=input.tools?.map(t=>t.function.name);info.summary=input.messages.filter(m=>m.role==='tool').map(m=>[m.content.length,m.content.length<660?m.content.replace(/[a-f0-9]{22,}/g,'...').slice(0,132):'long']);}catch{}})
+});
+ const {runSmartSearch}=await import('./server/ai-agent/smart-search-runtime.mjs'),{startHubPreflightRuntime}=await import('./server/ai-agent/opencode-runtime.mjs');
+ const {fetchPublicPage}=await import('./server/ai-agent/public-web-fetch.mjs');
+ const info={status:'hub-production-inspected',start:Date.now(),tools:[],calls:0,reads:0};
+ const url='https://www.strobe-statement.org/';
+ try{await runSmartSearch({tenantId:tenant,query:'search acupuncture depression',networkEnabled:true,authorize:async()=>true,authorizeNetwork:async()=>true,tokenBudget:12288,signal:AbortSignal.timeout(36000),
+ recordUsage:()=>{},readPage:async(url,options)=>{info.reads++;try{let page=await fetchPublicPage(url,options);info.length=page.text.length;return page}catch(e){info.pageError=e.code||e.name;throw e}},
+ providerCall:async()=>{if(info.calls++)throw Error('END_FREE_TEST');return {toolCalls:[{id:'call_test',name:'websearch',arguments:JSON.stringify({query:'acupuncture depression clinicaltrials.gov',numResults:3})}],usedMock:false,usage:{totalTokens:2,promptTokens:1,completionTokens:1}}},
+ startRuntime:async args=>{const r=await startHubPreflightRuntime(args),f=r.client.sendMessage.bind(r.client);
+ try{const m=await r.client.json('/api/mcp');info.mcp=JSON.stringify(m).match(/connected|unavailable|failed|disabled|error/ig);}catch{}r.client.sendMessage=async(sid,opts)=>{try{return await f(sid,opts)}finally{const messages=await r.client.listMessages(sid,{});info.tools=messages.flatMap(m=>m.parts??[]).filter(p=>p.type==='tool').map(p=>[p.tool,p.state?.status,(p.state?.error||'').slice(0,55),p.state?.output?.length])}};
+ return r}})}catch(e){info.error=/^[A-Z_]+$/.test(e.message)?e.message:e.name}
+ info.ms=Date.now()-info.start;console.log(JSON.stringify(info));
 }catch(e){console.log(JSON.stringify({status:'stopped',code:'INSPECT_ARTICLE_FAILED'}));process.exitCode=1;}finally{await prisma?.app?.$disconnect();await prisma?.elevated?.$disconnect();}
 
 '''
@@ -39,17 +45,6 @@ def run(args, stdin=None):
         # Never echo stderr: database libraries may include connection details.
         raise ValueError('INSPECT_COMMAND_FAILED')
     return result.stdout.strip()
-
-
-def legacy_key_presence():
-    # Read only this already-authorized model field; do not source shell config.
-    try:
-        with open('/srv/aisci/ops/.env.prod', encoding='utf-8') as file:
-            matches = [line.partition('=')[2].strip().strip('"\'') for line in file
-                       if re.match(r'^(?:export\s+)?DEEPSEEK_API_KEY\s*=', line)]
-        return len(matches) == 1 and bool(matches[0])
-    except (IOError, OSError):
-        return False
 
 
 def main():
@@ -66,7 +61,7 @@ def main():
     after_ids = run(['docker', 'ps', '--format', '{{.ID}} {{.Image}}'])
     if [' '.join(line.split()[:2]) for line in before.splitlines()] != after_ids.splitlines():
         raise ValueError('INSPECT_CONTAINER_IDENTITY_CHANGED')
-    value['legacyDeepSeekKeyPresent'] = legacy_key_presence()
+
     value['containerIdentitiesUnchanged'] = True
     print(json.dumps(value, sort_keys=True))
 
