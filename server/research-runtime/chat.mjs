@@ -1,3 +1,6 @@
+import {createSmartSearchAdapter} from './hub-turn-smart-search.mjs';
+import {normalizeNetworkIntent} from '../ai-agent/network-intent.mjs';
+import {createReportModel} from './report-model.mjs';
 import {assertNoResearchDataQuestion} from '../ai-agent/research-data-staging.mjs';
 import {assertMediaQuestionReadableInTx} from '../ai-agent/session-media.mjs';
 import {provisionDesignDiagnosticKey} from './design-diagnostic-key.mjs';
@@ -60,6 +63,9 @@ export async function createRuntimeChat({config,env,transactionEnv,prisma,load,s
  const article=config.executionProfile==='standard'?createRuntimeArticle({config,prisma,load,services,status,agentId,readPmcAsset:createPmcObjectReader(services.storage,tenantId)}):null;
  const lock=load('common/worker-publication','lockAuthorizationMutation');
  const researchDesign=createDesignSkillAdapter({config,prisma,load,agentId,storage:services.storage,revalidate:current,revalidateRead:(user,sources,tx)=>assertCurrentAiSources({...scope(tx,user),sources}),keyPath:process.env.HUB_DESIGN_DIAGNOSTIC_KEY_FILE??(process.env.NODE_ENV==='production'?provisionDesignDiagnosticKey('/run/researchhub-ai-ledger'):undefined)});await researchDesign.ready;
+ const smartSearch=createSmartSearchAdapter({config,prisma,load,researchDesign});
+ const generateReport=config.executionProfile==='standard'&&env.HUB_PAID_AI_ENABLED==='true'
+  ?createReportModel({services,agentId,prisma,load,read,status,tenantId}):undefined;
  const queueFence=fenceHubQueue(prisma,async(tx,user,sessionId,input)=>{
   await lock(tx,user.tenantId,{includeOfficial:true});
   const session=await tx.session.findFirst({where:{id:sessionId,tenantId:user.tenantId,studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId,accountId:user.accountId,agentId,channel:'knowledge',deletedAt:null}});
@@ -71,10 +77,10 @@ export async function createRuntimeChat({config,env,transactionEnv,prisma,load,s
   if(!result?.id)invalid();
   await load('common/worker-authorization','assertWorkerAuthorized')(tx,config.scope,{kind:'knowledge-chat',taskId:result.id,tenantId:user.tenantId});
   await sealHubModelBudget(tx,user,result,input);
-  await researchDesign.stageInTx(tx,user,result);
+  if(!await smartSearch.stageInTx(tx,user,result,input))await researchDesign.stageInTx(tx,user,result);
   if(chatBudget){const job=await tx.knowledgeChatJob.findFirst({where:{id:result.id,tenantId:user.tenantId,accountId:user.accountId}});if(!job)invalid();chatBudget.admitJob(user.accountId,job);}
  });
- const runtime=createHubTurnRuntime({prisma,agentId,scope:config.scope,load,researchDesign,NativeSessions:load('sessions/sessions.service','SessionsService'),NativeOrchestrator:load('orchestrator/orchestrator.service','OrchestratorService'),...services,
+ const runtime=createHubTurnRuntime({smartSearch,prisma,agentId,scope:config.scope,load,researchDesign,NativeSessions:load('sessions/sessions.service','SessionsService'),NativeOrchestrator:load('orchestrator/orchestrator.service','OrchestratorService'),...services,
   readBudget:(user,sessionId,claim)=>read(user,async db=>{
    const [clock]=await db.$queryRawUnsafe('SELECT clock_timestamp() AS now');
    const job=await db.knowledgeChatJob.findFirst({where:{id:claim.taskId,tenantId:user.tenantId,accountId:user.accountId,sessionId,status:'processing',executionToken:claim.executionToken,workerOwner:claim.workerOwner,leaseExpiresAt:{gt:clock.now}},select:{payload:true}});
@@ -112,8 +118,8 @@ export async function createRuntimeChat({config,env,transactionEnv,prisma,load,s
   transaction:(fn,user)=>load('common/worker-publication','withAuthorizationMutation')(prisma,user.tenantId,fn,{studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId}),
   authorize:async(tx,user)=>{await lock(tx,user.tenantId,{includeOfficial:true});await bindHubTransactionScope(tx,user);await assertHubAgent(scope(tx,user));},
  });
- const projectHub=async(u,session,messages)=>{const ordinary=messages.filter(m=>!m.meta?.provenance?.privateMaterials&&!m.meta?.provenance?.hubResearchDesign),projected=await projectHubMessages(ordinary,s=>current(u,s)),byId=new Map(projected.map(m=>[m.id,m]));const designed=await researchDesign.project(u,session,messages.map(m=>byId.get(m.id)??m));return privateMaterials?privateMaterials.analysis.project(u,session,designed):designed;};
- return{...runtime,sessions,knowledge,article,privateMaterials,projectHub,status:entryStatus,requireReady,agentId,current,read,queueFence:{prisma:withQueueBranches(queueFence.prisma,[article?.queueFence,privateMaterials?.queueFence]),bind:queue=>{queueFence.bind(queue);privateMaterials?.bindQueue(queue);return queue;}},chatBudget,withSessionAdmission,historyAction,researchDesign};
+ const projectHub=async(u,session,messages)=>{const ordinary=messages.filter(m=>!m.meta?.provenance?.webEvidence&&!m.meta?.provenance?.privateMaterials&&!m.meta?.provenance?.hubResearchDesign),projected=await projectHubMessages(ordinary,s=>current(u,s)),byId=new Map(projected.map(m=>[m.id,m]));const designed=await researchDesign.project(u,session,messages.map(m=>byId.get(m.id)??m));return smartSearch.project(u,session,privateMaterials?await privateMaterials.analysis.project(u,session,designed):designed);};
+ return{...runtime,generateReport,sessions,knowledge,article,privateMaterials,projectHub,status:entryStatus,requireReady,agentId,current,read,queueFence:{prisma:withQueueBranches(queueFence.prisma,[article?.queueFence,privateMaterials?.queueFence]),bind:queue=>{queueFence.bind(queue);privateMaterials?.bindQueue(queue);return queue;}},chatBudget,withSessionAdmission,historyAction,researchDesign};
 }
 
 export function createRuntimeChatController({require,load,getChat,getQueue}){
@@ -139,8 +145,11 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
   async send(req,id,input){const chat=getChat();body(input,['text','requestKey','kbIds','networkIntent','maxCostMicroCny']);normalizeHubCostCap(input.maxCostMicroCny);await chat.requireReady(req.user);const session=await own(chat,req.user,id);if(Object.hasOwn(input,'maxCostMicroCny')&&!isHubConversation(session.contextKey))invalid();if(parseArticleContext(session.contextKey)){if(input.networkIntent&&(input.networkIntent.enabled!==false||Object.keys(input.networkIntent).some(k=>k!=='enabled')))invalid();return chat.article.enqueue(req.user,id,input,getQueue());}if(isPrivateMaterialSession(session))throw Object.assign(Error('请使用当前会话的发送入口。'),{code:'HUB_PRIVATE_COMMAND_REQUIRED',status:409});const hub=isHubConversation(session.contextKey),kbId=hub?null:knowledgeContextId(session.contextKey);
     if(chat.chatBudget){chat.chatBudget.assertAdmittedSession(req.user.accountId,id);chat.chatBudget.assertCanEnqueue(req.user.accountId,{sessionId:id,requestKey:input.requestKey});}
    if(agentQuestionError(input.text)||!/^[A-Za-z0-9_-]{8,160}$/.test(input.requestKey??'')||!Array.isArray(input.kbIds)||(hub?input.kbIds.length:input.kbIds.length!==1||input.kbIds[0]!==kbId))invalid();
-   if(input.networkIntent&&(![false,undefined].includes(input.networkIntent.enabled)||Object.keys(input.networkIntent).some(k=>k!=='enabled')))unavailable();
-   return getQueue().enqueue(req.user,id,{text:input.text,requestKey:input.requestKey,kbIds:hub?[]:[kbId],...input.maxCostMicroCny!==undefined&&{maxCostMicroCny:input.maxCostMicroCny}});
+   const intent=input.networkIntent?.enabled===false&&Object.keys(input.networkIntent).length===1
+    ?normalizeNetworkIntent():normalizeNetworkIntent(input.networkIntent);
+   if(intent.enabled&&(!hub||chat.chatBudget))unavailable();
+   if(intent.enabled&&input.maxCostMicroCny!==undefined)throw Object.assign(Error('智能搜索暂不支持指定单次费用上限，本次未执行。'),{status:422,code:'HUB_SMART_COST_CAP_UNSUPPORTED'});
+   return getQueue().enqueue(req.user,id,{text:input.text,requestKey:input.requestKey,kbIds:hub?[]:[kbId],...hub&&{networkIntent:intent},...input.maxCostMicroCny!==undefined&&{maxCostMicroCny:input.maxCostMicroCny}});
   }
   async commands(req,id){
    const chat=getChat();if(chat.privateMaterials&&await chat.privateMaterials.belongs(req.user,id))return chat.privateMaterials.commands.list(req.user,id);
@@ -152,8 +161,8 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
    body(input,['text','requestKey','kbIds','networkIntent','maxCostMicroCny']);
    normalizeHubCostCap(input.maxCostMicroCny);
    const chat=getChat();await chat.requireReady(req.user);if(chat.privateMaterials&&await chat.privateMaterials.belongs(req.user,id)){if(Object.hasOwn(input,'maxCostMicroCny'))invalid();return chat.privateMaterials.submit(req.user,id,input);}
-   if(input.networkIntent&&(input.networkIntent.schema!=='hub-network-intent.v1'||input.networkIntent.enabled!==false||Object.keys(input.networkIntent).some(k=>!['schema','enabled'].includes(k))))unavailable();
-   const result=await this.send(req,id,{...input,...input.networkIntent&&{networkIntent:{enabled:false}}});
+   const intent=normalizeNetworkIntent(input.networkIntent);
+   const result=await this.send(req,id,{...input,networkIntent:intent.enabled?intent:{enabled:false}});
    return{id:result.id,sessionId:id,status:result.status,version:1,requestKey:input.requestKey};
   }
   async source(req,id,messageId,index){const chat=getChat();await chat.requireReady(req.user);const session=await own(chat,req.user,id);const n=Number(index);const privateMessage=await chat.read(req.user,db=>db.message.findFirst({where:{id:messageId,sessionId:id,tenantId:req.user.tenantId,role:'assistant'}}));if(privateMessage?.meta?.provenance?.privateMaterials){if(!chat.privateMaterials)unavailable();return chat.privateMaterials.analysis.source(req.user,session,privateMessage,n);}if(parseArticleContext(session.contextKey)){if(n!==1)invalid();const message=await chat.read(req.user,db=>db.message.findFirst({where:{id:messageId,sessionId:id,tenantId:req.user.tenantId,role:'assistant'}}));if(!message)invalid();return chat.article.source(req.user,session,message);}const hub=isHubConversation(session.contextKey);if(!Number.isSafeInteger(n)||n<1)invalid();const source=await chat.read(req.user,async db=>{const message=await db.message.findFirst({where:{id:messageId,sessionId:id,tenantId:req.user.tenantId,role:'assistant'}}),sources=message?.meta?.provenance?.[hub?'hubSources':'knowledgeSources'];if(!Array.isArray(sources)||!sources[n-1])invalid();if(hub)await assertCurrentAiSources({db,principal:req.user,tenantId:req.user.tenantId,hubKey:'lingshu-xinyu',sources:[sources[n-1]]});return sources[n-1];});const status=hub?'current':await chat.knowledge.evidence.status(req.user,knowledgeContextId(session.contextKey),source);if(status==='restricted')throw Object.assign(Error('当前来源不可查看，请刷新核对。'),{status:403,code:'KNOWLEDGE_SOURCE_RESTRICTED'});return{...source,index:n,status};}

@@ -21,3 +21,9 @@ test('material approval and revocation accept only the fixed scoped POST paths',
  }
  for(const path of [materialApprovalPath('../other','study'),materialApprovalPath('report','a&b'),materialRevocationPath('report'),materialApprovalPath('report','')])assert(!reportQaRequestAllowed('POST',path));
 });
+test('generation is an explicit POST distinct from free report retrieval',()=>{
+ const path='/research-assets/asset/versions/2/report-qa/generate';
+ assert(reportQaRequestAllowed('POST',path));
+ assert(!reportQaRequestAllowed('GET',path));
+ for(const suffix of ['?other=1','/additional','#extra'])assert(!reportQaRequestAllowed('POST',path+suffix));
+});

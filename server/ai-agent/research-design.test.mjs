@@ -87,3 +87,19 @@ test('the bound M6 time zero term becomes a Chinese time origin without admittin
  for(const text of ['time zero后随访两年。','time zero纳入一百例。','time zero评分降低两分。','time zero0。','time zero%。','time zero例。','time zero events。','zero事件。','atime zero。'])assert.throws(()=>acceptDesignOutput(JSON.stringify(cohort(text)),[]),/HUB_DESIGN_OUTPUT_INVALID:quantity:/);
  const v=output();v.options[0].controls='可核对time zero。';assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[]),/HUB_DESIGN_OUTPUT_INVALID:quantity:/);
 });
+
+test('a group comparison is a design constraint only for the same explicitly requested endpoint',()=>{
+ const question='如何设计比较两组多模态特征的研究？';
+ const v=output();v.summary='比较两组多模态特征时，先明确目标人群。';
+ v.options[0].fit='适于比较两组的多模态特征。';
+ const raw=JSON.stringify(v),accepted=acceptDesignOutput(raw,[],question);
+ assert(accepted.text.includes(v.summary));assert(accepted.text.includes(v.options[0].fit));
+ assert.equal(accepted.validation.proposalHash,createHash('sha256').update(raw).digest('hex'));
+ for(const other of [undefined,'比较研究设计','比较三组多模态特征','比较两组临床指标','不比较两组多模态特征']){
+  assert.throws(()=>acceptDesignOutput(raw,[],other),/HUB_DESIGN_OUTPUT_INVALID:quantity:summary:/);
+ }
+ for(const claim of ['比较三组多模态特征','比较两组结局','应比较两组干预','另设两组','纳入一百例','评分下降两分','有效率90%','研究设计可分为两类']){
+  const changed={...v,summary:v.summary+claim};
+  assert.throws(()=>acceptDesignOutput(JSON.stringify(changed),[],question),/HUB_DESIGN_OUTPUT_INVALID:quantity:summary:/);
+ }
+});

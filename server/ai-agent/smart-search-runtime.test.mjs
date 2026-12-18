@@ -39,10 +39,10 @@ test('actual trace must match approved query, output hash and reader URL, not ju
 });
 // Synthetic harness exercises failure semantics without external HTTP or billing.
 function fakeHarness(){return async({paths})=>{
- const c=JSON.parse(await readFile(paths.configPath,'utf8')),endpoint=c.provider.deepseek.options;
+ const c=JSON.parse(await readFile(paths.configPath,'utf8')),endpoint=c.providers.deepseek.settings;
  return{stop:async()=>{},client:{createSession:async()=>({id:'synthetic'}),listMessages:async()=>[],sendMessage:async()=>{
   const transcript=[];for(let step=0;step<4;step++){
-   const r=await fetch(endpoint.baseURL+'/chat/completions',{method:'POST',headers:{authorization:'Bearer '+endpoint.apiKey},body:JSON.stringify({messages:transcript})});if(!r.ok)throw Error('harness-failure');
+   const r=await fetch(endpoint.baseURL+'/chat/completions',{method:'POST',headers:{authorization:'Bearer '+paths.providerCapability},body:JSON.stringify({messages:transcript})});if(!r.ok)throw Error('harness-failure');
    const value=await r.json(),message=value.choices[0].message;transcript.push(message);
    if(!message.tool_calls?.length)return{info:{},parts:[{type:'text',text:message.content}]};
    for(const call of message.tool_calls)transcript.push({role:'tool',tool_call_id:call.id,content:'Title: Official\nURL: https://example.org/page\nPublic research summary.'});

@@ -6,6 +6,7 @@ import {executeHubModel} from './hub-model-execution.mjs';
 import {hubModelInputProof,assertHubDispatchUnused} from './hub-model-budget.mjs';
 import {createKnowledgeAccounting} from './knowledge-accounting.mjs';
 import {fileURLToPath} from 'node:url';
+import {beforeSmartDispatch,runSmartTurn} from './hub-turn-smart-search.mjs';
 import {designReservationMaxTokens} from '../ai-agent/research-design.mjs';
 
 const reject=()=>{throw Error('HUB_EXECUTION_CONTEXT_REJECTED');};
@@ -72,11 +73,11 @@ export function fenceHubQueue(prisma,authorize,after=async()=>{}){
  }};
 }
 
-export function createHubTurnRuntime({prisma,NativeSessions,NativeOrchestrator,pool,provider,tools,storage,grounding,billing,ingest,agentId,authorize,retrieve,revalidate,mutate,adminToolKeys,modelExecution,onSessionEnsured,knownUsageSample,scope,load,readBudget,researchDesign,executeModel=executeHubModel}){
+export function createHubTurnRuntime({prisma,NativeSessions,NativeOrchestrator,pool,provider,tools,storage,grounding,billing,ingest,agentId,authorize,retrieve,revalidate,mutate,adminToolKeys,modelExecution,onSessionEnsured,knownUsageSample,scope,load,readBudget,researchDesign,smartSearch,executeModel=executeHubModel}){
  const context=new AsyncLocalStorage();
  const current=()=>{const turn=context.getStore();if(!turn)reject();return turn;};
- const verify=async(turn,tx)=>{if(!tx)await turn.assertExecution();await authorize(turn.user,tx);if(turn.design){const prepared=await researchDesign.prepare(turn.user,turn.sessionId,turn.jobId,tx);if(!isDeepStrictEqual(prepared?.marker,turn.design.marker)||!isDeepStrictEqual(prepared?.receipt,turn.design.receipt))reject();}if(turn.sources.length)await revalidate(turn.user,turn.sources,tx);};
- const accounted=scope&&load&&billing?createKnowledgeAccounting({prisma,context,billing,verify,scope,load,beforeDispatch:assertHubDispatchUnused,reservationMaxTokens:({turn,requestedMaxTokens})=>turn.designInput?designReservationMaxTokens(turn.designInput.messages,requestedMaxTokens):requestedMaxTokens}):null;
+ const verify=async(turn,tx)=>{if(!tx)await turn.assertExecution();await authorize(turn.user,tx);if(turn.web)await smartSearch.verify(turn,tx);if(turn.design){const prepared=await researchDesign.prepare(turn.user,turn.sessionId,turn.jobId,tx);if(!isDeepStrictEqual(prepared?.marker,turn.design.marker)||!isDeepStrictEqual(prepared?.receipt,turn.design.receipt))reject();}if(turn.sources.length)await revalidate(turn.user,turn.sources,tx);};
+ const accounted=scope&&load&&billing?createKnowledgeAccounting({prisma,context,billing,verify,scope,load,beforeDispatch:(tx,turn)=>turn.web?beforeSmartDispatch(tx,turn):assertHubDispatchUnused(tx,turn),reservationMaxTokens:({turn,requestedMaxTokens})=>turn.designInput?designReservationMaxTokens(turn.designInput.messages,requestedMaxTokens):requestedMaxTokens}):null;
  const checkInput=(input,turn)=>{
   if(!same(input.ctx,turn.user)||!same(input.user,turn.user)||input.ctx.sessionId!==turn.sessionId||
     input.ctx.requestKey!==turn.options.requestKey||input.ctx.execution!==turn.options.execution||typeof input.ctx.assertExecution!=='function')reject();
@@ -119,12 +120,17 @@ export function createHubTurnRuntime({prisma,NativeSessions,NativeOrchestrator,p
  const orchestrator={async run(input,emit){
   const turn=current();checkInput(input,turn);turn.assertExecution=input.ctx.assertExecution;turn.onProviderUsage=input.ctx.onProviderUsage;
   await turn.assertExecution();await authorize(turn.user);
+  if(turn.web){
+   const result=await runSmartTurn({turn,ctx:input.ctx,context,load,smartSearch,provider,modelExecution,accounted,verify,readBudget});
+   turn.tokenExecution.resultUsage=result.usage;
+   turn.accepted=result;turn.publicationProvenance=structuredClone(result.provenance);return result;
+  }
   if(turn.design){
    await verify(turn);turn.toolExecuted=true;
    turn.tools.push({tool:'hub_source_search',query:turn.text,at:new Date().toISOString(),actualRetrieval:'ResearchHub-current-reviewed-PG',sources:turn.sources},{tool:'research_design_method_read',at:new Date().toISOString(),methodHash:turn.design.marker.methodHash,resources:turn.design.resources});
    input.ctx.onKnowledgeToolUse?.(['knowledge.search']);
    const response=await boundProvider.chat([],input.ctx.model,{signal:input.ctx.abortSignal});let accepted;
-   try{accepted=researchDesign.accept(response.text,turn.designInput.examples);}catch(error){
+   try{accepted=researchDesign.accept(response.text,turn.designInput.examples,turn.text);}catch(error){
     if(error?.code==='HUB_DESIGN_OUTPUT_INVALID'&&researchDesign.captureFailure){
      try{await turn.assertExecution();await verify(turn);await researchDesign.captureFailure(turn,response,error,tx=>verify(turn,tx));error.message+=':evidence-saved';}
      catch{error.message+=':evidence-unavailable';}
@@ -149,7 +155,7 @@ export function createHubTurnRuntime({prisma,NativeSessions,NativeOrchestrator,p
  }};
  const fenced=fenceAssistantTransactions(prisma,context,async(tx,turn,args)=>{
   if(!turn||!turn.accepted||args.data.sessionId!==turn.sessionId||args.data.content!==turn.accepted.finalText||
-    !['hubSources','hubTools','hubModelInput','hubOpenCode','hubResearchDesign','answerScope','sourcePolicy'].every(key=>isDeepStrictEqual(args.data.meta?.provenance?.[key],turn.publicationProvenance?.[key])))reject();
+    ![...(turn.web?['runtime','mode','hubSkillRoute','webEvidence','webOutput']:[]),'hubSources','hubTools','hubModelInput','hubOpenCode','hubResearchDesign','answerScope','sourcePolicy'].every(key=>isDeepStrictEqual(args.data.meta?.provenance?.[key],turn.publicationProvenance?.[key])))reject();
   await verify(turn,tx);
  });
  const sessionPrisma=new Proxy(fenced,{get(target,key){
@@ -174,7 +180,8 @@ export function createHubTurnRuntime({prisma,NativeSessions,NativeOrchestrator,p
      !options.requestKey||!options.existingUserMessageId||!Array.isArray(options.kbIds)||options.kbIds.length||options.attachments?.length||options.kbAgent!==true)reject();
    await authorize(user);
    const turn={user:{...user},sessionId,text,options,jobId:options.execution.claim.taskId,execution:options.execution,sources:[],tools:[],toolExecuted:false};
-   if(researchDesign){
+   if(smartSearch)await smartSearch.prepare(turn);
+   if(researchDesign&&!turn.web){
     turn.design=await researchDesign.prepare(user,sessionId,turn.jobId);
     if(turn.design){turn.retrieval=await retrieve(user,text);if(turn.retrieval?.mutated!==false||turn.retrieval?.meta?.toolName!=='hub_source_search'||!Array.isArray(turn.retrieval.meta.sources))reject();turn.sources=turn.retrieval.meta.sources.length?assertHubToolResult(turn.retrieval):[];turn.designInput=researchDesign.input(turn.design,text,turn.retrieval);}
    }

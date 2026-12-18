@@ -1,6 +1,8 @@
 import {createServer} from 'node:http';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {writeFile} from 'node:fs/promises';
+import {mkdtemp,realpath,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prepareHubWorkspace,startHubPreflightRuntime} from './opencode-runtime.mjs';
 import {SMART_INSTRUCTION,SMART_TOOLS,safePublicQuery,parseWebCandidates} from './smart-search-contract.mjs';
@@ -87,7 +89,7 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
  const token=randomBytes(32).toString('hex'),state={sources:structuredClone(sources),tools:[],searches:0,reads:0,callIds:new Set(),pending:[],readResults:new Map(),readFailures:new Map()};
  if(networkEnabled)for(const match of query.matchAll(/https:\/\/[^\s，。；）)]+/g)){const url=publicWebUrl(match[0]).href;if(!state.sources.some(s=>s.url===url))state.sources.push({id:'W'+(state.sources.length+1),url,title:url,text:'',coverage:'user-url',retrievedAt:new Date().toISOString()});}
  const messages=[{role:'system',content:SMART_INSTRUCTION},{role:'user',content:JSON.stringify({question:query,scope:networkEnabled?'公开网页检索':'仅本次固定网页证据，不联网',sources:state.sources})}];
- const modelInputs=[];let runtime,paths,proxyError,active=false,calls=0,knownTokens=0,final,finalRaw,providerPending;
+ const modelInputs=[];let runtime,workspaceRoot,paths,proxyError,active=false,calls=0,knownTokens=0,final,finalRaw,providerPending;
  const proxy=createServer(async(req,res)=>{
   try{
    if(req.method!=='POST'||req.headers.authorization!==`Bearer ${token}`||!['/v1/chat/completions','/tools/read'].includes(req.url)||proxyError)fail('SMART_PROXY_DENIED');
@@ -130,7 +132,8 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
  });
  await new Promise((resolve,reject)=>{proxy.once('error',reject);proxy.listen(0,'127.0.0.1',resolve);});
  try{
-  paths=await prepareHubWorkspace({root,tenantId,deploymentId:'hub-smart-search',mode:'smart-search',instruction:SMART_INSTRUCTION,mcp:networkEnabled?{hub_public:{type:'local',command:[process.execPath,fileURLToPath(new URL('./public-web-mcp-bridge.mjs',import.meta.url))],enabled:true,timeout:20000}}:{},provider:{baseURL:`http://127.0.0.1:${proxy.address().port}/v1`,apiKey:token,model:'deepseek-v4-pro'}});
+  workspaceRoot=await realpath(await mkdtemp(join(tmpdir(),'researchhub-smart-search-')));
+  paths=await prepareHubWorkspace({root:workspaceRoot,tenantId,deploymentId:'hub-smart-search',mode:'smart-search',instruction:SMART_INSTRUCTION,mcp:networkEnabled?{hub_public:{type:'local',command:[process.execPath,fileURLToPath(new URL('./public-web-mcp-bridge.mjs',import.meta.url))],enabled:true,timeout:20000}}:{},provider:{baseURL:`http://127.0.0.1:${proxy.address().port}/v1`,apiKey:token,model:'deepseek-v4-pro'}});
   await writeFile(paths.workspace+'/public-bridge.json',JSON.stringify({url:`http://127.0.0.1:${proxy.address().port}/tools/read`,token}),{mode:0o600,flag:'wx'});
   runtime=await startRuntime({bin:await hubOpenCodeBinary(),paths});
   const session=await runtime.client.createSession('Hub public smart search');
@@ -142,7 +145,15 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
   assertWebTrace(state.tools,trace);
   if(networkEnabled&&!state.tools.length)fail('SMART_TOOL_NOT_EXECUTED');
   await check(false);
-  return{...final,sources:state.sources,tools:state.tools,runtimeEvidence:{runtime:'hub-opencode',sessionId:session.id,workspace:paths.workspace,providerCalls:calls,modelInputs,trace,traceHash:routeDigest(trace),responseHash:routeDigest(response),completedAt:new Date().toISOString()}};
- }catch(error){if(providerPending)await providerPending.catch(()=>{});if(paths)await writeFile(paths.workspace+'/failure.json',JSON.stringify({at:new Date().toISOString(),code:(proxyError??error).code??(proxyError??error).message,providerCalls:calls,knownTokens,modelInputs,tools:state.tools,sources:state.sources},null,2),{mode:0o600}).catch(()=>{});throw proxyError??error;}
- finally{await runtime?.stop();proxy.closeAllConnections();await new Promise(resolve=>proxy.close(resolve));}
+  return{...final,sources:state.sources,tools:state.tools,runtimeEvidence:{runtime:'hub-opencode',version:runtime.version,sessionId:session.id,providerCalls:calls,modelInputs,trace,traceHash:routeDigest(trace),responseHash:routeDigest(response),completedAt:new Date().toISOString()}};
+ }catch(error){
+  if(providerPending)await providerPending.catch(()=>{});
+  throw proxyError??error;
+ }finally{
+  try{await runtime?.stop();}
+  finally{
+   proxy.closeAllConnections();await new Promise(resolve=>proxy.close(resolve));
+   if(workspaceRoot)await rm(workspaceRoot,{recursive:true,force:true});
+  }
+ }
 }

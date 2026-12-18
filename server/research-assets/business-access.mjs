@@ -27,5 +27,6 @@ export async function authorizeBusinessAssetStudy({tx,user,scope,permission}){
  // Keep the existing current-authorization revision shared by A01 and A02.
  // Project IDs are globally unique and the full scope was checked above.
  const identityRevision=createHash('sha256').update(JSON.stringify({accountId:account.id,role:account.role,isTenantAdmin:account.isTenantAdmin,authVersion:account.authVersion,project:project.id,membership,member})).digest('hex');
- return{...boundScope,accountId:account.id,displayName:account.displayName,role:account.role,authVersion:account.authVersion,isTenantAdmin,permissions:isTenantAdmin?[...actions]:[...actions].filter(key=>allows(membership.role.buttonPermissions,key)),projectName:project.name,identityRevision};
+ const canUseChat=isTenantAdmin||allows(membership.role.menuPermissions,'workbench')&&allows(membership.role.buttonPermissions,'chat.use');
+ return{...boundScope,canUseChat,accountId:account.id,displayName:account.displayName,role:account.role,authVersion:account.authVersion,isTenantAdmin,permissions:isTenantAdmin?[...actions]:[...actions].filter(key=>allows(membership.role.buttonPermissions,key)),projectName:project.name,identityRevision};
 }

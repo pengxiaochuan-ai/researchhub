@@ -62,7 +62,7 @@ export function createDesignSkillAdapter({config,prisma,load,agentId,routing:pro
   const {sessionId:_sessionId,...owner}=own(u,sid);const session=await tx.session.findFirst({where:{...owner,id:sid,agentId,status:'active',deletedAt:null}});if(!session||!isHubConversation(session.contextKey))fail();
   const job=await tx.knowledgeChatJob.findFirst({where:{...own(u,sid),id:jid,status:'failed'}});if(!job?.payload?.hubDesignExecution||job.assistantMessageId)fail();
   const routing=await ready;await routing.validateFailedInTx(tx,u,sid,jid);const marker=(await mark({})).hubDesignExecution;if(routeDigest(marker)!==routeDigest(job.payload.hubDesignExecution))fail();
-  if(data){if(routeDigest(data.marker)!==routeDigest(marker)||routeDigest(data.sources)!==meta.sourceHash)fail();if(data.sources.length)await revalidate(u,data.sources,tx);designExamples(data.sources,data.examples.map(e=>e.text));}
+  if(data){if(routeDigest(data.marker)!==routeDigest(marker)||routeDigest(data.sources)!==meta.sourceHash)fail();if(data.sources.length)await revalidate(u,data.sources,tx);designExamples(data.sources,data.examples.map(e=>e.text));return job.text;}
  }
  const transaction=(u,fn)=>load('knowledge/retrieval.service','withCurrentKnowledgeRead')(prisma,u,fn);
  return{ready,prepareInTx,
@@ -79,7 +79,7 @@ export function createDesignSkillAdapter({config,prisma,load,agentId,routing:pro
    if(!body||Object.keys(body).some(k=>!['includeField','purgeExpired'].includes(k))||body.includeField!==undefined&&typeof body.includeField!=='boolean'||body.purgeExpired!==undefined&&typeof body.purgeExpired!=='boolean')fail();
    const args={user:u,sessionId:sid,jobId:jid,check:(tx,m,d)=>failedContext(tx,u,sid,jid,m,d)};
    if(body.purgeExpired){if(body.includeField)fail();return diagnostic.purge(args);}
-   const {data,meta}=await diagnostic.read(args);return{...replayDesignFailure(data,acceptDesignOutput,{includeField:body.includeField===true}),expiresAt:meta.expiresAt};
+   const {data,meta,question}=await diagnostic.read(args);return{...replayDesignFailure(data,acceptDesignOutput,{question,includeField:body.includeField===true}),expiresAt:meta.expiresAt};
    }catch(e){if(e.code?.startsWith('HUB_DIAGNOSTIC_'))throw e;const status=e.status??e.getStatus?.();throw Object.assign(Error(status===403?'HUB_DIAGNOSTIC_ACCESS_DENIED':'HUB_DIAGNOSTIC_CONTEXT_CHANGED'),{code:status===403?'HUB_DIAGNOSTIC_ACCESS_DENIED':'HUB_DIAGNOSTIC_CONTEXT_CHANGED',status:status===403?403:409});}
   },
   async bindPending(job){if(job.payload?.hubSkillRoute?.decision?.mode!==DESIGN_MODE)return job;return{...job,payload:await mark(job.payload)};},
@@ -102,7 +102,7 @@ export function createDesignSkillAdapter({config,prisma,load,agentId,routing:pro
   },
   prepare:(u,sid,jid,tx,read=false)=>tx?prepareInTx(tx,u,sid,jid,read):transaction(u,db=>prepareInTx(db,u,sid,jid,read)),
   input(prepared,question,retrieval){
-   if(prepared?.marker?.methodHash!==designMethodHash)fail();
+   if(prepared?.marker?.methodHash!==designMethodHash||typeof question!=='string'||prepared.route?.inputHash!==routeDigest(question.trim()))fail();
    const examples=designExamples(retrieval.meta.sources,retrieval.meta.sourceTexts);
    return{examples,messages:[{role:'system',content:prepared.instruction},{role:'user',content:JSON.stringify({question,mode:'design_fit',methodHash:designMethodHash,designFamilies,methods:designMethods,examples,scope:'固定方法规则与当前获准选段；未匹配资料不代表领域缺乏研究；不执行联网或数值计算'})}]};
   },

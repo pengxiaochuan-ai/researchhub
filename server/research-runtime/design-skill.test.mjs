@@ -27,6 +27,7 @@ function fixture({revalidate=async()=>{},revalidateRead=async()=>{}}={}){
 test('queued native job freezes the selected Skill and independent method resources atomically',async()=>{
  const f=fixture();await f.adapter.stageInTx(f.tx,user,{id:'j',idempotent:false});assert.equal(f.writes(),1);assert.equal(f.job.payload.hubSkillRoute.decision.mode,DESIGN_MODE);
  assert.equal(f.job.payload.hubDesignExecution.resources.length,3);f.job.status='processing';const prepared=await f.adapter.prepare(user,'s','j');assert.match(prepared.instruction,/适用条件/);assert.equal(prepared.receipt.runtime,'hub-opencode');
+ assert.throws(()=>f.adapter.input(prepared,'比较两组多模态特征的研究设计',{meta:{sources:[],sourceTexts:[]}}),/CONTEXT_CHANGED/);
  f.revoke();await assert.rejects(f.adapter.prepare(user,'s','j'),/NOT_EQUIPPED/);
 });
 test('legacy retries and non-Hub sessions are unchanged; new marker tampering is blocked',async()=>{

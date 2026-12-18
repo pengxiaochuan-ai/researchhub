@@ -23,7 +23,7 @@ function fixture({revoke=false,tamper=false,raw=proposal(),realOpenCode=false,wi
  const runtime=createHubTurnRuntime({prisma,NativeSessions,NativeOrchestrator:class{},agentId:'agent',load,researchDesign:adapter,tools:{toolDefs:()=>[]},authorize:async()=>{},retrieve:async()=>({mutated:false,result:withSources?'[1] 合成来源':'无匹配资料',meta:{toolName:'hub_source_search',sources,sourceTexts:withSources?[snippet]:[]}}),revalidate:async(_u,s,db)=>{assert.deepEqual(s,sources);calls.push(db?'tx-source':'source');},
   provider:{chat:async(messages,model,options)=>{assert.equal(options.jsonMode,true);proof.validateRequest('https://api.deepseek.com/chat/completions',{model:model.model,max_tokens:model.maxTokens,thinking:{type:'disabled'},messages});calls.push('provider');return{text:raw,usedMock:false,route:{provider:'deepseek',model:model.model},usage:{model:model.model,promptTokens:10,completionTokens:5,totalTokens:15}};}},modelExecution:async(p,fn)=>{proof=p;return fn();},readBudget:async()=>undefined,
   executeModel:realOpenCode?(args=>executeHubModel(args)):async({complete,modelCall})=>({...await modelCall(complete),runtimeEvidence:{runtime:'hub-opencode',completionMode:'persisted-final',providerCalls:1,sessionId:'synthetic'}}),
- });return{run:()=>runtime.sessions.sendMessage(user,'s','比较研究设计的适用条件与偏倚',opts),calls};
+ });return{run:(question='比较研究设计的适用条件与偏倚')=>runtime.sessions.sendMessage(user,'s',question,opts),calls};
 }
 test('method-only design turn uses native publication, one bound request and exact Skill/method receipt',async()=>{
  const f=fixture(),m=await f.run();assert.match(m.content,/设计建议/);assert.match(m.content,/方法学依据/);assert.deepEqual(m.meta.provenance.hubSources,[]);assert.equal(f.calls.filter(c=>c==='provider').length,1);assert(f.calls.indexOf('tx-skill')<f.calls.indexOf('assistant'));
@@ -37,4 +37,13 @@ test('real installed OpenCode persists design-fit completion using a free synthe
 });
 test('rejected response is captured once without delivery or a second provider call; capture failure preserves original failure',async()=>{
  for(const captureFails of [false,true]){const f=fixture({raw:'not JSON',capture:true,captureFails});await assert.rejects(f.run(),e=>{assert.equal(e.code,'HUB_DESIGN_OUTPUT_INVALID');assert.match(e.message,captureFails?/evidence-unavailable$/:/evidence-saved$/);return true;});assert.equal(f.calls.filter(x=>x==='provider').length,1);assert.equal(f.calls.filter(x=>x==='capture').length,1);assert(!f.calls.includes('assistant'));}
+});
+
+test('the design turn binds a repeated comparison to this question alone and never re-dispatches',async()=>{
+ const raw=proposal().replace('可随机时','比较两组多模态特征时，若可随机');
+ const good=fixture({raw}),answer=await good.run('如何设计比较两组多模态特征的研究？请说明研究设计。');
+ assert.match(answer.content,/比较两组多模态特征/);
+ const bad=fixture({raw,capture:true});await assert.rejects(bad.run(),/HUB_DESIGN_OUTPUT_INVALID:quantity:summary:/);
+ assert(!bad.calls.includes('assistant'));
+ for(const f of [good,bad])assert.equal(f.calls.filter(c=>c==='provider').length,1);
 });

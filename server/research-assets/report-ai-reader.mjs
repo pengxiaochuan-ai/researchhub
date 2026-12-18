@@ -9,7 +9,7 @@ export async function readLatestReportAiConsent(tx,p,a){
  const c=rows[0];if(!c)return null;
  return{id:c.id,tenantId:c.tenant_id,studyGroupId:c.study_group_id,researchProjectId:c.research_project_id,studyId:c.study_id,assetId:c.asset_id,assetVersion:c.version_no,accountId:c.account_id,providerScope:c.provider_scope,purpose:c.purpose,contentHash:c.content_hash,policyHash:c.policy_hash,sourceReportId:c.source_report_id,sourceReportVersion:c.source_report_version,materialUseAllowed:c.material_ai_allowed,basisReference:c.material_basis_ref,materialBasisHash:c.material_basis_hash,revision:c.consent_revision,state:c.event_kind==='grant'?'active':'revoked',startsAt:new Date(c.starts_at).toISOString(),expiresAt:new Date(c.expires_at).toISOString()};
 }
-export function createReportAiReader({withAccess,loadMetadata,readConsent=readLatestReportAiConsent,readBody,now=Date.now}){
+export function createReportAiReader({withAccess,loadMetadata,readConsent=readLatestReportAiConsent,readBody,now=Date.now,select=searchReportFragments}){
  if(![withAccess,loadMetadata,readConsent,readBody].every(x=>typeof x==='function'))throw TypeError('Current report/consent readers required');
  async function current(tx,p,id,version){
   const a=await loadMetadata(tx,p,id,version);if(!a||a.id!==id||a.version!==version)fail();
@@ -25,14 +25,14 @@ export function createReportAiReader({withAccess,loadMetadata,readConsent=readLa
   search(user,input){
    if(!input||Object.keys(input).sort().join(',')!=='assetId,question,version'||typeof input.assetId!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(input.assetId)||!Number.isSafeInteger(input.version)||input.version<1)fail('INPUT_INVALID',400);
    return withAccess(user,'artifact.read',async(tx,p)=>{
-    const{a,binding}=await current(tx,p,input.assetId,input.version),parts=await body(tx,p,a),selected=searchReportFragments(input.question,parts,{seedAsset:true}),again=await current(tx,p,input.assetId,input.version);if(assetDigest(again.binding)!==assetDigest(binding))fail();
+    const{a,binding}=await current(tx,p,input.assetId,input.version),parts=await body(tx,p,a),selected=select(input.question,parts,{seedAsset:true}),again=await current(tx,p,input.assetId,input.version);if(assetDigest(again.binding)!==assetDigest(binding))fail();
     const pack={schema:'rh-report-ai-evidence.v1',binding,...selected};return{...pack,packHash:assetDigest(pack)};
    });
   },
   revalidate(user,pack){return withAccess(user,'artifact.read',async(tx,p)=>{
    if(!pack||pack.schema!=='rh-report-ai-evidence.v1')fail();const{packHash,...saved}=pack;if(assetDigest(saved)!==packHash)fail();
    const{a,binding}=await current(tx,p,pack.binding.assetId,pack.binding.assetVersion);if(assetDigest(binding)!==assetDigest(pack.binding))fail();
-   const selected=searchReportFragments(pack.query,await body(tx,p,a),{seedAsset:true});if(assetDigest(selected)!==assetDigest({status:pack.status,toolName:pack.toolName,query:pack.query,plan:pack.plan,evidence:pack.evidence}))fail();
+   const selected=select(pack.query,await body(tx,p,a),{seedAsset:true});if(assetDigest(selected)!==assetDigest({status:pack.status,toolName:pack.toolName,query:pack.query,plan:pack.plan,evidence:pack.evidence}))fail();
    const again=await current(tx,p,a.id,a.version);if(assetDigest(again.binding)!==assetDigest(binding))fail();return true;
   });}
  };

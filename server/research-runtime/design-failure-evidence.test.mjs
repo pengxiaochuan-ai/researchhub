@@ -16,3 +16,17 @@ test('slow object writes stop capture and any late object is reclaimed',async()=
  try{await assert.rejects(e.capture({user,sessionId:'sid',jobId:'j',attemptId:'a',data,check:async()=>{}}),/TIMEOUT/);await new Promise(r=>setTimeout(r,40));assert(written&&removed);assert(!audit);}finally{rmSync(dir,{recursive:true,force:true});}
 });
 test('methodIds paths are captured but arbitrary paths cannot enter audit metadata',()=>setup(async({e,args,objects})=>{await e.capture({...args,data:{...data,error:'HUB_DESIGN_OUTPUT_INVALID:method:options.0.methodIds:'+hash(raw)}});assert.equal(objects.size,1);await assert.rejects(e.capture({...args,jobId:'other',data:{...data,error:'HUB_DESIGN_OUTPUT_INVALID:field:sensitiveplaintext:'+hash(raw)}}),/INPUT_INVALID/);assert.equal(objects.size,1);}));
+
+test('free replay uses only the rechecked task question without exporting it',()=>setup(async({e,args})=>{
+ const {acceptDesignOutput}=await import('../ai-agent/research-design.mjs');
+ const question='如何设计比较两组多模态特征的研究？';
+ const raw=JSON.stringify({summary:'比较两组多模态特征时，先明确目标人群。',options:[{
+  designId:'cross_sectional',fit:'描述现状。',bias:'关注选择偏倚。',controls:'统一纳入标准。',limits:'难以确定时间先后。',methodIds:['M6']
+ }],examples:[],missing:[]});
+ await e.capture({...args,data:{...args.data,raw,error:'HUB_DESIGN_OUTPUT_INVALID:quantity:summary:'+hash(raw)}});
+ const checked=await e.read({...args,check:async(_tx,_meta,decrypted)=>decrypted?question:undefined});
+ assert.equal(replayDesignFailure(checked.data,acceptDesignOutput).replay.accepted,false);
+ const r=replayDesignFailure(checked.data,acceptDesignOutput,{question:checked.question});
+ assert.equal(r.replay.accepted,true);assert.equal(r.modelCalls,0);assert.equal(r.taskStateChanged,false);
+ assert(!JSON.stringify(r).includes('比较两组'));
+}));

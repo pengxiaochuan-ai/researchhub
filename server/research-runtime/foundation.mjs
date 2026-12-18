@@ -64,6 +64,10 @@ export async function createRuntimeFoundation({config,env,load,require,prisma,jw
   createMyResearchController({ids,prisma,load,require,runtime:true,canOpenHubCopy:(...args)=>hubCopyWorkspace?hubCopyWorkspace(...args):false})];
  const providers=createRuntimeProviders({load,require,prisma,scope:config.scope,cookieName:config.cookieName,jwt,storage,embeddingMode,stopGates,modelEnabled:env.HUB_PAID_AI_ENABLED==='true',chatBudget,coreDigest:config.core.digest,executionProfile:config.executionProfile,createChat:async services=>(chat=await createRuntimeChat({config,env,transactionEnv,prisma,load,services,chatBudget}))});
  return{Controllers,providers,storage,transactionEnv,runtimePolicy,ids,
+  generateReport:config.executionProfile==='standard'&&env.HUB_PAID_AI_ENABLED==='true'?input=>{
+   if(!chat?.generateReport)throw Error('REPORT_AI_UNAVAILABLE');
+   return chat.generateReport(input);
+  }:undefined,
   setHubCopyWorkspace:check=>{if(typeof check!=='function'||hubCopyWorkspace)throw Error('HUB_COPY_WORKSPACE_BINDING_REJECTED');hubCopyWorkspace=check;},
   bindWorkers:app=>{queue=app.get(load('sessions/knowledge-chat-queue.service','KnowledgeChatQueueService'));for(const[path,name]of [['knowledge/knowledge-import.service','KnowledgeImportService'],['ingest/raw-processing.service','RawProcessingService']]){
    const instance=app.get(load(path,name));

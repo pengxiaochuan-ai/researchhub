@@ -8,26 +8,102 @@ import AgentHistory from './AgentHistory.jsx';
 import {agentQuestionError} from '../../src/agent-question.js';
 import Markdown from '../../src/knowledge-reuse/components/Markdown';
 import {Button} from './Components.jsx';
+
+const providerMessages={
+ not_enabled:'AI 解读暂不可用，可免费检索原文。',
+ unavailable:'AI 解读服务暂不可用，请先核对原文。',
+ unsupported:'仅支持已核准合成研究的描述统计报告，可免费检索本版原文。',
+ permission_required:'当前账号没有研究 AI 使用权限，可免费检索原文。',
+ quota_exceeded:'AI 额度不足，未生成解读。可先核对原文。',
+ unsupported_evidence:'此处原文不含可解读的汇总指标或适用范围，未调用 AI。',
+ output_rejected:'AI 返回内容未通过引用或数值核对，已隐藏解读。请以原文为准。',
+ request_conflict:'此前请求已登记，本次未重复生成。请核对 AI 用量。',
+ outcome_unknown:'暂时无法确认上次生成结果，请先核对 AI 用量。系统不会自动重试。',
+ failed:'本次解读失败，请先核对原文和 AI 用量。'
+};
+function ReportResult({route,result}){
+ const open=result.generated?{target:'_blank',rel:'noopener noreferrer',title:'在新标签页核对原文'}:{};
+ const href=fragment=>reportQaCitationHref(route.scope,route.assetId,route.version,fragment);
+ if(result.status==='no_evidence')return <p role="status">此固定版没有匹配依据。请换用报告中的指标名称。</p>;
+ return <>
+  {result.generated?<section aria-label="AI 解读">
+   <h3>AI 解读</h3>
+   {result.paragraphs.map(({sourceId,text},i)=>{
+    const index=result.evidence.findIndex(f=>f.id===sourceId);
+    return index<0?null:<p key={i}>{text} <a {...open} href={href(result.evidence[index])}>来源{index+1}</a></p>;
+   })}
+   <p>仅供合成研究流程核对。请对照原表确认数值，解读不能作为临床结论。</p>
+  </section>:result.schema==='rh-report-qa-generation.v1'&&<p role="alert">{providerMessages[result.providerStatus]??providerMessages.failed}</p>}
+  <section aria-label="检索到的报告依据" className="report-qa-evidence"><h3>检索到的报告依据</h3>
+   {result.evidence.map((f,i)=><article key={f.id}><h4><a {...open} href={href(f)}>{'来源'+(i+1)+' · '+(f.headingPath.length?f.headingPath.join(' / '):'报告说明')+' · 原文第'+f.startLine+'–'+f.endLine+'行'}</a></h4><div className="research-asset-reading"><Markdown allowImages={false} headingOffset={2}>{f.text}</Markdown></div></article>)}
+  </section>
+ </>;
+}
 export default function ReportQaWorkspace({user,route,paused}){
+ const key=JSON.stringify(['report-qa-question',user.tenantId,user.accountId,user.authVersion,route.scope,route.assetId,route.version]);
+ return <ReportSession key={key} storageKey={key} user={user} route={route} paused={paused}/>;
+}
+function ReportSession({storageKey,user,route,paused}){
  const api=useMemo(()=>createAssetCatalogClient({user,scope:route.scope}),[user.accountId,user.authVersion,route.scope.studyGroupId,route.scope.researchProjectId]);
  const oldGroup=user.studyGroups?.find(g=>g.researchProjects?.length),historyClient=useMemo(()=>createKnowledgeClient({scope:()=>({studyGroupId:oldGroup?.id,researchProjectId:oldGroup?.researchProjects?.[0]?.id})}),[oldGroup?.id,oldGroup?.researchProjects?.[0]?.id]);
- const key=JSON.stringify(['report-qa-question',user.tenantId,user.accountId,user.authVersion,route.scope,route.assetId,route.version]);
- const[question,setQuestion]=useState(()=>{try{return sessionStorage.getItem(key)??'';}catch{return'';}}),[status,setStatus]=useState(null),[result,setResult]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[tick,setTick]=useState(0);const active=useRef(0),pending=useRef(null);
- useEffect(()=>{try{sessionStorage.setItem(key,question);}catch{}},[key,question]);
- useEffect(()=>{const leave=e=>{if(question.trim()){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',leave);return()=>window.removeEventListener('beforeunload',leave);},[question]);
- useEffect(()=>{const token=++active.current;pending.current=null;setBusy(false);setStatus(null);setResult(null);if(paused)return;api.get(reportQaPath(route.assetId,route.version)).then(v=>{if(token===active.current){setStatus(v);if(!v.canSearch)setResult(null);setError('');}}).catch(e=>{if(token===active.current){setStatus(null);setResult(null);setError(e.message);}});return()=>{active.current++;};},[api,route.assetId,route.version,paused,tick]);
- async function search(e){e.preventDefault();if(pending.current||paused||!status?.canSearch||[...question.trim()].length<2)return;const validation=agentQuestionError(question);if(validation){setError(validation);return;}const operation=Symbol('report-qa-search');pending.current=operation;setBusy(true);setError('');setResult(null);const token=active.current;
-  try{const r=await api.post(reportQaPath(route.assetId,route.version,'/search'),{question});if(token===active.current)setResult(r);}
-  catch(e){if(token===active.current){setError(e.message+' 问题已保留，请重新核对后重试。');if([401,403,409].includes(e.status)){setResult(null);setStatus(null);}}}
-  finally{if(pending.current===operation){pending.current=null;setBusy(false);}}
+ const [question,setQuestion]=useState(()=>{try{return sessionStorage.getItem(storageKey)??'';}catch{return'';}});
+ const [status,setStatus]=useState(null),[result,setResult]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(''),[tick,setTick]=useState(0);
+ const active=useRef(0),pending=useRef(null),unresolved=useRef(null),revision=useRef(null);
+ useEffect(()=>{try{sessionStorage.setItem(storageKey,question);}catch{}},[storageKey,question]);
+ useEffect(()=>{const leave=e=>{if(question.trim()||pending.current){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',leave);return()=>window.removeEventListener('beforeunload',leave);},[question]);
+ useEffect(()=>{
+  const token=++active.current;setStatus(null);setError('');
+  function discard(){pending.current=null;setBusy('');setResult(null);revision.current=null;}
+  if(paused)return;
+  api.get(reportQaPath(route.assetId,route.version)).then(v=>{
+   if(token!==active.current)return;
+   // Focus and citation checks must never trigger another paid request.
+   if(!v.canSearch||!v.accessRevision||v.accessRevision!==revision.current)discard();
+   revision.current=v.accessRevision;setStatus(v);
+  }).catch(e=>{if(token===active.current){if([401,403,409].includes(e.status))discard();setError(e.message);}});
+  return()=>{active.current++;};
+ },[api,route.assetId,route.version,paused,tick]);
+ async function run(operation){
+  const generate=operation==='generate';
+  if(pending.current||paused||!status?.canSearch||generate&&!status.canGenerate)return;
+  const validation=agentQuestionError(question);if(validation){setError(validation);return;}
+  const marker=Symbol(operation),body={question};
+  if(generate){
+   body.requestKey=unresolved.current?.question===question?unresolved.current.requestKey:crypto.randomUUID();
+   unresolved.current=body;
+  }
+  pending.current=marker;setBusy(operation);setError('');setResult(null);
+  try{
+   const response=await api.post(reportQaPath(route.assetId,route.version,'/'+operation),body);
+   if(pending.current!==marker)return;
+   if(generate&&!['outcome_unknown','failed'].includes(response.providerStatus))unresolved.current=null;
+   setResult(response);
+  }catch(e){
+   if(pending.current!==marker)return;
+   if([401,403,409].includes(e.status)&&!e.code?.includes('CAPACITY')){
+    revision.current=null;setStatus(null);setError(e.message+' 请重新核对报告权限和来源。');
+   }else if(generate&&(!e.status||e.status>=500))setError(providerMessages.outcome_unknown);
+   else setError(e.message+' 问题已保留。');
+  }finally{if(pending.current===marker){pending.current=null;setBusy('');}}
  }
+ const disabled=paused||Boolean(busy)||!status?.canSearch||[...question.trim()].length<2;
+ const again=result?.generated||result?.providerStatus==='request_conflict';
  return <div className="workspace report-qa-workspace"><section className="conversationList" aria-label="会话列表"><button className="newChat" onClick={()=>location.assign('/pages/ai01/')}>＋ 新建对话</button><AgentHistory client={historyClient} paused={paused} /></section>
   <section className="chat" aria-label="科研 Agent 对话"><div className="thread">
    <p><a href={makeCatalogAssetUrl(route.scope,route.assetId,route.version)}>返回报告资产</a></p>
    <h2>{status?.title??'本研究报告问答'} · 第{route.version}版</h2>
-   <p>仅核对此固定版合成报告。AI回答暂不可用，可先检索报告依据。</p>
-   {error&&<p role="alert">{error}</p>}{!status&&!error&&<p role="status">正在核对报告与用途许可…</p>}{status&&!status.canSearch&&<p role="status">当前报告用途尚未启用、已撤销或到期，请返回报告核对。</p>}
-   {result&&<section aria-label="检索到的报告依据" className="report-qa-evidence"><h3>检索到的报告依据</h3><p role="status">{result.status==='no_evidence'?'此固定版没有匹配依据，不能据此形成结论。':'以下为报告原文依据，尚未生成AI回答。'}</p>{result.evidence.map((f,i)=><article key={f.id}><h4><a href={reportQaCitationHref(route.scope,route.assetId,route.version,f)}>{'来源'+(i+1)+' · '+(f.headingPath.length?f.headingPath.join(' / '):'报告说明')+' · 原文第'+f.startLine+'–'+f.endLine+'行'}</a></h4><div className="research-asset-reading"><Markdown allowImages={false} headingOffset={2}>{f.text}</Markdown></div></article>)}</section>}
-  </div><div className="composer"><form onSubmit={search}><label htmlFor="report-qa-question">研究问题</label><textarea id="report-qa-question" rows={3} maxLength={8000} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="例如：数据完整性和使用限制" disabled={paused||busy}/><div className="composerTools"><Button type="submit" primary disabled={paused||busy||!status?.canSearch||[...question.trim()].length<2}>{busy?'正在检索…':'检索报告依据'}</Button><Button disabled={paused||busy} onClick={()=>setTick(x=>x+1)}>重新核对</Button></div></form></div></section>
+   {error&&<p role="alert">{error}</p>}
+   {!status&&!error&&<p role="status">正在核对报告与用途许可…</p>}
+   {status&&!status.canSearch&&<p role="status">当前报告用途尚未启用、已撤销或到期，请返回报告核对。</p>}
+   {status?.canSearch&&<p>{status.canGenerate?'解读只说明本版合成报告的指标含义和使用限制。生成消耗 AI 额度，检索原文免费。':providerMessages[status.providerStatus]??providerMessages.not_enabled}</p>}
+   {result&&status?.canSearch&&!paused&&<ReportResult route={route} result={result}/>}
+  </div><div className="composer"><form onSubmit={e=>{e.preventDefault();void run('search');}}>
+   <label htmlFor="report-qa-question">研究问题</label>
+   <textarea id="report-qa-question" rows={3} maxLength={8000} value={question} onChange={e=>{setQuestion(e.target.value);setResult(null);setError('');}} placeholder="例如：请解释样本标准差" disabled={paused||Boolean(busy)}/>
+   <div className="composerTools">
+    {status?.canGenerate&&<Button primary disabled={disabled} onClick={()=>void run('generate')}>{busy==='generate'?'正在生成…':again?'重新生成（另计费）':'生成解读'}</Button>}
+    <Button type="submit" primary={!status?.canGenerate} disabled={disabled}>{busy==='search'?'正在检索…':'检索报告依据'}</Button>
+    <Button disabled={paused||Boolean(busy)} onClick={()=>setTick(x=>x+1)}>重新核对</Button>
+   </div></form></div></section>
  </div>;
 }
