@@ -20,7 +20,7 @@ async function setup(branch='ordinary',options={}){
   if(path.includes('/job-receipts/')){const k=path.split('/job-receipts/')[1];if(options.hideReceipt||!receipts.has(k))throw Object.assign(Error('missing'),{status:404});return structuredClone(receipts.get(k));}
   if(path.endsWith('/jobs/job')&&options.readStatus)throw Object.assign(Error('current read unavailable'),{status:options.readStatus});
   if(path.endsWith('/jobs/job'))return{studyId:'study',job:{...structuredClone(job??makeJob()),...(options.readJobStatus?{status:options.readJobStatus}:{})}};
-  if(path.startsWith(stopReceiptPrefix)){if(options.hideCancelReceipt||!cancelAck)throw Object.assign(Error('cancel missing'),{status:404});return cancelAck;}
+  if(path.startsWith(stopReceiptPrefix)){if(options.hideCancelReceipt||!cancelAck)throw Object.assign(Error('cancel missing'),{status:404});return options.foreignReceipt?{...cancelAck,jobId:'other'}:cancelAck;}
   if(path===stopPath&&method==='POST'){const body=init.body;cancelAck={studyId:'study',jobId:'job',status:'cancelling',receipt:{requestKey:body.requestKey,action:'analysis.job.cancel',targetId:'job',requestHash:await fullStudyInputHash({action:'analysis.job.cancel',studyId:'study',jobId:'job',body}),authVersion:f.current().authVersion}};if(options.cancelLoss){options.cancelLoss=false;throw Object.assign(Error('cancel response lost'),{unknown:true});}return cancelAck;}
   return f.request(path,init);
  };
@@ -82,3 +82,59 @@ test('a missing release receipt after a Job receipt404 is not authority to skip 
 for(const oldTransport of ['V1','V2'])test(oldTransport+' old-version unknown stays opaque while the current-reader Job deep link can GET and stop',async()=>{let f,oldKey,oldBytes;if(oldTransport==='V1'){const legacy=await fixture('ordinary',{loss:'/runs'});await legacy.prepare();await legacy.core.confirm();oldKey=[...legacy.store.keys()].find(k=>k.startsWith('rh-analysis-start:v1:'));oldBytes=legacy.store.get(oldKey);f=await setup('ordinary',{store:legacy.store,selectedJobId:'job'});}else{const o={jobLoss:true,hideReceipt:true};f=await setup('ordinary',o);await f.core.restore();await f.core.prepareReleased('snap');await f.core.confirm();oldKey=[...f.store.keys()].find(k=>k.startsWith('rh-analysis-job:v2:'));oldBytes=f.store.get(oldKey);o.selectedJobId='job';}f.setActor('actor',1);f.setURL('https://qa.invalid'+analysisUrl('study',{jobId:'job'}));const current=f.create(),n=f.calls.length;await current.restore();assert.equal(current.state().transport,'jobs');assert.equal(current.state().job.id,'job');assert.equal(current.state().dirty,false);assert(f.calls.slice(n).some(c=>c.path.endsWith('/jobs/job')&&c.method==='GET'));assert(!f.calls.slice(n).some(c=>c.path.includes('receipts/')));assert.equal(f.store.get(oldKey),oldBytes);await assert.rejects(()=>current.prepareReleased('snap'));await current.requestCancellation();const stop=f.calls.slice(n).find(c=>c.method==='POST');assert(stop.path===stopPath);assert.equal(f.store.get(oldKey),oldBytes);assert.equal(current.state().checkpoint,null);});
 
 test('client cancellation and unknown recovery match the actual canonical Controller paths and status',async()=>{assert.equal(actualJobRoutes.cancellation.method,1);assert.equal(actualJobRoutes.cancellation.status,200);const o={cancelLoss:true},f=await setup('ordinary',o);await f.core.restore();await f.core.openJob('job');await f.core.requestCancellation();assert(f.core.state().cancelCheckpoint);const original=f.core.state().cancelCheckpoint;assert.equal(f.calls.find(c=>c.method==='POST').path,stopPath);await f.core.recoverCancellation();assert(f.calls.some(c=>c.method==='GET'&&c.path===actualJobPath('cancellationReceipt',{id:'study',jobId:'job',requestKey:original.requestKey})));assert.equal(f.calls.filter(c=>c.method==='POST').length,1);});
+
+const cancellationCalls=f=>f.calls.filter(c=>c.method==='POST'&&c.path===stopPath);
+const refusedStop=()=>Object.assign(Error('已结束'),{status:409,code:'ANALYSIS_JOB_NOT_CANCELLABLE'});
+test('P12: a completed job wins the stop race, original 404 is checked with the exact job and a reload never revives the stop',async()=>{
+ const o={selectedJobId:'job',beforeJob:async path=>{if(path===stopPath){o.readJobStatus='completed';throw refusedStop();}}};
+ const f=await setup('ordinary',o);await f.core.restore();await f.core.requestCancellation();
+ const state=f.core.state();assert.equal(state.job.status,'completed');assert.equal(state.cancelCheckpoint,null);assert.equal(state.error,'');assert.equal(state.dirty,false);
+ assert.ok(f.calls.some(c=>c.method==='GET'&&c.path.startsWith(stopReceiptPrefix)));
+ const n=f.calls.length;await f.core.requestCancellation();const again=f.create();await again.restore();
+ assert.equal(again.state().cancelCheckpoint,null);assert.ok(f.calls.slice(n).every(c=>c.method==='GET'));assert.equal(cancellationCalls(f).length,1);
+});
+test('P12: cancellation receipt missing and a stale marker are resolved by polling or reopening the same terminal job',async()=>{
+ for(const status of ['completed','failed','blocked','cancelled','cancelling']){
+  const o={selectedJobId:'job',cancelLoss:true,hideCancelReceipt:true},f=await setup('ordinary',o);
+  await f.core.restore();await f.core.requestCancellation();assert.ok(f.core.state().cancelCheckpoint);
+  o.readJobStatus=status;
+  const session=status==='completed'?f.core:f.create();if(session===f.core)await session.poll();else await session.restore();
+  assert.equal(session.state().job.status,status);assert.equal(session.state().cancelCheckpoint,null);assert.equal(session.state().dirty,false);
+  await session.requestCancellation();assert.equal(cancellationCalls(f).length,1);
+ }
+});
+test('P12: the task may finish between receipt check and explicit retry, so continuing must first reread the job',async()=>{
+ const o={selectedJobId:'job',cancelLoss:true,hideCancelReceipt:true},f=await setup('full',o);
+ await f.core.restore();await f.core.requestCancellation();await f.core.recoverCancellation();
+ assert.equal(f.core.state().cancelRetryable,true);o.readJobStatus='completed';await f.core.continueCancellation();
+ assert.equal(f.core.state().job.status,'completed');assert.equal(f.core.state().cancelCheckpoint,null);assert.equal(cancellationCalls(f).length,1);
+});
+test('P12: no cancellation retry on inaccessible or unverified job, preserve the original receipt recovery',async()=>{
+ for(const status of [403,404,503]){
+  const o={selectedJobId:'job',cancelLoss:true,hideCancelReceipt:true},f=await setup('ordinary',o);
+  await f.core.restore();await f.core.requestCancellation();const original=f.core.state().cancelCheckpoint;
+  o.readStatus=status;await f.core.continueCancellation();
+  assert.deepEqual(f.core.state().cancelCheckpoint,original);assert.equal(f.core.state().cancelRetryable,false);
+  delete o.readStatus;o.hideCancelReceipt=false;o.readJobStatus='cancelled';await f.core.recoverCancellation();
+  assert.equal(f.core.state().job.status,'cancelled');assert.equal(f.core.state().cancelCheckpoint,null);assert.equal(cancellationCalls(f).length,1);
+ }
+});
+test('P12: a different conflict code is not proof that a task ended',async()=>{
+ const o={selectedJobId:'job',beforeJob:async path=>{if(path===stopPath)throw Object.assign(Error('conflict'),{status:409,code:'RESEARCH_REQUEST_KEY_CONFLICT'});}};
+ const f=await setup('ordinary',o);await f.core.restore();await f.core.requestCancellation();
+ assert.equal(f.core.state().job.status,'queued');assert.ok(f.core.state().cancelCheckpoint);assert.equal(f.core.state().cancelRetryable,false);
+ assert.equal(f.calls.at(-1).path,stopPath);
+});
+test('P12: foreign cancellation proof never clears the current marker or retries the write',async()=>{
+ const o={selectedJobId:'job',cancelLoss:true,foreignReceipt:true},f=await setup('ordinary',o);
+ await f.core.restore();await f.core.requestCancellation();const marker=f.core.state().cancelCheckpoint;
+ await f.core.continueCancellation();assert.deepEqual(f.core.state().cancelCheckpoint,marker);assert.equal(f.core.state().cancelRetryable,false);
+ o.foreignReceipt=false;o.readJobStatus='cancelled';await f.core.recoverCancellation();
+ assert.equal(f.core.state().cancelCheckpoint,null);assert.equal(cancellationCalls(f).length,1);
+});
+test('P12: a stop race with a failed status read stays recoverable by GET only',async()=>{
+ const o={selectedJobId:'job',beforeJob:async path=>{if(path===stopPath){o.readStatus=503;throw refusedStop();}}};
+ const f=await setup('ordinary',o);await f.core.restore();await f.core.requestCancellation();assert.ok(f.core.state().cancelCheckpoint);assert.equal(f.core.state().cancelRetryable,false);
+ delete o.readStatus;o.readJobStatus='completed';await f.core.poll();assert.equal(f.core.state().job.status,'completed');assert.equal(f.core.state().cancelCheckpoint,null);
+ assert.equal(cancellationCalls(f).length,1);
+});

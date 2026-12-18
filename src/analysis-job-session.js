@@ -13,6 +13,7 @@ export const analysisJobCancelKey=p=>'rh-analysis-job-cancel:v2:'+p.actor+':'+p.
 const markerFields=['version','branch','mode','tenantId','actor','authVersion','studyId','url','planId','contentHash','reviewId','reviewSequence','previewHash','releaseKey','releaseHash','createKey','createHash','snapshotId','manifestHash','jobId','pending'];
 export function validAnalysisJobMarker(p){return exact(p,markerFields)&&p.version===2&&['ordinary','full'].includes(p.branch)&&['release','fixed'].includes(p.mode)&&['tenantId','actor','studyId','planId','reviewId','createKey'].every(k=>id(p[k]))&&count(p.authVersion)&&Number.isSafeInteger(p.reviewSequence)&&p.reviewSequence>0&&['contentHash'].every(k=>hash(p[k]))&&typeof p.url==='string'&&/^https?:\/\//.test(p.url)&&[null,'release','create'].includes(p.pending)&&nullableId(p.snapshotId)&&nullableId(p.jobId)&&(p.snapshotId===null?p.createHash===null:hash(p.createHash))&&(p.manifestHash===null||hash(p.manifestHash))&&(p.mode==='fixed'?p.releaseKey===null&&p.releaseHash===null&&p.previewHash===null&&id(p.snapshotId)&&hash(p.manifestHash):id(p.releaseKey)&&hash(p.releaseHash)&&hash(p.previewHash));}
 export function validAnalysisJob(job,studyId,jobId){const p=job?.progress,r=job?.result;return !!job&&id(job.id)&&(!jobId||job.id===jobId)&&job.studyId===studyId&&['ordinary','full'].includes(job.branch)&&['queued','running','recovering','cancelling','cancelled','blocked','failed','completed'].includes(job.status)&&['snapshotId','planId'].every(k=>id(job[k]))&&hash(job.manifestHash)&&typeof job.createdAt==='string'&&Number.isFinite(Date.parse(job.createdAt))&&exact(r,['runId','runGroupId'])&&nullableId(r.runId)&&nullableId(r.runGroupId)&&(job.branch==='ordinary'?r.runGroupId===null:r.runId===null)&&exact(p,['total','published','unfinished','failed','cancelled','needsInput'])&&Object.values(p).every(count)&&p.total>0&&p.total===p.published+p.unfinished+p.failed+p.cancelled&&p.needsInput<=p.published&&exact(job.capabilities,['canRequestCancellation'])&&typeof job.capabilities.canRequestCancellation==='boolean'&&typeof job.serviceAvailable==='boolean'&&(job.issue===null||exact(job.issue,['code','message'])&&id(job.issue.code)&&typeof job.issue.message==='string'&&job.issue.message.length<=1000);}
+export const canRequestJobCancellation=job=>['queued','running','recovering'].includes(job?.status)&&job.capabilities?.canRequestCancellation===true;
 const cancelFields=['version','actor','authVersion','studyId','jobId','url','requestKey','requestHash'];
 export function validAnalysisJobCancel(p){return exact(p,cancelFields)&&p.version===2&&['actor','studyId','jobId','requestKey'].every(k=>id(p[k]))&&count(p.authVersion)&&hash(p.requestHash)&&typeof p.url==='string'&&/^https?:\/\//.test(p.url);}
 export function readAnalysisJobBlocker(storage,{actor,studyId}){if(!id(actor)||!id(studyId))return null;const fallback={message:'原分析操作尚待核对，请先返回原页面。',url:analysisUrl(studyId)};try{if(!count(storage.length)||typeof storage.key!=='function')return fallback;for(let i=0;i<storage.length;i++){const k=storage.key(i);if(k?.startsWith('rh-analysis-job:v2:'+actor+':')&&k.endsWith(':'+studyId)){const p=JSON.parse(storage.getItem(k));if(p)return validAnalysisJobMarker(p)&&p.actor===actor&&p.studyId===studyId?{...fallback,url:p.url}:fallback;}}return null;}catch{return fallback;}}
@@ -26,8 +27,8 @@ export function createAnalysisJobStart({branch,studyId,request,storage,current,k
  const owner={...current()};
  const receiptMissing=new WeakMap();
  async function readReceipt(path,kind){try{return await request(path);}catch(e){if(e&&typeof e==='object'&&e.status===404)receiptMissing.set(e,kind);throw e;}}
- const base='/research-studies/'+studyId+'/analysis';let checkpoint=null,prepared=null,reason=null,job=null,cancelCheckpoint=null,busy=false,reading=false,restored=false,disposed=false,error='',phase='',requiresProof=false,retryable=false,releaseConfirmed=false,accepted=false,preparing=false;
- const state=()=>({transport:'jobs',checkpoint:checkpoint?structuredClone(checkpoint):null,cancelCheckpoint:cancelCheckpoint?structuredClone(cancelCheckpoint):null,job:job?structuredClone(job):null,confirming:!!prepared,busy:busy||preparing,reading,restored,error,phase,requiresProof,retryable,releaseConfirmed,accepted,dirty:busy||!!checkpoint&&!accepted||!!cancelCheckpoint,result:null});
+ const base='/research-studies/'+studyId+'/analysis';let checkpoint=null,prepared=null,reason=null,job=null,cancelCheckpoint=null,cancelRetryable=false,busy=false,reading=false,restored=false,disposed=false,error='',phase='',requiresProof=false,retryable=false,releaseConfirmed=false,accepted=false,preparing=false;
+ const state=()=>({transport:'jobs',checkpoint:checkpoint?structuredClone(checkpoint):null,cancelCheckpoint:cancelCheckpoint?structuredClone(cancelCheckpoint):null,cancelRetryable,job:job?structuredClone(job):null,confirming:!!prepared,busy:busy||preparing,reading,restored,error,phase,requiresProof,retryable,releaseConfirmed,accepted,dirty:busy||!!checkpoint&&!accepted||!!cancelCheckpoint,result:null});
  const emit=()=>{if(!disposed)onChange(state());};
  function live(p,{write=false}={}){const c=current();if(disposed||c.live===false||c.url!==owner.url||c.actor!==owner.actor||c.authVersion!==owner.authVersion||c.actor!==p.actor||c.authVersion!==p.authVersion||write&&c.url!==p.url)throw changed();const a=new URL(c.url),b=new URL(p.url);if(a.origin!==b.origin||a.searchParams.get('studyId')!==studyId||b.searchParams.get('studyId')!==studyId)throw changed();if(write&&p.planId&&c.plan&&!binding(c.plan,p)||write&&p.snapshotId&&c.snapshotId&&c.snapshotId!==p.snapshotId)throw changed();return c;}
  async function auth(p){const me=await request('/auth/me');if(!id(me.accountId)||!id(me.tenantId)||!count(me.authVersion))throw changed();const c=current();if(disposed||c.live===false||c.url!==owner.url||c.actor!==owner.actor||c.authVersion!==owner.authVersion||c.actor!==me.accountId||c.authVersion!==me.authVersion||p&&(me.accountId!==p.actor||me.authVersion!==p.authVersion||p.tenantId&&me.tenantId!==p.tenantId))throw changed();return me;}
@@ -48,8 +49,44 @@ export function createAnalysisJobStart({branch,studyId,request,storage,current,k
  async function recoverOriginal(){const c=checkpoint;await auth(c);live(c);retryable=false;if(c.snapshotId){await createHash(c);try{return await admission(c);}catch(e){if(receiptMissing.get(e)!=='create')throw e;}}if(c.mode==='release')await releaseProof(c);else await readSnapshot(c,await readPlan(c));if(!checkpoint.pending)save({...checkpoint,pending:'create'});return admission(checkpoint);}
 
  function ownCancel(){const me=current();return{actor:me.actor,authVersion:me.authVersion,studyId,jobId:job?.id,url:me.url};}
- async function cancelProof(p,value){const v=value??await readReceipt(base+'/jobs/'+p.jobId+'/cancellation-receipts/'+p.requestKey,'cancel');live(p);if(v?.studyId!==studyId||v.jobId!==p.jobId||v.status!=='cancelling'||v.receipt?.requestKey!==p.requestKey||v.receipt.action!=='analysis.job.cancel'||v.receipt.targetId!==p.jobId||v.receipt.authVersion!==p.authVersion||v.receipt.requestHash!==p.requestHash)throw Error('停止请求结果尚未确认，请保留原记录。');storage.removeItem(analysisJobCancelKey(p));cancelCheckpoint=null;phase='已请求停止，正在等待结算；已生成结果保留';await readJob(p.jobId);return v;}
- async function loadCancellation(){if(!job)return;const scope=ownCancel(),raw=storage.getItem(analysisJobCancelKey(scope));if(!raw)return;const p=JSON.parse(raw);if(!validAnalysisJobCancel(p)||p.actor!==scope.actor||p.authVersion!==scope.authVersion||p.studyId!==studyId||p.jobId!==job.id)throw Error('原停止请求暂不可核对，请保留记录。');cancelCheckpoint=p;return cancelProof(p);}
+ async function cancelProof(p,value){const v=value??await readReceipt(base+'/jobs/'+p.jobId+'/cancellation-receipts/'+p.requestKey,'cancel');live(p);if(v?.studyId!==studyId||v.jobId!==p.jobId||v.status!=='cancelling'||v.receipt?.requestKey!==p.requestKey||v.receipt.action!=='analysis.job.cancel'||v.receipt.targetId!==p.jobId||v.receipt.authVersion!==p.authVersion||v.receipt.requestHash!==p.requestHash)throw Error('停止请求结果尚未确认，请保留原记录。');clearCancellation(p);phase='已请求停止，正在等待结算；已生成结果保留';await readJob(p.jobId);return v;}
+ function clearCancellation(p){
+  live(p);
+  const k=analysisJobCancelKey(p);
+  if(cancelCheckpoint!==p||storage.getItem(k)!==JSON.stringify(p))throw changed();
+  storage.removeItem(k);cancelCheckpoint=null;cancelRetryable=false;
+ }
+ async function checkCancellation(p,{retry=false}={}){
+  cancelRetryable=false;
+  await auth(p);live(p,{write:retry});
+  if(job&&job.id!==p.jobId)throw changed();
+  try{return await cancelProof(p);}
+  catch(e){if(receiptMissing.get(e)!=='cancel')throw e;}
+  // A missing receipt alone never proves that another write is safe.
+  live(p);
+  const currentJob=await readJob(p.jobId);
+  live(p,{write:retry});
+  if(['completed','blocked','failed','cancelled','cancelling'].includes(currentJob.status)){
+   clearCancellation(p);return currentJob;
+  }
+  if(!canRequestJobCancellation(currentJob))throw Error('当前无法停止分析，请核对任务状态和操作权限。');
+  if(retry)return sendCancellation(p);
+  cancelRetryable=p.url===current().url;
+  throw Error(cancelRetryable?'尚未查到停止回执，当前分析仍可停止。':'尚未查到停止回执，请返回原页面核对。');
+ }
+ async function sendCancellation(p){
+  live(p,{write:true});
+  if(!canRequestJobCancellation(job)||job.id!==p.jobId||storage.getItem(analysisJobCancelKey(p))!==JSON.stringify(p))throw changed();
+  cancelRetryable=false;
+  let value;
+  try{value=await request(base+'/jobs/'+p.jobId+'/cancellations',{method:'POST',body:{requestKey:p.requestKey}});}
+  catch(e){
+   if(e.status!==409||e.code!=='ANALYSIS_JOB_NOT_CANCELLABLE'||e.unknown)throw e;
+   live(p);return checkCancellation(p);
+  }
+  live(p,{write:true});return cancelProof(p,value);
+ }
+ async function loadCancellation(){if(!job)return;const scope=ownCancel(),raw=storage.getItem(analysisJobCancelKey(scope));if(!raw)return;const p=JSON.parse(raw);if(!validAnalysisJobCancel(p)||p.actor!==scope.actor||p.authVersion!==scope.authVersion||p.studyId!==studyId||p.jobId!==job.id)throw Error('原停止请求暂不可核对，请保留记录。');cancelCheckpoint=p;return checkCancellation(p);}
  async function prepareOperation(fn){if(current().jobId)throw Error('请返回分析计划选择固定数据后开始新分析。');if(busy||reading||preparing||checkpoint&&!accepted||prepared||!restored)throw Error('请先核对原操作。');preparing=true;phase='正在核对本次分析数据';emit();try{return await fn();}finally{preparing=false;emit();}}
  const api={state,
   async restore(){return run(async()=>{const me=await auth(),scope={actor:me.accountId,authVersion:me.authVersion,studyId};const selected=current().jobId;if(id(selected)){restored=true;await readJob(selected);await loadCancellation();return job;}if(!count(storage.length)||typeof storage.key!=='function')throw Error('无法完整读取原操作记录，请检查浏览器存储。');const legacy=legacyBlocker(scope);if(legacy)throw Error(legacy.message);for(let i=0;i<storage.length;i++){const k=storage.key(i);if(k?.startsWith('rh-analysis-job:v2:'+scope.actor+':')&&k.endsWith(':'+studyId)){const p=JSON.parse(storage.getItem(k));if(!validAnalysisJobMarker(p)||p.actor!==scope.actor||p.studyId!==studyId||p.authVersion!==scope.authVersion||p.branch!==branch)throw Error('原授权版本的分析操作仍需核对，记录已保留，不能另建分析。');checkpoint=p;requiresProof=true;phase='原操作结果待核对';}}
@@ -61,10 +98,10 @@ export function createAnalysisJobStart({branch,studyId,request,storage,current,k
   recover(){if(cancelCheckpoint)return this.recoverCancellation();if(!checkpoint||accepted)return job?this.poll():Promise.resolve(false);return run(recoverOriginal,{read:true});},
   continue(){if(!checkpoint||accepted||!retryable)return Promise.reject(Error('请先只读核对原结果，再明确继续。'));return run(async()=>{live(checkpoint,{write:true});try{return await recoverOriginal();}catch(e){if(receiptMissing.get(e)!==checkpoint.pending)throw e;}live(checkpoint,{write:true});if(checkpoint.pending==='release'){await sendRelease();return postCreate({sourceVerified:true});}return postCreate({sourceVerified:true});});},
   openJob(jobId){if(!id(jobId))return Promise.reject(changed());return run(async()=>{await readJob(jobId);await loadCancellation();return job;},{read:true});},
-  poll(){if(!job)return Promise.resolve(false);return run(()=>readJob(job.id),{read:true});},
-  requestCancellation(){if(!job||job.capabilities.canRequestCancellation!==true||cancelCheckpoint)return Promise.resolve(false);return run(async()=>{const me=await auth(),scope=ownCancel();for(let i=0;i<storage.length;i++){const k=storage.key(i);if(k?.startsWith('rh-analysis-job-cancel:v2:'+scope.actor+':')&&k.endsWith(':'+studyId+':'+scope.jobId)&&storage.getItem(k))throw Error('原停止请求仍需核对，记录已保留。');}const p={version:2,...scope,requestKey:key()};if(me.accountId!==p.actor||me.authVersion!==p.authVersion)throw changed();p.requestHash=await fullStudyInputHash({action:'analysis.job.cancel',studyId,jobId:p.jobId,body:{requestKey:p.requestKey}});live(p,{write:true});if(!validAnalysisJobCancel(p))throw changed();persist(analysisJobCancelKey(p),p);cancelCheckpoint=p;emit();const v=await request(base+'/jobs/'+p.jobId+'/cancellations',{method:'POST',body:{requestKey:p.requestKey}});live(p,{write:true});return cancelProof(p,v);});},
-  recoverCancellation(){if(!cancelCheckpoint)return Promise.resolve(false);return run(async()=>{await auth(cancelCheckpoint);return cancelProof(cancelCheckpoint);},{read:true});},
-  continueCancellation(){if(!cancelCheckpoint)return Promise.reject(Error('请先核对原停止请求。'));return run(async()=>{const p=cancelCheckpoint;await auth(p);live(p,{write:true});try{return await cancelProof(p);}catch(e){if(receiptMissing.get(e)!=='cancel')throw e;}live(p,{write:true});const v=await request(base+'/jobs/'+p.jobId+'/cancellations',{method:'POST',body:{requestKey:p.requestKey}});return cancelProof(p,v);});},
+  poll(){if(!job)return Promise.resolve(false);return run(()=>cancelCheckpoint?checkCancellation(cancelCheckpoint):readJob(job.id),{read:true});},
+  requestCancellation(){if(!canRequestJobCancellation(job)||cancelCheckpoint)return Promise.resolve(false);return run(async()=>{const me=await auth(),scope=ownCancel();for(let i=0;i<storage.length;i++){const k=storage.key(i);if(k?.startsWith('rh-analysis-job-cancel:v2:'+scope.actor+':')&&k.endsWith(':'+studyId+':'+scope.jobId)&&storage.getItem(k))throw Error('原停止请求仍需核对，记录已保留。');}const p={version:2,...scope,requestKey:key()};if(me.accountId!==p.actor||me.authVersion!==p.authVersion)throw changed();p.requestHash=await fullStudyInputHash({action:'analysis.job.cancel',studyId,jobId:p.jobId,body:{requestKey:p.requestKey}});live(p,{write:true});if(!validAnalysisJobCancel(p))throw changed();persist(analysisJobCancelKey(p),p);cancelCheckpoint=p;emit();return sendCancellation(p);});},
+  recoverCancellation(){if(!cancelCheckpoint)return Promise.resolve(false);return run(()=>checkCancellation(cancelCheckpoint),{read:true});},
+  continueCancellation(){if(!cancelCheckpoint)return Promise.reject(Error('请先核对原停止请求。'));return run(()=>checkCancellation(cancelCheckpoint,{retry:true}));},
   cancel(){if(busy||checkpoint&&!accepted)return false;prepared=null;reason=null;emit();return true;},expireReason(){if(reason&&now()-reason.at>=900000)reason=null;},clearReason(){reason=null;},returnURL(){return checkpoint&&checkpoint.url!==current().url?checkpoint.url:null;},dispose(){disposed=true;reason=null;prepared=null;}
  };return api;
 }
