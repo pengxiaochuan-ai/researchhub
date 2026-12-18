@@ -1,7 +1,6 @@
 import {coreDependencyRequire} from '../research-runtime/dependencies.mjs';
 import {BlockList,isIP} from 'node:net';import {lookup as dnsLookup} from 'node:dns/promises';
 import {request as httpsRequest} from 'node:https';import {createHash} from 'node:crypto';import {createRequire} from 'node:module';
-const require=coreDependencyRequire(),Turndown=require('turndown'),domino=createRequire(require.resolve('turndown'))('@mixmark-io/domino');
 const blocked=new BlockList(),v6Global=new BlockList();v6Global.addSubnet('2000::',3,'ipv6');
 for(const [ip,prefix]of [['0.0.0.0',8],['10.0.0.0',8],['100.64.0.0',10],['127.0.0.0',8],['169.254.0.0',16],['172.16.0.0',12],['192.0.0.0',24],['192.0.2.0',24],['192.88.99.0',24],['192.168.0.0',16],['198.18.0.0',15],['198.51.100.0',24],['203.0.113.0',24],['224.0.0.0',4],['240.0.0.0',4]])blocked.addSubnet(ip,prefix,'ipv4');
 for(const [ip,prefix]of [['2001::',23],['2001:db8::',32],['2002::',16],['3fff::',20]])blocked.addSubnet(ip,prefix,'ipv6');
@@ -29,6 +28,7 @@ function pinnedRequest(url,{address,family,signal,maxBytes}){
 function pageText(body,contentType){
  const encoding=contentType.match(/charset\s*=\s*["']?([\w-]+)/i)?.[1]??'utf-8';let decoded;try{decoded=new TextDecoder(encoding,{fatal:true}).decode(body);}catch{fail('WEB_ENCODING_UNSUPPORTED');}
  if(!/html/i.test(contentType))return{title:null,text:decoded.trim()};
+ const require=coreDependencyRequire(),Turndown=require('turndown'),domino=createRequire(require.resolve('turndown'))('@mixmark-io/domino');
  const document=domino.createDocument(decoded),title=document.title?.trim()||null;
  for(const node of document.querySelectorAll('script,style,noscript,iframe,object,embed,form,input,textarea,button,nav,header,footer,[hidden],[aria-hidden="true"]'))node.remove();
  for(const node of document.querySelectorAll('[style]'))if(/display\s*:\s*none|visibility\s*:\s*hidden/i.test(node.getAttribute('style')))node.remove();

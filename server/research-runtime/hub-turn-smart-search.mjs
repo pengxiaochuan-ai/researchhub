@@ -36,11 +36,11 @@ export function createSmartSearchAdapter({config,prisma,load,researchDesign,run}
  return{
   async stageInTx(tx,user,result,input){
    const intent=normalizeNetworkIntent(input.networkIntent);
+   const enabled=effectiveNetworkIntent(intent,input.text).enabled;
    if(result.idempotent){
-    if(normalizeNetworkIntent(result.payload?.networkIntent).enabled!==(isWeb(result.payload)?intent.enabled:effectiveNetworkIntent(intent,input.text).enabled))fail('KNOWLEDGE_REQUEST_KEY_CONFLICT');
+    if(normalizeNetworkIntent(result.payload?.networkIntent).enabled!==(isWeb(result.payload)?intent.enabled:enabled))fail('KNOWLEDGE_REQUEST_KEY_CONFLICT');
     return isWeb(result.payload);
    }
-   const enabled=effectiveNetworkIntent(intent,input.text).enabled;
    const where={...owner(user),sessionId:result.sessionId};
    if(!enabled){
     // Only follow-ups to a previously delivered web answer can use a frozen snapshot.
@@ -79,22 +79,26 @@ export function createSmartSearchAdapter({config,prisma,load,researchDesign,run}
   execute:service.execute,
   provenance:service.provenance,
   async project(user,session,messages){
+   if(!messages.some(m=>m.meta?.provenance?.webEvidence))return messages;
    const ids=messages.filter(m=>m.role==='user').map(m=>m.id);
    if(ids.length){
     const jobs=await transaction(tx=>tx.knowledgeChatJob.findMany({where:{...owner(user),sessionId:session.id,userMessageId:{in:ids},payload:{path:['networkIntent','enabled'],equals:true}},select:{userMessageId:true}}),user);
     const marked=new Set(jobs.map(j=>j.userMessageId));
     messages=messages.map(m=>marked.has(m.id)?{...m,meta:{...m.meta,hubCommand:{...m.meta?.hubCommand,networkIntent:{enabled:true}}}}:m);
    }
-   if(!messages.some(m=>m.meta?.provenance?.webEvidence))return messages;
-   const routed=await (await researchDesign.ready).project(user,session,messages);
-   const checked=await service.project(user,session,routed);
+   // Never fan an entire page out into simultaneous DB transactions.
+   const routing=await researchDesign.ready,checked=[];
+   for(let i=0;i<messages.length;i+=4){
+    const routed=await routing.project(user,session,messages.slice(i,i+4));
+    checked.push(...await service.project(user,session,routed));
+   }
    // Withheld proposals, runtime paths, raw traces and page bodies stay server-side.
    return checked.map(m=>{
     const p=m.meta?.provenance;
     if(!p?.webEvidence)return m;
     const sources=p.webEvidence.sources.map(({id,url,title,coverage,retrievedAt})=>({id,url,title,coverage,retrievedAt}));
     const tools=p.webEvidence.tools.map(({tool,status,requestedUrl,at})=>({tool,status,requestedUrl,at}));
-    return{...m,meta:{sourceStatus:'snapshot',provenance:{mode,answerScope:p.answerScope,webOutput:{status:p.webOutput.status},webEvidence:{sources,tools}}}};
+    return{...m,meta:{...m.meta,sourceStatus:'snapshot',provenance:{mode,answerScope:p.answerScope,webOutput:{status:p.webOutput.status},webEvidence:{sources,tools}}}};
    });
   },
  };
@@ -106,7 +110,7 @@ export async function beforeSmartDispatch(tx,turn){
  const previous=turn.webCompletedCalls??0;
  if(!previous)return assertHubDispatchUnused(tx,turn);
  const {binding}=turn.tokenExecution;
- const rows=await tx.auditLog.findMany({where:{tenantId:turn.user.tenantId,accountId:turn.user.accountId,action:{in:['hub.token.attempt.started','hub.token.attempt.completed']},meta:{path:['jobId'],equals:turn.jobId}},select:{action:true,meta:true},take:11});
+ const rows=await tx.auditLog.findMany({where:{tenantId:turn.user.tenantId,accountId:turn.user.accountId,action:{in:['hub.token.attempt.started','hub.token.attempt.completed','hub.token.attempt.unknown']},meta:{path:['jobId'],equals:turn.jobId}},select:{action:true,meta:true},take:11});
  const ids=action=>new Set(rows.filter(r=>r.action===action).map(r=>r.meta.attemptId));
  const starts=ids('hub.token.attempt.started'),ends=ids('hub.token.attempt.completed');
  if(previous>=5||rows.length!==previous*2||starts.size!==previous||ends.size!==previous||[...starts].some(id=>!id||!ends.has(id))||

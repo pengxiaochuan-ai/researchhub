@@ -82,3 +82,18 @@ test('a new fixed-source run cannot accept the old free-form answer without para
  await assert.rejects(runSmartSearch({root:fileURLToPath(new URL('../../',import.meta.url)),tenantId:'synthetic-grounding-no-fallback',query:'解释固定来源',sources:[{id:'W1',url:'https://example.org/',title:'Public source',text:'A real public research excerpt.',coverage:'webpage-excerpt'}],networkEnabled:false,authorize:async()=>true,authorizeNetwork:async()=>{throw Error('must not network');},tokenBudget:30000,startRuntime:fakeHarness(),recordUsage:r=>recorded.push(r.usage.totalTokens),providerCall:async()=>({content:JSON.stringify({answer:'随意概括。[W1]',sourceIds:['W1'],limitations:'固定选段'}),toolCalls:[],usedMock:false,usage:{promptTokens:10,completionTokens:5,totalTokens:15}})}),/SMART_OUTPUT_INVALID/);
  assert.deepEqual(recorded,[15]);
 });
+
+test('read-only releases use a temporary workspace and remove the bridge even on startup failure',async()=>{
+ let workspace;
+ await assert.rejects(runSmartSearch({
+  root:'/readonly',tenantId:'synthetic-cleanup',query:'public topic',networkEnabled:true,
+  authorize:async()=>true,authorizeNetwork:async()=>true,
+  startRuntime:async({paths})=>{
+   workspace=paths.workspace;
+   assert.match(workspace,/researchhub-smart-search-/);
+   assert.match(await readFile(workspace+'/public-bridge.json','utf8'),/127\.0\.0\.1/);
+   throw Error('synthetic startup failure');
+  },
+ }),/synthetic startup failure/);
+ await assert.rejects(readFile(workspace+'/public-bridge.json'),{code:'ENOENT'});
+});
