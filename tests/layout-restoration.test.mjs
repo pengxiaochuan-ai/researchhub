@@ -57,9 +57,13 @@ test('real registry list retains its original list region, filter bar and column
 test('personal overview uses the four confirmed metric roles and judgement/brief layout with real profile', async () => {
   const {default:Overview}=await server.ssrLoadModule('/pages/shared/PersonalOverview.jsx');
   const html=renderToStaticMarkup(React.createElement(Overview,{data:{profile:{displayName:'合成审核员',tenantName:'合成租户'},summary:{projectCount:0,ownDraftCount:0,myOpenTaskCount:0},studyGroups:[],drafts:[],tasks:[],activity:[]}}));
-  for(const region of ['hubMain','hubResearchLink','attention','attGrid','aiAnalysis','briefs'])assert.ok(html.includes(region),region);
+  for(const region of ['hubMain','hubResearchLink','attention','attBody','pending-decisions','briefs'])assert.ok(html.includes(region),region);
   for(const label of ['我的课题','需要判断','待我处理','岐研 AI'])assert.ok(html.includes(label));
   assert.match(html,/class="statCountLink" href="\/pages\/q02\/\?researchProjects=1"/);
+  assert.match(html,/class="statCountLink" href="#p01-decisions"/);
+  assert.match(html,/<section class="attention" id="p01-decisions">/);
+  assert.match(html,/待审核研究方案/);
+  assert.match(html,/<a href="\/pages\/ai01\/">进入 AI/);
   assert.match(html,/class="statCountLink" href="#p01-my-tasks"/);
   assert.match(html,/<details class="personal-task-details" id="p01-my-tasks">/);
   assert.match(html,/合成审核员/);assert.doesNotMatch(html,/王教授|67%|42.*120|12 条新证据/);
@@ -83,11 +87,23 @@ test('P01 current projects expose one list footer and exact same-directory desti
  }],capabilities:{canCreateProject:true}};
  validateResearchDirectory(projectDirectory);
  const html=renderToStaticMarkup(React.createElement(Overview,{data,projectDirectory}));
- assert.doesNotMatch(html,/>新建课题<|>全部课题</);
+ assert.doesNotMatch(html,/>全部课题</);
+ assert.equal((html.match(/>新建课题</g)||[]).length,1);
+ assert.ok(html.indexOf('>新建课题<')<html.indexOf('查看更多课题 →'));
+ const restricted=props=>renderToStaticMarkup(React.createElement(Overview,{data,...props}));
+ for(const props of [
+   {projectDirectory,unverified:true},
+   {projectDirectory:{...projectDirectory,capabilities:{canCreateProject:false}}},
+   {projectDirectory:{kind:'error'}},
+   {},
+ ])assert.doesNotMatch(restricted(props),/>新建课题<|personal-project-create/);
  assert.match(html,/href="\/pages\/q02\/\?researchProjects=1"[^>]*>查看更多课题 →/);
  assert.match(html,/studyGroupId=group-old&amp;researchProjectId=project-old/);
  assert.doesNotMatch(html,/不可借用的旧课题|legacy-project|9 项/);
- assert.equal((html.match(/1 项/g)||[]).length,3);
+ assert.match(html,/课题与草稿 1 项 · 本人草稿 0 份/);
+ assert.match(html,/aria-label="查看我的课题，1 项">1 项<\/a>/);
+ assert.match(html,/class="personal-project-title-actions"><span>1 项<\/span>/);
+ assert.equal((html.match(/查看更多课题 →/g)||[]).length,1);
  assert.ok(html.indexOf('查看更多课题 →')<html.indexOf('personal-draft-details'));
  const {PersonalOverviewSkeleton}=await server.ssrLoadModule('/pages/shared/PersonalOverview.jsx');
  const pending=render(PersonalOverviewSkeleton);assert.doesNotMatch(pending,/researchCreation=1|researchProjects=1/);
