@@ -17,16 +17,23 @@ const config=readResearchRuntimeConfig(process.env),tenant='rh-kb-local-b0e2af9d
 try{
  if(config.identity.database!=='researchhub'||config.identity.tenantId!==tenant)throw Error('INSPECT_TARGET_REJECTED');
  const{load,require}=runtimeDependencies(config.core);prisma=new(load('prisma/prisma.service','PrismaService'))();await prisma.app.$connect();await prisma.elevated.$connect();const env=bindRuntimeTransactions({prisma,expected:config.identity});
- const a=await withDeploymentTransaction(env,'direct',tx=>tx.account.findUnique({where:{id:tenant.replace(/-tenant$/,'-admin')},select:{id:true,role:true,isTenantAdmin:true,authVersion:true}}),{readOnly:true});
- const user={tenantId:tenant,accountId:a.id,role:a.role,isTenantAdmin:a.isTenantAdmin,authVersion:a.authVersion,studyGroupId:tenant.replace(/-tenant$/,'-group'),researchProjectId:tenant.replace(/-tenant$/,'-project')};
- const storage=createRuntimeStorage({load,require,settings:storageSettings(process.env)});await storage.onModuleInit();const readPmcAsset=createPmcObjectReader(storage,tenant),result={status:'hub-production-inspected',databaseWrites:0,modelCalls:0,workersStarted:0};
- for(const kind of['source','runtime'])try{
-  let pack;
-  if(kind==='source')pack=(await withDeploymentTransaction(env,'app',async tx=>{await tx.$executeRawUnsafe("SELECT set_config('app.tenant_id',$1,true),set_config('app.account_id',$2,true),set_config('app.auth_version',$3,true),set_config('app.study_group_id',$4,true),set_config('app.research_project_id',$5,true)",tenant,user.accountId,String(user.authVersion),user.studyGroupId,user.researchProjectId);return loadArticleEvidence({db:tx,tenantId:tenant,hubKey:'lingshu-xinyu',principal:user,recordId:'pmc-PMC13691533',readPmcAsset})},{readOnly:true})).pack;
-  else pack=(await createRuntimeArticle({config,prisma,load,services:{storage,pool:{},provider:{},billing:{},tools:{},grounding:{}},status:async()=>({enabled:true,quota:{canStart:true}}),readPmcAsset}).context(user,'pmc-PMC13691533')).evidence;
-  result[kind]={status:'current',binding:pack.binding,fragments:pack.fragments.length};
- }catch(e){result[kind]={status:'failed',code:/^[A-Za-z][A-Za-z0-9_:.-]{0,100}$/.test(e.code||e.message||'')?(e.code||e.message):e.name||'ARTICLE_READ_FAILED'};}
- console.log(JSON.stringify(result));
+
+const result={status:'hub-production-inspected',configured:Object.fromEntries(['SMTP_HOST','SMTP_USER','SMTP_PASS','HUB_MAIL_MODE','HUB_SYNTHETIC_STUDY_IDS','RESEARCH_METHODS_WORKER_TOKEN','RESEARCH_METHODS_WORKER_URL','RH_EEGLAB_PYTHON'].map(k=>[k,Boolean(process.env[k])]))};
+ const study='rh-study-05037b13-f967-41a0-90a5-f8cbe8bda23f';
+ await withDeploymentTransaction(env,'direct',async tx=>{
+ result.tables=(await tx.$queryRawUnsafe("select table_schema as s,table_name as t from information_schema.tables where table_schema in ('rh_ai','rh_analysis') or table_schema='public' and table_name ~ '(outreach|method_run|analysis_job)' order by 1,2")).map(r=>r.s+'.'+r.t);
+ result.guards=(await tx.$queryRawUnsafe("SELECT conname FROM pg_constraint c JOIN pg_namespace ns ON ns.oid=c.connamespace where ns.nspname='rh_ai' AND conname ~ '(media|ingest|research_data)' AND contype='c'")).map(x=>x.conname);
+ const bound=await tx.$queryRawUnsafe("select execution_project_id as id from rh_research.study_binding where tenant_id=$1 and id=$2",tenant,study);
+ if(bound.length!==1){result.missing=true;return}
+ const scope={tenantId:tenant,researchProjectId:bound[0].id};
+ const policies=await tx.studyExecutionPolicyVersion.findMany({where:scope,select:{sections:true,status:true}});
+ result.policies=policies.map(p=>[p.status,p.sections?.dataUse?.status,p.sections?.dataUse?.rules?.scope]);
+ result.codes=await tx.visitPlan.findMany({where:scope,select:{code:true}});
+ const verify=load('study-operations/formal-response-history','verifyFormalRevisionEnvelope');
+ const rev=await tx.$queryRawUnsafe('SELECT * FROM public.form_response_revision WHERE "tenantId"=$1 AND "researchProjectId"=$2',tenant,bound[0].id);
+ result.revisions=rev.map(r=>{try{verify(r);return [r.revisionNo,true]}catch{return [r.revisionNo,false]}});
+ result.actions=await tx.$queryRawUnsafe('select action,count(*)::int n from rh_research.operation where tenant_id=$1 and target_id=$2 group by 1',tenant,study);
+ },{readOnly:true});console.log(JSON.stringify(result));
 }catch(e){console.log(JSON.stringify({status:'stopped',code:'INSPECT_ARTICLE_FAILED'}));process.exitCode=1;}finally{await prisma?.app?.$disconnect();await prisma?.elevated?.$disconnect();}
 
 '''
@@ -39,17 +46,6 @@ def run(args, stdin=None):
         # Never echo stderr: database libraries may include connection details.
         raise ValueError('INSPECT_COMMAND_FAILED')
     return result.stdout.strip()
-
-
-def legacy_key_presence():
-    # Read only this already-authorized model field; do not source shell config.
-    try:
-        with open('/srv/aisci/ops/.env.prod', encoding='utf-8') as file:
-            matches = [line.partition('=')[2].strip().strip('"\'') for line in file
-                       if re.match(r'^(?:export\s+)?DEEPSEEK_API_KEY\s*=', line)]
-        return len(matches) == 1 and bool(matches[0])
-    except (IOError, OSError):
-        return False
 
 
 def main():
@@ -66,7 +62,7 @@ def main():
     after_ids = run(['docker', 'ps', '--format', '{{.ID}} {{.Image}}'])
     if [' '.join(line.split()[:2]) for line in before.splitlines()] != after_ids.splitlines():
         raise ValueError('INSPECT_CONTAINER_IDENTITY_CHANGED')
-    value['legacyDeepSeekKeyPresent'] = legacy_key_presence()
+
     value['containerIdentitiesUnchanged'] = True
     print(json.dumps(value, sort_keys=True))
 
