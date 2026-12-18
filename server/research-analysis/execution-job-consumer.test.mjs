@@ -304,3 +304,14 @@ test('startup outage still fails admission and stopping in-flight background dis
  const pending=api.stop();hold.resolve();await pending;
  assertAvailability(h,api,'stopped');assert.equal(h.timers.size,0);
 });
+test('a closed read-only discovery transaction must pass a new probe before admission',async()=>{
+ const {h,api,events,discover}=await pollingFixture();
+ h.repo.discover=async()=>{throw Object.assign(Error('PRIVATE'),{code:'P2028'});};
+ await pollOnce(h);
+ assertAvailability(h,api,'unavailable');
+ assert.equal(events.at(-1).code,'P2028');
+ h.repo.discover=discover;
+ for(let i=0;i<2;i++)await pollOnce(h);
+ assertAvailability(h,api,'ready');assert.equal(h.state.jobs.length,0);
+ await api.stop();
+});

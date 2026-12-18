@@ -4,7 +4,7 @@ const active=['queued','running','recovering','cancelling'],published=['needs_re
 const POLL_MS=1000,HEARTBEAT_MS=20000,LEASE_MS=120000;
 // Only failures from the read-only discovery query can enter automatic recovery.
 // Never infer retryability from error messages, nor retry a claim or native write.
-const transientCodes=new Set(['P1001','P1002','P1008','P1017','P2024','P2034',
+const transientCodes=new Set(['P1001','P1002','P1008','P1017','P2024','P2028','P2034',
  '08000','08001','08003','08006','40001','40P01','53300','55P03','57P01','57P02','57P03',
  'ECONNRESET','ECONNREFUSED','ETIMEDOUT','EPIPE']);
 class DiscoveryInterrupted extends Error {

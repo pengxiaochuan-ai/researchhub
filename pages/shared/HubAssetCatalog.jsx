@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {Button} from './Components.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
+import {readingDeadline,watchHubAssetReading} from '../../src/hub-asset-reading.js';
 import {createHubAssetClient} from '../../src/hub-asset-client.js';
 import './hub-asset-catalog.css';
 import {HUB_ASSET_SUBMISSION_HREF} from '../../src/hub-asset-presentation.js';
@@ -17,13 +18,14 @@ const safeBodyUrl=url=>/^https?:\/\//i.test(url)?url:'';
 
 // The host supplies its current authenticated identity key; changing it remounts
 // all reads, pending operations and private detail state.
-export default function HubAssetCatalog({view='catalog',identityKey,studyId,assetId,version,entryId,copyId,hideHeading=false,onChanged}){
+export default function HubAssetCatalog({view='catalog',identityKey,readerId,studyId,assetId,version,entryId,copyId,hideHeading=false,onChanged}){
  if(!identityKey)return <section className="hub-asset-catalog"><p role="status">正在核对当前账号…</p></section>;
- return <HubAssetPanel key={[identityKey,view,studyId,assetId,version,entryId,copyId].join(':')} {...{view,identityKey,studyId,assetId,version,entryId,copyId,hideHeading,onChanged}}/>;
+ return <HubAssetPanel key={[identityKey,view,studyId,assetId,version,entryId,copyId].join(':')} {...{view,identityKey,readerId,studyId,assetId,version,entryId,copyId,hideHeading,onChanged}}/>;
 }
 
-function HubAssetPanel({view,identityKey,studyId,assetId,version,entryId,copyId,hideHeading=false,onChanged}){
+function HubAssetPanel({view,identityKey,readerId,studyId,assetId,version,entryId,copyId,hideHeading=false,onChanged}){
  const api=useMemo(()=>createHubAssetClient(),[]),storageKey='rh-hub-asset-operation:'+identityKey;
+ const [masked,setMasked]=useState(false);
  const [list,setList]=useState(null),[selected,setSelected]=useState(null),[body,setBody]=useState(null),[candidate,setCandidate]=useState(null),[targets,setTargets]=useState(null);
  const [filter,setFilter]=useState({q:'',kind:'all',page:1}),[search,setSearch]=useState(''),[dialog,setDialog]=useState(null),[form,setForm]=useState(blank),[pending,setPending]=useState(null),[canRetry,setCanRetry]=useState(false);
  const [targetsLoading,setTargetsLoading]=useState(false),targetGeneration=useRef(0);
@@ -47,12 +49,26 @@ function HubAssetPanel({view,identityKey,studyId,assetId,version,entryId,copyId,
  useEffect(()=>{alive.current=true;void load();return()=>{alive.current=false;generation.current++;detailGeneration.current++;copyGeneration.current++;};},[filter.q,filter.kind,filter.page]);
  useEffect(()=>{if(copyId)void openCopy(copyId,false);},[]);
  useEffect(()=>{try{const saved=JSON.parse(sessionStorage.getItem(storageKey));if(saved?.body?.requestKey){pendingRef.current=saved;setPending(saved);setNotice('上次操作结果待核对，请先核对原操作。');}}catch{/* The server still owns the authoritative receipt. */}},[]);
- useEffect(()=>{const refresh=()=>{if(document.visibilityState==='visible'&&!writing.current&&!pendingRef.current){if(copy)void openCopy(copy.target.id,false,copyDirty,false);else void load();}};window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);return()=>{window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};},[filter,selected?.id,copy?.target.id,copyDirty]);
+ useEffect(()=>{
+  if(!selected||!body)return;
+  const n=detailGeneration.current;
+  return watchHubAssetReading({entry:selected,readerId,detail:api.detail,mask:setMasked,close:(latest,error)=>{
+   if(!alive.current||n!==detailGeneration.current||writing.current)return;
+   setBody(null);setMasked(false);setSelected(latest);
+   setDialog(current=>current?.action==='discard_copy'?current:null);
+   if(error){
+    if(error.status===404)setList(null);
+    fail(error);return;
+   }
+   setNotice(latest.capabilities.canRead?'成果资料已变化，请重新打开正文。':'当前阅读授权已失效，正文已隐藏。');
+  }});
+ },[body,selected,readerId]);
+ useEffect(()=>{if(body||busy||loading)return;const refresh=()=>{if(document.visibilityState==='visible'&&!writing.current&&!pendingRef.current){if(copy)void openCopy(copy.target.id,false,copyDirty,false);else void load();}};window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);return()=>{window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};},[filter,selected?.id,copy?.target.id,copyDirty,body,busy,loading]);
  useEffect(()=>{const stop=e=>{if(pending||dialog||copyDirty){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',stop);return()=>window.removeEventListener('beforeunload',stop);},[pending,dialog,copyDirty]);
  function remember(op){pendingRef.current=op;setPending(op);try{sessionStorage.setItem(storageKey,JSON.stringify(op));}catch{setNotice('请在本页核对操作结果后再离开。');}}
  function clearPending(){pendingRef.current=null;setPending(null);setCanRetry(false);try{sessionStorage.removeItem(storageKey);}catch{}}
  async function completed(op,value){clearPending();setDialog(null);setBody(null);if(value.unavailable){detailGeneration.current++;copyGeneration.current++;setSelected(null);setCopy(null);setCopyDraft('');setNotice('原操作已完成，当前成果或草稿已不可访问。');onChanged?.({action:op.action,unavailable:true});entryRoute(null);copyRoute(null);await load(true);return;}if(op.action==='save_copy'){setCopy(value);setCopyDraft(value.target.contentMd);setNotice(value.target.version>value.receipt.revision?'原保存已完成，当前显示后续保存的最新版本。':'草稿已保存。');onChanged?.({action:op.action,...value});return;}setForm(blank());setSelected(value.entry);setNotice(success[op.action]);onChanged?.({action:op.action,...value});await load();if(op.action==='copy')await openCopy(value.result.targetArtifactId);}
- async function execute(op){if(writing.current)return;writing.current=true;setBusy(true);setError('');setCanRetry(false);remember(op);try{const value=await api.mutate(op);if(alive.current){writing.current=false;await completed(op,value);}}catch(e){if(alive.current){if(!e.unknown)clearPending();fail(e);}}finally{writing.current=false;if(alive.current)setBusy(false);}}
+ async function execute(op){if(writing.current)return;setBody(null);writing.current=true;setBusy(true);setError('');setCanRetry(false);remember(op);try{const value=await api.mutate(op);if(alive.current){writing.current=false;await completed(op,value);}}catch(e){if(alive.current){if(!e.unknown)clearPending();fail(e);}}finally{writing.current=false;if(alive.current)setBusy(false);}}
  async function recover(){if(!pending||writing.current)return;writing.current=true;setBusy(true);setError('');try{const value=await api.operation(pending);if(!alive.current)return;if(value.state==='committed'){writing.current=false;await completed(pending,value.result);}else{setCanRetry(true);setNotice('尚未查到原操作提交结果。可使用原内容明确重试。');}}catch(e){if(alive.current)fail(e);}finally{writing.current=false;if(alive.current)setBusy(false);}}
  async function begin(action,event,request){if(blocked)return;if(copyDirty){setError('请先保存或关闭当前草稿，再进行其他成果操作。');return;}trigger.current=event.currentTarget;setError('');setForm({...blank(),title:candidate?.title||selected?.title||'',summary:candidate?.summary||'',actions:request?.actions||['read']});setDialog({action,request});
   if(['copy','cite'].includes(action))await loadTargets();
@@ -69,7 +85,10 @@ function HubAssetPanel({view,identityKey,studyId,assetId,version,entryId,copyId,
   const missing=action==='submit'&&(!body.title||!body.summary||!body.rightsEvidence)||['request_usage','withdraw','revoke_usage'].includes(action)&&!body.reason||['decide','decide_usage'].includes(action)&&decision==='rejected'&&!body.reason||['request_usage','decide_usage'].includes(action)&&!body.actions.length||['copy','cite'].includes(action)&&!body.targetStudyId||action==='copy'&&!body.title;
   if(missing){setError('请补齐本次操作所需的信息。');return;}void execute({action,id:action==='submit'?null:selected.id,...(action!=='submit'?{sourceVersion:selected.version}:{}),...(dialog.request?{requestId:dialog.request.id}:{}),body});
  }
- async function readBody(){if(!selected||blocked)return;const n=++detailGeneration.current;setBusy(true);setError('');try{const value=await api.body(selected.id,{version:selected.version,expectedRevision:selected.revision});if(alive.current&&n===detailGeneration.current)setBody(value);}catch(e){if(alive.current&&n===detailGeneration.current){setBody(null);fail(e);}}finally{if(alive.current&&n===detailGeneration.current)setBusy(false);}}
+ async function readBody(){if(!selected||blocked)return;const n=++detailGeneration.current;setBusy(true);setError('');try{const value=await api.body(selected.id,{version:selected.version,expectedRevision:selected.revision});if(alive.current&&n===detailGeneration.current){
+   if(!(readingDeadline(selected,readerId)>Date.now()))throw Error('阅读授权已到期或无法核实，请重新核对。');
+   setMasked(document.visibilityState!=='visible');setBody(value);
+  }}catch(e){if(alive.current&&n===detailGeneration.current){setBody(null);fail(e);}}finally{if(alive.current&&n===detailGeneration.current)setBusy(false);}}
 
  function entryRoute(id){if(location.pathname!=='/pages/h01/')return;const url=new URL(location.href);if(id)url.searchParams.set('assetEntry',id);else url.searchParams.delete('assetEntry');window.history.replaceState(null,'',url.pathname+url.search+url.hash);}
  function copyHref(id){const q=new URLSearchParams({hubKey:'lingshu-xinyu',section:'assets',copyId:id});return '/pages/h01/?'+q;}
@@ -92,7 +111,8 @@ function HubAssetPanel({view,identityKey,studyId,assetId,version,entryId,copyId,
   {list&&<><p className="hub-asset-meta">{view==='author'?shown.length:list.total} 项成果</p><ul className="hub-asset-list">{shown?.map(item=><li key={item.id}><div><span className="hub-asset-meta">{kinds[item.kind]||item.kind} · 固定版本 v{item.version} · {states[item.status]}</span><h3><button className="hub-asset-title" disabled={blocked} onClick={()=>void open(item.id)}>{item.title}</button></h3><p>{item.summary}</p><p className="hub-asset-meta">贡献者：{item.owner.displayName||'未填写姓名'} · {day(item.expiresAt)}</p></div><Button disabled={blocked} onClick={()=>void open(item.id)}>查看成果</Button></li>)}</ul>{!shown?.length&&<p>{view==='review'?'暂无待处理的成果申请。':view==='author'?'此固定版本尚未纳入Hub。':filter.q||filter.kind!=='all'?'没有符合筛选条件的已纳入成果。':'暂无审核纳入本领域的科研成果。可从本人已审核资产详情申请纳入，管理员通过后在此展示。'}</p>}{view!=='author'&&list.total>20&&<div className="hub-asset-pagination"><Button disabled={blocked||filter.page===1} onClick={()=>setFilter(f=>({...f,page:f.page-1}))}>上一页</Button><span>第 {filter.page} 页</span><Button disabled={blocked||filter.page*20>=list.total} onClick={()=>setFilter(f=>({...f,page:f.page+1}))}>下一页</Button></div>}</>}
   {selected&&<article className="hub-asset-detail"><Button disabled={blocked} onClick={()=>{setSelected(null);setBody(null);entryRoute(null);}}>返回成果列表</Button><h3 ref={hideHeading?head:undefined} tabIndex={-1}>{selected.title}</h3><p className="hub-asset-meta">贡献者：{selected.owner.displayName||'未填写姓名'}</p><p className="hub-asset-meta">固定版本 v{selected.version} · {states[selected.status]} · {day(selected.expiresAt)}</p><p>{selected.summary}</p>{selected.rightsEvidence&&<p>来源与允许用途依据：{selected.rightsEvidence}</p>}{selected.sourceStatus!=='current'&&<p role="status">原成果当前不可交付，请联系作者核对。</p>}
    <div className="hub-asset-actions">{cap.canRead&&!body&&<Button primary={!cap.canReview} disabled={blocked} onClick={()=>void readBody()}>查看正文</Button>}{cap.canRequest&&<Button primary={!cap.canRead} disabled={blocked} onClick={e=>void begin('request_usage',e)}>申请使用</Button>}{cap.canCopy&&<Button disabled={blocked} onClick={e=>void begin('copy',e)}>复制到我的课题</Button>}{cap.canCite&&<Button disabled={blocked} onClick={e=>void begin('cite',e)}>引用到我的课题</Button>}{cap.canReview&&<><Button primary disabled={blocked} onClick={e=>void begin('decide',e)}>审核纳入</Button></>}{cap.canWithdraw&&<Button disabled={blocked} onClick={e=>void begin('withdraw',e)}>移出Hub</Button>}</div>
-   {body&&<div className="hub-asset-reading"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml allowedElements={['p','h1','h2','h3','h4','ul','ol','li','strong','em','blockquote','code','pre','table','thead','tbody','tr','th','td','a','br','hr']} urlTransform={safeBodyUrl}>{body.contentMd}</ReactMarkdown></div>}
+   {body&&masked&&<p role="status">正在核对阅读授权…</p>}
+   {body&&!masked&&<div className="hub-asset-reading"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml allowedElements={['p','h1','h2','h3','h4','ul','ol','li','strong','em','blockquote','code','pre','table','thead','tbody','tr','th','td','a','br','hr']} urlTransform={safeBodyUrl}>{body.contentMd}</ReactMarkdown></div>}
    {selected.copies?.length>0&&<section><h3>我已复制的草稿</h3>{selected.copies.map(item=><div key={item.targetArtifactId}><Button disabled={blocked} onClick={()=>void openCopy(item.targetArtifactId)}>打开我的草稿</Button><a href={copyHref(item.targetArtifactId)}>草稿直达链接</a></div>)}</section>}
    {selected.usageRequests.length>0&&<section className="hub-asset-requests"><h3>使用申请</h3>{selected.usageRequests.map(request=><div key={request.id}><p>{request.actor?.displayName||request.actorName||'使用者申请'} · {request.actions.map(a=>actions[a]).join('、')} · {request.status==='pending'?'待处理':request.status==='approved'?'已同意':request.status==='revoked'?'授权已撤回':'已拒绝'}</p><p>{request.reason}</p>{cap.canDecideUsage&&request.status==='pending'&&<Button disabled={blocked} onClick={e=>void begin('decide_usage',e,request)}>处理使用申请</Button>}{cap.canDecideUsage&&request.status==='approved'&&<Button disabled={blocked} onClick={e=>void begin('revoke_usage',e,request)}>撤回授权</Button>}</div>)}</section>}
   </article>}
