@@ -11,7 +11,14 @@ try{
  await page.goto(base+'/pages/p003/',{waitUntil:'domcontentloaded'});await page.getByLabel('邮箱',{exact:true}).waitFor();await page.screenshot({path:out+'/login.png',fullPage:true});
  assert.equal((await context.request.get(base+'/api/auth/me')).status(),401);
  const overview=await context.request.get(base+'/api/hubs/lingshu-xinyu/overview');assert.equal(overview.status(),200);const data=await overview.json();assert.equal(data.hub?.key,'lingshu-xinyu');assert(Array.isArray(data.clinicalRegistries)&&data.clinicalRegistries.length>0,'Approved registry rows are missing');
- await page.goto(base+'/pages/h01/',{waitUntil:'domcontentloaded'});await page.getByText('针灸治疗情志病',{exact:true}).first().waitFor();await page.waitForTimeout(1500);
+ // The heading can render before the overview request finishes.
+ const [renderedOverview]=await Promise.all([
+  page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).origin===base&&new URL(r.url()).pathname==='/api/hubs/lingshu-xinyu/overview',{timeout:30000}),
+  page.goto(base+'/pages/h01/',{waitUntil:'domcontentloaded'}),
+ ]);
+ assert.equal(renderedOverview.status(),200);
+ assert.equal((await renderedOverview.json()).hub?.key,'lingshu-xinyu');
+ await page.getByText('针灸治疗情志病',{exact:true}).first().waitFor();
  assert(requests.some(r=>r.path==='/api/hubs/lingshu-xinyu/overview'&&r.status===200));assert(!requests.some(r=>r.status>=500));assert.equal(errors.length,0);await page.screenshot({path:out+'/domain.png',fullPage:true});
  const publications=data.metrics?.publications;
  if(publications?.basis==='INCOMPLETE_PILOT_INDEX'&&Object.hasOwn(publications,'publicCatalogRecordCount')){
@@ -21,6 +28,7 @@ try{
   assert.equal(publications.value,null);
   assert.equal(publications.publicCatalogRecordCount,listings.counts.matchedRecords);
   const card=page.locator('.hub-kpi').filter({hasText:'研究论文'});
+  await card.getByText(publications.publicCatalogRecordCount.toLocaleString('zh-CN')+'条',{exact:true}).waitFor();
   assert.equal(await card.locator('b').textContent(),publications.publicCatalogRecordCount.toLocaleString('zh-CN')+'条');
   await card.getByText('公开目录记录 · 论文去重待核验',{exact:true}).waitFor();
   await card.screenshot({path:out+'/h01-publication-count.png'});
