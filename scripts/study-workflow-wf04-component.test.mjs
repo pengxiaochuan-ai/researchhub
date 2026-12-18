@@ -60,3 +60,25 @@ test('original single-action expiry during awaited SHA keeps its opaque marker a
 });
 test('explicit canExecute loss clears common draft while temporary unavailable reads only pause it',async()=>{const h=harness();try{await h.flush();await h.fill('共同决定日期','2026-11-16');await h.fill('共同签署主体','PRIVATE-DRAFT');await h.fill('研究参与同意依据','PRIVATE-EVIDENCE');h.hooks.subject=()=>({subject:h.view.subject,enrollment:null,visits:[],capabilities:{canExecute:false}});h.focus();await h.flush();assert.equal(h.field('共同决定日期'),undefined);assert.equal(h.nodes().some(n=>String(n.props?.value??'').includes('PRIVATE')),false);delete h.hooks.subject;h.focus();await h.flush();assert.equal(h.field('共同决定日期').props.value,'');assert.equal(h.field('共同签署主体').props.value,'');assert.equal(h.field('研究参与同意依据').props.value,'');assert.equal(h.calls.filter(c=>c.method==='POST').length,0);}finally{h.cleanup();}});
 test('temporary availability pause does not extend an unknown intent deadline or automatically continue writes',async()=>{const h=harness();try{await h.flush();await fillRows(h);h.hooks.write=()=>{throw Error('lost');};await h.click('保存核对记录');const created=JSON.parse([...h.stored.values()][0]).createdAt;h.hooks.participation=()=>({$http:{status:500,code:'READ_FAILED'}});h.focus();await h.flush();await h.advance(600000);delete h.hooks.participation;h.focus();await h.flush();assert.ok(h.button('核对上次记录结果'));assert.equal(JSON.parse([...h.stored.values()][0]).createdAt,created);assert.equal(h.calls.filter(c=>c.method==='POST').length,1);await h.advance(300001);assert.equal([...h.stored.values()].join('').includes('PRIVATE'),false);assert.equal(JSON.parse([...h.stored.values()][0]).createdAt,created);assert.equal(h.calls.filter(c=>c.method==='POST').length,1);}finally{h.cleanup();}});
+test('S04 uses the same Beijing calendar day for the visit timeline and participation decisions',async()=>{
+ const v=initial();
+ v.events=[{id:'first',kind:'screening',decision:'passed',evidence:'basis',effectiveAt:'2026-11-15T16:00:00.000Z'}];
+ v.enrollment={id:'en',subjectId:'subject',protocolVersionId:'protocol',status:'enrolled'};
+ const h=harness(v);
+ try{
+  h.hooks.subject=()=>({subject:v.subject,enrollment:v.enrollment,visits:[{id:'first',status:'planned',visitPlan:{name:'基线'},targetDate:'2026-11-15T16:00:00.000Z'},{id:'second',status:'planned',visitPlan:{name:'复核'},targetDate:null}],capabilities:{canExecute:true}});
+  await h.flush();
+  const labels=h.nodes().filter(x=>x.type==='li').map(h.text);
+  assert.ok(labels.some(t=>t.includes('基线 · 计划中 · 2026-11-16')));
+  assert.ok(labels.some(t=>t.includes('复核 · 计划中 · 等待安排')));
+  assert.ok(labels.some(t=>t.includes('筛选：合格 · 2026-11-16')));
+ }finally{h.cleanup();}
+});
+test('S04 single record sends midnight in Beijing independent of browser timezone',async()=>{
+ const h=harness();
+ try{
+  await h.flush();await h.click('记录筛选');await h.fill('决定','passed');await h.fill('决定日期','2026-11-16');
+  await h.fill('依据','basis');await h.click('保存记录');
+  assert.equal(h.calls.find(c=>c.method==='POST').body.event.effectiveAt,'2026-11-15T16:00:00.000Z');
+ }finally{h.cleanup();}
+});

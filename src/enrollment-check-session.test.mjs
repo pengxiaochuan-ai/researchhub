@@ -62,3 +62,12 @@ test('same instant with a documented offset verifies, strict checks still reject
   assert.equal(g.calls.filter(c=>c.method==='POST').length,1);
  }
 });
+test('date-only batch decisions use Beijing midnight and reject future or impossible days',()=>{
+ const d=emptyEnrollmentCheck();
+ d.items.screening={...d.items.screening,decision:'passed',evidence:'basis'};
+ d.date='2026-11-16';
+ const midnight=Date.parse('2026-11-15T16:00:00.000Z');
+ assert.equal(buildEnrollmentCheck(view(),d,midnight)[0].effectiveAt,'2026-11-15T16:00:00.000Z');
+ assert.throws(()=>buildEnrollmentCheck(view(),d,midnight-1),/日期/);
+ d.date='2026-02-30';assert.throws(()=>buildEnrollmentCheck(view(),d,midnight),/日期/);
+});

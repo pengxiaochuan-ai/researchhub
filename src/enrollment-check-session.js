@@ -19,6 +19,13 @@ const changed=()=>Object.assign(Error('参与记录、研究政策或当前条�
 const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
 export async function enrollmentRequestHash(value){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(canonical(value))));return [...new Uint8Array(bytes)].map(n=>n.toString(16).padStart(2,'0')).join('');}
 export const emptyEnrollmentCheck=()=>({date:'',signer:'',items:Object.fromEntries(kinds.map(k=>[k,{decision:'',date:'',signer:'',evidence:'',reason:''}]))});
+// Date-only decisions share the study calendar, regardless of the operator's device zone.
+export function enrollmentDecisionDate(day){
+ if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))return null;
+ const calendar=new Date(day+'T00:00:00Z');
+ if(!Number.isFinite(calendar.getTime())||calendar.toISOString().slice(0,10)!==day)return null;
+ return new Date(day+'T00:00:00+08:00');
+}
 export function buildEnrollmentCheck(view,draft,now=Date.now()){
  const events=[];
  for(const kind of kinds){
@@ -27,8 +34,8 @@ export function buildEnrollmentCheck(view,draft,now=Date.now()){
   if(view.events.some(e=>e.kind===kind))throw Error('该项已有记录，请从原单项路径核对或更正。');
   const section=view.policy?.sections?.[sectionOf[kind]],decision=row.decision,date=row.date||draft.date,signer=(row.signer||draft.signer).trim();
   if(!view.capabilities?.[capabilityOf[kind]]||!section||!(section.status==='not_applicable'?decision==='not_applicable':kind==='screening'?['passed','failed'].includes(decision):decision==='granted'))throw changed();
-  const value=new Date(date+'T00:00:00'),day=Number.isFinite(value.getTime())?[value.getFullYear(),String(value.getMonth()+1).padStart(2,'0'),String(value.getDate()).padStart(2,'0')].join('-'):'';
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||day!==date||value.getTime()>now||!row.evidence.trim()||row.evidence.length>5000)throw Error('请逐项填写有效决定日期和依据。');
+  const value=enrollmentDecisionDate(date);
+  if(!value||value.getTime()>now||!row.evidence.trim()||row.evidence.length>5000)throw Error('请逐项填写有效决定日期和依据。');
   if(['failed','not_applicable'].includes(decision)&&(!row.reason.trim()||row.reason.length>5000))throw Error('请逐项填写原因。');
   if(decision==='granted'&&(!signer||signer.length>5000))throw Error('请填写同意条目的签署主体。');
   if(decision==='granted'&&!(kind==='research_consent'?section.rules?.textVersion:section.rules?.scope))throw changed();
