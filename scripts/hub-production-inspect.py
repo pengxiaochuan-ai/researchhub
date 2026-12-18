@@ -18,23 +18,17 @@ try{
  if(config.identity.database!=='researchhub'||config.identity.tenantId!==tenant)throw Error('INSPECT_TARGET_REJECTED');
  const{load,require}=runtimeDependencies(config.core);prisma=new(load('prisma/prisma.service','PrismaService'))();await prisma.app.$connect();await prisma.elevated.$connect();const env=bindRuntimeTransactions({prisma,expected:config.identity});
 
-const result={status:'hub-production-inspected',configured:Object.fromEntries(['SMTP_HOST','SMTP_USER','SMTP_PASS','HUB_MAIL_MODE','HUB_SYNTHETIC_STUDY_IDS','RESEARCH_METHODS_WORKER_TOKEN','RESEARCH_METHODS_WORKER_URL','RH_EEGLAB_PYTHON'].map(k=>[k,Boolean(process.env[k])]))};
- const study='rh-study-05037b13-f967-41a0-90a5-f8cbe8bda23f';
- await withDeploymentTransaction(env,'direct',async tx=>{
- result.features=await tx.tenantFeatureEntitlement.findMany({where:{tenantId:tenant},select:{featureKey:true,enabled:true}});
-result.media=await tx.$queryRawUnsafe("select conname,pg_get_constraintdef(oid) as def from pg_constraint where conname in ('session_media_uploads_extension_check','session_media_mime')");
- const bound=await tx.$queryRawUnsafe("select execution_project_id as id from rh_research.study_binding where tenant_id=$1 and id=$2",tenant,study);
- if(bound.length!==1){result.missing=true;return}
- const scope={tenantId:tenant,researchProjectId:bound[0].id};
- const policies=await tx.studyExecutionPolicyVersion.findMany({where:scope,select:{sections:true,status:true}});
- result.policies=policies.map(p=>[p.status,p.sections?.dataUse?.status,p.sections?.dataUse?.rules?.scope]);
- result.codes=await tx.visitPlan.findMany({where:scope,select:{code:true}});
- const verify=load('study-operations/formal-response-history','verifyFormalRevisionEnvelope');
- const rev=await tx.$queryRawUnsafe('SELECT * FROM public.form_response_revision WHERE "tenantId"=$1 AND "researchProjectId"=$2',tenant,bound[0].id);
- result.timezone=await tx.$queryRawUnsafe('SHOW TIMEZONE');
- result.revisions=rev.map(r=>{let match=[];for(const h of [0,-8,8])try{verify({...r,createdAt:new Date(+r.createdAt+h*3600000)});match.push(h)}catch{}
- return {source:r.source,version:r.hashVersion,timestamp:r.createdAt?.toISOString(),match,hasTime:r.sourceSubmittedAt!==null,hasScore:r.score!==null,changes:Object.keys(r.changes??{})}});
- result.actions=await tx.$queryRawUnsafe('select action,count(*)::int n from rh_research.operation where tenant_id=$1 and target_id=$2 group by 1',tenant,study);
+const {catalogFingerprintSql}=await import('./deploy/migration-plan.mjs');
+const result={status:'hub-production-inspected'};
+await withDeploymentTransaction(env,'direct',async tx=>{
+ const agents=await tx.agent.findMany({where:{tenantId:tenant,type:'research',status:'active'},select:{id:true}});
+ const aa=await tx.skillAssignment.findMany({where:{agentId:{in:agents.map(a=>a.id)},scopeKey:'*',skill:{status:'published',key:'descriptive-statistics'}},select:{enabled:true,skill:{select:{version:true,backend:true,rules:true}}}});
+ result.agents=agents.length;result.grants=aa.map(({enabled,skill:{version,backend:b,rules:r}})=>({enabled,version,ready:b?.lib==='research-methods-worker'&&b?.executorKey==='descriptive-statistics'&&b?.call==='descriptive-statistics'&&b?.operatorVersion==='descriptive-v1'&&b?.runtime_state==='ready'&&r?.llm_forbidden===true}));
+ result.skills=await tx.skill.count({where:{key:'descriptive-statistics',status:'published'}});
+ result.jobs=await tx.$queryRawUnsafe("select proname,has_function_privilege('researchhub_demo_app',oid,'EXECUTE') exec from pg_proc where pronamespace='rh_analysis'::regnamespace");
+ result.media=await tx.$queryRawUnsafe("SELECT conname,pg_get_constraintdef(oid) AS def,convalidated FROM pg_constraint WHERE conrelid='rh_ai.session_media_uploads'::regclass AND conname IN ('session_media_uploads_extension_check','session_media_mime') ORDER BY conname");
+ result.guard=await tx.$queryRawUnsafe("SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') AS body_hash,prosecdef,proconfig,proowner::regrole::text FROM pg_proc WHERE oid='rh_ai.check_session_media_ingest()'::regprocedure");
+ await tx.$executeRawUnsafe("SET LOCAL search_path=pg_catalog");result.fingerprint=await tx.$queryRawUnsafe(catalogFingerprintSql(JSON.parse((await import('node:fs')).readFileSync('deploy/release-policy.json')).target.managedSchemas));
  },{readOnly:true});console.log(JSON.stringify(result));
 }catch(e){console.log(JSON.stringify({status:'stopped',code:'INSPECT_ARTICLE_FAILED'}));process.exitCode=1;}finally{await prisma?.app?.$disconnect();await prisma?.elevated?.$disconnect();}
 
