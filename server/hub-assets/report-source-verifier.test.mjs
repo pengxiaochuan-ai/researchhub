@@ -18,8 +18,8 @@ test('native display labels and completed form evidence remain current only with
  }
 });
 test('source lifecycle, review, participation, revision and policy changes all reject delivery',async()=>{
- const f=await reportFixture(),verify=createHubReportSourceVerifier({load:f.load,syntheticStudyIds:[f.expected.studyId]});
- for(const change of [b=>b.report.status='archived',b=>b.reportReview.conclusion='changes_requested',b=>b.methodReview.conclusion='rejected',b=>b.planReview.decision='revoked',b=>b.subjects[0].deletedAt='2026-11-20T01:00:00Z',b=>b.enrollments[0].status='withdrawn',b=>b.visits[0].scheduleState='pending_anchor',b=>b.participationEvents[2].decision='withdrawn',b=>b.responses[0].lockedRevisionId=null,b=>b.responseReviews[0].action='review_returned',b=>b.revisions[0].answers.value=100,b=>b.policy.sections.dataUse.rules.scope='other-purpose',b=>b.formVersions[0].schema.fields[0].label='Changed',b=>b.reportVersion.sources[0].hash='0'.repeat(64),b=>b.run.numericEvidence[0].value=999,b=>b.snapshot.quality_gate.status='stale']){
+ const f=await reportFixture(),verify=createHubReportSourceVerifier({load:f.load,requireApprovedSyntheticScope:true});
+ for(const change of [b=>b.report.status='archived',b=>b.reportReview.conclusion='changes_requested',b=>b.methodReview.conclusion='rejected',b=>b.planReview.decision='revoked',b=>b.policy.status='draft',b=>b.policy.reviewedAt=null,b=>b.protocol.approvedPolicyHash='incorrect',b=>b.subjects[0].deletedAt='2026-11-20T01:00:00Z',b=>b.enrollments[0].status='withdrawn',b=>b.visits[0].scheduleState='pending_anchor',b=>b.participationEvents[2].decision='withdrawn',b=>b.responses[0].lockedRevisionId=null,b=>b.responseReviews[0].action='review_returned',b=>b.revisions[0].answers.value=100,b=>b.policy.sections.dataUse.rules.scope='other-purpose',b=>b.formVersions[0].schema.fields[0].label='Changed',b=>b.reportVersion.sources[0].hash='0'.repeat(64),b=>b.run.numericEvidence[0].value=999,b=>b.snapshot.quality_gate.status='stale']){
   const value=structuredClone(f.bundle);change(value);await assert.rejects(()=>verify(value,f.expected),e=>e.code==='HUB_REPORT_SOURCE_INVALID');
  }
 });
@@ -37,4 +37,26 @@ test('the configured native synthetic study allowlist must independently admit t
  }
  const configured=[f.expected.studyId],verify=createHubReportSourceVerifier({load:f.load,syntheticStudyIds:configured});configured.length=0;
  assert.equal((await verify(f.bundle,f.expected)).reportId,f.expected.reportId);
+});
+
+test('approved policy mode checks exact synthetic data use and cannot inherit admission from an id',async()=>{
+ for(const scopeName of [null,'synthetic-research-only-extended','clinical']){
+  const f=await reportFixture({scopeName});
+  const verify=createHubReportSourceVerifier({load:f.load,requireApprovedSyntheticScope:true});
+  await assert.rejects(()=>verify(f.bundle,f.expected),{code:'HUB_REPORT_SOURCE_INVALID'});
+  assert.throws(()=>createHubReportSourceVerifier({load:f.load,requireApprovedSyntheticScope:true,syntheticStudyIds:['study']}),/HUB_REPORT_SYNTHETIC_SCOPE_INVALID/);
+ }
+});
+
+test('approved legacy scope and legacy revision timestamps require exact native hashes in any host timezone',async()=>{
+ const f=await reportFixture({presentation:true,completed:true,legacyTime:true,scopeName:'本次合成研究及其固定报告授权测试'});
+ const verify=createHubReportSourceVerifier({load:f.load,requireApprovedSyntheticScope:true});
+ for(const event of f.bundle.participationEvents)event.effectiveAt=event.effectiveAt.replace(/Z$/,'');
+ const previous=process.env.TZ;
+ try{
+  process.env.TZ='Asia/Shanghai';
+  assert.equal((await verify(f.bundle,f.expected)).contentHash,f.expected.contentHash);
+  f.bundle.revisions[0].createdAt='2026-11-20T08:00:00.001';
+  await assert.rejects(()=>verify(f.bundle,f.expected),{code:'HUB_REPORT_SOURCE_INVALID'});
+ }finally{if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;}
 });

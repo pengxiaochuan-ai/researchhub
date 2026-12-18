@@ -25,3 +25,20 @@ test('unsupported or malformed source declarations are rejected without throwing
  const {supportsHubAssetSource}=await import('./source-reader.mjs');
  for(const value of [null,{}, {sourceKind:'artifact'}, {sourceKind:'artifact',sourceBindings:{}}, {sourceKind:'artifact',sourceBindings:[]}, {sourceKind:'author',sourceBindings:[{}]}])assert.equal(supportsHubAssetSource(value),false);
 });
+
+test('current approved asset v2 can reuse only its exact reviewed report v1 under approved scope',async()=>{
+ const {reportFixture}=await import('./report-source-verifier-fixture.mjs');
+ const {createHubReportSourceVerifier}=await import('./report-source-verifier.mjs');
+ const f=await reportFixture({presentation:true,completed:true});
+ const {studyId,reportId,contentHash}=f.expected;
+ const reader=createHubAssetSourceReader({verifyReport:createHubReportSourceVerifier({load:f.load,requireApprovedSyntheticScope:true})});
+ const base={entryId:'entry',version:2,contentHash,sourceType:'fixed-report',studyId,reportId,reportVersion:1,reportHash:contentHash};
+ const tx={$queryRawUnsafe:async sql=>[{data:sql.includes('report_bundle')?f.bundle:base}]};
+ for(const purpose of ['probe','cite','read','copy']){
+  const report=await reader(tx,{id:'entry'},purpose);
+  assert.equal(report.version,2);assert.equal(report.reportVersion,1);
+  assert.equal(report.contentMd,['read','copy'].includes(purpose)?f.bundle.reportVersion.contentMd:undefined);
+ }
+ f.bundle.responses[0].lockedRevisionId=null;
+ for(const purpose of ['probe','cite','read','copy'])assert.equal(await reader(tx,{id:'entry'},purpose),null);
+});

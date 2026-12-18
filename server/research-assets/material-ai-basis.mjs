@@ -65,7 +65,7 @@ export function createMaterialAiBasisService({withAccess,readNativeReport,now=Da
 }
 export async function revalidateMaterialBasis(tx,p,a,c){
  if(!c?.basisReference?.startsWith('rhmabe-'))fail('MATERIAL_AI_BASIS_REQUIRED',403);
- const [basis]=await tx.$queryRawUnsafe('SELECT basis_key FROM rh_asset.material_ai_basis_event WHERE id=$1 AND tenant_id=$2 AND study_group_id=$3 AND research_project_id=$4',c.basisReference,p.tenantId,p.studyGroupId,p.researchProjectId);if(!basis)fail('MATERIAL_AI_BASIS_REQUIRED',403);
+ const [basis]=await tx.$queryRawUnsafe('SELECT basis_key FROM rh_asset.material_ai_basis_event WHERE id=$1 AND tenant_id=$2 AND study_group_id=$3 AND research_project_id=$4',c.basisReference,p.tenantId,p.studyGroupId,p.researchProjectId);if(!basis||basis.basis_key!==a.materialBasisKey)fail('MATERIAL_AI_BASIS_REQUIRED',403);
  await lockMaterialBasis(tx,basis.basis_key);
  const [row]=await tx.$queryRawUnsafe('SELECT rh_asset.material_basis_matches($1,$2,$3,$4,$5,$6::integer,$7,$8,$9) AS allowed',p.tenantId,p.studyGroupId,p.researchProjectId,a.studyId,a.sourceReportId,a.sourceReportVersion,a.contentHash,c.basisReference,c.materialBasisHash);
  if(row?.allowed!==true)fail('MATERIAL_AI_BASIS_REQUIRED',403);return true;

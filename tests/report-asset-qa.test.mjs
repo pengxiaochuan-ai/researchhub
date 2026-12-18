@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {readReportQaRoute,reportQaHref,reportQaRequestAllowed,reportQaCitationHref,readReportQaCitation,reportQaLoginCandidate} from '../src/report-asset-qa.js';
+import {materialApprovalPath,materialRevocationPath,readReportQaRoute,reportQaHref,reportQaRequestAllowed,reportQaCitationHref,readReportQaCitation,reportQaLoginCandidate} from '../src/report-asset-qa.js';
 import {safeSessionReturn} from '../src/session-lifecycle.js';
 import {safeAuthenticatedReturnTo} from '../src/route-context.js';
 test('report entry and fixed quote links cannot inject another route, duplicate context or remote return',()=>{
@@ -11,4 +11,13 @@ test('report entry and fixed quote links cannot inject another route, duplicate 
  assert.equal(safeSessionReturn(href),href);assert.equal(safeSessionReturn(link),link);assert.equal(safeSessionReturn(href+'&returnTo=https://other.test'),'/pages/p01/');assert.equal(safeSessionReturn(href+'#token=secret'),'/pages/p01/');assert.equal(safeSessionReturn(link+'&token=secret'),'/pages/p01/');
  assert.equal(safeAuthenticatedReturnTo(href),href);assert.equal(safeAuthenticatedReturnTo(link),link);assert.equal(safeAuthenticatedReturnTo(href+'&returnTo=https://other.test'),'/pages/p01/');
  const u=new URL(link,'http://hub.local');assert.equal(reportQaLoginCandidate(u),link);assert.equal(reportQaLoginCandidate({pathname:'/pages/a02/',search:'',hash:'#token=secret'}),'/pages/a02/');assert.equal(reportQaLoginCandidate({pathname:'/pages/p01/',search:'',hash:u.hash}),'/pages/p01/');
+});
+test('material approval and revocation accept only the fixed scoped POST paths',()=>{
+ const approve=materialApprovalPath('rh-formal-report-test','study'),revoke=materialRevocationPath('rhmabe-event');
+ for(const path of [approve,revoke]){
+  assert(reportQaRequestAllowed('POST',path));
+  for(const method of ['GET','DELETE','PATCH'])assert(!reportQaRequestAllowed(method,path));
+  for(const suffix of ['&studyId=other','?studyId=extra','#other','/other'])assert(!reportQaRequestAllowed('POST',path+suffix));
+ }
+ for(const path of [materialApprovalPath('../other','study'),materialApprovalPath('report','a&b'),materialRevocationPath('report'),materialApprovalPath('report','')])assert(!reportQaRequestAllowed('POST',path));
 });

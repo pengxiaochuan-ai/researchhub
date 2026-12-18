@@ -7,7 +7,7 @@ test('material identity derives only from a verified native source, not caller p
  assert.notEqual(deriveMaterialBasis(p,ref,{...source(),source:{id:'new-run'}}).materialManifestHash,a.materialManifestHash);
 });
 test('current revalidation locks the actual basis and refuses a revoked or absent basis',async()=>{
- const calls=[],c={basisReference:'rhmabe-event',materialBasisHash:'b'.repeat(64)},a={studyId:'study',sourceReportId:'report',sourceReportVersion:1,contentHash:'a'.repeat(64)};
+ const calls=[],c={basisReference:'rhmabe-event',materialBasisHash:'b'.repeat(64)},a={materialBasisKey:'rhmab-'+'c'.repeat(64),studyId:'study',sourceReportId:'report',sourceReportVersion:1,contentHash:'a'.repeat(64)};
  const tx={$queryRawUnsafe:async(sql,...values)=>{calls.push(sql);if(sql.includes('SELECT basis_key'))return[{basis_key:'rhmab-'+'c'.repeat(64)}];if(sql.includes('material_basis_matches'))return[{allowed:false}];return[];}};
  await assert.rejects(revalidateMaterialBasis(tx,p,a,c),e=>e.code==='ASSET_CATALOG_MATERIAL_AI_BASIS_REQUIRED');assert(calls.findIndex(s=>s.includes('advisory'))<calls.findIndex(s=>s.includes('material_basis_matches')));
  await assert.rejects(revalidateMaterialBasis(tx,p,a,{...c,basisReference:'browser-says-yes'}),e=>e.code==='ASSET_CATALOG_MATERIAL_AI_BASIS_REQUIRED');

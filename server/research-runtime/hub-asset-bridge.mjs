@@ -13,7 +13,7 @@ export function createHubAssetBridge({tenantId,resolveScope,authorize,readRecord
  for(const fn of [resolveScope,authorize,readRecords,readBody,createArtifact,readScopes])if(typeof fn!=='function')throw TypeError('HUB_ASSET_BRIDGE_REQUIRED');
  async function principal(tx,user,ref,permission){
   if(user?.tenantId!==tenantId||!id(user.accountId)||!Number.isSafeInteger(user.authVersion))fail();
-  const scope=await resolveScope(user,ref);
+  const scope=await resolveScope(user,ref,tx);
   if(scope?.tenantId!==tenantId||!id(scope.studyGroupId)||!id(scope.researchProjectId))fail();
   return authorize(tx,user,scope,permission);
  }
@@ -37,7 +37,7 @@ export function createHubAssetBridge({tenantId,resolveScope,authorize,readRecord
   return{targetArtifactId:result.id,targetStudyId:input.targetStudyId,version:1};
  }
  async function reuseTargets(tx,user){
-  const candidates=await readScopes(user),items=[];
+  const candidates=await readScopes(user,tx),items=[];
   for(const candidate of candidates){
    try{const p=await principal(tx,user,{studyId:candidate.studyId},'artifact.create');items.push({id:candidate.studyId,studyId:candidate.studyId,title:candidate.title??p.projectName});}
    catch(error){if(![403,404].includes(error.status??error.getStatus?.()))throw error;}

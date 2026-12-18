@@ -114,10 +114,20 @@ export function createRuntimeAssets({config,foundation,load,require,readReport})
  const Catalog=createAssetCatalogController({...common,reader,views,details,overview,comments,files,reuse,ai:blocked,reportQa});
  const hubBridge=createHubAssetBridge({
   tenantId:config.scope.defaultTenantId,
-  resolveScope:(user,ref)=>withDeploymentTransaction(env,'direct',async tx=>{
-   const rows=await tx.$queryRawUnsafe(`SELECT b.tenant_id AS "tenantId",b.study_group_id AS "studyGroupId",b.execution_project_id AS "researchProjectId" FROM rh_research.study_binding b WHERE b.tenant_id=$1 AND b.id=$2 ${ref.assetId?'AND EXISTS(SELECT 1 FROM rh_asset.asset_registry r WHERE r.asset_id=$3 AND r.tenant_id=b.tenant_id AND r.study_group_id=b.study_group_id AND r.research_project_id=b.execution_project_id)':''}`,user.tenantId,ref.studyId,...(ref.assetId?[ref.assetId]:[]));
-   if(rows.length!==1)fail('NOT_FOUND',404);return rows[0];
-  },{readOnly:true}),
+  // The Hub transaction already holds the tenant authorization lock. Never
+  // borrow the owner connection here: admin profile reads take it before
+  // waiting for the same lock. Binding rows are tenant-scoped under RLS.
+  resolveScope:async(user,ref,tx)=>{
+   const rows=await tx.$queryRawUnsafe('SELECT tenant_id AS "tenantId",study_group_id AS "studyGroupId",execution_project_id AS "researchProjectId" FROM rh_research.study_binding WHERE tenant_id=$1 AND id=$2',user.tenantId,ref.studyId);
+   if(rows.length!==1)fail('NOT_FOUND',404);
+   const scope=rows[0];
+   if(ref.assetId){
+    await context(tx,scope);
+    const [asset]=await tx.$queryRawUnsafe('SELECT 1 AS present FROM rh_asset.asset_registry WHERE tenant_id=$1 AND study_group_id=$2 AND research_project_id=$3 AND asset_id=$4',scope.tenantId,scope.studyGroupId,scope.researchProjectId,ref.assetId);
+    if(!asset)fail('NOT_FOUND',404);
+   }
+   return scope;
+  },
   authorize:async(tx,user,scope,permission)=>{await context(tx,scope);return authorizeBusinessAssetStudy({tx,user,scope,permission});},
   readRecords:(tx,p,assetId)=>loadCatalogRecords(tx,p,assertSources,{family:'business',...(assetId?{assetId}:{})}),
   readBody:async(tx,p,id,version,policy)=>{const row=await tx.researchArtifactVersion.findFirst({where:{id:policy.artifactVersionId,artifactId:id,versionNo:version,tenantId:p.tenantId,studyGroupId:p.studyGroupId,researchProjectId:p.researchProjectId},select:{contentMd:true}});return row?.contentMd;},
@@ -125,7 +135,7 @@ export function createRuntimeAssets({config,foundation,load,require,readReport})
   readArtifact:(tx,p,id)=>tx.researchArtifact.findFirst({where:{id,tenantId:p.tenantId,studyGroupId:p.studyGroupId,researchProjectId:p.researchProjectId}}),
   readVersions:(tx,p,artifactId)=>tx.researchArtifactVersion.findMany({where:{artifactId,tenantId:p.tenantId,studyGroupId:p.studyGroupId,researchProjectId:p.researchProjectId},orderBy:{versionNo:'asc'}}),
   saveVersion:(tx,p,id,input)=>artifacts(tx,p).createVersion(p,id,input),
-  readScopes:user=>withDeploymentTransaction(env,'direct',tx=>tx.$queryRawUnsafe('SELECT b.id AS "studyId",i.title FROM rh_research.study_binding b JOIN rh_research.project_intent i ON i.id=b.project_intent_id AND i.tenant_id=b.tenant_id WHERE b.tenant_id=$1 ORDER BY b.id',user.tenantId),{readOnly:true})
+  readScopes:(user,tx)=>tx.$queryRawUnsafe('SELECT b.id AS "studyId",i.title FROM rh_research.study_binding b JOIN rh_research.project_intent i ON i.id=b.project_intent_id AND i.tenant_id=b.tenant_id WHERE b.tenant_id=$1 ORDER BY b.id',user.tenantId)
  });
  return{Controllers:[Registration,Catalog],hubBridge,withAccess,readSource,assertSources,loadRecords,registration,reportSource,materialBasis,reportQa,reuse,uploads,files,governance,reader,overview};
 }

@@ -7,17 +7,28 @@ import {buildT17Report,canonicalReportJson,REPORT_SCHEMA,reportDigest} from '../
 const fail=()=>{throw Object.assign(Error('原报告或分析依据已变化，请重新核对。'),{status:409,code:'HUB_REPORT_SOURCE_INVALID'});};
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
 const same=(a,b)=>canonicalReportJson(a)===canonicalReportJson(b);
-const iso=v=>{const d=new Date(v);if(!Number.isFinite(d.getTime()))fail();return d.toISOString();};
+// PostgreSQL to_jsonb(timestamp) omits the zone. Match the native driver's
+// UTC interpretation before applying the hash-checked legacy revision repair.
+function sqlDate(value){
+ if(typeof value!=='string')fail();
+ const zoneless=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(value);
+ const date=new Date(zoneless?value+'Z':value);
+ if(!Number.isFinite(date.getTime()))fail();
+ return date;
+}
+const iso=v=>sqlDate(v).toISOString();
 const one=(rows,predicate)=>{const found=rows.filter(predicate);if(found.length!==1)fail();return found[0];};
 const scopeKeys=['tenantId','studyGroupId','researchProjectId'];
 const scoped=(row,s)=>row&&scopeKeys.every(k=>(row[k]??row[k.replace(/[A-Z]/g,c=>'_'+c.toLowerCase())])===s[k]);
 
 /** Pure verification over an entry-scoped, locked SQL bundle. This never authorizes a caller. */
-export function createHubReportSourceVerifier({load,syntheticStudyIds=[]}){
+export function createHubReportSourceVerifier({load,syntheticStudyIds,requireApprovedSyntheticScope=false}){
  if(typeof load!=='function')throw TypeError('HUB_REPORT_NATIVE_DEPENDENCIES_REQUIRED');
- if(!Array.isArray(syntheticStudyIds)||syntheticStudyIds.some(value=>!id(value)))throw TypeError('HUB_REPORT_SYNTHETIC_SCOPE_INVALID');
- // Match the native T15 runtime admission; a stored bundle cannot enable itself.
- const admittedStudies=new Set(syntheticStudyIds);
+ // The production T15 runtime checks the reviewed policy, never a study id
+ // supplied by the report. Other callers retain their existing fail-closed scope.
+ if(typeof requireApprovedSyntheticScope!=='boolean'||syntheticStudyIds!==undefined&&
+    (requireApprovedSyntheticScope||!Array.isArray(syntheticStudyIds)||syntheticStudyIds.some(value=>!id(value))))throw TypeError('HUB_REPORT_SYNTHETIC_SCOPE_INVALID');
+ const admittedStudies=requireApprovedSyntheticScope?null:new Set(syntheticStudyIds);
  const native=(file,name)=>load('study-operations/'+file,name);
  const hash=load('research-methods/data-quality-release-policy','canonicalManifestHash');
  const assertQualityReleased=load('research-methods/data-quality-release-policy','assertQualityReleased');
@@ -29,7 +40,7 @@ export function createHubReportSourceVerifier({load,syntheticStudyIds=[]}){
   try{return await verified(bundle,expected);}catch(error){if(error?.code==='HUB_REPORT_SOURCE_INVALID')throw error;fail();}
  };
  async function verified(b,x){
-  if(!b||!x||!id(b.actorId)||!id(x.studyId)||!admittedStudies.has(x.studyId)||!id(x.reportId)||x.version!==1||!/^rh-formal-report-/.test(x.reportId)||!/^[a-f0-9]{64}$/.test(x.contentHash??'')||b.studyId!==x.studyId||!b.scope||!scopeKeys.every(k=>id(b.scope[k])))fail();
+  if(!b||!x||!id(b.actorId)||!id(x.studyId)||(admittedStudies&&!admittedStudies.has(x.studyId))||!id(x.reportId)||x.version!==1||!/^rh-formal-report-/.test(x.reportId)||!/^[a-f0-9]{64}$/.test(x.contentHash??'')||b.studyId!==x.studyId||!b.scope||!scopeKeys.every(k=>id(b.scope[k])))fail();
   const s=b.scope,lists=['subjects','enrollments','visits','visitPlans','visitRequirements','assignments','responses','revisions','responseReviews','formVersions','participationEvents','queries','deviations'];
   for(const key of lists)if(!Array.isArray(b[key])||b[key].length>10000||b[key].some(row=>!scoped(row,s)))fail();
   const {report:a,reportVersion:v,reportReview:ar,run,methodReview:mr,plan:p,planReview:pr,snapshot:snap,protocol,policy}=b;
@@ -40,7 +51,7 @@ export function createHubReportSourceVerifier({load,syntheticStudyIds=[]}){
   const definition=validateT15Plan(p.definition);
   if(p.study_id!==x.studyId||p.protocol_version_id!==definition.protocolVersionId||snap.study_id!==x.studyId||pr.study_id!==x.studyId||snap.plan_id!==p.id||pr.plan_id!==p.id||snap.review_id!==pr.id||pr.decision!=='approved'||hash(definition)!==p.content_hash||hash(snap.manifest)!==snap.manifest_hash||snap.quality_gate?.id!==snap.quality_gate_id||snap.quality_gate?.version!==1)fail();
   if(protocol.id!==definition.protocolVersionId||protocol.acceptanceFixture===true||!['executing','superseded'].includes(protocol.status)||protocol.approvedPolicyVersionId!==policy.id||policy.protocolVersionId!==protocol.id||protocol.approvedPolicyHash!==policy.contentHash||policyHash(policy.sections)!==policy.contentHash||policyIssues({...policy,reviewedAt:iso(policy.reviewedAt)}).length)fail();
-  assertT15SyntheticUsePolicy(policy.sections);
+  assertT15SyntheticUsePolicy(policy.sections,{requireExplicitScope:requireApprovedSyntheticScope});
   // SQL preserves the exact ORDER BY subjectId,sequence used by native usage().
   const events=[...b.participationEvents],lastSequence=new Map();
   for(const event of events){if(!Number.isSafeInteger(event.sequence)||event.sequence<1||event.sequence<=(lastSequence.get(event.subjectId)??0))fail();lastSequence.set(event.subjectId,event.sequence);}
@@ -62,7 +73,7 @@ export function createHubReportSourceVerifier({load,syntheticStudyIds=[]}){
     const raw=one(b.revisions,r=>r.id===response.currentRevisionId&&r.responseId===response.id&&r.assignmentId===assignment.id);
     const review=b.responseReviews.filter(r=>r.responseId===response.id&&r.revisionId===raw.id&&['review_approved','review_returned'].includes(r.action)).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0).at(-1);
     if(response.status!=='submitted'||response.lockedRevisionId!==raw.id||review?.action!=='review_approved'||raw.subjectId!==subjectId||raw.enrollmentId!==enrollment.id||raw.subjectVisitId!==visit.id||raw.formVersionId!==formId||raw.protocolVersionId!==protocol.id||raw.policyVersionId!==policy.id||raw.policyHash!==policy.contentHash)fail();
-    const revision=verifyRevision(originalRevisionTime({...raw,createdAt:new Date(raw.createdAt),sourceSubmittedAt:raw.sourceSubmittedAt===null?null:new Date(raw.sourceSubmittedAt)},verifyRevision));
+    const revision=verifyRevision(originalRevisionTime({...raw,createdAt:sqlDate(raw.createdAt),sourceSubmittedAt:raw.sourceSubmittedAt===null?null:sqlDate(raw.sourceSubmittedAt)},verifyRevision));
     const current={assignment:{...assignment,formVersion:form},response:{...response,ref:revision.ref,locked:true,review:review.action}};
     currentByAssignment.set(assignment.id,current);revisionByAssignment.set(assignment.id,revision);selected.sources.push(revision.ref);
    }

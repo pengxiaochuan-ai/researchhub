@@ -8,7 +8,15 @@ export function readReportQaRoute(search){
 }
 export function reportQaHref(scope,assetId,version){const p=new URLSearchParams({reportQa:'1',assetId,version:String(version),...scope});if(readReportQaRoute(p)?.invalid)throw Error('报告问答入口无效。');return'/pages/ai01/?'+p;}
 export const reportQaPath=(id,v,suffix='')=>'/research-assets/'+encodeURIComponent(id)+'/versions/'+v+'/report-qa'+suffix;
-export function reportQaRequestAllowed(method,path){return method==='GET'&&/^\/research-assets\/[A-Za-z0-9_-]{1,160}\/versions\/[1-9][0-9]{0,5}\/report-qa$/.test(path)||method==='POST'&&/^\/research-assets\/[A-Za-z0-9_-]{1,160}\/versions\/[1-9][0-9]{0,5}\/(?:ai-consents|report-qa\/(?:search|fragment))$/.test(path);}
+export const materialApprovalPath=(reportId,studyId)=>'/research-assets/report-sources/'+encodeURIComponent(reportId)+'/material-ai-approvals?studyId='+encodeURIComponent(studyId);
+export const materialRevocationPath=eventId=>'/research-assets/material-ai-basis/'+encodeURIComponent(eventId)+'/revocations';
+export function reportQaRequestAllowed(method,path){
+ if(method==='GET')return /^\/research-assets\/[A-Za-z0-9_-]{1,160}\/versions\/[1-9][0-9]{0,5}\/report-qa$/.test(path);
+ if(method!=='POST')return false;
+ return /^\/research-assets\/[A-Za-z0-9_-]{1,160}\/versions\/[1-9][0-9]{0,5}\/(?:ai-consents|report-qa\/(?:search|fragment))$/.test(path)
+  ||/^\/research-assets\/report-sources\/[A-Za-z0-9_-]{1,160}\/material-ai-approvals\?studyId=[A-Za-z0-9_-]{1,160}$/.test(path)
+  ||/^\/research-assets\/material-ai-basis\/rhmabe-[A-Za-z0-9_-]{1,153}\/revocations$/.test(path);
+}
 export function reportQaCitationHref(scope,id,v,e){
  if(!/^rf-[0-9]{4}-[a-f0-9]{12}$/.test(e.id)||!/^[a-f0-9]{64}$/.test(e.quoteHash)||!Number.isSafeInteger(e.startLine)||!Number.isSafeInteger(e.endLine)||e.startLine<1||e.endLine<e.startLine)throw Error('报告来源位置无效。');
  return makeCatalogAssetUrl(scope,id,v)+'#'+new URLSearchParams({reportQa:'1',fragmentId:e.id,quoteHash:e.quoteHash,startLine:e.startLine,endLine:e.endLine});
