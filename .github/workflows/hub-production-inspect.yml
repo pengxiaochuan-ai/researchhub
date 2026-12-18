@@ -1,4 +1,4 @@
-name: Inspect Hub incident metadata
+name: Resume verified Hub release 105095dd
 on:
   workflow_dispatch:
 permissions:
@@ -7,45 +7,62 @@ concurrency:
   group: researchhub-ecs-release
   cancel-in-progress: false
 jobs:
-  inspect:
+  resume:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
     environment: production
+    timeout-minutes: 25
+    env:
+      HUB_RUNTIME_TAG: hub-runtime-105095dd-50278147067001
+      MODE: release
     steps:
       - uses: actions/checkout@v4
-      - name: Read only the independent Hub incident metadata
+        with:
+          ref: 105095dda36d93fa93e8aaa826eff27bacc2c694
+      - name: Verify exact source
+        id: control
+        run: test "$(git rev-parse HEAD)" = 105095dda36d93fa93e8aaa826eff27bacc2c694
+      - name: Apply both components with paired rollback
+        id: apply
+        if: steps.control.outcome == 'success' && (env.MODE == 'release' || env.MODE == 'rollback')
         env:
           ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
           ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
           ALIYUN_ECS_INSTANCE_ID: ${{ secrets.ALIYUN_ECS_INSTANCE_ID }}
-        shell: bash
+          HUB_RUNTIME_CONTROL_SHA256: 2cd3428edef52dbc2c009eee1e38e30b3b8c65466795cd4941c5be1ae4d91484
+          HUB_RUNTIME_ACTION: pair-release
+        run: bash scripts/run-hub-runtime-command.sh
+      - name: Read-only real browser smoke
+        id: browser
+        if: steps.apply.outcome == 'success'
         run: |
-          set -Eeuo pipefail
-          export ALIBABA_CLOUD_IGNORE_PROFILE=TRUE
-          d="$(mktemp -d)"
-          trap 'rm -rf -- "$d"' EXIT
-          curl -fsSL --connect-timeout 15 --max-time 90 https://github.com/aliyun/aliyun-cli/releases/download/v3.3.18/aliyun-cli-linux-3.3.18-amd64.tgz -o "$d/cli.tgz"
-          printf '%s  %s\n' 0823286604dbd8beb8d65dd0694d23c913e7c5d5a02b20a3593a4f8a6517f1d4 "$d/cli.tgz" | sha256sum -c -
-          tar -xzf "$d/cli.tgz" -C "$d" aliyun
-          python3 - "$d/payload" <<'PY'
-          import base64,pathlib,sys
-          source=pathlib.Path('scripts/hub-production-inspect.py').read_text()
-          script="python3 - <<'HUB_READ_ONLY_INSPECT'\n"+source+"\nHUB_READ_ONLY_INSPECT\n"
-          value=base64.b64encode(script.encode()).decode();assert len(value)<24000
-          pathlib.Path(sys.argv[1]).write_text(value)
-          PY
-          "$d/aliyun" ecs RunCommand --RegionId cn-hangzhou --Type RunShellScript --ContentEncoding Base64 --CommandContent "$(cat "$d/payload")" --InstanceId.1 "$ALIYUN_ECS_INSTANCE_ID" --Username root --Timeout 180 --TerminationMode ProcessTree --RepeatMode Once --KeepCommand false --ClientToken "hub-inspect-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --Name hub-read-only-incident > "$d/invocation.json"
-          id="$(jq -er .InvokeId "$d/invocation.json")"
-          for attempt in $(seq 1 48); do
-            "$d/aliyun" ecs DescribeInvocationResults --RegionId cn-hangzhou --InvokeId "$id" --InstanceId "$ALIYUN_ECS_INSTANCE_ID" --ContentEncoding Base64 > "$d/result.json"
-            state="$(jq -r '.Invocation.InvocationResults.InvocationResult[0].InvocationStatus // "Pending"' "$d/result.json")"
-            case "$state" in
-              Success|Failed|Error|Timeout|Stopped|Terminated|Cancelled|Invalid)
-                jq -r '.Invocation.InvocationResults.InvocationResult[0].Output // ""' "$d/result.json" | base64 --decode
-                test "$state" = Success
-                test "$(jq -r '.Invocation.InvocationResults.InvocationResult[0].ExitCode' "$d/result.json")" = 0
-                exit 0 ;;
-            esac
-            sleep 5
-          done
-          exit 1
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts 'playwright@1.63.0'
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          if [ "$MODE" = release ] && python3 -c 'import json,sys; sys.exit(json.load(open("deploy/release-policy.json")).get("executionPolicy", {}).get("mailMode") != "smtp-registration")'; then
+            export HUB_REGISTRATION_MAIL_SMOKE=true
+          fi
+          HUB_PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser/node_modules/playwright/index.mjs" HUB_SMOKE_OUTPUT="$RUNNER_TEMP/hub-browser" node scripts/hub-release-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.apply.outcome == 'success'
+        with:
+          name: public-browser-smoke
+          path: ${{ runner.temp }}/hub-browser
+          retention-days: 7
+      - name: Finalize the successful pair after browser verification
+        id: finalize
+        if: success() && steps.browser.outcome == 'success'
+        env:
+          ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
+          ALIYUN_ECS_INSTANCE_ID: ${{ secrets.ALIYUN_ECS_INSTANCE_ID }}
+          HUB_RUNTIME_CONTROL_SHA256: 2cd3428edef52dbc2c009eee1e38e30b3b8c65466795cd4941c5be1ae4d91484
+          HUB_RUNTIME_ACTION: pair-finalize
+        run: bash scripts/run-hub-runtime-command.sh
+      - name: Restore both previous components if browser verification fails
+        if: always() && (failure() || cancelled()) && steps.apply.outcome == 'success' && steps.finalize.outcome == 'skipped'
+        env:
+          ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
+          ALIYUN_ECS_INSTANCE_ID: ${{ secrets.ALIYUN_ECS_INSTANCE_ID }}
+          HUB_RUNTIME_CONTROL_SHA256: 2cd3428edef52dbc2c009eee1e38e30b3b8c65466795cd4941c5be1ae4d91484
+          HUB_RUNTIME_ACTION: pair-rollback
+        run: bash scripts/run-hub-runtime-command.sh
