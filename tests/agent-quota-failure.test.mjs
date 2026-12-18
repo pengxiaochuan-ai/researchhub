@@ -6,3 +6,7 @@ test('quota failure in existing status keeps question and explains cause',async(
 test('unknown errors remain generic',async()=>{const html=await render({status:'failed',errorCode:'UNKNOWN',errorMessage:'internal-secret'});assert.match(html,/本次未交付回答/);assert(!html.includes('internal-secret'));assert(!html.includes('额度不足'));});
 test('completed or processing statuses ignore stale quota code',async()=>{assert.match(await render({status:'completed',errorCode:'TOKEN_QUOTA_EXCEEDED'}),/本次回答已完成/);assert.match(await render({status:'processing',errorCode:'TOKEN_QUOTA_EXCEEDED'}),/正在处理/);});
 test('existing clarification stays intact',async()=>{assert.match(await render({status:'failed',errorCode:'HUB_LITERATURE_PLAN_CLARIFICATION',errorMessage:'请明确目标人群'}),/需要补充：请明确目标人群/);});
+test('a verified empty Hub search suggests a narrower question without exposing errors',async()=>{
+ const html=await render({status:'failed',errorCode:'KNOWLEDGE_CHAT_FAILED',errorMessage:'HUB_AGENT_NO_EVIDENCE'});
+ assert.match(html,/当前领域没有可用依据/);assert(!html.includes('HUB_AGENT_NO_EVIDENCE'));
+});
