@@ -65,3 +65,46 @@ test('failed or unknown SMTP and issuer loss during send cannot become consumabl
   await assert.rejects(s.preview({user,ip:status+'-'+tag},{token}),e=>e.status===404);assert.equal(await direct(tx=>tx.researchProjectMembership.count({where:{accountId:user.accountId}})),0);
  }
 }));
+
+test('SMTP invitation, acceptance and audited study duty change form a single scope without duplicate messages',async()=>withRollback(async({db,direct})=>{
+ const {createRequire}=await import('node:module');
+ const {PiGovernanceService}=createRequire(new URL('../../../app/server/package.json',import.meta.url))('./src/pi-governance/pi-governance.service.ts');
+ const {createGovernanceUsers}=await import('../governance-users/service.mjs');
+ const {runtimeInvitationRoleAllowed}=await import('../research-runtime/accounts.mjs');
+ const {groupId,projectId,readerRoleId}=fixture;
+ const ctx={user:manager,groupId,projectId,ip:'smtp-governance-test'};
+ const tag=randomUUID(),email='qa-'+tag+'@example.test',mail=[];
+ const user=await direct(tx=>recipient(tx,email));
+ const service=createMemberInvitations({db,secret:runtime.secret,target:fixture,allowTenantAdmin:true,
+  config:{mode:'smtp-registration',baseUrl:'https://hub.example.test'},readerRoleAllowed:runtimeInvitationRoleAllowed,
+  mailer:{send:async message=>{mail.push(message);return {status:'captured',messageId:randomUUID(),digest:'b'.repeat(64)};}}});
+ const governance=createGovernanceUsers({transact:(_principal,fn)=>db.transaction(fn),
+  legacyChangeMember:(tx,...args)=>new PiGovernanceService({withTenantTransaction:(_t,_g,_p,fn)=>fn(tx)}).changeMember(...args)});
+ const member=async()=> (await governance.members(manager,groupId,projectId)).items.find(row=>row.accountId===user.accountId);
+ const input={email,requestKey:randomUUID(),readerRoleId,recipientConsent:true};
+ const issued=await service.issue(ctx,input);
+ assert.equal((await service.issue(ctx,input)).id,issued.id);
+ assert.equal(mail.length,1);
+ assert.equal(await member(),undefined);
+ const token=mail[0].tokenUrl.split('=')[1],accept={token,requestKey:randomUUID()},receiver={user,ip:'synthetic-receiver'};
+ assert.equal((await service.preview(receiver,{token})).alreadyAccepted,false);
+ assert.equal(await member(),undefined);
+ assert.equal((await service.accept(receiver,accept)).researchProjectId,projectId);
+ assert.equal((await service.preview(receiver,{token})).alreadyAccepted,true);
+ assert.equal((await service.accept(receiver,accept)).accepted,true);
+ assert.equal((await service.list(ctx,{})).items.find(x=>x.id===issued.id).status,'accepted');
+ const joined=await member();
+ assert.equal(joined.roleKey,'researcher');assert.equal(joined.status,'active');
+ const change={expectedVersion:joined.version,requestKey:randomUUID(),roleKey:'data_manager',status:'active',reason:'仅用于本研究合成流程回滚验收'};
+ const apply=()=>governance.changeMember(manager,groupId,projectId,user.accountId,change);
+ const saved=await apply();
+ assert.equal(saved.roleKey,'data_manager');assert.deepEqual(await apply(),saved);
+ assert.equal((await member()).roleKey,'data_manager');
+ const receipt=await governance.memberReceipt(manager,groupId,projectId,change.requestKey);
+ assert.equal(receipt.roleKey,'data_manager');
+ await assert.rejects(service.accept(receiver,accept),e=>e.status===404||e.status===409);
+ await assert.rejects(service.issue(ctx,{...input,requestKey:randomUUID()}),{code:'WP02_INVITATION_MEMBER_SCOPE'});
+ assert.equal(mail.length,1);
+ assert.equal(await direct(tx=>tx.researchProjectMembership.count({where:{accountId:user.accountId}})),1);
+ assert.equal((await member()).roleKey,'data_manager');
+}));
