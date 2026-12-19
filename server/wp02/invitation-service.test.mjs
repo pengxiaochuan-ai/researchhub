@@ -108,3 +108,19 @@ test('SMTP invitation, acceptance and audited study duty change form a single sc
  assert.equal(await direct(tx=>tx.researchProjectMembership.count({where:{accountId:user.accountId}})),1);
  assert.equal((await member()).roleKey,'data_manager');
 }));
+
+test('Shanghai database session preserves invitation UTC instants through receipt and revocation',async()=>withRollback(async({db,direct})=>{
+ await direct(tx=>tx.$executeRawUnsafe("SET LOCAL TIME ZONE 'Asia/Shanghai'"));
+ const prefix=randomUUID().slice(0,8),start=Date.now(),mail=[];
+ const service=createMemberInvitations({db,secret:runtime.secret,target:fixture,now:()=>new Date(start),
+  config:{baseUrl:'http://127.0.0.1:19501'},mailer:{send:async input=>{mail.push(input);return{status:'captured',messageId:randomUUID(),digest:'c'.repeat(64)};}}});
+ const ctx={user:manager,groupId:fixture.groupId,projectId:fixture.projectId,ip:'manager-'+prefix};
+ const inv=await service.issue(ctx,{email:'utc-'+prefix+'@example.test',requestKey:'issue-'+prefix});
+ assert.equal(mail.length,1);
+ assert.equal(new Date(mail[0].expiresAt).getTime(),start+72*3600000);
+ assert.equal(Date.parse(inv.createdAt),start);
+ assert.equal(Date.parse(inv.resendAfter),start+60000);
+ const receipt=await service.revoke(ctx,inv.id,{baseVersion:inv.version,requestKey:'revoke-'+prefix});
+ assert.equal(receipt.status,'revoked');
+ assert.equal(Date.parse(receipt.resendAfter),start+60000);
+}));
