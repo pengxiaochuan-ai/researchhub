@@ -1,3 +1,5 @@
+export {hasForm,numericField,pairedCode,pairedLabel,pairedVersions} from './paired-analysis.js';
+import {pairColumns,validPairSelection} from './paired-analysis.js';
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
 const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const positive=v=>Number.isSafeInteger(v)&&v>0;
@@ -16,7 +18,7 @@ export function validAnalysisMarker(p,scope){const keys=['actor','authVersion','
 export const analysisBase=studyId=>'/research-studies/'+studyId+'/analysis';
 export const analysisCommandPath=p=>analysisBase(p.studyId)+'/plans'+(p.action==='submit'?'':'/'+p.planId+(p.action==='review'?'/reviews':'/snapshots'));
 export const analysisReceiptPath=p=>analysisBase(p.studyId)+'/receipts/'+p.requestKey+'?'+new URLSearchParams({action:actions[p.action],targetId:p.action==='submit'?p.studyId:p.planId});
-export function validAnalysisDefinition(d){return !!d&&d.schemaVersion==='t15-synthetic-plan-v1'&&d.dataClassification==='synthetic'&&d.purposeKey==='synthetic-research-only'&&d.method==='descriptive'&&d.statisticalUnit==='subject'&&d.visitCode==='BASELINE'&&['protocolVersionId','sapVersion','variableMapVersion'].every(k=>id(d[k]))&&Array.isArray(d.subjectIds)&&d.subjectIds.length===3&&d.subjectIds.every(id)&&new Set(d.subjectIds).size===3&&typeof d.reason==='string'&&!!d.reason.trim()&&d.reason.length<=5000&&Array.isArray(d.variables)&&d.variables.length>0&&d.variables.length<=30&&new Set(d.variables.map(v=>v.key)).size===d.variables.length&&d.variables.every(v=>id(v.key)&&v.key!=='__proto__'&&id(v.formVersionId)&&typeof v.fieldKey==='string'&&!!v.fieldKey&&['number','integer','boolean','text','select'].includes(v.valueType)&&(v.unit===null||typeof v.unit==='string'&&!!v.unit.trim()));}
+export function validAnalysisDefinition(d){return !!d&&d.schemaVersion==='t15-synthetic-plan-v1'&&d.dataClassification==='synthetic'&&d.purposeKey==='synthetic-research-only'&&d.method==='descriptive'&&d.statisticalUnit==='subject'&&d.visitCode==='BASELINE'&&['protocolVersionId','sapVersion','variableMapVersion'].every(k=>id(d[k]))&&Array.isArray(d.subjectIds)&&d.subjectIds.length===3&&d.subjectIds.every(id)&&new Set(d.subjectIds).size===3&&typeof d.reason==='string'&&!!d.reason.trim()&&d.reason.length<=5000&&Array.isArray(d.variables)&&d.variables.length>0&&d.variables.length<=30&&validPairSelection(d)&&new Set(d.variables.map(v=>v.key)).size===d.variables.length&&d.variables.every(v=>id(v.key)&&v.key!=='__proto__'&&id(v.formVersionId)&&typeof v.fieldKey==='string'&&!!v.fieldKey&&['number','integer','boolean','text','select'].includes(v.valueType)&&(v.unit===null||typeof v.unit==='string'&&!!v.unit.trim()));}
 export function validAnalysisResult(v,p){if(v?.studyId!==p.studyId||!id(v.planId)||p.action!=='submit'&&v.planId!==p.planId||v.receipt?.requestKey!==p.requestKey||v.receipt.action!==actions[p.action]||v.receipt.targetId!==(p.action==='submit'?p.studyId:p.planId))return false;return p.action==='submit'?hash(v.contentHash)&&validAnalysisDefinition(v.definition):p.action==='review'?id(v.reviewId)&&positive(v.sequence)&&['approved','revoked'].includes(v.decision):id(v.snapshotId)&&hash(v.manifestHash)&&id(v.qualityGateId)&&v.qualityGateVersion===1;}
 export const validAnalysisCapabilities=c=>!!c&&['canSubmitPlan','canReviewPlan','canReleaseSnapshot'].every(k=>typeof c[k]==='boolean');
 const review=r=>r===null||!!r&&id(r.reviewId)&&positive(r.sequence)&&['approved','revoked'].includes(r.decision)&&typeof r.reason==='string';
@@ -24,11 +26,38 @@ const snapshotMeta=s=>id(s?.snapshotId)&&hash(s.manifestHash)&&id(s.qualityGateI
 export function validAnalysisPage(v,studyId){return v?.studyId===studyId&&validAnalysisCapabilities(v.capabilities)&&Array.isArray(v.items)&&new Set(v.items.map(p=>p.planId)).size===v.items.length&&v.items.every(p=>id(p.planId)&&validAnalysisDefinition(p.definition)&&hash(p.contentHash)&&(p.decision===null&&p.reviewId===null&&p.reviewSequence===null||['approved','revoked'].includes(p.decision)&&id(p.reviewId)&&positive(p.reviewSequence)))&&(v.nextCursor===null||typeof v.nextCursor==='string'&&v.nextCursor.length>0);}
 export function validAnalysisPlan(v,studyId,planId){return v?.studyId===studyId&&v.planId===planId&&validAnalysisDefinition(v.definition)&&hash(v.contentHash)&&validAnalysisCapabilities(v.capabilities)&&review(v.review)&&Array.isArray(v.snapshots)&&new Set(v.snapshots.map(s=>s.snapshotId)).size===v.snapshots.length&&v.snapshots.every(snapshotMeta)&&(v.nextSnapshotsCursor===null||typeof v.nextSnapshotsCursor==='string'&&v.nextSnapshotsCursor.length>0);}
 const sameVariable=(a,b)=>a&&b&&['key','formVersionId','fieldKey','valueType','unit'].every(k=>a[k]===b[k]);
+function validPairedRows(rows,definition){
+ const visits=new Set();
+ for(const row of rows){
+  const followup=row.followupVisit;
+  if(row.visitCode!=='BASELINE'||followup?.visitCode!==definition.pairedVisitCode||
+   ['subjectId','enrollmentId','protocolVersionId'].some(k=>row[k]!==followup[k]))return false;
+  for(const visit of [row,followup]){
+   if(!id(visit.visitId)||visits.has(visit.visitId)||!count(visit.visitVersion)||visit.visitStatus!=='completed'||visit.completionIntegrity!=='current')return false;
+   visits.add(visit.visitId);
+  }
+  if(!Array.isArray(row.cells)||row.cells.some(c=>!c))return false;
+  for(const {key} of definition.variables){
+   const byRole=role=>row.cells.find(c=>c.key===key+'_'+role);
+   const a=byRole('baseline'),b=byRole('followup'),c=byRole('change');
+   if(!a?.source?.ref||!b?.source?.ref||!c?.source?.ref||a.source.formDefinitionHash!==b.source.formDefinitionHash||
+    b.source.formDefinitionHash!==c.source.formDefinitionHash||a.source.ref.assignmentId===b.source.ref.assignmentId||
+    a.source.ref.responseId===b.source.ref.responseId||c.source.derivationVersion!=='paired-followup-minus-baseline-v1'||
+    ['assignmentId','responseId','revisionNo','contentHash'].some(k=>a.source.ref[k]!==c.source.baselineRef?.[k]||b.source.ref[k]!==c.source.ref[k]))return false;
+   if(a.missing!==null||b.missing!==null){if(c.missing!=='null'||c.value!==null)return false;}
+   else if(c.missing!==null||c.value!==b.value-a.value)return false;
+  }
+ }
+ return true;
+}
 export function validAnalysisManifest(m,plan){
  const d=plan?.definition,r=plan?.review;
- if(!validAnalysisDefinition(d)||r?.decision!=='approved'||m?.schemaVersion!=='t15-formal-projection-v1'||m.hashAlgorithm!=='m10-canonical-manifest-sha256'||m.studyId!==plan.studyId||['purposeKey','protocolVersionId','sapVersion','variableMapVersion','statisticalUnit'].some(k=>m[k]!==d[k])||!id(m.executionPolicyVersionId)||!hash(m.consentViewHash)||!hash(m.blindingViewHash)||m.analysisPlan?.id!==plan.planId||m.analysisPlan.contentHash!==plan.contentHash||m.analysisPlan.reviewId!==r.reviewId||m.analysisPlan.reviewSequence!==r.sequence||m.rowCount!==3||m.subjectCount!==3||!Array.isArray(m.rows)||m.rows.length!==3||new Set(m.rows.map(x=>x.subjectId)).size!==3||new Set(m.rows.map(x=>x.visitId)).size!==3||!Array.isArray(m.variables)||m.variables.length!==d.variables.length||new Set(m.variables.map(x=>x.key)).size!==m.variables.length||!m.variables.every(v=>d.variables.some(w=>sameVariable(v,w))))return false;
- return m.rows.every(row=>d.subjectIds.includes(row.subjectId)&&id(row.enrollmentId)&&id(row.visitId)&&row.protocolVersionId===d.protocolVersionId&&['planned','due_soon','overdue','in_progress','deviation','completed'].includes(row.visitStatus)&&count(row.visitVersion)&&['not_completed','current','requires_review','legacy_unversioned'].includes(row.completionIntegrity)&&(row.visitStatus!=='completed'||row.completionIntegrity==='current')&&Array.isArray(row.cells)&&row.cells.length===d.variables.length&&new Set(row.cells.map(c=>c.key)).size===row.cells.length&&row.cells.every(c=>{
-  const variable=d.variables.find(v=>v.key===c.key),s=c.source,f=s?.ref;if(!variable||c.unit!==variable.unit||s?.formVersionId!==variable.formVersionId||s.fieldKey!==variable.fieldKey||!hash(s.formDefinitionHash)||!positive(s.responseVersion)||!id(f?.assignmentId)||!id(f.responseId)||!positive(f.revisionNo)||!hash(f.contentHash))return false;
+ if(!validAnalysisDefinition(d)||m?.pairedVisitCode!==d.pairedVisitCode)return false;
+ const variables=d.pairedVisitCode?pairColumns(d.variables):d.variables;
+ if(r?.decision!=='approved'||m?.schemaVersion!=='t15-formal-projection-v1'||m.hashAlgorithm!=='m10-canonical-manifest-sha256'||m.studyId!==plan.studyId||['purposeKey','protocolVersionId','sapVersion','variableMapVersion','statisticalUnit'].some(k=>m[k]!==d[k])||!id(m.executionPolicyVersionId)||!hash(m.consentViewHash)||!hash(m.blindingViewHash)||m.analysisPlan?.id!==plan.planId||m.analysisPlan.contentHash!==plan.contentHash||m.analysisPlan.reviewId!==r.reviewId||m.analysisPlan.reviewSequence!==r.sequence||m.rowCount!==3||m.subjectCount!==3||!Array.isArray(m.rows)||m.rows.length!==3||new Set(m.rows.map(x=>x.subjectId)).size!==3||new Set(m.rows.map(x=>x.visitId)).size!==3||!Array.isArray(m.variables)||m.variables.length!==variables.length||new Set(m.variables.map(x=>x.key)).size!==m.variables.length||!m.variables.every(v=>variables.some(w=>sameVariable(v,w))))return false;
+ if(d.pairedVisitCode&&!validPairedRows(m.rows,d))return false;
+ return m.rows.every(row=>d.subjectIds.includes(row.subjectId)&&id(row.enrollmentId)&&id(row.visitId)&&row.protocolVersionId===d.protocolVersionId&&['planned','due_soon','overdue','in_progress','deviation','completed'].includes(row.visitStatus)&&count(row.visitVersion)&&['not_completed','current','requires_review','legacy_unversioned'].includes(row.completionIntegrity)&&(row.visitStatus!=='completed'||row.completionIntegrity==='current')&&Array.isArray(row.cells)&&row.cells.length===variables.length&&new Set(row.cells.map(c=>c.key)).size===row.cells.length&&row.cells.every(c=>{
+  const variable=variables.find(v=>v.key===c.key),s=c.source,f=s?.ref;if(!variable||c.unit!==variable.unit||s?.formVersionId!==variable.formVersionId||s.fieldKey!==variable.fieldKey||!hash(s.formDefinitionHash)||!positive(s.responseVersion)||!id(f?.assignmentId)||!id(f.responseId)||!positive(f.revisionNo)||!hash(f.contentHash))return false;
   if(c.missing==='not_recorded'||c.missing==='null')return c.value===null;
   if(c.missing==='blank')return c.value==='';if(c.missing!==null)return false;
   return ['number','integer'].includes(variable.valueType)?typeof c.value==='number'&&Number.isFinite(c.value)&&(variable.valueType!=='integer'||Number.isSafeInteger(c.value)):variable.valueType==='boolean'?typeof c.value==='boolean':typeof c.value==='string'&&c.value!=='';

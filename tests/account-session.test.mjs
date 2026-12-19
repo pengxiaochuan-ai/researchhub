@@ -21,3 +21,13 @@ test('registration accepts a real email and rejects multi-address input',()=>{
  assert.deepEqual(validateAccountForm({email:' member@university.edu '},'request',{registration:true}),{});
  assert.equal(validateAccountForm({email:'a@university.edu,b@university.edu'},'request',{registration:true}).email,'请填写有效邮箱。');
 });
+
+test('conflicting membership and live invitation produce distinct actionable errors without resending',async()=>{
+ const scope={groupId:'group',projectId:'study'};
+ for(const [code,clue] of [['WP02_INVITATION_MEMBER_SCOPE','成员关系'],['WP02_INVITATION_EXISTS','邀请记录']]){
+  let calls=0;
+  const account=createAccountAccessClient({enabled:true,fetchImpl:async()=>{calls++;return Response.json({code},{status:409});}});
+  await assert.rejects(account.issueInvitation(scope,{email:'qa@example.test',requestKey:'synth-key',recipientConsent:true,readerRoleId:'minimum'}),e=>e.code===code&&e.status===409&&e.message.includes(clue));
+  assert.equal(calls,1);
+ }
+});

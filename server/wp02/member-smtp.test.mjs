@@ -11,7 +11,8 @@ test('SMTP invitations bind consent, verified role, issuer and pending approval 
  const sent=[],log=[],added=[];
  let invitation,approved=false;
  const tx={
-  account:{findFirst:async({where})=>({id:where.id,role:where.id==='admin'?'tenant_admin':'researcher',isTenantAdmin:where.id==='admin'})},
+  researchMemberInvitation:{findFirst:async()=>null},
+  account:{findFirst:async({where})=>where.emailNormalized?null:({id:where.id,role:where.id==='admin'?'tenant_admin':'researcher',isTenantAdmin:where.id==='admin'})},
   studyGroup:{findFirst:async()=>({id:'group',name:'组'})},researchProject:{findFirst:async()=>({id:'project',name:'研究'})},
   permissionRole:{findFirst:async({where})=>roles.find(r=>r.id===where.id),findMany:async()=>roles},
   studyGroupMembership:{findFirst:async()=>null,create:async({data})=>added.push(data)},
@@ -49,4 +50,95 @@ test('SMTP invitations bind consent, verified role, issuer and pending approval 
  assert.equal((await accept()).accepted,true);assert.equal(added.length,2);
  assert.equal(added[0].roleId,'minimal');assert.equal(added[1].researchProjectId,'project');assert.equal(log.at(-1).action,'wp02_member_invitation_accepted');
  assert(!JSON.stringify(log).includes(token));assert.equal(sent.length,1);
+});
+
+function preflight(){
+ const tenantId='t',target={groupId:'g',projectId:'p'},ctx={...target,user:{tenantId,accountId:'manager',authVersion:1}};
+ const email='case@example.org',input={email:' Case@Example.org ',requestKey:'send-first',readerRoleId:'minimal',recipientConsent:true};
+ let time=Date.now();
+ const record={sent:[],invitations:[],recipient:null,checks:0};
+ const role={id:'minimal',dataScope:'group',menuPermissions:[],buttonPermissions:[]};
+ const tx={
+  account:{findFirst:async({where,select})=>{
+   if(where.id)return where.id==='manager'?{role:'tenant_admin',isTenantAdmin:true}:{role:'researcher',isTenantAdmin:false};
+   record.checks++;assert.deepEqual(where,{tenantId,emailNormalized:email});
+   assert.deepEqual(select.studyGroupMemberships.where,{tenantId,studyGroupId:'g'});
+   assert.deepEqual(select.researchProjectMemberships.where,{tenantId,researchProjectId:'p'});
+   return record.recipient;
+  }},
+  studyGroup:{findFirst:async()=>({id:'g'})},researchProject:{findFirst:async()=>({id:'p'})},
+  permissionRole:{findFirst:async()=>role},studyGroupMembership:{findFirst:async()=>null},researchProjectMembership:{findFirst:async()=>null},
+  researchMemberInvitation:{findFirst:async({where})=>{
+   assert.equal(where.tenantId,tenantId);assert.equal(where.studyGroupId,'g');assert.equal(where.researchProjectId,'p');assert.equal(where.email,email);
+   assert.equal(where.acceptedAt,null);assert.equal(where.revokedAt,null);assert.equal(where.expiresAt.gt.getTime(),time);
+   return record.invitations.find(inv=>!inv.acceptedAt&&!inv.revokedAt&&inv.expiresAt>time&&inv.id!==where.id?.not);
+  }},
+  auditLog:{createMany:async()=>{}},
+  $queryRawUnsafe:async(sql,...args)=>{
+   if(sql.includes('FROM account'))return [{id:args[0],authVersion:1,role:args[0]==='manager'?'tenant_admin':'researcher'}];
+   if(sql.includes('wp02_request_window'))return [{count:1}];
+   if(sql.includes('"issuedBy"'))return record.invitations.filter(i=>i.requestKey===args[2]);
+   if(sql.includes('FOR UPDATE'))return record.invitations.filter(i=>i.id===args[0]);
+   if(sql.includes('SELECT "updatedAt"'))return record.invitations.slice(-1);
+   throw Error('unexpected query');
+  },
+  $executeRawUnsafe:async(sql,...a)=>{
+   if(sql.includes('pg_advisory_xact_lock'))return;
+   if(sql.startsWith('INSERT INTO research_member_invitation')){
+    record.invitations.push({id:a[0],email:a[4],targetRoleId:a[7],tokenHash:a[8],requestKey:a[9],requestHash:a[10],createdAt:a[11],updatedAt:a[11],expiresAt:a[12],version:1});return;
+   }
+   const inv=record.invitations.find(i=>i.id===a[0]);inv.version++;
+   if(sql.includes('SET "deliveryStatus"'))Object.assign(inv,{deliveryStatus:a[2],updatedAt:a[5]});
+   else if(sql.includes('SET "tokenHash"'))Object.assign(inv,{tokenHash:a[2],expiresAt:a[3],lastRequestKey:a[4],lastRequestHash:a[5],updatedAt:a[6]});
+   else if(sql.includes('SET "revokedAt"'))Object.assign(inv,{revokedAt:a[2],updatedAt:a[2]});
+   else throw Error('unexpected mutation');
+  }
+ };
+ const service=createMemberInvitations({db:{tenantId,transaction:fn=>fn(tx)},target,secret:'synthetic',config:{mode:'smtp-registration',baseUrl:'https://hub.example.org'},allowTenantAdmin:true,readerRoleAllowed:runtimeInvitationRoleAllowed,now:()=>new Date(time),mailer:{send:async m=>{record.sent.push(m);return{status:'captured'};}}});
+ return{record,ctx,input,service,advance:ms=>{time+=ms;}};
+}
+const recipient=(group,project)=>({studyGroupMemberships:group?[group]:[],researchProjectMemberships:project?[project]:[]});
+const minimal={status:'active',roleId:'minimal'};
+test('member preflight runs only after authorization and explicit consent, and permits registration or a compatible group membership',async()=>{
+ for(const known of [null,recipient(),recipient(minimal)]){
+  const {record,ctx,service,input}=preflight();record.recipient=known;
+  await assert.rejects(service.issue({...ctx,projectId:'other'},input),{status:403});
+  await assert.rejects(service.issue({...ctx,user:{...ctx.user,accountId:'viewer'}},input),{code:'WP02_INVITATION_FORBIDDEN'});
+  await assert.rejects(service.issue(ctx,{...input,recipientConsent:false}),{code:'WP02_RECIPIENT_CONSENT_REQUIRED'});
+  assert.equal(record.checks,0);
+  await service.issue(ctx,input);assert.equal(record.sent.length,1);assert.equal(record.checks,1);
+ }
+});
+test('existing and incompatible memberships cannot be changed by issue or resend, receipt and revocation remain available',async()=>{
+ for(const member of [recipient(minimal,{status:'active'}),recipient(null,{status:'disabled'}),recipient({...minimal,status:'disabled'}),recipient({...minimal,roleId:'other'})]){
+  const {record,ctx,service,input,advance}=preflight();record.recipient=member;
+  await assert.rejects(service.issue(ctx,input),{code:'WP02_INVITATION_MEMBER_SCOPE',status:409});
+  assert.equal(record.sent.length,0);assert.equal(record.invitations.length,0);
+  record.recipient=null;
+  const issued=await service.issue(ctx,input);advance(61000);record.recipient=member;
+  assert.deepEqual(await service.issue(ctx,input),issued);
+  await assert.rejects(service.resend(ctx,issued.id,{requestKey:'again-key',baseVersion:issued.version,recipientConsent:true}),{code:'WP02_INVITATION_MEMBER_SCOPE'});
+  const revoked=await service.revoke(ctx,issued.id,{requestKey:'revoke-key',baseVersion:issued.version});
+  assert.equal(revoked.status,'revoked');assert.equal(record.sent.length,1);
+ }
+});
+test('active invitations require an explicit resend; old or revoked invitations never suppress a new issue or revive a parallel invitation',async()=>{
+ const {record,ctx,service,input,advance}=preflight();
+ const first=await service.issue(ctx,input);
+ advance(61000);
+ const other={...input,email:'case@example.org',requestKey:'send-again'};
+ for(const status of ['pending','unknown','failed','captured']){
+  record.invitations[0].deliveryStatus=status;
+  await assert.rejects(service.issue(ctx,other),{code:'WP02_INVITATION_EXISTS',status:409});
+ }
+ assert.equal(record.invitations.length,1);assert.equal(record.sent.length,1);
+ const resend={baseVersion:first.version,requestKey:'resend-once',recipientConsent:true};
+ const next=await service.resend(ctx,first.id,resend);
+ assert.deepEqual(await service.resend(ctx,first.id,resend),next);assert.equal(record.sent.length,2);
+ advance(73*3600000);
+ const second=await service.issue(ctx,other);
+ await assert.rejects(service.resend(ctx,first.id,{...resend,baseVersion:next.version,requestKey:'resend-expired'}),{code:'WP02_INVITATION_EXISTS'});
+ await service.revoke(ctx,second.id,{baseVersion:second.version,requestKey:'stop-second'});
+ advance(61000);
+ await service.issue(ctx,{...input,requestKey:'send-third'});assert.equal(record.sent.length,4);
 });

@@ -1,3 +1,4 @@
+import {pairedLabel} from '../../src/paired-analysis.js';
 import {researchError} from '../research-studies/contract.mjs';
 import {assertT17Presentation,PRESENTATION_SCHEMA} from './t17-report-content.mjs';
 const fail=()=>{throw researchError(409,'REPORT_SOURCE_INVALID','报告变量的固定表单来源不可核验，请重新核对。');};
@@ -10,7 +11,7 @@ export function deriveT17Presentation(manifest,forms,normalizeSchema,canonicalMa
   const field=fields.find(f=>f.key===v.fieldKey),formDefinitionHash=canonicalManifestHash({schema:form.schema,scoring:form.scoring??null});
   if(!field||field.type!==v.valueType||(typeof field.unit==='string'&&field.unit.trim()?field.unit:null)!==v.unit)fail();
   for(const row of manifest.rows){const cells=row?.cells;if(!Array.isArray(cells)||cells.length!==manifest.variables.length||new Set(cells.map(c=>c.key)).size!==cells.length)fail();const source=cells.find(c=>c.key===v.key)?.source;if(source?.formVersionId!==v.formVersionId||source?.fieldKey!==v.fieldKey||source?.formDefinitionHash!==formDefinitionHash)fail();}
-  return {key:v.key,formVersionId:v.formVersionId,fieldKey:v.fieldKey,label:field.label,valueType:field.type,unit:v.unit,formDefinitionHash};
+  return {key:v.key,formVersionId:v.formVersionId,fieldKey:v.fieldKey,label:pairedLabel(manifest.pairedVisitCode,v,field.label),valueType:field.type,unit:v.unit,formDefinitionHash};
  });
  const result={schemaVersion:PRESENTATION_SCHEMA,variables};assertT17Presentation(result);return result;
 }

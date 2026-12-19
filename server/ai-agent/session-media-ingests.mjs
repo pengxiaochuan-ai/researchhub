@@ -1,3 +1,4 @@
+import {measureRaw,qualityVersion,qualityValues} from './session-raw-quality.mjs';
 import{randomUUID}from'node:crypto';
 import{materialDigest}from'./session-material-contract.mjs';
 import{assertMediaObject,mediaIsImage}from'./session-media.mjs';
@@ -45,31 +46,66 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
   return native.currentInTx(tx,u,c,source,{capability,mediaId:media.id,subjectId:row?.subject_id,visitId:row?.visit_id,expectedRef:expected?row.permission_ref:undefined});
  }
  async function audit(tx,u,c,sid,action,target){return tx.auditLog.create({data:{tenantId:u.tenantId,studyGroupId:c.studyGroupId,accountId:u.accountId,action:'hub_media_ingest_'+action,target,meta:{sessionId:sid,studyId:c.studyId}}});}
- async function view(tx,u,c,source,media,row){
+ async function view(tx,u,c,source,media,row,checkQuality){
   const permission=await authority(tx,u,c,source,media,row,'result.read');
   if(row.study_id!==c.studyId||row.study_group_id!==c.studyGroupId||row.research_project_id!==c.executionProjectId||row.session_id!==source.sessionId||row.source_study_group_id!==source.studyGroupId||row.source_research_project_id!==source.researchProjectId)fail('MEDIA_INGEST_SOURCE_CHANGED');
   if(row.media_id!==media.id||row.source_sha256!==media.source_sha256||media.archive_state!=='archived')fail('MEDIA_INGEST_SOURCE_CHANGED');
   const target=await native.targetInTx(tx,u,c,row.subject_id,row.visit_id,row.collected_at?.toISOString()??null,{permission});
+  let quality;
   if(row.state==='committed'){
+   if(checkQuality&&native.qualityAllowed&&await native.qualityAllowed(tx,u,c,permission,target)){
+    if(target.enrollment?.id!==row.enrollment_id||target.protocol?.id!==row.protocol_id||media.version!==row.source_version||
+       materialDigest(mediaInspectionRef(media))!==materialDigest(row.snapshot.source.inspection))fail('MEDIA_INGEST_SOURCE_CHANGED');
+    quality={state:'pending'};
+    if(checkQuality.write)await tx.$queryRawUnsafe('SELECT id FROM public.modality_file WHERE id=$1 AND "tenantId"=$2 FOR UPDATE',row.modality_file_id,u.tenantId);
+   }
    const file=await tx.modalityFile.findFirst({where:{id:row.modality_file_id,tenantId:u.tenantId,subjectId:row.subject_id,subjectVisitId:row.visit_id,createdBy:u.accountId,deletedAt:null,kind:'raw',modality:mediaIsEeglab(media)?'eeg':mediaIsAudio(media)?'audio':mediaIsImage(media)?'tongue':'video'},select:{id:true,storageKey:true,meta:true}});
    if(!file||file.storageKey!==media.storage_key||file.meta?.sha256!==row.source_sha256||file.meta?.hubMediaIngest?.id!==row.id)fail('MEDIA_INGEST_NOT_FOUND',404);
+   if(quality){
+    const kind=row.snapshot.source.modality??'video',saved=file.meta.hubTechnicalQuality;
+    if(file.meta.storageVerifiedSha256!==media.source_sha256)fail('MEDIA_INGEST_SOURCE_CHANGED');
+    if(saved){
+     const values=qualityValues(kind,saved.values,media.inspection);
+     if(saved.sourceSha256!==row.source_sha256||saved.registration!==row.id||saved.version!==qualityVersion||!values||!Number.isFinite(Date.parse(saved.at)))fail('MEDIA_INGEST_SOURCE_CHANGED');
+     quality={state:'measured',version:qualityVersion,at:saved.at,values};
+    }else if(checkQuality.failed){
+     await tx.processingStatus.create({data:{tenantId:u.tenantId,subjectId:row.subject_id,modality:kind,
+      step:qualityVersion,status:'undetermined',alert:true,detail:'采集质量未能计算，请复核原件与处理状态。登记 '+row.id}});
+     await audit(tx,u,c,row.session_id,'quality_failed',row.id);
+    }else if(checkQuality.write){
+     const values=qualityValues(kind,checkQuality.values,media.inspection);
+     if(!values)fail('MEDIA_QUALITY_UNAVAILABLE',503);
+     quality={state:'measured',version:qualityVersion,at:new Date().toISOString(),values};
+     const alert=Boolean(values.nonFinite||values.constantChannels||values.uniform||values.fullScale||values.peak===0||
+      kind==='video'&&(values.samples===1||values.duplicates===values.samples-1));
+     await tx.processingStatus.create({data:{tenantId:u.tenantId,subjectId:row.subject_id,modality:kind,
+      step:qualityVersion,status:values.nonFinite?'undetermined':'complete',alert,
+      detail:(alert?'采集质量有待复核项。':'技术测量已完成，待复核。')+'登记 '+row.id}});
+     const entry=await audit(tx,u,c,row.session_id,'quality_recorded',row.id);
+     await tx.modalityFile.update({where:{id:file.id},data:{meta:{...file.meta,hubTechnicalQuality:{
+      ...quality,sourceSha256:row.source_sha256,registration:row.id,auditId:entry.id}}}});
+    }
+    if(checkQuality.start&&quality.state==='pending')await audit(tx,u,c,row.session_id,'quality_started',row.id);
+    if(quality.state==='measured'&&!checkQuality.write)await audit(tx,u,c,row.session_id,'quality_viewed',row.id);
+   }
   }
-  return{id:row.id,version:row.version,state:row.state,confirmationHash:row.confirmation_hash,requestKey:row.request_key,
+  return{...(quality?{quality}:{}),id:row.id,version:row.version,state:row.state,confirmationHash:row.confirmation_hash,requestKey:row.request_key,
    source:{mediaId:row.media_id,sha256:row.source_sha256,byteSize:Number(media.byte_size),...(mediaIsEeglab(media)?{modality:'eeg'}:mediaIsAudio(media)?{modality:'audio'}:mediaIsImage(media)?{modality:'tongue'}:{}),inspection:row.snapshot.source.inspection},
    study:{id:c.studyId,name:target.studyName},subject:{id:target.subject.id,subjectCode:target.subject.subjectId},visit:target.visit?{id:target.visit.id,name:target.visit.name}:null,
    collectedAt:row.collected_at?.toISOString()??null,...(row.receipt?{receipt:row.receipt,contentHref:`/api/research-studies/${c.studyId}/subjects/${row.subject_id}/session-media-ingests/${row.id}/content`}:{})};
  }
  async function checkedMeta(u,sid,mid,query){const row=await meta(u,sid,mid,query);if(!row)fail('MEDIA_INGEST_NOT_FOUND',404);return row;}
  async function read(u,sid,mid,query){const row=await checkedMeta(u,sid,mid,query);return run(u,sid,mid,row.study_id,(tx,a,c,source,media)=>view(tx,a,c,source,media,row),row);}
- async function subjectRow(u,studyId,subjectId,ingestId,{expected,auditRead=false}={}){
+ async function subjectRow(u,studyId,subjectId,ingestId,{expected,auditRead=false,checkQuality}={}){
   if(![studyId,subjectId,ingestId].every(id))fail('MEDIA_INGEST_INPUT',400);if(!knownTarget(studyId))fail('MEDIA_INGEST_NOT_FOUND',404);
   return studies.withResearchStudyTransaction(u,studyId,'read',async(tx,c)=>{
    await restore(tx,u,c);
    const [row]=await tx.$queryRawUnsafe(`SELECT * FROM rh_ai.session_media_ingests WHERE tenant_id=$1 AND account_id=$2 AND study_id=$3 AND subject_id=$4 AND id=$5 AND scope_key=$6 AND state='committed'`,u.tenantId,u.accountId,studyId,subjectId,ingestId,scopeKey);
    if(!row)fail('MEDIA_INGEST_NOT_FOUND',404);
    const {actor,media,source}=await sourceInTx(tx,u,c,row.session_id,row.media_id,row);
-   const item=await view(tx,actor,c,source,media,row);
+   if(checkQuality?.sha&&checkQuality.sha!==media.source_sha256)fail('MEDIA_INGEST_SOURCE_CHANGED');
    if(expected&&(row.version!==expected.row.version||media.version!==expected.media.version||media.source_sha256!==expected.media.source_sha256))fail('MEDIA_INGEST_SOURCE_CHANGED');
+   const item=await view(tx,actor,c,source,media,row,checkQuality);
    if(auditRead)await audit(tx,actor,c,row.session_id,'read_opened',row.id);
    return{item,row,media};
   });
@@ -108,7 +144,8 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
    const old=await checkedMeta(u,sid,mid,{planId});
    const original=await run(u,sid,mid,old.study_id,async(tx,a,c,source,media)=>{await authority(tx,a,c,source,media,old,'result.read');return media;},old);
    assertMediaObject(original,await storage.statObject(original.storage_key));
-   return run(u,sid,mid,old.study_id,async(tx,a,c,source,media)=>{
+   let created=false;
+   const registeredItem=await run(u,sid,mid,old.study_id,async(tx,a,c,source,media)=>{
     // Serialize by original before target write locks; different confirmation plans
     // must resolve to one receipt, rather than an ambiguous uniqueness failure.
     await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',materialDigest([a.tenantId,mid,'media-ingest-register']));
@@ -122,8 +159,38 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
     const file=await tx.modalityFile.create({data:{tenantId:a.tenantId,subjectId:row.subject_id,subjectVisitId:row.visit_id,modality:mediaIsEeglab(media)?'eeg':mediaIsAudio(media)?'audio':mediaIsImage(media)?'tongue':'video',kind:'raw',storageKey:media.storage_key,filename:media.safe_filename,status:'needs_review',collectedAt:row.collected_at,createdBy:a.accountId,meta:{sha256:media.source_sha256,storageVerifiedSha256:media.source_sha256,size:Number(media.byte_size),mimetype:media.content_type,source:mediaIsEeglab(media)?'hub-session-eeglab':mediaIsAudio(media)?'hub-session-audio':mediaIsImage(media)?'hub-session-tongue-image':'hub-session-video',hubMediaIngest:{id:row.id,mediaId:mid,inspection:row.snapshot.source.inspection,orchestration:'triage_only',featuresGenerated:false,contentUnderstood:false}}}});
     const entry=await audit(tx,a,c,sid,'committed',row.id),receipt={schema:'hub-media-ingest-receipt.v1',confirmationHash:row.confirmation_hash,modalityFileId:file.id,registeredAt:file.createdAt.toISOString(),auditId:entry.id};
     const [committed]=await tx.$queryRawUnsafe(`UPDATE rh_ai.session_media_ingests SET state='committed',modality_file_id=$1,receipt=$2::jsonb,audit_id=$3,version=version+1 WHERE id=$4 AND version=$5 AND state='planned' RETURNING *`,file.id,JSON.stringify(receipt),entry.id,row.id,row.version);
-    if(!committed)fail('MEDIA_INGEST_VERSION');return view(tx,a,c,source,media,committed);
+    if(!committed)fail('MEDIA_INGEST_VERSION');created=true;return view(tx,a,c,source,media,committed);
    },old);
+   if(!native.qualityAllowed||!registeredItem.visit)return registeredItem;
+   // Registration is already durable. A decoder failure must never cause a second ingest.
+   const {study,subject,id:registration}=registeredItem;
+   if(!created)return service.subjectGet(u,study.id,subject.id,registration);
+   try{
+    return await service.quality(u,study.id,subject.id,registration,{sourceSha256:registeredItem.source.sha256});
+   }catch{
+    const current=await service.subjectGet(u,study.id,subject.id,registration);
+    if(current.quality?.state==='pending')current.quality.state='unavailable';
+    return current;
+   }
+  },
+  async quality(u,studyId,subjectId,ingestId,body){
+   only(body,['sourceSha256']);
+   if(!/^[a-f0-9]{64}$/.test(body.sourceSha256??''))fail('MEDIA_INGEST_INPUT',400);
+   const args=[u,studyId,subjectId,ingestId];
+   const before=await subjectRow(...args,{checkQuality:{start:true,sha:body.sourceSha256}});
+   if(!before.item.quality)fail('MEDIA_INGEST_PERMISSION',403);
+   if(before.item.quality.state==='measured')return before.item;
+   let values;
+   try{
+    assertMediaObject(before.media,await storage.statObject(before.media.storage_key));
+    values=await measureRaw(storage,before.media,before.item.source.modality??'video');
+   }catch(e){
+    if(e.code!=='MEDIA_QUALITY_BUSY')await subjectRow(...args,{expected:before,checkQuality:{failed:true,write:true}});
+    throw e;
+   }
+   const after=await subjectRow(...args,{expected:before,checkQuality:{write:true,values}});
+   if(!after.item.quality)fail('MEDIA_INGEST_PERMISSION',403);
+   return after.item;
   },
   async subjectList(u,studyId,subjectId,query={}){
    only(query,['limit','cursor','visitId','fileId']);const limit=String(query.limit??'20');if(![studyId,subjectId].every(id)||!/^([1-9]|1[0-9]|20)$/.test(limit)||query.cursor&&!id(query.cursor)||query.visitId&&!id(query.visitId)||query.fileId&&!id(query.fileId))fail('MEDIA_INGEST_INPUT',400);
@@ -139,7 +206,7 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
     return{items,nextCursor:rows.length>Number(limit)?selected.at(-1).id:null};
    });
   },
-  async subjectGet(u,studyId,subjectId,ingestId){return(await subjectRow(u,studyId,subjectId,ingestId)).item;},
+  async subjectGet(u,studyId,subjectId,ingestId){return(await subjectRow(u,studyId,subjectId,ingestId,{checkQuality:{}})).item;},
   async content(u,studyId,subjectId,ingestId,range){
    const before=await subjectRow(u,studyId,subjectId,ingestId),{media,row}=before;
    assertMediaObject(media,await storage.statObject(media.storage_key));const bounds=parseRange(range,Number(media.byte_size));

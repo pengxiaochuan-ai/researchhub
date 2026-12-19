@@ -1,3 +1,4 @@
+import {canReadStudyDataInTx} from '../server/research-execution/subject-data.mjs';
 import{materialDigest}from'../server/ai-agent/session-material-contract.mjs';
 import{mediaIngestFail as fail}from'../server/ai-agent/session-media-ingest-contract.mjs';
 const writable=new Set(['planned','due_soon','overdue','in_progress','deviation']);
@@ -53,5 +54,16 @@ export function createMediaIngestNative({load,scopeKey,boundary=()=>null,allowNa
   const [intent]=await tx.$queryRawUnsafe('SELECT title FROM rh_research.project_intent WHERE tenant_id=$1 AND id=$2',u.tenantId,c.projectIntentId);
   return{id:c.studyId,name:intent?.title??'当前研究',subjects:items};
  }
- return{currentInTx,targetInTx,candidatesInTx};
+ async function qualityAllowed(tx,user,c,permission,target){
+  if(!permission.nativeTargetAccess||!target.visit||target.visit.scheduleState!=='scheduled')return false;
+  if(!await canReadStudyDataInTx(tx,user,c))return false;
+  try{
+   await lockBinding(tx,scope(user,c),{subjectId:target.subject.id,subjectVisitId:target.visit.id,expectedEnrollment:target.enrollment,requireCurrentConsent:true});
+  }catch(e){
+   if(['PARTICIPATION_CAPTURE_BLOCKED','PROTOCOL_BINDING_CHANGED'].includes(e.code??e.getResponse?.()?.code))return false;
+   throw e;
+  }
+  return true;
+ }
+ return{currentInTx,targetInTx,candidatesInTx,qualityAllowed};
 }

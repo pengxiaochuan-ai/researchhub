@@ -1,3 +1,5 @@
+import {validPairSelection} from '../../src/paired-analysis.js';
+import {verifyPairedVisits,pairedProjection} from './paired-projection.mjs';
 import {revisionReader} from '../research-capture/revision-time.mjs';
 import {researchError,only} from '../research-studies/contract.mjs';
 import {createT15FormalProjectionReader} from './t15-formal-projection.mjs';
@@ -11,9 +13,10 @@ export function assertT15SyntheticUsePolicy(sections,{requireExplicitScope=false
  if(['ethics','screening','researchConsent','dataUse','withdrawal'].some(k=>!['configured','not_applicable'].includes(sections?.[k]?.status))||sections?.blinding?.status!=='not_applicable'||sections.dataUse.status==='configured'&&!syntheticScopes.has(sections.dataUse.rules?.scope))fail('ANALYSIS_USE_POLICY_UNAVAILABLE');
 }
 export function validateT15Plan(value){
- only(value,['schemaVersion','dataClassification','purposeKey','method','statisticalUnit','protocolVersionId','visitCode','subjectIds','variables','sapVersion','variableMapVersion','reason']);
+ only(value,['schemaVersion','dataClassification','purposeKey','method','statisticalUnit','protocolVersionId','visitCode','pairedVisitCode','subjectIds','variables','sapVersion','variableMapVersion','reason']);
  if(value.schemaVersion!=='t15-synthetic-plan-v1'||value.dataClassification!=='synthetic'||value.purposeKey!=='synthetic-research-only'||value.method!=='descriptive'||value.statisticalUnit!=='subject'||value.visitCode!=='BASELINE'||!['protocolVersionId','sapVersion','variableMapVersion'].every(k=>id(value[k]))||!Array.isArray(value.subjectIds)||value.subjectIds.length!==3||new Set(value.subjectIds).size!==3||value.subjectIds.some(x=>!id(x))||typeof value.reason!=='string'||!value.reason.trim()||value.reason.length>5000||!Array.isArray(value.variables)||!value.variables.length||value.variables.length>30)fail('ANALYSIS_PLAN_INVALID');
  const keys=new Set();for(const v of value.variables){only(v,['key','formVersionId','fieldKey','valueType','unit']);if(!id(v.key)||v.key==='__proto__'||keys.has(v.key)||!id(v.formVersionId)||typeof v.fieldKey!=='string'||!v.fieldKey||!['number','integer','boolean','text','select'].includes(v.valueType)||(v.unit!==null&&(typeof v.unit!=='string'||!v.unit.trim())))fail('ANALYSIS_PLAN_INVALID');keys.add(v.key);}
+ if(!validPairSelection(value))fail('ANALYSIS_PLAN_INVALID');
  return JSON.parse(JSON.stringify(value));
 }
 /** Actual existing TS core functions, never caller-supplied response values or a mock permission default. */
@@ -36,12 +39,21 @@ export function createT15AnalysisCore({load,syntheticStudyIds,requireApprovedSyn
   if(requireApprovedSyntheticScope)await approvedPolicy(tx,s,definition);
   const ids=[...definition.subjectIds].sort();const subjects=await tx.$queryRaw`SELECT id FROM public.subject WHERE "tenantId"=${s.tenantId} AND "studyGroupId"=${s.studyGroupId} AND "researchProjectId"=${s.researchProjectId} AND id=ANY(${ids}::text[]) AND "deletedAt" IS NULL AND "acceptanceFixture"=false ORDER BY id FOR UPDATE`;
   if(subjects.length!==ids.length)fail('ANALYSIS_SUBJECT_UNAVAILABLE');
+  const visitCodes=[definition.visitCode];
+  if(definition.pairedVisitCode){
+   await verifyPairedVisits(tx,s,definition);
+   visitCodes.push(definition.pairedVisitCode);
+  }
   const observations=[];
   for(const subjectId of ids){
    const es=await tx.studyEnrollment.findMany({where:{...s,subjectId,protocolVersionId:definition.protocolVersionId,acceptanceFixture:false},take:2});if(es.length!==1)fail('ANALYSIS_ENROLLMENT_UNAVAILABLE');
-   const e=es[0],visits=await tx.subjectVisit.findMany({where:{...s,subjectId,enrollmentId:e.id,protocolVersionId:e.protocolVersionId,acceptanceFixture:false,visitPlan:{is:{...s,protocolVersionId:e.protocolVersionId,code:definition.visitCode}}},take:2});if(visits.length!==1)fail('ANALYSIS_VISIT_UNAVAILABLE');
-   await lockBinding(tx,s,{subjectId,enrollmentId:e.id,subjectVisitId:visits[0].id,expectedEnrollment:e,requireCurrentConsent:true});await capture(tx,s,e);
-   observations.push({subjectId,enrollmentId:e.id,visitId:visits[0].id,sources:[]});
+   const e=es[0];
+   for(const visitCode of visitCodes){
+    const visits=await tx.subjectVisit.findMany({where:{...s,subjectId,enrollmentId:e.id,protocolVersionId:e.protocolVersionId,acceptanceFixture:false,visitPlan:{is:{...s,protocolVersionId:e.protocolVersionId,code:visitCode}}},take:2});if(visits.length!==1)fail('ANALYSIS_VISIT_UNAVAILABLE');
+    await lockBinding(tx,s,{subjectId,enrollmentId:e.id,subjectVisitId:visits[0].id,expectedEnrollment:e,requireCurrentConsent:true});await capture(tx,s,e);
+    if(definition.pairedVisitCode&&(visits[0].scheduleState!=='scheduled'||visits[0].status!=='completed'))fail('ANALYSIS_PAIR_INVALID');
+    observations.push({subjectId,enrollmentId:e.id,visitId:visits[0].id,visitCode,sources:[]});
+   }
   }return observations;
  }
  async function approvedPolicy(tx,s,definition){
@@ -75,11 +87,13 @@ export function createT15AnalysisCore({load,syntheticStudyIds,requireApprovedSyn
   }
   // validateSources above already owns all sorted parent locks for this entire batch.
   const reader=createT15FormalProjectionReader({lockSources:async()=>{},authorizeUse:()=>usage(tx,user,s,studyId,definition),readResponse,readRevision,readVisit,normalizeSchema,canonicalManifestHash});
-  const projected=await reader.read(tx,user,s,{...definition,studyId,observations},{phase});
+  const paired=Boolean(definition.pairedVisitCode);
+  const projected=await reader.read(tx,user,s,{...definition,studyId,observations,statisticalUnit:paired?'subject_visit':definition.statisticalUnit},{phase});
+  const dataset=paired?pairedProjection(projected.manifest,definition):projected.manifest;
   const visitIds=observations.map(o=>o.visitId),parents={...s,acceptanceFixture:false,OR:[{subjectVisitId:{in:visitIds}},{subjectVisitId:null,subjectId:{in:definition.subjectIds}},{subjectVisitId:null,subjectId:null}]};
   const [queries,deviations]=await Promise.all([tx.dataQuery.findMany({where:parents,select:{id:true,status:true,updatedAt:true},orderBy:{id:'asc'}}),tx.protocolDeviation.findMany({where:parents,select:{id:true,status:true,updatedAt:true},orderBy:{id:'asc'}})]);
   const quality={rulesetVersion:'t15-structural-v1',queries:queries.map(q=>({...q,updatedAt:q.updatedAt.toISOString()})),deviations:deviations.map(q=>({...q,updatedAt:q.updatedAt.toISOString()}))};
-  const manifest={...projected.manifest,analysisPlan:{id:plan.id,contentHash:plan.content_hash,reviewId:review.id,reviewSequence:review.sequence},quality};
+  const manifest={...dataset,analysisPlan:{id:plan.id,contentHash:plan.content_hash,reviewId:review.id,reviewSequence:review.sequence},quality};
   const blockers=[...queries.map(q=>({...q,kind:'query'})),...deviations.map(q=>({...q,kind:'deviation'}))].filter(q=>q.status!=='closed').map(q=>q.kind+':'+q.id);
   return {manifest,manifestHash:canonicalManifestHash(manifest),evaluation:createGateEvaluation({blockingCount:blockers.length,warningCount:0,findingFingerprints:blockers,isEmpty:manifest.rowCount===0})};
  }

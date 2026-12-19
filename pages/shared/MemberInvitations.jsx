@@ -11,6 +11,7 @@ import {governanceOverviewHref} from '../../src/governance-overview.js';
 import {isGovernanceInvitationEntry} from '../../src/member-invitation-route.js';
 import GovernanceSectionHeader from './GovernanceSectionHeader.jsx';
 import './member-invitations.css';
+const uncertain=e=>['WP02_NETWORK','WP02_INVALID_RESPONSE','WP02_UNAVAILABLE'].includes(e.code)||e.status>=500;
 const enabled=Boolean(import.meta.env.VITE_AUTH_TENANT_SLUG);
 function useClients(){return useMemo(()=>({account:createAccountAccessClient({enabled}),auth:createAuthClient({tenantSlug:import.meta.env.VITE_AUTH_TENANT_SLUG})}),[]);}
 const labels={pending:'待确认投递',captured:"体验邮件已收取 · 待接受",failed:'投递失败',unknown:'投递结果未确认',accepted:'已接受',revoked:'已撤销',expired:'已过期'};
@@ -50,7 +51,7 @@ function Management(){
   const row=document.getElementById('invitation-'+target.invitationId);if(row){focused.current=focusKey;row.scrollIntoView({block:'center'});row.focus({preventScroll:true});}
  },[items,selection,busy,directory.identityKey,directory.checking,directory.unavailable]);
  useEffect(()=>{if(error)errorRef.current?.focus();},[error]);
- async function choose(value){if(pending.current)return;const token=++seq.current;setConfirmMail(null);setReaderRoleId('');key.current=crypto.randomUUID();setSelection(value);setScopeInfo(null);setItems([]);setCursor(null);setError('');setNotice('');if(!value)return;pending.current=true;setBusy(true);try{await readScope(value,token);}catch(e){if(alive.current)setError(e.message);}finally{if(alive.current&&seq.current===token){pending.current=false;setBusy(false);}}}
+ async function choose(value){if(pending.current)return;const token=++seq.current;setConfirmMail(null);setReaderRoleId('');setEmail('');setFieldError('');key.current=crypto.randomUUID();setSelection(value);setScopeInfo(null);setItems([]);setCursor(null);setError('');setNotice('');if(!value)return;pending.current=true;setBusy(true);try{await readScope(value,token);}catch(e){if(alive.current)setError(e.message);}finally{if(alive.current&&seq.current===token){pending.current=false;setBusy(false);}}}
  async function action(operation){if(pending.current)return;pending.current=true;setBusy(true);setError('');setNotice('');const token=seq.current;try{await operation(token);}catch(e){if(alive.current&&seq.current===token){setError(e.message);if(e.status===401||e.status===403){setScopeInfo(null);setItems([]);setCursor(null);}}}finally{if(alive.current&&seq.current===token){pending.current=false;setBusy(false);}}}
  async function refreshList(token){await readScope(selection,token);}
  function submit(e){
@@ -58,10 +59,22 @@ function Management(){
   if(smtp){if(readerRole)setConfirmMail({email:email.trim().toLowerCase()});return;}
   issue();
  }
- function issue(){action(async token=>{const result=await account.issueInvitation(scope(selection),{email:email.trim().toLowerCase(),requestKey:key.current,...(smtp?{readerRoleId,recipientConsent:true}:{})});if(!alive.current||seq.current!==token)return;setNotice(result.deliveryStatus==='captured'?smtp?'邮件服务已接受邀请，等待受邀人确认加入。':"邀请邮件已进入体验收件箱，等待收件人接受；尚未加入成员。":'邀请已登记，但投递未确认；请核对状态，不会自动重发。');setEmail('');key.current=crypto.randomUUID();await refreshList(token);});}
+ async function writeMail(token,send){
+  try{return await send();}
+  catch(e){
+   if(!smtp||!uncertain(e)&&e.code!=='WP02_INVITATION_EXISTS')throw e;
+   if(alive.current&&seq.current===token){
+    setItems([]);setCursor(null);
+    await refreshList(token);
+    if(alive.current&&seq.current===token)setNotice(uncertain(e)?'发送结果未确认，已重新读取邀请记录。请核对收件人和状态，系统未自动重发。':e.message);
+   }
+   return null;
+  }
+ }
+ function issue(){action(async token=>{const result=await writeMail(token,()=>account.issueInvitation(scope(selection),{email:email.trim().toLowerCase(),requestKey:key.current,...(smtp?{readerRoleId,recipientConsent:true}:{})}));if(!result||!alive.current||seq.current!==token)return;setNotice(result.deliveryStatus==='captured'?smtp?'邮件服务已接受邀请，等待受邀人确认加入。':"邀请邮件已进入体验收件箱，等待收件人接受；尚未加入成员。":'邀请已登记，但投递未确认；请核对状态，不会自动重发。');setEmail('');key.current=crypto.randomUUID();await refreshList(token);});}
  function changeInvitation(inv,resend,confirmed=false){
   if(resend&&smtp&&!confirmed){setConfirmMail({email:inv.email,inv});return;}
-  if(!resend&&confirmRevoke?.id!==inv.id){setConfirmRevoke(inv);return;}setConfirmRevoke(null);action(async token=>{const result=await account[resend?'resendInvitation':'revokeInvitation'](scope(selection),inv.id,{baseVersion:inv.version,requestKey:crypto.randomUUID(),...(resend&&smtp?{recipientConsent:true}:{})});if(!alive.current||seq.current!==token)return;setItems(list=>list.map(v=>v.id===inv.id?result:v));setNotice(resend?result.deliveryStatus!=='captured'?'重发投递未确认，旧链接已失效。请刷新邀请状态。':smtp?'邮件服务已接受重发，旧链接已失效。':"已重新发送至体验收件箱；旧链接已失效。":'邀请已撤销，旧链接不能接受；未修改已有成员权限。');});}
+  if(!resend&&confirmRevoke?.id!==inv.id){setConfirmRevoke(inv);return;}setConfirmRevoke(null);action(async token=>{const change=()=>account[resend?'resendInvitation':'revokeInvitation'](scope(selection),inv.id,{baseVersion:inv.version,requestKey:crypto.randomUUID(),...(resend&&smtp?{recipientConsent:true}:{})});const result=resend?await writeMail(token,change):await change();if(!result||!alive.current||seq.current!==token)return;setItems(list=>list.map(v=>v.id===inv.id?result:v));setNotice(resend?result.deliveryStatus!=='captured'?'重发投递未确认，旧链接已失效。请刷新邀请状态。':smtp?'邮件服务已接受重发，旧链接已失效。':"已重新发送至体验收件箱；旧链接已失效。":'邀请已撤销，旧链接不能接受；未修改已有成员权限。');});}
  const currentUser=!directory.checking&&!directory.unavailable&&directory.user.authenticated&&user?.accountId===directory.user.id&&user.authVersion===directory.user.authVersion?user:null;
  return <main className="platform-main member-workspace"><div className="wf-content member-content">{governanceEntry&&<GovernanceSectionHeader title="邀请异常" description="选择已授权研究，核对邀请状态并处理异常。" backHref={governanceOverviewHref(locationInfo.target?.overview)}/>}<section className="member-card"><h2>当前账号与研究授权</h2><p>{currentUser?currentUser.displayName+' · '+currentUser.username:directory.unavailable?'身份暂时无法核对，请检查网络后重试。':'正在核验登录身份。'}{busy?' · 正在核对…':''}</p>
   {!currentUser?directory.user.authenticated||directory.checking||directory.unavailable?<p>正在核对账号与研究授权…</p>:<a href="/pages/p003/">前往登录</a>:options.length?<label htmlFor="member-study">选择已授权Study<select id="member-study" value={selection} onChange={e=>choose(e.target.value)} disabled={busy}><option value="">请选择研究，不自动进入示例</option>{options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>:<p>当前尚未加入私有研究。请负责人发送邀请，并在邮件中明确接受；注册不会自动加组。</p>}
@@ -85,6 +98,11 @@ function Management(){
 function Acceptance(){
  const {account,auth}=useClients(),[token,setToken]=useState(()=>takeActionToken('invite')),[user,setUser]=useState(null),[preview,setPreview]=useState(null),[result,setResult]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const alive=useRef(true),pending=useRef(false),generation=useRef(0),activeToken=useRef(token),previewToken=useRef(''),key=useRef(crypto.randomUUID()),errorRef=useRef(null);
+ const receipt=useRef(null);
+ function keepReceipt(identity,details){
+  receipt.current={accountId:identity.accountId,tenantId:identity.tenantId,groupId:details.studyGroup.id,projectId:details.researchProject.id};
+  activeToken.current='';previewToken.current='';setToken('');
+ }
  const isCurrent=current=>alive.current&&generation.current===current;
  async function load(){
   if(pending.current)return;
@@ -92,17 +110,26 @@ function Acceptance(){
   pending.current=true;previewToken.current='';setPreview(null);setResult(null);setBusy(true);setError('');
   try{
    const identity=await auth.me();if(!isCurrent(current))return;setUser(identity);
+   const saved=receipt.current;
+   if(saved){
+    if(!identity||identity.accountId!==saved.accountId||identity.tenantId!==saved.tenantId){
+     receipt.current=null;setError('登录账号已变化，请使用原账号核对研究成员身份。');return;
+    }
+    const scope=await account.invitationContext({groupId:saved.groupId,projectId:saved.projectId});
+    if(!isCurrent(current))return;
+    setResult({studyGroupId:saved.groupId,researchProjectId:saved.projectId,name:scope.researchProject.name});return;
+   }
    if(!identity){setError('请先登录，再重新打开原邀请邮件。');return;}
    if(!requestToken){setError('链接凭证未提供或已从地址栏移除。请重新从原邮件打开，不会自动接受。');return;}
    const details=await account.previewInvitation({token:requestToken});if(!isCurrent(current))return;
-   previewToken.current=requestToken;setPreview(details);
+   if(details.alreadyAccepted)keepReceipt(identity,details);else previewToken.current=requestToken;setPreview(details);
   }catch(e){if(isCurrent(current)){setPreview(null);setError(e.message);}}
   finally{if(isCurrent(current)){pending.current=false;setBusy(false);}}
  }
  useEffect(()=>{
   alive.current=true;load();
   const invalidate=()=>{generation.current++;pending.current=false;previewToken.current='';setPreview(null);setResult(null);setUser(null);setBusy(false);};
-  const receive=()=>{invalidate();activeToken.current=takeActionToken('invite');setToken(activeToken.current);key.current=crypto.randomUUID();setError('链接已切换，请重新核对邀请；原请求结果不会替代当前链接。');};
+  const receive=()=>{invalidate();receipt.current=null;activeToken.current=takeActionToken('invite');setToken(activeToken.current);key.current=crypto.randomUUID();setError('链接已切换，请重新核对邀请；原请求结果不会替代当前链接。');};
   const refresh=()=>{invalidate();void load();};
   window.addEventListener('hashchange',receive);window.addEventListener('focus',refresh);window.addEventListener('qiyan:auth-changed',refresh);
   const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('researchhub-auth'):null;
@@ -113,15 +140,23 @@ function Acceptance(){
  async function accept(){
   if(pending.current||!preview||!activeToken.current||previewToken.current!==activeToken.current)return;
   const current=++generation.current,requestToken=activeToken.current;pending.current=true;setBusy(true);setError('');
-  try{const accepted=await account.acceptInvitation({token:requestToken,requestKey:key.current});if(isCurrent(current)){setResult(accepted);activeToken.current='';previewToken.current='';setToken('');window.dispatchEvent(new Event('qiyan:auth-refresh'));}}
-  catch(e){if(isCurrent(current)){previewToken.current='';setPreview(null);setError(e.message);}}
+  try{const accepted=await account.acceptInvitation({token:requestToken,requestKey:key.current});if(isCurrent(current)){if(accepted.studyGroupId!==preview.studyGroup.id||accepted.researchProjectId!==preview.researchProject.id)throw Object.assign(Error(),{code:'WP02_INVALID_RESPONSE'});
+    keepReceipt(user,preview);setResult(accepted);window.dispatchEvent(new Event('qiyan:auth-refresh'));}}
+  catch(e){if(isCurrent(current)){
+   previewToken.current='';setPreview(null);
+   if(uncertain(e)){
+    pending.current=false;
+    await load();
+   }else setError(e.message);
+  }}
   finally{if(isCurrent(current)){pending.current=false;setBusy(false);}}
  }
  const accepted=result||preview?.alreadyAccepted,scope=result??(preview?{studyGroupId:preview.studyGroup.id,researchProjectId:preview.researchProject.id}:null);
- return <section className="ls-profile-card wp02-access member-accept"><h1>确认Study成员邀请</h1><p>只在登录邮箱与邀请邮箱匹配、邮箱已验证且邀请仍有效时可接受。打开邮件不等于加入研究。</p><p>{user?'当前账号：'+user.displayName+' · '+user.username:'正在核对登录身份…'}</p>
+ return <section className="ls-profile-card wp02-access member-accept"><h1>确认研究成员邀请</h1><p>只在登录邮箱与邀请邮箱匹配、邮箱已验证且邀请仍有效时可接受。打开邮件不等于加入研究。</p><p>{user?'当前账号：'+user.displayName+' · '+user.username:'正在核对登录身份…'}</p>
   {error&&<p className="wp02-error" role="alert" tabIndex={-1} ref={errorRef}>{error}</p>}
-  {preview&&<><h2>{preview.researchProject.name}</h2><p>课题组：{preview.studyGroup.name}</p><p>将获得：{preview.targetRoleName}。{preview.targetRoleName.includes('研究成员')?'本邀请不授予研究概览、执行、数据查阅、审核或导出权限。':'不包括其他Study、Agent、审批、锁库、发布、共享或导出。'}</p><p>有效期至 {new Date(preview.expiresAt).toLocaleString()}</p>{accepted?<p role="status">本邀请已接受。仅此Study的最小成员权限已确认。</p>:<Button type="button" className="ls-primary" loading={busy} onClick={accept}>{preview.targetRoleName==='科研资产成员'?'确认接受科研资产邀请':preview.targetRoleName.includes('研究成员')?'确认加入研究':'确认接受最小只读邀请'}</Button>}</>}
-  {accepted&&scope&&<a className="ls-primary" href={'/pages/s11/?'+new URLSearchParams({members:'1',studyGroupId:scope.studyGroupId,researchProjectId:scope.researchProjectId})}>查看此Study的授权范围</a>}
-  <div className="ls-auth-links"><a href="/pages/p003/">登录或切换账号</a><a href="/pages/p004/">尚无账号，先注册</a>{!accepted&&<Button disabled={busy||!token} className="ls-secondary" onClick={load}>重新核对邀请</Button>}</div><p className="wp02-help">若刷新清除了凭证，或需先登录/注册，请完成后重新打开原邮件；凭证不保存在本机草稿中。</p>
+  {preview&&<><h2>{preview.researchProject.name}</h2><p>课题组：{preview.studyGroup.name}</p><p>将获得：{preview.targetRoleName}。{preview.targetRoleName.includes('研究成员')?'本邀请不授予研究概览、执行、数据查阅、审核或导出权限。':'不包括其他Study、Agent、审批、锁库、发布、共享或导出。'}</p><p>有效期至 {new Date(preview.expiresAt).toLocaleString()}</p>{accepted?<p role="status">已确认加入研究。</p>:<Button type="button" className="ls-primary" loading={busy} onClick={accept}>{preview.targetRoleName==='科研资产成员'?'确认接受科研资产邀请':preview.targetRoleName.includes('研究成员')?'确认加入研究':'确认接受最小只读邀请'}</Button>}</>}
+  {accepted&&!preview&&result?.name&&<><h2>{result.name}</h2><p role="status">已确认加入研究。</p></>}
+  {accepted&&scope&&<a className="ls-primary" href={'/pages/s11/?'+new URLSearchParams({members:'1',studyGroupId:scope.studyGroupId,researchProjectId:scope.researchProjectId})}>查看本研究授权范围</a>}
+  <div className="ls-auth-links"><a href="/pages/p003/">登录或切换账号</a><a href="/pages/p004/">尚无账号，先注册</a>{!accepted&&<Button disabled={busy||(!token&&!receipt.current)} className="ls-secondary" onClick={load}>重新核对邀请</Button>}</div><p className="wp02-help">若刷新清除了凭证，或需先登录/注册，请完成后重新打开原邮件；凭证不保存在本机草稿中。</p>
  </section>;
 }

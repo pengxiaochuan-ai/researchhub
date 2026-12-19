@@ -1,4 +1,6 @@
 const errors={
+ WP02_INVITATION_EXISTS:'本研究已有未过期的邀请，请核对邀请记录，按需重发或撤销。',
+ WP02_INVITATION_MEMBER_SCOPE:'当前成员关系无需或不允许发送邀请，请核对本研究成员及课题组角色。',
  WP02_RECIPIENT_CONSENT_REQUIRED:'请确认受邀人同意接收本次邀请。',HUB_ADMISSION_REQUIRED:'请先完成灵枢心域加入审核，再打开邀请。',
  HUB_MAIL_NOT_CONFIGURED:'邮件服务暂未启用，请联系管理员。',WP02_INVALID_EMAIL:'请填写此服务支持的有效邮箱。',WP02_NOT_CONFIGURED:'账号自助服务尚未配置。',WP02_INVALID_RESPONSE:'服务响应无法确认，请先核对会话或邮件，不要重复提交。',
  WP02_NETWORK:'连接中断或超时，操作结果未确认；请先核对邮件或会话，不会自动重发。',

@@ -32,6 +32,7 @@ export function createT15FormalProjectionReader(deps){
   for(const row of [...input.observations].sort((a,b)=>compare(a.subjectId,b.subjectId)||compare(a.visitId,b.visitId))){
    const visit=await deps.readVisit(tx,user,scope,row.visitId);
    if(!['planned','due_soon','overdue','in_progress','deviation','completed'].includes(visit.status)||!Number.isSafeInteger(visit.version)||visit.version<0||!['not_completed','current','requires_review','legacy_unversioned'].includes(visit.completionIntegrity)||visit.id!==row.visitId||visit.subject?.id!==row.subjectId||visit.enrollmentId!==row.enrollmentId||visit.protocolVersionId!==input.protocolVersionId||visit.scheduleState==='pending_anchor'||['cancelled','canceled'].includes(visit.status)||visit.status==='completed'&&visit.completionIntegrity!=='current')fail('ANALYSIS_VISIT_CHANGED');
+   if(input.pairedVisitCode&&(visit.visitPlan?.code!==row.visitCode||visit.scheduleState!=='scheduled'))fail('ANALYSIS_VISIT_CHANGED');
    const byForm=new Map();
    for(const ref of row.sources){
     const current=await deps.readResponse(tx,user,scope,ref.assignmentId),a=current?.assignment,r=current?.response;
@@ -51,7 +52,7 @@ export function createT15FormalProjectionReader(deps){
     if(!missing&&(['number','integer'].includes(field.type)?typeof value!=='number'||field.type==='integer'&&!Number.isSafeInteger(value):field.type==='boolean'?typeof value!=='boolean':typeof value!=='string'))fail('ANALYSIS_VALUE_INVALID');
     cells.push({key:variable.key,value,missing,unit:variable.unit,source:{formVersionId:variable.formVersionId,fieldKey:variable.fieldKey,formDefinitionHash:source.definitionHash,ref:{responseId:source.revision.ref.responseId,assignmentId:source.revision.ref.assignmentId,revisionNo:source.revision.ref.revisionNo,contentHash:source.revision.ref.contentHash},responseVersion:source.version}});
    }
-   rows.push({subjectId:row.subjectId,enrollmentId:row.enrollmentId,visitId:row.visitId,protocolVersionId:input.protocolVersionId,visitStatus:visit.status,visitVersion:visit.version,completionIntegrity:visit.completionIntegrity,cells});
+   rows.push({...(input.pairedVisitCode?{visitCode:row.visitCode}:{}),subjectId:row.subjectId,enrollmentId:row.enrollmentId,visitId:row.visitId,protocolVersionId:input.protocolVersionId,visitStatus:visit.status,visitVersion:visit.version,completionIntegrity:visit.completionIntegrity,cells});
   }
   const manifest={schemaVersion:'t15-formal-projection-v1',hashAlgorithm:'m10-canonical-manifest-sha256',studyId:input.studyId,purposeKey:input.purposeKey,scope:{tenantId:scope.tenantId,studyGroupId:scope.studyGroupId,researchProjectId:scope.researchProjectId},protocolVersionId:input.protocolVersionId,sapVersion:input.sapVersion,variableMapVersion:input.variableMapVersion,statisticalUnit:input.statisticalUnit,executionPolicyVersionId:use.executionPolicyVersionId,consentViewHash:use.consentViewHash,blindingViewHash:use.blindingViewHash,variables:[...input.variables].sort((a,b)=>compare(a.key,b.key)).map(v=>({key:v.key,formVersionId:v.formVersionId,fieldKey:v.fieldKey,valueType:v.valueType,unit:v.unit})),rowCount:rows.length,subjectCount:new Set(rows.map(r=>r.subjectId)).size,rows};
   // Only manifest values are retained; dependency-owned objects are not frozen or shared.

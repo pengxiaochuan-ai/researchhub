@@ -1,4 +1,4 @@
-"""Bounded, read-only EEGLAB structure inspection. Never executes MATLAB code."""
+"""Bounded, read-only EEGLAB inspection and opt-in technical measurements. Never executes MATLAB code."""
 import json, math, os, resource, struct, sys, zlib
 
 LOGICAL_LIMIT = 256 * 1024 * 1024
@@ -189,7 +189,38 @@ def load_v73(path):
         handle.close()
         raise
 
-def inspect(path, members):
+def measure_signal(data, channels, points, epochs, external, hdf5):
+    """Aggregate input values only. Do not infer electrode names or physical units."""
+    import numpy as np
+    low = np.full(channels, np.inf)
+    high = np.full(channels, -np.inf)
+    bad = 0
+    count = channels * points * epochs
+    step = max(1, 262144 // channels)
+    total = 0.0
+    for epoch in range(epochs):
+        for start in range(0, points, step):
+            stop = min(start + step, points)
+            if external:
+                block = data[epoch, start:stop, :].T
+            elif hdf5:
+                block = (data[epoch, start:stop, :] if data.ndim == 3 else data[start:stop, :]).T
+            else:
+                block = data[:, start:stop, epoch] if data.ndim == 3 else data[:, start:stop]
+            block = np.asarray(block, dtype=np.float64)
+            bad += int(block.size - np.count_nonzero(np.isfinite(block)))
+            if not bad:
+                low = np.minimum(low, np.min(block, axis=1))
+                high = np.maximum(high, np.max(block, axis=1))
+                total += float(np.sum(np.square(block)))
+    if not math.isfinite(total):
+        reject('resource_limit')
+    return {'samples': count, 'nonFinite': bad,
+            'constantChannels': None if bad else int(np.count_nonzero(low == high)),
+            'rms': None if bad else math.sqrt(total / count)}
+
+
+def inspect(path, members, measure=False):
     import numpy as np
     with open(path, 'rb') as stream:
         magic = stream.read(32)
@@ -238,6 +269,10 @@ def inspect(path, members):
         duration = points * epochs / rate
         if not math.isfinite(duration) or duration <= 0:
             reject()
+        if measure:
+            if external:
+                data = np.memmap(path + '.fdt', mode='r', dtype='<f4', shape=(epochs, points, channels))
+            return measure_signal(data, channels, points, epochs, external, handle is not None)
         return {'hasEeg': True, 'hasAudio': False, 'hasVideo': False, 'hasImage': False,
                 'format': 'eeglab', 'matVersion': mat_version, 'layout': layout,
                 'channels': channels, 'sampleRateHz': rate, 'samplesPerEpoch': points,
@@ -261,7 +296,7 @@ if __name__ == '__main__':
         resource.setrlimit(resource.RLIMIT_CPU, (30, 30))
         resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
         members = json.load(sys.stdin)
-        result = inspect(sys.argv[1], members)
+        result = inspect(sys.argv[1], members, sys.argv[2:] == ['--measure'])
         print(json.dumps(result, allow_nan=False, separators=(',', ':')))
     except Rejected as error:
         print(json.dumps({'failureCode': str(error)}))

@@ -46,6 +46,27 @@ export function createMemberInvitations({db,mailer,secret,target,config,now=()=>
   return db.transaction(async tx=>{await authorize(tx,ctx);const current=await find(tx,inv.id);if(current.tokenHash!==inv.tokenHash||current.revokedAt||current.acceptedAt)throw fault('WP02_INVITATION_CHANGED','邀请状态已变化，请刷新核对。',409);
    await tx.$executeRawUnsafe('UPDATE research_member_invitation SET "deliveryStatus"=$3,"messageId"=$4,"messageDigest"=$5,"updatedAt"=$6,version=version+1 WHERE id=$1 AND "tenantId"=$2',inv.id,tenantId,result.status,result.messageId??null,result.digest??null,now());return view(await find(tx,inv.id));});
  }
+ // Run under the project lock after receipt replay and before issuing or rotating a link.
+ async function checkRecipient(tx,email,readerRoleId,exceptId){
+  const open=await tx.researchMemberInvitation.findFirst({
+   where:{tenantId,studyGroupId:target.groupId,researchProjectId:target.projectId,email,
+    acceptedAt:null,revokedAt:null,expiresAt:{gt:now()},...(exceptId?{id:{not:exceptId}}:{})},
+   select:{id:true}
+  });
+  if(open)throw fault('WP02_INVITATION_EXISTS','本研究已有未过期的邀请，请刷新邀请记录，按需重发或撤销。',409);
+  const account=await tx.account.findFirst({
+   where:{tenantId,emailNormalized:email},
+   select:{
+    studyGroupMemberships:{where:{tenantId,studyGroupId:target.groupId},select:{status:true,roleId:true}},
+    researchProjectMemberships:{where:{tenantId,researchProjectId:target.projectId},select:{id:true}}
+   }
+  });
+  if(!account)return; // Recipients can register after receiving an invitation.
+  const group=account.studyGroupMemberships[0];
+  if(account.researchProjectMemberships.length||group&&(group.status!=='active'||group.roleId!==readerRoleId)){
+   throw fault('WP02_INVITATION_MEMBER_SCOPE','当前成员关系无需或不允许发送邀请，请核对本研究成员及课题组角色。',409);
+  }
+ }
  async function issue(ctx,input){
   validateSend(input,smtp?['email','requestKey','readerRoleId']:['email','requestKey']);
   const readerRoleId=smtp?input.readerRoleId:target.readerRoleId;
@@ -56,6 +77,7 @@ export function createMemberInvitations({db,mailer,secret,target,config,now=()=>
    await authorize(tx,ctx);await reader(tx,readerRoleId);
    const prior=await tx.$queryRawUnsafe('SELECT * FROM research_member_invitation WHERE "tenantId"=$1 AND "issuedBy"=$2 AND "requestKey"=$3',tenantId,ctx.user.accountId,key);if(prior[0]){if(prior[0].requestHash!==hash)throw fault('WP02_REQUEST_CONFLICT','请求标识已用于不同内容。',409);return{existing:view(prior[0])};}
    await consumeRate(tx,{tenantId,purpose:'invite-issuer',keyHash:digest(secret,ctx.user.accountId,target.projectId),limit:10,windowMs:3600000,now:now()});
+   await checkRecipient(tx,email,readerRoleId);
    const priorMail=await tx.$queryRawUnsafe('SELECT "updatedAt" FROM research_member_invitation WHERE "tenantId"=$1 AND "researchProjectId"=$2 AND email=$3 ORDER BY "updatedAt" DESC LIMIT 1',tenantId,target.projectId,email);if(priorMail[0]&&now()-priorMail[0].updatedAt<60000)throw fault('WP02_RATE_LIMITED','请至少等待60秒后显式重发。',429);
    const issuer=await principal(tx,ctx.user),id=randomUUID(),date=now(),expiresAt=new Date(date.getTime()+72*3600000);
    await tx.$executeRawUnsafe('INSERT INTO research_member_invitation (id,"tenantId","studyGroupId","researchProjectId",email,"issuedBy","issuerAuthVersion","targetRoleId","targetProjectRoleKey","tokenHash","requestKey","requestHash","createdAt","updatedAt","expiresAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,\'researcher\',$9,$10,$11,$12,$12,$13)',id,tenantId,target.groupId,target.projectId,email,issuer.id,issuer.authVersion,readerRoleId,tokenHash(token),key,hash,date,expiresAt);
@@ -71,6 +93,7 @@ export function createMemberInvitations({db,mailer,secret,target,config,now=()=>
    if(operation==='resend'){
     if(date-inv.updatedAt<60000)throw fault('WP02_RATE_LIMITED','请至少等待60秒后显式重发。',429);
     await consumeRate(tx,{tenantId,purpose:'invite-issuer',keyHash:digest(secret,ctx.user.accountId,target.projectId),limit:10,windowMs:3600000,now:date});
+    await checkRecipient(tx,inv.email,inv.targetRoleId,id);
     await tx.$executeRawUnsafe('UPDATE research_member_invitation SET "tokenHash"=$3,"expiresAt"=$4,"deliveryStatus"=\'pending\',"messageId"=NULL,"messageDigest"=NULL,"lastRequestKey"=$5,"lastRequestHash"=$6,"updatedAt"=$7,version=version+1 WHERE id=$1 AND "tenantId"=$2',id,tenantId,tokenHash(token),new Date(date.getTime()+72*3600000),key,hash,date);
    }else await tx.$executeRawUnsafe('UPDATE research_member_invitation SET "revokedAt"=$3,"updatedAt"=$3,"lastRequestKey"=$4,"lastRequestHash"=$5,version=version+1 WHERE id=$1 AND "tenantId"=$2',id,tenantId,date,key,hash);
    const updated=await find(tx,id);await audit(tx,ctx.user,'wp02_member_invitation_'+operation,updated,key);return operation==='resend'?{inv:updated}:{existing:view(updated)};
