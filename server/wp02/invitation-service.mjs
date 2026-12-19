@@ -6,6 +6,12 @@ import {consumeRate} from './repository.mjs';
 
 export function createMemberInvitations({db,mailer,secret,target,config,now=()=>new Date(),allowTenantAdmin=false,readerRoleAllowed=role=>Array.isArray(role.menuPermissions)&&!role.menuPermissions.length&&Array.isArray(role.buttonPermissions)&&!role.buttonPermissions.length,targetRoleName='该Study最小只读成员'}){
  const smtp=config.mode===registrationSmtpMode;
+ // Prisma binds Date as an instant, but the invitation columns store UTC timestamp(3).
+ // Scope the conversion to this transaction so pooled connections keep their defaults.
+ const transaction=fn=>db.transaction(async tx=>{
+  await tx.$executeRawUnsafe("SET LOCAL TIME ZONE 'UTC'");
+  return fn(tx);
+ });
  function validateSend(input,keys){
   strictInput(input,smtp?[...keys,'recipientConsent']:keys);
   if(smtp&&input.recipientConsent!==true)throw fault('WP02_RECIPIENT_CONSENT_REQUIRED','请确认受邀人同意接收本次邀请。');
@@ -43,7 +49,7 @@ export function createMemberInvitations({db,mailer,secret,target,config,now=()=>
  async function audit(tx,user,action,inv,key){await tx.auditLog.createMany({data:[{tenantId,studyGroupId:target.groupId,researchProjectId:target.projectId,accountId:user.accountId,action,target:inv.id,meta:{requestKey:key,scopeOnly:true,targetRoleId:inv.targetRoleId,...(smtp&&['wp02_member_invitation_issued','wp02_member_invitation_resend'].includes(action)?{recipientConsent:true}:{})}}]});}
  async function send(ctx,inv,token){
   const result=await mailer.send({purpose:'invite',recipientConsent:smtp,to:inv.email,tokenUrl:config.baseUrl+'/pages/p010/#invite='+token,expiresAt:inv.expiresAt});
-  return db.transaction(async tx=>{await authorize(tx,ctx);const current=await find(tx,inv.id);if(current.tokenHash!==inv.tokenHash||current.revokedAt||current.acceptedAt)throw fault('WP02_INVITATION_CHANGED','邀请状态已变化，请刷新核对。',409);
+  return transaction(async tx=>{await authorize(tx,ctx);const current=await find(tx,inv.id);if(current.tokenHash!==inv.tokenHash||current.revokedAt||current.acceptedAt)throw fault('WP02_INVITATION_CHANGED','邀请状态已变化，请刷新核对。',409);
    await tx.$executeRawUnsafe('UPDATE research_member_invitation SET "deliveryStatus"=$3,"messageId"=$4,"messageDigest"=$5,"updatedAt"=$6,version=version+1 WHERE id=$1 AND "tenantId"=$2',inv.id,tenantId,result.status,result.messageId??null,result.digest??null,now());return view(await find(tx,inv.id));});
  }
  // Run under the project lock after receipt replay and before issuing or rotating a link.
@@ -73,7 +79,7 @@ export function createMemberInvitations({db,mailer,secret,target,config,now=()=>
   const email=smtp?(typeof input.email==='string'?input.email.trim().toLowerCase():''):normalizeEmail(input.email);
   if(smtp&&!registrationEmail(email))throw fault('WP02_INVALID_EMAIL','请填写有效邮箱。');
   const key=requestKey(input.requestKey),hash=digest(secret,'invite',target.projectId,email,...(smtp?[readerRoleId]:[])),token=randomBytes(32).toString('base64url');
-  const result=await db.transaction(async tx=>{
+  const result=await transaction(async tx=>{
    await authorize(tx,ctx);await reader(tx,readerRoleId);
    const prior=await tx.$queryRawUnsafe('SELECT * FROM research_member_invitation WHERE "tenantId"=$1 AND "issuedBy"=$2 AND "requestKey"=$3',tenantId,ctx.user.accountId,key);if(prior[0]){if(prior[0].requestHash!==hash)throw fault('WP02_REQUEST_CONFLICT','请求标识已用于不同内容。',409);return{existing:view(prior[0])};}
    await consumeRate(tx,{tenantId,purpose:'invite-issuer',keyHash:digest(secret,ctx.user.accountId,target.projectId),limit:10,windowMs:3600000,now:now()});
@@ -86,7 +92,7 @@ export function createMemberInvitations({db,mailer,secret,target,config,now=()=>
  }
  async function mutate(ctx,id,input,operation){
   if(operation==='resend')validateSend(input,['baseVersion','requestKey']);else strictInput(input,['baseVersion','requestKey']);const key=requestKey(input.requestKey);if(!Number.isSafeInteger(input.baseVersion)||input.baseVersion<1)throw fault('WP02_INVALID_VERSION','版本无效。');const hash=digest(secret,operation,id,input.baseVersion),token=randomBytes(32).toString('base64url');
-  const result=await db.transaction(async tx=>{await authorize(tx,ctx);const inv=await find(tx,id);if(operation==='resend')await reader(tx,inv.targetRoleId);
+  const result=await transaction(async tx=>{await authorize(tx,ctx);const inv=await find(tx,id);if(operation==='resend')await reader(tx,inv.targetRoleId);
    if(inv.lastRequestKey===key){if(inv.lastRequestHash!==hash)throw fault('WP02_REQUEST_CONFLICT','请求标识已用于不同内容。',409);return{existing:view(inv)};}
    if(inv.version!==input.baseVersion||inv.acceptedAt||inv.revokedAt)throw fault('WP02_INVITATION_CHANGED','邀请已变化、接受或撤销，请刷新核对。',409);
    const date=now();
@@ -107,16 +113,16 @@ export function createMemberInvitations({db,mailer,secret,target,config,now=()=>
   try{await principal(tx,{accountId:inv.issuedBy,tenantId,authVersion:inv.issuerAuthVersion});const issuer=await membership(tx,inv.issuedBy);if(!issuer.canInvite)throw forbidden();await reader(tx);}catch{throw unavailable();}
   return{a,inv};
  }
- async function tokenOperation(ctx,callback){const result=await db.transaction(async tx=>{try{return await callback(tx);}catch(e){if(e.status!==404&&e.status!==400)throw e;await consumeRate(tx,{tenantId,purpose:'invite-token-invalid',keyHash:digest(secret,'ip',ctx.ip),limit:5,windowMs:900000,now:now()});return{error:e};}});if(result.error)throw result.error;return result;}
+ async function tokenOperation(ctx,callback){const result=await transaction(async tx=>{try{return await callback(tx);}catch(e){if(e.status!==404&&e.status!==400)throw e;await consumeRate(tx,{tenantId,purpose:'invite-token-invalid',keyHash:digest(secret,'ip',ctx.ip),limit:5,windowMs:900000,now:now()});return{error:e};}});if(result.error)throw result.error;return result;}
  return {
-  context:ctx=>db.transaction(async tx=>{const m=await authorize(tx,ctx,false);
+  context:ctx=>transaction(async tx=>{const m=await authorize(tx,ctx,false);
    const roles=smtp&&m.canInvite?(await tx.permissionRole.findMany({
     where:{tenantId,status:'active',dataScope:'group',...(target.readerRoleId?{id:target.readerRoleId}:{})},
     select:{id:true,name:true,dataScope:true,menuPermissions:true,buttonPermissions:true},orderBy:[{name:'asc'},{id:'asc'}]
    })).filter(readerRoleAllowed).map(role=>({id:role.id,name:role.name,knowledge:role.menuPermissions.includes('knowledge')})):[];
    return{...(smtp?{deliveryMode:'smtp',deliveryEnabled:roles.length>0,readerRoles:roles}:{}),studyGroup:m.group,researchProject:m.project,roleName:m.groupRole.name,projectRoleKey:m.projectRoleKey,canInvite:m.canInvite,targetRoleName};}),
   issue,revoke:(ctx,id,input)=>mutate(ctx,id,input,'revoke'),resend:(ctx,id,input)=>mutate(ctx,id,input,'resend'),
-  list:(ctx,input)=>db.transaction(async tx=>{await authorize(tx,ctx);if(!input||Object.keys(input).some(k=>!['cursor','limit'].includes(k)))throw fault('WP02_INVALID_FIELDS','分页字段无效。');const limit=input.limit===undefined?20:Number(input.limit);if(!Number.isInteger(limit)||limit<1||limit>50)throw fault('WP02_INVALID_LIMIT','每页须为1–50条。');let cursor=null;if(input.cursor){try{cursor=JSON.parse(Buffer.from(input.cursor,'base64url'));if(!Array.isArray(cursor)||cursor.length!==2||!Number.isFinite(Date.parse(cursor[0]))||!/^[A-Za-z0-9-]{8,100}$/.test(cursor[1]))throw new Error();}catch{throw fault('WP02_INVALID_CURSOR','分页标识无效。');}}
+  list:(ctx,input)=>transaction(async tx=>{await authorize(tx,ctx);if(!input||Object.keys(input).some(k=>!['cursor','limit'].includes(k)))throw fault('WP02_INVALID_FIELDS','分页字段无效。');const limit=input.limit===undefined?20:Number(input.limit);if(!Number.isInteger(limit)||limit<1||limit>50)throw fault('WP02_INVALID_LIMIT','每页须为1–50条。');let cursor=null;if(input.cursor){try{cursor=JSON.parse(Buffer.from(input.cursor,'base64url'));if(!Array.isArray(cursor)||cursor.length!==2||!Number.isFinite(Date.parse(cursor[0]))||!/^[A-Za-z0-9-]{8,100}$/.test(cursor[1]))throw new Error();}catch{throw fault('WP02_INVALID_CURSOR','分页标识无效。');}}
    const rows=cursor?await tx.$queryRawUnsafe('SELECT * FROM research_member_invitation WHERE "tenantId"=$1 AND "studyGroupId"=$2 AND "researchProjectId"=$3 AND ("createdAt"<$4 OR ("createdAt"=$4 AND id<$5)) ORDER BY "createdAt" DESC,id DESC LIMIT $6',tenantId,target.groupId,target.projectId,new Date(cursor[0]),cursor[1],limit+1):await tx.$queryRawUnsafe('SELECT * FROM research_member_invitation WHERE "tenantId"=$1 AND "studyGroupId"=$2 AND "researchProjectId"=$3 ORDER BY "createdAt" DESC,id DESC LIMIT $4',tenantId,target.groupId,target.projectId,limit+1);
    const items=rows.slice(0,limit),last=items.at(-1);return{items:items.map(view),nextCursor:rows.length>limit?Buffer.from(JSON.stringify([last.createdAt.toISOString(),last.id])).toString('base64url'):null};}),
   preview:(ctx,input)=>{strictInput(input,['token']);return tokenOperation(ctx,async tx=>{const{inv}=await validToken(tx,ctx,input.token),m=await membership(tx,inv.issuedBy);const displayRole=smtp?(await reader(tx)).menuPermissions.includes('knowledge')?'研究成员（含知识库入口）':'仅研究成员身份':targetRoleName;return{studyGroup:m.group,researchProject:m.project,targetRoleName:displayRole,expiresAt:inv.expiresAt.toISOString(),alreadyAccepted:Boolean(inv.acceptedAt)};});},

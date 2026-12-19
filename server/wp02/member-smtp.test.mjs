@@ -53,6 +53,7 @@ test('SMTP invitations bind consent, verified role, issuer and pending approval 
 });
 
 function preflight(){
+ let utc=false;
  const tenantId='t',target={groupId:'g',projectId:'p'},ctx={...target,user:{tenantId,accountId:'manager',authVersion:1}};
  const email='case@example.org',input={email:' Case@Example.org ',requestKey:'send-first',readerRoleId:'minimal',recipientConsent:true};
  let time=Date.now();
@@ -83,7 +84,9 @@ function preflight(){
    throw Error('unexpected query');
   },
   $executeRawUnsafe:async(sql,...a)=>{
+   if(sql==="SET LOCAL TIME ZONE 'UTC'"){utc=true;return;}
    if(sql.includes('pg_advisory_xact_lock'))return;
+   assert.ok(utc,'timestamp writes must use UTC within each transaction');
    if(sql.startsWith('INSERT INTO research_member_invitation')){
     record.invitations.push({id:a[0],email:a[4],targetRoleId:a[7],tokenHash:a[8],requestKey:a[9],requestHash:a[10],createdAt:a[11],updatedAt:a[11],expiresAt:a[12],version:1});return;
    }
@@ -94,7 +97,7 @@ function preflight(){
    else throw Error('unexpected mutation');
   }
  };
- const service=createMemberInvitations({db:{tenantId,transaction:fn=>fn(tx)},target,secret:'synthetic',config:{mode:'smtp-registration',baseUrl:'https://hub.example.org'},allowTenantAdmin:true,readerRoleAllowed:runtimeInvitationRoleAllowed,now:()=>new Date(time),mailer:{send:async m=>{record.sent.push(m);return{status:'captured'};}}});
+ const service=createMemberInvitations({db:{tenantId,transaction:fn=>{utc=false;return fn(tx);}},target,secret:'synthetic',config:{mode:'smtp-registration',baseUrl:'https://hub.example.org'},allowTenantAdmin:true,readerRoleAllowed:runtimeInvitationRoleAllowed,now:()=>new Date(time),mailer:{send:async m=>{record.sent.push(m);return{status:'captured'};}}});
  return{record,ctx,input,service,advance:ms=>{time+=ms;}};
 }
 const recipient=(group,project)=>({studyGroupMemberships:group?[group]:[],researchProjectMemberships:project?[project]:[]});
@@ -141,4 +144,21 @@ test('active invitations require an explicit resend; old or revoked invitations 
  await service.revoke(ctx,second.id,{baseVersion:second.version,requestKey:'stop-second'});
  advance(61000);
  await service.issue(ctx,{...input,requestKey:'send-third'});assert.equal(record.sent.length,4);
+});
+
+test('invitation deadlines and cooldown use absolute elapsed time across separate transactions',async()=>{
+ const {ctx,service,input,record,advance}=preflight();
+ const issued=await service.issue(ctx,input);
+ const start=Date.parse(issued.createdAt);
+ assert.equal(Date.parse(issued.expiresAt)-start,72*3600000);
+ assert.equal(Date.parse(issued.resendAfter)-start,60000);
+ const retry={requestKey:'resend-timing',baseVersion:issued.version,recipientConsent:true};
+ advance(59999);
+ await assert.rejects(service.resend(ctx,issued.id,retry),{code:'WP02_RATE_LIMITED'});
+ assert.equal(record.sent.length,1);
+ advance(1);
+ const next=await service.resend(ctx,issued.id,retry);
+ assert.equal(Date.parse(next.expiresAt)-start,72*3600000+60000);
+ assert.equal(Date.parse(next.resendAfter)-start,120000);
+ assert.equal(record.sent.length,2);
 });
