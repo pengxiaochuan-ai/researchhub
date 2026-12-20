@@ -7,9 +7,9 @@ import {methodsHeader} from './formal-methods-session.js';
 import {analysisHeader} from './formal-analysis-session.js';
 import {formalTasksHeader} from './formal-tasks-session.js';
 import {captureHeader} from './formal-capture-session.js';
-import {subjectHeader} from './research-subjects-session.js';
+import {subjectHeader,subjectUrl} from './research-subjects-session.js';
 import {formalHeader,readFormalRoute,formalBackHref} from './formal-preparation-session.js';
-import {isResearchProjectRoute,researchCreationHeader,researchProjectUrl} from './research-projects-session.js';
+import {isResearchProjectRoute,researchCreationHeader,researchProjectUrl,researchStudyUrl} from './research-projects-session.js';
 import {readContext} from './route-context.js';
 import {assetDraftHeader,isAssetDraftRoute} from './synthetic-asset-route.js';
 import {memberInvitationHeader} from './member-invitation-route.js';
@@ -308,14 +308,23 @@ function mountSidebar(pageId) {
   return sidebar;
 }
 
-function createBreadcrumb(crumbs,pageId) {
+export function createBreadcrumb(crumbs,pageId) {
   const row = document.createElement('nav');
   row.className = 'qiyan-context-breadcrumb';
   row.setAttribute('aria-label', '面包屑导航');
-  crumbs.forEach(([label, page], index) => {
+  // Explicit research destinations must never inherit the current subject, visit or filters.
+  const studyTrail = crumbs.some(([, target, context]) => target === 's01' && context?.researchStudy === '1');
+  crumbs.forEach(([label, page, context], index) => {
     const node = document.createElement(page ? 'button' : 'span');
     node.textContent = label;
-    if (page) node.addEventListener('click', () => {
+    let studyHref;
+    if (page === 's01' && context?.researchStudy === '1') studyHref = researchStudyUrl(context.studyId);
+    if (page === 's03' && context?.formalSubjects === '1') studyHref = subjectUrl('s03', context.studyId);
+    if (page === 'p01' && studyTrail) studyHref = '/pages/p01/';
+    if (studyHref) node.dataset.studyHref = studyHref;
+    if (page) node.addEventListener('click', event => {
+      if (event.defaultPrevented) return;
+      if (studyHref) { window.location.assign(studyHref); return; }
       const assetReturn=catalogBreadcrumbReturn(pageId,location.search,page);if(assetReturn){window.location.assign(assetReturn);return;}
       if(['g01','g02'].includes(page)&&location.pathname==='/pages/s07/'){
         let route;try{route=readFormalRoute('s07',location.search);}catch{}
