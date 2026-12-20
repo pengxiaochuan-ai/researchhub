@@ -19,14 +19,14 @@ const members='/pages/s11/?members=1&studyGroupId=group-A&researchProjectId=exec
 test('unbound project keeps authorized membership, hides ungranted tasks, design and formal study operations',()=>{
   const html=render(ExecutionOverview,{data,scope});
   assert.match(html,/授权课题/);assert.match(html,/同名研究组/);assert.match(html,/课题说明/);
-  assert.deepEqual([...html.matchAll(/class="metric-value">(?:<span class="metric-unavailable">)?([^<]+)/g)].map(m=>m[1]),['0','暂不可用','2','暂不可用','暂不可用']);
+  assert.deepEqual([...html.matchAll(/class="metric-value">(?:<span class="metric-unavailable">)?([^<]+)/g)].map(m=>m[1]),['0','2']);
   assert.ok(links(html).includes(members));
   assert.doesNotMatch(html,/designWorkspace|crfMethodAssets|s08\/|studyId=|study-due-visits|查看受试者|查看执行任务/);
 });
 
 test('legacy and formal projects use the same scoped draft workspace and metric labels',async()=>{
   const legacy=render(ExecutionOverview,{scope,data:{...data,project:{...data.project,canReadTasks:true,canOpenDesignWorkspace:true}}});
-  assert.ok(links(legacy).includes('/pages/s08/?studyGroupId=group-A&researchProjectId=exec-X'));
+  assert.doesNotMatch(legacy,/s08\//);assert.match(legacy,/联系负责人/);
   assert.ok(links(legacy).includes(design));
   globalThis.location=new URL('http://localhost/pages/s01/?researchStudy=1&studyId=study-B');
   globalThis.window={};
@@ -34,13 +34,30 @@ test('legacy and formal projects use the same scoped draft workspace and metric 
     const {FormalOverview}=await server.ssrLoadModule('/pages/shared/ResearchStudyOverview.jsx');
     const props={studyId:'study-B',authenticated:false,item:{
       study:{id:'study-B',studyGroupId:'group-A',executionProjectId:'exec-X',status:'active'},
-      project:{id:'intent-Y',title:'正式课题'},counts:{subjects:1,protocols:1,members:2,tasks:0},
+      project:{id:'intent-Y',title:'正式课题'},
+      preparation:{status:'protocol_executing',label:'方案执行中',executingProtocol:{title:'随访方案',versionNumber:2}},
+      myTasks:[{id:'t1',title:'核对问卷',status:'blocked',dueAt:'2026-12-16T23:00:00.000Z'}],
+      counts:{subjects:1,protocols:1,members:2,tasks:0},
       capabilities:{canRead:true,canOpenDesignWorkspace:true,canOpenMembers:true},
       workflowCapabilities:{canReadVisits:true,canReadAnalysis:true,canReadReports:false}
     }};
     const formal=render(FormalOverview,props);
     const labels=html=>Array.from(html.matchAll(/class="metric-title">([^<]+)/g),m=>m[1]);
-    assert.deepEqual(labels(formal),labels(legacy));
+    assert.deepEqual(labels(formal),['受试者','研究成员','研究任务','研究方案']);
+    assert.deepEqual(labels(legacy),['受试者','研究成员','研究方案']);
+    assert.match(formal,/随访方案 · 第 2 版/);assert.match(formal,/我的待办/);assert.match(formal,/核对问卷/);
+    assert.match(formal,/2026\/12\/17/);
+    assert.ok(links(formal).includes('/pages/s08/?formalTasks=1&studyId=study-B&taskId=t1'));
+    assert.match(formal,/href="#study-due-visits" aria-current="step"/);
+    props.item.workflowCapabilities.canReadVisits=false;
+    const denied=render(FormalOverview,props);
+    assert.doesNotMatch(denied,/核对问卷|查看受试者|查看执行任务|study-due-visits|aria-current="step"/);
+    props.item.workflowCapabilities.canReadVisits=true;
+    props.item.preparation={status:'protocol_required',label:'研究准备中'};
+    props.item.counts.subjects=0;
+    const preparing=render(FormalOverview,props);
+    assert.match(preparing,/核对方案和入组条件/);
+    assert.ok(preparing.includes('aria-current="step"'));assert.ok(preparing.includes('查看全部访视'));
     assert.ok(links(formal).includes(design));
     assert.ok(links(formal).includes(members));
     assert.match(formal,/查看受试者/);assert.match(formal,/分析结果/);
@@ -58,4 +75,16 @@ test('legacy and formal projects use the same scoped draft workspace and metric 
     props.item.capabilities={canRead:true};
     assert.doesNotMatch(render(FormalOverview,props),/designWorkspace|crfMethodAssets|members=1/);
   }finally{delete globalThis.location;delete globalThis.window;}
+});
+
+test('legacy preview distinguishes my assignments from project total without a dead S08 or fictitious progress',()=>{
+ const project={...data.project,canReadTasks:true};
+ const myTasks=[{id:'t',title:'核对清单',status:'in_progress',dueAt:null}];
+ const html=render(ExecutionOverview,{scope,data:{...data,project,counts:{tasks:12},myTasks}});
+ assert.match(html,/我的待办/);assert.match(html,/核对清单/);assert.match(html,/进行中/);
+ assert.match(html,/metric-value">12/);assert.doesNotMatch(html,/s08\/|研究中心|暂不可用/);
+ const empty=render(ExecutionOverview,{scope,data:{...data,project,counts:{tasks:12},myTasks:[]}});
+ assert.match(empty,/无本人待办/);assert.doesNotMatch(empty,/class="rs-todos"/);
+ const denied=render(ExecutionOverview,{scope,data:{...data,myTasks}});
+ assert.doesNotMatch(denied,/我的待办|核对清单|无本人待办/);
 });

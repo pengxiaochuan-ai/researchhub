@@ -21,12 +21,12 @@ test('real AI keeps history and chat but no invented context or fixed capability
   assert.doesNotMatch(html, /中心 03|王教授|67%|基于 8 条证据/);
 });
 
-test('shared Study overview keeps metric, chart, detail, bottom and right-rail regions with missing data', async () => {
-  const { default: StudyOverviewLayout } = await server.ssrLoadModule('/pages/shared/StudyOverviewLayout.jsx');
-  const html = render(StudyOverviewLayout);
-  for (const region of ['dashboard-grid', 'metrics-row', 'charts-row', 'details-row', 'bottom-row', 'right-dashboard']) assert.ok(html.includes(region), region);
-  for (const title of ['受试者', '研究中心', '研究成员', '研究任务', '研究方案', '今日待访视', '入组趋势', '研究中心列表', '研究信息', '里程碑']) assert.ok(html.includes(title), title);
-  assert.doesNotMatch(html, /42 \/ 120|中心 02|ChiCTR2300087654/);
+test('study overview keeps genuine progress without empty charts or invented milestones', async () => {
+  const {default:View}=await server.ssrLoadModule('/pages/shared/StudyOverviewLayout.jsx');
+  const html=renderToStaticMarkup(React.createElement(View,{project:{title:'研究'},status:'研究准备中',counts:{subjects:0,members:1}}));
+  for(const text of ['研究进度','研究准备中','受试者','研究成员'])assert.ok(html.includes(text),text);
+  assert.doesNotMatch(html,/42 \/ 120|中心 02|ChiCTR2300087654|暂无可核验数据|今日待访视|入组趋势|各中心入组情况|需要您判断|里程碑|暂不可用|研究信息/);
+  assert.equal(render(View),'');
 });
 
 test('Study header uses the shared real overview without demo navigation or unavailable actions', () => {

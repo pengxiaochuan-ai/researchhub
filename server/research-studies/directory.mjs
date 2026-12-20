@@ -1,5 +1,6 @@
 import {isTenantAdmin,researchError} from './contract.mjs';
 import {setContext} from './repository.mjs';
+import {readMyStudyTasks} from './overview-tasks.mjs';
 const order='updatedAt-desc-key-desc-v1';
 const invalid=()=>{throw researchError(400,'RESEARCH_DIRECTORY_QUERY_INVALID','列表条件已变化或链接无效，请重新读取第一页。');};
 const identifier=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(value);
@@ -108,19 +109,20 @@ export function createResearchDirectory({transact}){
    const linkedStudyId=row.intent_read&&row.study_read&&identifier(row.study_id)?row.study_id:null;
    const menus=Array.isArray(membership?.role?.menuPermissions)?membership.role.menuPermissions:[],buttons=Array.isArray(membership?.role?.buttonPermissions)?membership.role.buttonPermissions:[];
    const canReadTasks=isTenantAdmin(user)||menus.includes('workbench');
-   let counts;
+   let summary;
    if(!linkedStudyId&&canReadTasks){
     await setContext(tx,user,group.id,project.id);
     const where={tenantId:user.tenantId,studyGroupId:group.id,researchProjectId:project.id};
-    const [subjects,members,tasks,protocols]=await Promise.all([
+    const [subjects,members,tasks,protocols,myTasks]=await Promise.all([
      tx.subject.count({where:{...where,deletedAt:null}}),
      tx.researchProjectMembership.count({where:{...where,status:'active'}}),
      tx.studyTask.count({where}),
-     tx.studyProtocolVersion.count({where:{...where,acceptanceFixture:false}})
+     tx.studyProtocolVersion.count({where:{...where,acceptanceFixture:false}}),
+     readMyStudyTasks(tx,where,user.accountId)
     ]);
-    counts={subjects,members,tasks,protocols};
+    summary={counts:{subjects,members,tasks,protocols},myTasks};
    }
-   return{...(linkedStudyId?{linkedStudyId}:{}),...(counts?{counts}:{}),profile:{displayName:account.displayName,tenantName:account.tenant.name},group:{id:group.id,name:group.name},project:{id:project.id,name:project.name,description:project.description??null,status:project.status,studyGroupId:group.id,canReadDrafts:isTenantAdmin(user)||menus.includes('artifacts')&&buttons.includes('artifact.read'),canReadTasks,canOpenDesignWorkspace:row.design_read===true},capabilities:{canOpenStudy:true,canEdit:false}};
+   return{...(linkedStudyId?{linkedStudyId}:{}),...summary,profile:{displayName:account.displayName,tenantName:account.tenant.name},group:{id:group.id,name:group.name},project:{id:project.id,name:project.name,description:project.description??null,status:project.status,studyGroupId:group.id,canReadDrafts:isTenantAdmin(user)||menus.includes('artifacts')&&buttons.includes('artifact.read'),canReadTasks,canOpenDesignWorkspace:row.design_read===true},capabilities:{canOpenStudy:true,canEdit:false}};
   })
  };
 }

@@ -9,9 +9,28 @@ test('WF12 authorized Study context carries the current title and separate read-
  f.state.groupMember.role.buttonPermissions='data.analyze artifact.read';assert.deepEqual((await f.service.overview(principal,'study-a')).item.workflowCapabilities,{canReadVisits:true,canReadAnalysis:false,canReadReports:false});
  f.state.projectMember=null;await assert.rejects(f.service.overview(principal,'study-a'),e=>e.status===404);f.state.account.role='tenant_admin';f.state.account.isTenantAdmin=true;assert.deepEqual((await f.service.overview(principal,'study-a')).item.workflowCapabilities,{canReadVisits:true,canReadAnalysis:true,canReadReports:true});
 });
+test('study overview reads only the active workbench member’s assigned tasks, never for group-only readers',async()=>{
+ const {service,state,events}=setup();
+ state.study={id:'study-a',tenant_id:'tenant-a',project_intent_id:'intent-a',execution_project_id:'execution-a',study_group_id:'group-a',created_at:new Date()};
+ state.groupMember={role:{tenantId:'tenant-a',status:'active',menuPermissions:['workbench'],dataScope:'group'}};
+ const read=async()=>(await service.overview(principal,'study-a')).item;
+ assert.ok(!Object.hasOwn(await read(),'myTasks'));
+ assert.equal(events.includes('myTasks'),false);
+ state.projectMember={roleKey:'researcher'};
+ assert.deepEqual((await read()).myTasks,[]);
+ assert.deepEqual(state.taskQuery.where,{
+  tenantId:'tenant-a',studyGroupId:'group-a',researchProjectId:'execution-a',assigneeAccountId:'account-a',
+  acceptanceFixture:false,status:{in:['open','in_progress','blocked']}
+ });
+ assert.equal(state.taskQuery.take,3);
+ assert.deepEqual(state.taskQuery.orderBy,[{dueAt:'asc'},{createdAt:'desc'},{id:'desc'}]);
+ state.projectMember=null;
+ assert.ok(!Object.hasOwn(await read(),'myTasks'));
+ assert.equal(events.filter(key=>key==='myTasks').length,1);
+});
 function setup(overrides={},nativeLock){
  const state={row:{id:'intent-a',tenant_id:'tenant-a',owner_id:'account-a',title:'研究',question:'',pico:{p:'',i:'',c:'',o:''},research_type:'',hub_key:null,status:'draft',version:1,created_at:new Date(),updated_at:new Date()},writes:0,receipts:new Map(),group:[],roles:[],account:{id:'account-a',tenantId:'tenant-a',authVersion:0,isTenantAdmin:false,role:'researcher',status:'active',tenant:{status:'active'}}};
- const events=[],locks=[];const tx={account:{findFirst:async()=>{events.push('account');return state.account;}},studyGroup:{findMany:async()=>state.group,findFirst:async()=>({id:'group-a',status:'active'})},studyGroupMembership:{findMany:async()=>[],findFirst:async()=>state.groupMember??null},auditLog:{create:async()=>{throw Error('RLS_AUDIT_RETURNING_DENIED');},createMany:async()=>({count:1})},researchProject:{findFirst:async()=>({id:'execution-a',name:'研究',status:'active'})},researchProjectMembership:{findFirst:async()=>state.projectMember??null,count:async()=>0},subject:{count:async()=>0},studyTask:{count:async()=>0},studyProtocolVersion:{findMany:async()=>[]},$queryRaw:async(strings)=>strings.join('').includes('study_binding')?[state.study].filter(Boolean):[]};
+ const events=[],locks=[];const tx={account:{findFirst:async()=>{events.push('account');return state.account;}},studyGroup:{findMany:async()=>state.group,findFirst:async()=>({id:'group-a',status:'active'})},studyGroupMembership:{findMany:async()=>[],findFirst:async()=>state.groupMember??null},auditLog:{create:async()=>{throw Error('RLS_AUDIT_RETURNING_DENIED');},createMany:async()=>({count:1})},researchProject:{findFirst:async()=>({id:'execution-a',name:'研究',status:'active'})},researchProjectMembership:{findFirst:async()=>state.projectMember??null,count:async()=>0},subject:{count:async()=>0},studyTask:{count:async()=>0,findMany:async input=>{events.push('myTasks');state.taskQuery=input;return [];}},studyProtocolVersion:{findMany:async()=>[]},$queryRaw:async(strings)=>strings.join('').includes('study_binding')?[state.study].filter(Boolean):[]};
  const repo={setContext:async()=>events.push('scope'),roles:async()=>state.roles,findIntent:async(_tx,_u,id)=>id===state.row.id?state.row:null,binding:async()=>state.study??null,present:r=>({id:r.id,title:r.title,question:r.question,pico:r.pico,researchType:r.research_type,hubKey:r.hub_key,version:r.version,status:r.status,study:null}),getReceipt:async(_tx,_u,key)=>state.receipts.get(key),saveReceipt:async(_tx,_u,op)=>{state.receipts.set(op.key,{request_hash:op.hash,action:op.action,target_id:op.target,result:op.result});},updateIntent:async(_tx,_u,_id,version,input,status)=>{assert.equal(version,state.row.version);state.writes++;state.row={...state.row,title:input.title,version:version+1,status};return 1;},...overrides};
  const sqlLocks=[];tx.$executeRaw=async(strings,...values)=>{sqlLocks.push({sql:strings.join(''),values});return 1;};
  // Unit fixture for the current native admission guard; never a runtime bypass.

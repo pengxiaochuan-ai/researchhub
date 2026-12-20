@@ -1,7 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {createResearchProjectsClient,researchProjectsUrl,researchStudyUrl} from '../../src/research-projects-session.js';
 import {projectDirectoryStatus,readResearchExecution} from '../../src/research-directory-session.js';
-import {studyTasksUrl} from '../../src/study-tasks-session.js';
 import {readStudyOverviewLocation} from '../../src/study-overview-route.js';
 import StudyOverviewLayout from './StudyOverviewLayout.jsx';
 
@@ -11,18 +10,18 @@ export function ExecutionOverview({scope,data}){
     project={{title:project.name,description:project.description}} groupName={group.name}
     status={projectDirectoryStatus(project)} counts={counts}
     designScope={project.canOpenDesignWorkspace===true?scope:null} memberScope={scope}
-    taskAction={project.canReadTasks===true&&<a href={studyTasksUrl(scope)}>查看执行任务</a>}
+    myTasks={project.canReadTasks?data.myTasks:undefined}
   >
-    <p>当前可查看课题资料和成员。受试者、访视与分析需在有权访问的执行研究中办理。</p>
-    {project.canOpenDesignWorkspace&&<p>可从“研究方案草稿”继续设计。草稿不代表方案已批准。</p>}
+    <p>{project.canOpenDesignWorkspace?'可继续完善研究方案草稿。':''}办理任务、访视或分析前，请联系负责人核对执行研究关联与权限。</p>
   </StudyOverviewLayout>;
 }
 
 function ScopedStudyOverview({scope}){
   const [state,setState]=useState({kind:'loading'}),[retry,setRetry]=useState(0);
   useEffect(()=>{
-    let controller,sequence=0;
+    let controller,sequence=0,timer;
     const read=()=>{
+      clearTimeout(timer);
       controller?.abort();
       controller=new AbortController();
       const current=++sequence;
@@ -37,15 +36,15 @@ function ScopedStudyOverview({scope}){
         setState({kind:error.status===401?'signed-out':[403,404].includes(error.status)?'forbidden':'error',message:error.message});
       });
     };
-    const onFocus=()=>{if(document.visibilityState==='visible')read();};
-    const onRestore=event=>{if(event.persisted)read();};
+    const onFocus=()=>{clearTimeout(timer);if(document.visibilityState==='visible')timer=setTimeout(read,32);};
+    const onRestore=event=>{if(event.persisted)onFocus();};
     window.addEventListener('pageshow',onRestore);
     window.addEventListener('qiyan:user-change',read);
     window.addEventListener('focus',onFocus);
     document.addEventListener('visibilitychange',onFocus);
     read();
     return()=>{
-      sequence++;controller.abort();
+      sequence++;clearTimeout(timer);controller.abort();
       window.removeEventListener('pageshow',onRestore);
       window.removeEventListener('qiyan:user-change',read);
       window.removeEventListener('focus',onFocus);

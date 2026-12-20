@@ -5,6 +5,7 @@ import {isTenantAdmin,normalizeIntent,only,researchError,requestHash,selectCreat
 import * as pg from './repository.mjs';
 import {captureOpportunityOrigin} from './opportunity-origin.mjs';
 import {createResearchDirectory,designWorkspaceAllowed} from './directory.mjs';
+import {readMyStudyTasks} from './overview-tasks.mjs';
 const denied=()=>{throw researchError(403,'RESEARCH_FORBIDDEN','当前账号无权操作此研究。');};
 const missing=()=>{throw researchError(404,'RESEARCH_NOT_FOUND','研究不存在或当前账号无权查看。');};
 const conflict=()=>{throw researchError(409,'RESEARCH_VERSION_CONFLICT','课题已被更新，请刷新后核对；当前输入已保留。');};
@@ -81,7 +82,7 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
    canOpenMembers:isTenantAdmin(user)||Boolean(member&&role),
    canOpenDesignWorkspace:designWorkspaceAllowed(Boolean(member),role)
   }:{};
-  return{...(overview?{groupName:group.name}:{}),tenantId:user.tenantId,studyGroupId:study.study_group_id,executionProjectId:study.execution_project_id,projectIntentId:row.id,studyId:study.id,studyTitle:row.title,capabilities:{canRead:true,canConfigure:manage,canEdit:manage,canCollect:false,...navigation},workflowCapabilities:{canReadVisits:nativeReader,canReadAnalysis:nativeReader&&(isTenantAdmin(user)||buttons.includes('data.analyze')),canReadReports:nativeReader&&(isTenantAdmin(user)||menus.includes('artifacts')&&buttons.includes('artifact.read'))}};
+  return{...(overview?{groupName:group.name,canReadMyTasks:nativeReader}:{}),tenantId:user.tenantId,studyGroupId:study.study_group_id,executionProjectId:study.execution_project_id,projectIntentId:row.id,studyId:study.id,studyTitle:row.title,capabilities:{canRead:true,canConfigure:manage,canEdit:manage,canCollect:false,...navigation},workflowCapabilities:{canReadVisits:nativeReader,canReadAnalysis:nativeReader&&(isTenantAdmin(user)||buttons.includes('data.analyze')),canReadReports:nativeReader&&(isTenantAdmin(user)||menus.includes('artifacts')&&buttons.includes('artifact.read'))}};
  }
  async function resolveIn(tx,user,studyId,operation='read'){
   if(!['read','configure'].includes(operation))throw researchError(403,'RESEARCH_OPERATION_UNAVAILABLE','当前阶段尚未开放此研究操作。');
@@ -147,10 +148,12 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
   });},
   overview:(user,studyId)=>transact(user,async(tx,u)=>{
    const study=(await tx.$queryRaw`SELECT * FROM rh_research.study_binding WHERE tenant_id=${u.tenantId} AND id=${studyId}`)[0];if(!study)missing();const row=await repo.findIntent(tx,u,study.project_intent_id);if(!row)missing();const studyContext=await authorizeStudy(tx,u,row,study,{overview:true});
-   await repo.setContext(tx,u,study.study_group_id,study.execution_project_id);const where={tenantId:u.tenantId,studyGroupId:study.study_group_id,researchProjectId:study.execution_project_id};
-   const [execution,subjects,members,tasks,protocols]=await Promise.all([
-    tx.researchProject.findFirst({where:{id:study.execution_project_id,tenantId:u.tenantId,studyGroupId:study.study_group_id}}),tx.subject.count({where:{...where,deletedAt:null}}),tx.researchProjectMembership.count({where:{...where,status:'active'}}),tx.studyTask.count({where}),tx.studyProtocolVersion.findMany({where:{...where,acceptanceFixture:false},select:{id:true,status:true,versionNumber:true,title:true,visitPlans:{select:{anchor:true,targetDayOffset:true,windowBeforeDays:true,windowAfterDays:true}}},orderBy:{versionNumber:'desc'}})
-   ]);if(!execution||execution.status!=='active')missing();const preparation=protocolPreparation(protocols);return{item:{project:repo.present(row,study),study:{id:study.id,executionProjectId:execution.id,studyGroupId:study.study_group_id,groupName:studyContext.groupName,name:execution.name,status:execution.status,createdAt:new Date(study.created_at).toISOString()},counts:{subjects,members,tasks,protocols:protocols.length},preparation:{...preparation,protocols:protocols.map(({visitPlans,...p})=>p)},capabilities:studyContext.capabilities,workflowCapabilities:studyContext.workflowCapabilities}};
+   // authorizeStudy has already set this exact RLS scope in the same transaction.
+   const where={tenantId:u.tenantId,studyGroupId:study.study_group_id,researchProjectId:study.execution_project_id};
+   const [execution,subjects,members,tasks,protocols,myTasks]=await Promise.all([
+    tx.researchProject.findFirst({where:{id:study.execution_project_id,tenantId:u.tenantId,studyGroupId:study.study_group_id}}),tx.subject.count({where:{...where,deletedAt:null}}),tx.researchProjectMembership.count({where:{...where,status:'active'}}),tx.studyTask.count({where}),tx.studyProtocolVersion.findMany({where:{...where,acceptanceFixture:false},select:{id:true,status:true,versionNumber:true,title:true,visitPlans:{select:{anchor:true,targetDayOffset:true,windowBeforeDays:true,windowAfterDays:true}}},orderBy:{versionNumber:'desc'}}),
+    studyContext.canReadMyTasks?readMyStudyTasks(tx,where,u.accountId):undefined
+   ]);if(!execution||execution.status!=='active')missing();const preparation=protocolPreparation(protocols);return{item:{project:repo.present(row,study),study:{id:study.id,executionProjectId:execution.id,studyGroupId:study.study_group_id,groupName:studyContext.groupName,name:execution.name,status:execution.status,createdAt:new Date(study.created_at).toISOString()},counts:{subjects,members,tasks,protocols:protocols.length},...(myTasks?{myTasks}:{}),preparation:{...preparation,protocols:protocols.map(({visitPlans,...p})=>p)},capabilities:studyContext.capabilities,workflowCapabilities:studyContext.workflowCapabilities}};
   }),
   setHubRole:(user,hubKey,accountId,body)=>{only(body,['requestKey','expectedVersion','studyGroupId','role','status']);validateMutation(body);if(body.expectedVersion!==undefined&&(!Number.isSafeInteger(body.expectedVersion)||body.expectedVersion<0)||typeof body.studyGroupId!=='string'||body.role!=='owner'||!['active','disabled'].includes(body.status))throw researchError(400,'RESEARCH_INPUT_INVALID','领域负责人配置无效。');return transact(user,async(tx,u)=>{
    if(!isTenantAdmin(u))denied();const target=hubKey+':'+accountId;const prior=await replay(tx,u,body.requestKey,requestHash(body),'hub-role.set',target);if(prior)return prior;
