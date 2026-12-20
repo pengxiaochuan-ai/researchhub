@@ -35,11 +35,11 @@ import {createVisitFileUploadService} from '../research-capture/file-upload.mjs'
 import {createResearchFormAdapter} from '../research-capture/form-core-adapter.mjs';
 import {readAnalysisMode} from './analysis-mode.mjs';
 import {withAnalysisListLifetime} from '../http/analysis-list-lifetime.mjs';
-export function createResearchStudiesController({require,load,prisma,scope,origin,legacyHints,studyMailer,storage,ingestService,createAnalysisServices,createSimulation,createVisitProjection,formAdapter,limitedImportRead,limitedMediaRead,cursorSecret=randomBytes(32).toString('hex')}){
+export function createResearchStudiesController({require,load,prisma,scope,origin,studyMailer,storage,ingestService,createAnalysisServices,createSimulation,createVisitProjection,formAdapter,limitedImportRead,limitedMediaRead,cursorSecret=randomBytes(32).toString('hex')}){
  const forms=formAdapter??createResearchFormAdapter({require,load}),formLoad=forms.load;
  const {Controller,Get,Post,Patch,Put,Param,Query,Req,Res,Body,HttpException,HttpCode}=require('@nestjs/common');
  const core=new(load('study-groups/study-groups.service','StudyGroupsService'))(prisma);
- const service=createResearchStudiesService({prisma,scope,legacyHints,lockAuthorization:load('common/worker-publication','lockAuthorizationMutation'),createResearchProject:(tx,user,group,input)=>core.createResearchProjectInTransaction(tx,user,group,input)});
+ const service=createResearchStudiesService({prisma,scope,lockAuthorization:load('common/worker-publication','lockAuthorizationMutation'),createResearchProject:(tx,user,group,input)=>core.createResearchProjectInTransaction(tx,user,group,input)});
  const analysisServices=createAnalysisServices?.(service),analysis=analysisServices?.analysis,analysisRuns=analysisServices?.runs,reports=analysisServices?.reports,jobs=analysisServices?.jobs,jobLifecycle=analysisServices?.jobLifecycle;
  const simulation=createSimulation?.(service);
  const simulate=(tx,user,s,fn,options)=>simulation?simulation.withExecutionTx(tx,user,s,fn,options):fn(tx);

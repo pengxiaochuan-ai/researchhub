@@ -121,7 +121,7 @@ export function mountFrontendLinks(){
   }
   hubNavigationSync?.();
   const sidebar=document.querySelector('.qiyan-sidebar-tools');
-  if(sidebar&&pageId!=='p01'&&!sidebar.querySelector('[data-local-projects]'))action(sidebar,realIdentityMode?'我的研究设计':'我的课题与草稿',()=>goToPage('q02',{projectId:null,protocolId:null,assetId:null})).setAttribute('data-local-projects','true');
+  if(!realIdentityMode&&sidebar&&pageId!=='p01'&&!sidebar.querySelector('[data-local-projects]'))action(sidebar,'我的课题与草稿',()=>goToPage('q02',{projectId:null,protocolId:null,assetId:null})).setAttribute('data-local-projects','true');
   const main=document.querySelector('main');
   let explicitDemo=false;try{explicitDemo=sessionStorage.getItem('lingshu-demo-mode')==='true';}catch{}
   const routeState=realModeRouteState(pageId,location.search,{configured:Boolean(import.meta.env.VITE_AUTH_TENANT_SLUG),explicitDemo});

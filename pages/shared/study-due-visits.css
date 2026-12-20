@@ -1,5 +1,4 @@
 .study-due-visits{min-width:0;font-size:14px;line-height:22px;overflow-wrap:anywhere}
-.real-study-overview .left-dashboard:has(> .bottom-row > .study-due-visits){grid-template-rows:124px 195px 272px auto}
 .real-study-overview .study-due-visits p{height:auto;display:block;grid-template-columns:none;margin:0;padding:0 16px 12px;white-space:normal}
 .study-due-visits .card-title h2{min-width:0}
 .study-due-visits p,.study-due-visits button,.study-due-visits a{font-size:14px;line-height:22px}

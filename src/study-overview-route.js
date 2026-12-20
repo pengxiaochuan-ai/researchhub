@@ -2,7 +2,7 @@ import {makeDesignWorkspaceUrl} from './research-design-session.js';
 import {makeCrfMethodAssetUrl} from './crf-method-assets-session.js';
 import {studyTasksUrl} from './study-tasks-session.js';
 const valid=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(value);
-const invalid=()=>{throw new Error('Study概览范围无效；请从我的工作台重新选择，不会显示其他研究。');};
+const invalid=()=>{throw new Error('研究链接无效，请从我的课题重新进入。');};
 
 export function isStudyOverviewRoute(pageId,search=''){
   const params=new URLSearchParams(search);
@@ -13,6 +13,11 @@ export function readStudyOverviewLocation(search=''){
   const params=new URLSearchParams(search),allowed=new Set(['studyGroupId','researchProjectId']);
   if([...params.keys()].some(key=>!allowed.has(key))||[...allowed].some(key=>params.getAll(key).length!==1||!valid(params.get(key))))invalid();
   return{studyGroupId:params.get('studyGroupId'),researchProjectId:params.get('researchProjectId')};
+}
+
+export function studyExecutionScope(study,studyId){
+  if(study?.id!==studyId||study?.status!=='active'||!valid(study?.studyGroupId)||!valid(study?.executionProjectId))return null;
+  return{studyGroupId:study.studyGroupId,researchProjectId:study.executionProjectId};
 }
 
 export function makeStudyOverviewUrl(scope){
@@ -26,10 +31,7 @@ export function resolveStudyOverview(data,scope){
   return group&&project?{group,project}:null;
 }
 
-export function studyOverviewHeader(config){
-  return{...config,title:'Study概览',description:"当前账号已授权的研究；暂不可用指标保留区域并明确标注。",meta:'',crumbs:[['我的工作台','p01'],['Study概览']],
-    actions:(config?.actions??[]).map(([label,,primary])=>[label,null,primary,"该操作暂不可用或未获授权，不会执行分享或修改。"]),hide:[]};
-}
+export {studyOverviewHeader} from './research-projects-session.js';
 
 export function studyOverviewNavUrl(label,search){
   let scope;try{scope=readStudyOverviewLocation(search);}catch{return null;}

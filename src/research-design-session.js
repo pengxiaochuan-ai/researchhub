@@ -52,6 +52,6 @@ export function diffDesignLines(left,right,{maxChars=24000}={}){
 }
 export function researchDesignHeader(config,pageId,search){
  if(!isResearchDesignRoute(pageId,search))return config;
- return{...config,title:pageId==='q02'?'我的研究设计草稿':pageId==='s02'?'Study研究设计':'完善研究设计',description:"当前已授权合成Study内的本人已保存草稿；不是正式立项或方案审批。",meta:"合成数据演练 · 私有本人草稿",actions:[],nav:undefined,crumbs:pageId==='s02'?[['我的工作台','p01'],['Study概览'],['研究设计']]:[['科研资产','a01'],['知识资料','k01'],['研究设计草稿']]};
+ return{...config,title:pageId==='q02'?'我的研究方案草稿':pageId==='s02'?'Study研究设计':'完善研究设计',description:"当前已授权合成Study内的本人已保存草稿；不是正式立项或方案审批。",meta:"合成数据演练 · 私有本人草稿",actions:[],nav:undefined,crumbs:pageId==='q02'?[['我的工作台','p01'],['我的课题','q02',{researchProjects:'1'}],['研究方案草稿']]:pageId==='s02'?[['我的工作台','p01'],['Study概览'],['研究设计']]:[['科研资产','a01'],['知识资料','k01'],['研究设计草稿']]};
 }
 export function designIdentityMode(configured,explicitDemo,pageId,search){return ['p01','k01'].includes(pageId)||Boolean(configured)&&(!explicitDemo||isCatalogAssetRoute(pageId,search)||isResearchAssetRoute(pageId,search)||isReportsRoute(pageId,search)||isAssetApplicabilityRoute(pageId,search)||isCrfMethodAssetsRoute(pageId,search)||isCrfMethodsRoute(pageId,search)||isSyntheticEdcRoute(pageId,search)||isPreparationRoute(pageId,search)||isResearchProjectRoute(pageId,search)||isFormalRoute(pageId,search)||isSubjectRoute(pageId,search)||isResearchDesignRoute(pageId,search)||pageId==='q01'&&new URLSearchParams(search).has('researchPlanId'));}

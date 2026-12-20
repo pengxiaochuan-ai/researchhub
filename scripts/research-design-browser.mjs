@@ -13,7 +13,7 @@ try{
   stage=actor+'-login';const context=await browser.newContext({viewport:{width:1440,height:900},recordVideo:{dir:out+'video',size:{width:1440,height:900}}});contexts.push(context);const page=active=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   if(actor==='owner'){await page.goto(base+'/pages/p003/');await page.getByRole('button',{name:'进入前端演示',exact:true}).click();await page.waitForURL(u=>!u.pathname.endsWith('/p003/'));}
   assert.equal((await context.request.post(base+'/api/auth/login',{data:{tenantSlug:r.ids.tenant,username:actor+'@example.org',password:r.password}})).status(),201);
-  stage=actor+'-workbench';await page.goto(url);await page.getByRole('heading',{name:'我的研究设计草稿',exact:true}).waitFor({timeout:5000});
+  stage=actor+'-workbench';await page.goto(url);await page.getByRole('heading',{name:'我的研究方案草稿',exact:true}).waitFor({timeout:5000});
   await page.getByRole('button',{name:'刷新草稿列表',exact:true}).waitFor();await page.locator('.design-draft-list li').first().waitFor();
   await page.locator('[data-demo-capability]').filter({hasText:'本人研究设计草稿列表已接通'}).waitFor({timeout:5000});assert.equal(await page.locator('header.global-platform-header').count(),1);
   assert.equal(await page.locator('.design-workspace').count(),1);await page.locator('[data-user-name]').filter({hasText:actor==='owner'?'合成科研人员':'合成租户管理员'}).waitFor();checks.push(actor+'-real-identity-own-list');

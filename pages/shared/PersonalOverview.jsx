@@ -1,3 +1,4 @@
+import {projectDirectoryStatus} from '../../src/research-directory-session.js';
 import React,{useEffect,useRef} from 'react';
 import {Landmark,Folder,ClipboardCheck,BrainCircuit,AlertTriangle,FileText,CalendarDays,ArrowRight,Clock} from 'lucide-react';
 import {researchProjectUrl,researchProjectsUrl} from '../../src/research-projects-session.js';
@@ -9,7 +10,6 @@ const day=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'long',day:'nume
 const date=value=>new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(value));
 function Stat({Icon,title,value,detail}){return <div className={'stat '+(title==='岐研 AI'?'aiStat':'')}><div className="statTop"><Icon/>{title}</div><div className="statNum">{value}</div><small>{detail}</small></div>;}
 const pendingProjectDirectory={kind:'loading',items:[],total:null,nextCursor:null,capabilities:{canCreateProject:false},message:''};
-const projectStatus={draft:'课题草稿',study_created:'研究已建立',active:'研究已建立'};
 function ProjectDirectoryPreview({directory,unverified,onRetry}){
   const ready=!unverified&&directory.kind==='ready',empty=ready&&directory.total===0;
   const projects=ready&&!empty&&Array.isArray(directory.items)?directory.items.slice(0,5):[];
@@ -18,7 +18,7 @@ function ProjectDirectoryPreview({directory,unverified,onRetry}){
       {directory.kind==='loading'&&<p className="empty-state" role="status">正在读取课题…</p>}
       {directory.kind==='error'&&<><p className="empty-state" role="alert">{directory.message||'课题暂时无法读取，请重试。'}</p><Button onClick={onRetry}>重新读取课题</Button></>}
       {directory.kind==='restricted'&&<p className="empty-state" role="status">{directory.message||'当前账号无权查看课题，请核对当前身份与授权。'}</p>}
-      {projects.map(project=><div className="project" key={project.key}><div className="picon"><CalendarDays/></div><div><b>{project.title}</b><small>{project.studyGroupName||projectStatus[project.status]||'状态待核对'}</small></div>{project.links?.primary&&<a className="text-link" href={project.links.primary} aria-label={`查看${project.title}`}><ArrowRight/></a>}</div>)}
+      {projects.map(project=><div className="project" key={project.key} data-directory-key={project.key}><div className="picon"><CalendarDays/></div><div><b>{project.title}</b><small>{[project.studyGroupName,projectDirectoryStatus(project)].filter(Boolean).join(' · ')}</small></div>{project.links?.primary&&<a className="text-link" href={project.links.primary} aria-label={`查看${project.title}`}><ArrowRight/></a>}</div>)}
       {empty&&<p className="empty-state">尚无可查看的课题与草稿。</p>}
       {ready&&!empty&&!projects.length&&<p className="empty-state">课题预览暂不可用，请查看完整列表。</p>}
       {ready&&<a className="personal-project-more" href={researchProjectsUrl}>查看更多课题 →</a>}
@@ -63,7 +63,7 @@ export default function PersonalOverview({data,unverified=false,notice,onAccessL
         </div>
         <a className="hubResearchLink" href="/pages/h01/">进入领域研究 <ArrowRight size={16} aria-hidden="true"/></a>
       </section>
-      <div className="stats"><Stat Icon={Folder} title="我的课题" value={unverified?`${projectCount} 项`:<a className="statCountLink" href={researchProjectsUrl} aria-label={`查看我的课题，${projectCount} 项`}>{projectCount} 项</a>} detail="当前可查看课题与草稿"/><Stat Icon={AlertTriangle} title="需要判断" value={unverified?decisionCount:<a className="statCountLink" href="#p01-decisions">{decisionCount}</a>} detail="待审核的研究方案"/><Stat Icon={ClipboardCheck} title="待我处理" value={unverified?`${data.summary.myOpenTaskCount} 项`:<a className="statCountLink" href={'#'+taskAnchor} aria-label={`查看待我处理，${data.summary.myOpenTaskCount} 项`} onClick={followTasks}>{data.summary.myOpenTaskCount} 项</a>} detail="分配给我的未完成任务"/><Stat Icon={BrainCircuit} title="岐研 AI" value={<a href="/pages/ai01/">进入 AI ›</a>} detail="按当前授权与Token额度使用"/></div>
+      <div className="stats"><Stat Icon={Folder} title="我的课题" value={unverified||directory.kind==='restricted'?`${projectCount} 项`:<a className="statCountLink" href={researchProjectsUrl} aria-label={`查看我的课题，${projectCount} 项`}>{projectCount} 项</a>} detail="当前可查看课题与草稿"/><Stat Icon={AlertTriangle} title="需要判断" value={unverified?decisionCount:<a className="statCountLink" href="#p01-decisions">{decisionCount}</a>} detail="待审核的研究方案"/><Stat Icon={ClipboardCheck} title="待我处理" value={unverified?`${data.summary.myOpenTaskCount} 项`:<a className="statCountLink" href={'#'+taskAnchor} aria-label={`查看待我处理，${data.summary.myOpenTaskCount} 项`} onClick={followTasks}>{data.summary.myOpenTaskCount} 项</a>} detail="分配给我的未完成任务"/><Stat Icon={BrainCircuit} title="岐研 AI" value={<a href="/pages/ai01/">进入 AI ›</a>} detail="按当前授权与Token额度使用"/></div>
       <section className="attention" id="p01-decisions"><div className="attHead"><h2><AlertTriangle/>需要您判断</h2></div><div className="attBody">
         <div className="pending-decisions">
           <h3>待审核研究方案</h3>

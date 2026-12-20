@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {isStudyOverviewRoute,readStudyOverviewLocation,makeStudyOverviewUrl,resolveStudyOverview,studyOverviewHeader} from '../src/study-overview-route.js';
+import {researchCreationHeader} from '../src/research-projects-session.js';
 import {realModeRouteState} from '../src/real-mode-route.js';
 
 const scope={studyGroupId:'group-one',researchProjectId:'study-one'};
@@ -28,11 +29,13 @@ test('only scoped S01 is live while unscoped and explicit demo keep their prior 
   assert.equal(realModeRouteState('s01','?studyGroupId=group-one&researchProjectId=study-one',{configured:true,explicitDemo:true}),'demo');
 });
 
-test('live S01 replaces demo values but preserves original action positions and navigation',()=>{
-  const header=studyOverviewHeader({title:'演示 Study',description:'入组 66 人',actions:[['正式发布']],nav:[['演示']]});
-  assert.equal(header.title,'Study概览');
-  assert.equal(header.actions[0][0],'正式发布');
-  assert.ok(header.actions[0][3]);
-  assert.deepEqual(header.nav,[['演示']]);
-  assert.doesNotMatch(JSON.stringify(header),/入组 66 人|演示 Study/);
+test('both S01 entries use a single overview header and return to the full directory',()=>{
+  const config={title:'演示研究',description:'入组 66 人',actions:[['正式发布']],nav:[['演示']]};
+  const header=studyOverviewHeader(config);
+  assert.deepEqual(header,researchCreationHeader(config,'s01','?researchStudy=1&studyId=bound-study'));
+  assert.equal(header.title,'研究概览');
+  assert.deepEqual(header.crumbs,[['我的工作台','p01'],['我的课题','q02',{researchProjects:'1'}],['研究概览']]);
+  assert.deepEqual(header.actions,[]);
+  assert.equal(header.nav,undefined);
+  assert.doesNotMatch(JSON.stringify(header),/入组 66 人|演示研究/);
 });

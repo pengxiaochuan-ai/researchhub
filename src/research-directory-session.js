@@ -1,3 +1,11 @@
+import {makeDesignWorkspaceUrl} from './research-design-session.js';
+
+export function projectDirectoryStatus(item){
+ if(item.status==='draft')return '课题草稿';
+ if(item.status==='study_created'||item.status==='active')return '研究已建立';
+ return '状态待核对';
+}
+
 const identifier=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(value);
 const invalid=()=>{throw Object.assign(Error('课题列表暂时无法核对，请重新读取。'),{code:'RESEARCH_DIRECTORY_INVALID_RESPONSE'});};
 function allowedLink(value){
@@ -13,6 +21,12 @@ export function validateResearchDirectory(value){
  const seen=new Set();for(const item of value.items){
   if(!item||!identifier(item.id)||!['intent','execution'].includes(item.kind)||typeof item.key!=='string'||!/^(intent|execution):[A-Za-z0-9_-]{1,160}$/.test(item.key)||seen.has(item.key)||typeof item.title!=='string'||!item.title||typeof item.summary!=='string'||typeof item.status!=='string'||typeof item.updatedAt!=='string'||!Number.isFinite(Date.parse(item.updatedAt))||!allowedLink(item.links?.primary)||typeof item.capabilities?.canEdit!=='boolean'||typeof item.capabilities?.canOpenStudy!=='boolean')invalid();
   if(item.links.edit!==undefined&&!allowedLink(item.links.edit)||item.links.overview!==undefined&&!allowedLink(item.links.overview))invalid();
+  if(item.links.design!==undefined){
+   const {studyGroupId,executionProjectId}=item;
+   if(!item.capabilities.canOpenStudy||!identifier(studyGroupId)||!identifier(executionProjectId)||
+      item.key!=='execution:'+executionProjectId||
+      item.links.design!==makeDesignWorkspaceUrl('q02',{studyGroupId,researchProjectId:executionProjectId}))invalid();
+  }
   seen.add(item.key);
  }
  if(value.nextCursor&&!value.items.length)invalid();return value;
@@ -34,5 +48,8 @@ export async function readResearchExecution(request,scope,{signal}={}){
  if(!identifier(scope?.studyGroupId)||!identifier(scope?.researchProjectId))invalid();
  const value=await request('/research-directory/execution/'+encodeURIComponent(scope.researchProjectId)+'?'+new URLSearchParams({studyGroupId:scope.studyGroupId}),{signal});
  if(!value||value.group?.id!==scope.studyGroupId||value.project?.id!==scope.researchProjectId||value.project.studyGroupId!==scope.studyGroupId||typeof value.group.name!=='string'||typeof value.project.name!=='string'||typeof value.profile?.displayName!=='string'||typeof value.profile?.tenantName!=='string'||value.capabilities?.canOpenStudy!==true||['canReadDrafts','canReadTasks','canOpenDesignWorkspace'].some(k=>typeof value.project[k]!=='boolean'))invalid();
+ if(value.linkedStudyId!==undefined&&!identifier(value.linkedStudyId))invalid();
+ if(value.counts!==undefined&&(!value.counts||typeof value.counts!=='object'||Array.isArray(value.counts)||
+  Object.values(value.counts).some(n=>!Number.isSafeInteger(n)||n<0)))invalid();
  return value;
 }

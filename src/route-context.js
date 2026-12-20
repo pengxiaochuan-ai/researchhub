@@ -20,7 +20,7 @@ export function safeAuthenticatedReturnTo(value){
   if(page==='ai01'&&url.searchParams.has('reportQa'))return safeSessionReturn(value);
   if(page==='ai01'&&url.search){const route=readArticleAiRoute(url.search);return url.hash?fallback:route.kind==='article'?articleAiHref(route.recordId,route.recovery):route.kind==='hub'?hubAiHref(route.sessionId,route.uploadStudyId,{...(route.uploadSubjectId?{uploadSubjectId:route.uploadSubjectId}:{}),...(route.uploadVisitId?{uploadVisitId:route.uploadVisitId}:{})}):fallback;}
   if(page==='s11'&&url.searchParams.has('invitationId'))return safeSessionReturn(value);
-  if(page!=='q02'&&page!=='s11'||url.searchParams.has('executionPreparation'))return safeSessionReturn(value);
+  if(page!=='q02'&&page!=='s11'||url.searchParams.has('executionPreparation')||page==='q02'&&url.searchParams.has('researchProjects'))return safeSessionReturn(value);
   if(!url.search)return url.pathname;
   const keys=page==='q02'?['designWorkspace','studyGroupId','researchProjectId','researchPlanId']:page==='s11'?['members','studyGroupId','researchProjectId']:[];
   if(!keys.length||[...url.searchParams.keys()].some(key=>!keys.includes(key)||url.searchParams.getAll(key).length!==1))return fallback;

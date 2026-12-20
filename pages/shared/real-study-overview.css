@@ -13,7 +13,12 @@ html:has(.real-study-overview),body:has(.real-study-overview),body:has(.real-stu
 .real-study-overview>.rs-back{margin:0 24px 16px}
 .real-study-overview .rs-card{margin:16px 24px}
 .rh-study-overview .dashboard-grid{height:auto;min-height:738px;align-items:start}
-.rh-study-overview.real-study-overview .left-dashboard:has(> .bottom-row > .study-due-visits){grid-template-rows:124px 195px minmax(272px,auto) minmax(116px,auto)}
+.rh-study-overview .metric-card{min-width:0;overflow-wrap:anywhere}
+.rh-study-overview .metric-unavailable{font-size:14px;font-weight:400;color:var(--text-secondary)}
+.rh-study-overview .ai-analysis>p{margin:0 16px 12px;line-height:22px}
+.rh-study-overview .metric-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:14px;line-height:22px}
+.rh-study-overview .metric-actions a{color:var(--brand-primary)}
+.rh-study-overview.real-study-overview .left-dashboard{grid-template-rows:repeat(4,max-content)}
 .rh-study-overview .ai-analysis:has(.rh-study-flow){height:auto;max-height:none;overflow:visible}
 .rh-study-overview .rh-study-flow{margin:16px}
 .rh-study-overview .rh-study-flow ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;list-style:none;margin:0;padding:0}

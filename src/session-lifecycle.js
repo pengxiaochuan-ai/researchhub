@@ -27,6 +27,7 @@ export function safeSessionReturn(value){
  let u;try{u=new URL(value,'http://researchhub.local');}catch{return fallback;}
  if(u.origin!=='http://researchhub.local'||!isProtectedPage(u.pathname))return fallback;
  const page=u.pathname.split('/')[2],keys=parameters[page]??[];
+ if(page==='q02'&&u.searchParams.has('researchProjects'))return !u.hash&&u.searchParams.size===1&&u.searchParams.get('researchProjects')==='1'?'/pages/q02/?researchProjects=1':fallback;
  if(isCatalogAssetRoute(page,u.search)){try{const quote=u.hash?readReportQaCitation(u.hash):null;if(u.hash&&(!quote||quote.invalid))return fallback;const r=readCatalogAssetLocation(page,u.search);return quote?reportQaCitationHref(r.scope,r.assetId,r.versionNo,quote):makeCatalogAssetUrl(r.scope,r.assetId,r.versionNo,r.returnTo);}catch{return fallback;}}
  if(page==='a01'&&!u.searchParams.has('assetDrafts')&&!u.searchParams.has('crfMethodAssets')){try{return safeCatalogReturn(value);}catch{return fallback;}}
  if(isResearchAssetRoute(page,u.search)){try{if(u.hash)return fallback;const route=readResearchAssetLocation(page,u.search);return makeResearchAssetUrl(route.scope,route.assetId,route.versionNo);}catch{return fallback;}}

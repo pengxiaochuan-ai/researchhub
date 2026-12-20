@@ -4,7 +4,7 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 import {isTenantAdmin,normalizeIntent,only,researchError,requestHash,selectCreationGroup,validateMutation} from './contract.mjs';
 import * as pg from './repository.mjs';
 import {captureOpportunityOrigin} from './opportunity-origin.mjs';
-import {createResearchDirectory} from './directory.mjs';
+import {createResearchDirectory,designWorkspaceAllowed} from './directory.mjs';
 const denied=()=>{throw researchError(403,'RESEARCH_FORBIDDEN','当前账号无权操作此研究。');};
 const missing=()=>{throw researchError(404,'RESEARCH_NOT_FOUND','研究不存在或当前账号无权查看。');};
 const conflict=()=>{throw researchError(409,'RESEARCH_VERSION_CONFLICT','课题已被更新，请刷新后核对；当前输入已保留。');};
@@ -16,7 +16,7 @@ export function protocolPreparation(protocols){
  const approved=protocols.some(p=>p.status==='approved'&&scheduled(p));
  return {status:approved?'protocol_approved':'protocol_required',label:approved?'已批准，待启用':'研究准备中',canStartCollection:false,message:approved?'方案已批准，尚待启用；请核对研究启动条件。':'研究已建立，尚需准备并审批研究方案。'};
 }
-export function createResearchStudiesService({prisma,scope,lockAuthorization,createResearchProject,repository=pg,legacyHints}){
+export function createResearchStudiesService({prisma,scope,lockAuthorization,createResearchProject,repository=pg}){
  const repo=repository;
  const transactionLane=new AsyncLocalStorage();
  if(scope?.product!=='researchhub'||!Array.isArray(scope.allowedTenantIds)||typeof prisma?.withTenantTransaction!=='function'||typeof lockAuthorization!=='function'||typeof createResearchProject!=='function')throw Error('RESEARCH_DEPENDENCIES_REQUIRED');
@@ -62,7 +62,7 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
   }
   return{study,manage};
  }
- async function authorizeStudy(tx,user,row,study){
+ async function authorizeStudy(tx,user,row,study,{overview=false}={}){
   if(!study)missing();await repo.setContext(tx,user,study.study_group_id,study.execution_project_id);
   const [project,group,member,groupMember,hubRoles]=await Promise.all([
    tx.researchProject.findFirst({where:{id:study.execution_project_id,tenantId:user.tenantId,studyGroupId:study.study_group_id,status:'active'}}),
@@ -76,7 +76,12 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
   if(!project||!group||(!isTenantAdmin(user)&&!hubOwner&&!memberRead&&!groupRead))missing();
   const manage=isTenantAdmin(user)||hubOwner||Boolean(memberRead&&member.roleKey==='project_manager');
   const buttons=Array.isArray(groupMember?.role?.buttonPermissions)?groupMember.role.buttonPermissions:[],menus=Array.isArray(groupMember?.role?.menuPermissions)?groupMember.role.menuPermissions:[],nativeReader=isTenantAdmin(user)||Boolean(memberRead);
-  return{tenantId:user.tenantId,studyGroupId:study.study_group_id,executionProjectId:study.execution_project_id,projectIntentId:row.id,studyId:study.id,studyTitle:row.title,capabilities:{canRead:true,canConfigure:manage,canEdit:manage,canCollect:false},workflowCapabilities:{canReadVisits:nativeReader,canReadAnalysis:nativeReader&&(isTenantAdmin(user)||buttons.includes('data.analyze')),canReadReports:nativeReader&&(isTenantAdmin(user)||menus.includes('artifacts')&&buttons.includes('artifact.read'))}};
+  const role=groupMember?.role?.status==='active'&&groupMember.role.tenantId===user.tenantId?groupMember.role:null;
+  const navigation=overview?{
+   canOpenMembers:isTenantAdmin(user)||Boolean(member&&role),
+   canOpenDesignWorkspace:designWorkspaceAllowed(Boolean(member),role)
+  }:{};
+  return{...(overview?{groupName:group.name}:{}),tenantId:user.tenantId,studyGroupId:study.study_group_id,executionProjectId:study.execution_project_id,projectIntentId:row.id,studyId:study.id,studyTitle:row.title,capabilities:{canRead:true,canConfigure:manage,canEdit:manage,canCollect:false,...navigation},workflowCapabilities:{canReadVisits:nativeReader,canReadAnalysis:nativeReader&&(isTenantAdmin(user)||buttons.includes('data.analyze')),canReadReports:nativeReader&&(isTenantAdmin(user)||menus.includes('artifacts')&&buttons.includes('artifact.read'))}};
  }
  async function resolveIn(tx,user,studyId,operation='read'){
   if(!['read','configure'].includes(operation))throw researchError(403,'RESEARCH_OPERATION_UNAVAILABLE','当前阶段尚未开放此研究操作。');
@@ -91,7 +96,7 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
   const id='rh-op-'+randomUUID(),out={...value,receipt:{id,requestKey:input.requestKey,action,targetId:target,requestHash:requestHash(input),authVersion:user.authVersion}};
   await repo.saveReceipt(tx,user,{id,key:input.requestKey,hash:requestHash(input),action,target,result:out,auditId});return out;
  }
- const directory=createResearchDirectory({transact,legacyHints});
+ const directory=createResearchDirectory({transact});
  const editableBody=body=>Object.fromEntries(Object.entries(body).filter(([k])=>!['requestKey','expectedVersion','sourceOpportunity'].includes(k)));
  return Object.freeze({
   directory:directory.list,reviewDirectory:directory.listForReview,executionDetail:directory.execution,
@@ -141,11 +146,11 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
    const updated=await repo.findIntent(tx,u,id);return receipt(tx,u,body,'study.create',id,await result(tx,u,updated,{manage:true,study:await repo.binding(tx,u,id)}),group.id);
   });},
   overview:(user,studyId)=>transact(user,async(tx,u)=>{
-   const study=(await tx.$queryRaw`SELECT * FROM rh_research.study_binding WHERE tenant_id=${u.tenantId} AND id=${studyId}`)[0];if(!study)missing();const row=await repo.findIntent(tx,u,study.project_intent_id);if(!row)missing();const studyContext=await authorizeStudy(tx,u,row,study);
+   const study=(await tx.$queryRaw`SELECT * FROM rh_research.study_binding WHERE tenant_id=${u.tenantId} AND id=${studyId}`)[0];if(!study)missing();const row=await repo.findIntent(tx,u,study.project_intent_id);if(!row)missing();const studyContext=await authorizeStudy(tx,u,row,study,{overview:true});
    await repo.setContext(tx,u,study.study_group_id,study.execution_project_id);const where={tenantId:u.tenantId,studyGroupId:study.study_group_id,researchProjectId:study.execution_project_id};
    const [execution,subjects,members,tasks,protocols]=await Promise.all([
     tx.researchProject.findFirst({where:{id:study.execution_project_id,tenantId:u.tenantId,studyGroupId:study.study_group_id}}),tx.subject.count({where:{...where,deletedAt:null}}),tx.researchProjectMembership.count({where:{...where,status:'active'}}),tx.studyTask.count({where}),tx.studyProtocolVersion.findMany({where:{...where,acceptanceFixture:false},select:{id:true,status:true,versionNumber:true,title:true,visitPlans:{select:{anchor:true,targetDayOffset:true,windowBeforeDays:true,windowAfterDays:true}}},orderBy:{versionNumber:'desc'}})
-   ]);if(!execution||execution.status!=='active')missing();const preparation=protocolPreparation(protocols);return{item:{project:repo.present(row,study),study:{id:study.id,executionProjectId:execution.id,studyGroupId:study.study_group_id,name:execution.name,status:execution.status,createdAt:new Date(study.created_at).toISOString()},counts:{subjects,members,tasks,protocols:protocols.length},preparation:{...preparation,protocols:protocols.map(({visitPlans,...p})=>p)},capabilities:studyContext.capabilities,workflowCapabilities:studyContext.workflowCapabilities}};
+   ]);if(!execution||execution.status!=='active')missing();const preparation=protocolPreparation(protocols);return{item:{project:repo.present(row,study),study:{id:study.id,executionProjectId:execution.id,studyGroupId:study.study_group_id,groupName:studyContext.groupName,name:execution.name,status:execution.status,createdAt:new Date(study.created_at).toISOString()},counts:{subjects,members,tasks,protocols:protocols.length},preparation:{...preparation,protocols:protocols.map(({visitPlans,...p})=>p)},capabilities:studyContext.capabilities,workflowCapabilities:studyContext.workflowCapabilities}};
   }),
   setHubRole:(user,hubKey,accountId,body)=>{only(body,['requestKey','expectedVersion','studyGroupId','role','status']);validateMutation(body);if(body.expectedVersion!==undefined&&(!Number.isSafeInteger(body.expectedVersion)||body.expectedVersion<0)||typeof body.studyGroupId!=='string'||body.role!=='owner'||!['active','disabled'].includes(body.status))throw researchError(400,'RESEARCH_INPUT_INVALID','领域负责人配置无效。');return transact(user,async(tx,u)=>{
    if(!isTenantAdmin(u))denied();const target=hubKey+':'+accountId;const prior=await replay(tx,u,body.requestKey,requestHash(body),'hub-role.set',target);if(prior)return prior;

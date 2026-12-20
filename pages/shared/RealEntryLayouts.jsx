@@ -1,13 +1,6 @@
 import React,{useState} from 'react';
 import {Card,Stats,Button} from './Components.jsx';
-import {makeStudyOverviewUrl} from '../../src/study-overview-route.js';
 import './real-entry-layouts.css';
-
-export function RealDesignEntry({state,links,retry}){
-  const [query,setQuery]=useState('');
-  const projects=(state.user?.studyGroups??[]).flatMap(group=>(group.researchProjects??[]).map(project=>({group,project})));
-  return <main className="platform-main real-workspace-entry real-design-entry"><div className="wf-content"><section className="wf-panel"><h2>我的课题与草稿</h2><EntryStatus state={state} retry={retry}/><div className="wf-toolbar"><label>搜索当前已授权课题<input value={query} onChange={event=>setQuery(event.target.value)} placeholder="课题名称"/></label><Button primary onClick={()=>location.assign('/pages/q01/?researchCreation=1')}>新建课题</Button><a href="/pages/q02/?researchProjects=1">查看已保存课题</a></div><p>选择研究后查看概览，或继续本人的草稿。</p><ul className="wf-list">{projects.filter(({group,project})=>(group.name+' '+project.name).includes(query.trim())).map(({group,project})=><li key={group.id+':'+project.id}><strong>{project.name}</strong><small>{group.name}</small><a href={makeStudyOverviewUrl({studyGroupId:group.id,researchProjectId:project.id})}>打开课题</a><a href={links.find(link=>new URL(link.url,'http://local').searchParams.get('researchProjectId')===project.id&&new URL(link.url,'http://local').searchParams.get('studyGroupId')===group.id)?.url}>继续草稿</a></li>)}</ul>{state.kind==='ready'&&!projects.length&&<p role="status">暂无已授权的私有课题，请联系研究负责人邀请加入。</p>}</section></div></main>;
-}
 
 export function EntryStatus({state,retry}){return state.kind==='ready'?<p>当前账号：{state.user.displayName} · {state.user.username}</p>:<div role={state.kind==='error'?'alert':'status'}><p>{state.kind==='loading'?'正在核验当前账号与 Study…':state.kind==='signed-out'?'请先登录；公开注册不自动获得私有 Study 权限。':state.message}</p>{state.kind==='signed-out'?<a href="/pages/p003/">前往登录</a>:state.kind==='error'?<Button onClick={retry}>重新核验</Button>:null}</div>;}
 

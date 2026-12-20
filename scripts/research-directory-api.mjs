@@ -14,6 +14,7 @@ function validatePage(page){
  assert(page.nextCursor===null||typeof page.nextCursor==='string');assert.equal(typeof page.capabilities?.canCreateProject,'boolean');
  for(const item of page.items){assert(['intent','execution'].includes(item.kind));assert.equal(typeof item.key,'string');assert.equal(typeof item.title,'string');assert.equal(typeof item.summary,'string');assert(Array.from(item.summary).length<=160);assert(Number.isFinite(Date.parse(item.updatedAt)));assert.equal(typeof item.capabilities?.canEdit,'boolean');assert.equal(typeof item.capabilities?.canOpenStudy,'boolean');
   for(const link of Object.values(item.links??{})){const url=new URL(link,base);assert.equal(url.origin,base);assert(link.startsWith('/pages/'));assert(!url.hash);}
+  if(item.links?.design!==undefined)assert.equal(item.links.design,'/pages/q02/?'+new URLSearchParams({designWorkspace:'1',studyGroupId:item.studyGroupId,researchProjectId:item.executionProjectId}));
   assert(item.links?.primary);if(item.kind==='execution'){assert.equal(item.intentId,undefined);assert.equal(item.studyId,undefined);}
  }
  return page;
@@ -71,8 +72,21 @@ async function runAcceptance(){
    const full=await allPages(role),preview=validatePage(await request(role,'/research-directory?limit=5'));
    assert.equal(preview.total,full.total);assert.deepEqual(preview.items,full.items.slice(0,5));assert.equal(preview.capabilities.canCreateProject,true);
    for(const id of expectedLegacy)assert(full.items.some(item=>item.executionProjectId===id),'LEGACY_INVITED_PROJECT_DROPPED');
-   const fullContent=new Map();for(const item of full.items){const primary=primaryApi(item),detail=await request(role,primary);if(primary.startsWith('/research-directory/execution/')){assert.equal(detail.project.id,item.executionProjectId);assert.equal(detail.group.id,item.studyGroupId);assert.equal(typeof detail.project.canOpenDesignWorkspace,'boolean');assert(!Object.hasOwn(detail,'counts'));const old=overview.studyGroups.flatMap(g=>g.projects).find(p=>p.id===item.executionProjectId);if(old?.canOpenDesignWorkspace)assert.equal(detail.project.canOpenDesignWorkspace,true,'EXISTING_DESIGN_HINT_LOST');fullContent.set(item.key,detail.project.description??'');}
-    else if(primary.startsWith('/research-studies/')){assert.equal(detail.item.study.id,item.studyId);fullContent.set(item.key,detail.item.project.question??'');}
+   const fullContent=new Map();for(const item of full.items){const primary=primaryApi(item),detail=await request(role,primary);if(primary.startsWith('/research-directory/execution/')){assert.equal(detail.project.id,item.executionProjectId);assert.equal(detail.group.id,item.studyGroupId);assert.equal(typeof detail.project.canOpenDesignWorkspace,'boolean');assert.equal(detail.project.canOpenDesignWorkspace,Boolean(item.links.design));
+     assert.equal(detail.linkedStudyId,undefined);
+     if(detail.project.canReadTasks){
+      for(const key of ['subjects','members','tasks','protocols'])assert(Number.isSafeInteger(detail.counts?.[key])&&detail.counts[key]>=0);
+     }else assert.equal(detail.counts,undefined);
+     const old=overview.studyGroups.flatMap(g=>g.projects).find(p=>p.id===item.executionProjectId);if(old?.canOpenDesignWorkspace)assert.equal(detail.project.canOpenDesignWorkspace,true,'EXISTING_DESIGN_HINT_LOST');fullContent.set(item.key,detail.project.description??'');}
+    else if(primary.startsWith('/research-studies/')){assert.equal(detail.item.study.id,item.studyId);
+     assert.equal(detail.item.capabilities.canOpenDesignWorkspace,Boolean(item.links.design));
+     if(detail.item.capabilities.canOpenMembers){
+      const former=await request(role,'/research-directory/execution/'+encodeURIComponent(item.executionProjectId)+'?'+new URLSearchParams({studyGroupId:item.studyGroupId}));
+      assert.equal(former.linkedStudyId,item.studyId);
+      assert.equal(former.counts,undefined);
+      assert.equal(former.project.canOpenDesignWorkspace,Boolean(item.links.design));
+     }
+     fullContent.set(item.key,detail.item.project.question??'');}
     else{assert.equal(detail.item.id,item.intentId);fullContent.set(item.key,detail.item.question??'');}
     if(item.kind==='intent'&&primary.startsWith('/research-directory/execution/')){const intent=await request(role,'/research-projects/'+encodeURIComponent(item.intentId));fullContent.set(item.key,intent.item.question??'');}
    }

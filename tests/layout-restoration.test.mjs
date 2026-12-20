@@ -21,20 +21,21 @@ test('real AI keeps history and chat but no invented context or fixed capability
   assert.doesNotMatch(html, /中心 03|王教授|67%|基于 8 条证据/);
 });
 
-test('real Study overview keeps metric, chart, detail, bottom and right-rail regions while loading', async () => {
-  const { StudyOverviewLayout } = await server.ssrLoadModule('/pages/shared/RealStudyOverview.jsx');
+test('shared Study overview keeps metric, chart, detail, bottom and right-rail regions with missing data', async () => {
+  const { default: StudyOverviewLayout } = await server.ssrLoadModule('/pages/shared/StudyOverviewLayout.jsx');
   const html = render(StudyOverviewLayout);
   for (const region of ['dashboard-grid', 'metrics-row', 'charts-row', 'details-row', 'bottom-row', 'right-dashboard']) assert.ok(html.includes(region), region);
-  for (const title of ['入组进度', '入组趋势', '研究中心列表', '研究信息', '里程碑']) assert.ok(html.includes(title), title);
+  for (const title of ['受试者', '研究中心', '研究成员', '研究任务', '研究方案', '今日待访视', '入组趋势', '研究中心列表', '研究信息', '里程碑']) assert.ok(html.includes(title), title);
   assert.doesNotMatch(html, /42 \/ 120|中心 02|ChiCTR2300087654/);
 });
 
-test('Study header retains confirmed navigation and action positions without restoring demo values', () => {
+test('Study header uses the shared real overview without demo navigation or unavailable actions', () => {
   const config = { title: '演示研究', meta: '入组66人', nav: [['概览', 's01'], ['研究设计', 's02']],
     actions: [['分享'], ['编辑', 's02', true]] };
   const header = studyOverviewHeader(config);
-  assert.deepEqual(header.nav, config.nav);
-  assert.deepEqual(header.actions.map(item => item[0]), ['分享', '编辑']);
+  assert.equal(header.title,'研究概览');
+  assert.equal(header.nav,undefined);
+  assert.deepEqual(header.actions,[]);
   assert.doesNotMatch(JSON.stringify(header), /入组66人|演示研究/);
 });
 
@@ -124,13 +125,14 @@ test('real clinical detail retains seven content tabs, facts rail and AI rail wi
   assert.doesNotMatch(html,/NCT04567890|高度证据|Phase 3/);
 });
 
-test('default asset and design entries use the original boards without generating demo records',async()=>{
-  const {RealAssetEntry,RealDesignEntry}=await server.ssrLoadModule('/pages/shared/RealEntryLayouts.jsx');
+test('asset entry and unified project directory keep board controls without demo records',async()=>{
+  const {RealAssetEntry}=await server.ssrLoadModule('/pages/shared/RealEntryLayouts.jsx');
   const props={state:{kind:'loading'},links:[],retry:()=>{}};
   const assets=renderToStaticMarkup(React.createElement(RealAssetEntry,props));
   for(const marker of ['stats-6','real-assets-grid','资产列表','资产详情','版本历史','推荐资产','资产使用趋势'])assert.ok(assets.includes(marker),marker);
-  const designs=renderToStaticMarkup(React.createElement(RealDesignEntry,props));
-  for(const marker of ['wf-panel','wf-toolbar','wf-list','我的课题与草稿'])assert.ok(designs.includes(marker),marker);
+  const {default:ProjectDirectory}=await server.ssrLoadModule('/pages/shared/ProjectDirectory.jsx');
+  const designs=renderToStaticMarkup(React.createElement(ProjectDirectory,{directory:{kind:'ready',items:[],total:0,capabilities:{}}}));
+  for(const marker of ['wf-panel','wf-toolbar','wf-list','课题目录'])assert.ok(designs.includes(marker),marker);
   assert.doesNotMatch(assets+designs,/AS–2024|王教授|共 128 条/);
 });
 

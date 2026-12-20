@@ -40,10 +40,10 @@ function ResearchDesignList({pageId}){
  }
  useEffect(()=>{void initialize();const refresh=()=>void initialize();window.addEventListener('focus',refresh);window.addEventListener('qiyan:auth-changed',refresh);return()=>{fence.current.invalidate();window.removeEventListener('focus',refresh);window.removeEventListener('qiyan:auth-changed',refresh);};},[]);
  useEffect(()=>{if(error)errorRef.current?.focus();},[error]);
- const studyGroup=pageId==='s02'&&scope?user?.studyGroups?.find(group=>group.id===scope.studyGroupId):null;
+ const studyGroup=scope?user?.studyGroups?.find(group=>group.id===scope.studyGroupId):null;
  const studyProject=studyGroup?.researchProjects?.find(project=>project.id===scope.researchProjectId);
  return <main className="platform-main design-workspace"><div className="wf-content design-content">
-  <section className="design-summary"><h2>当前研究与本人草稿</h2><p>{user?user.displayName+' · '+user.username:"正在核对身份与当前研究权限。"}</p>{studyGroup&&studyProject&&<p>当前 Study：{studyGroup.name} / {studyProject.name}</p>}<p>仅本人私有合成草稿，不代表正式立项、方法学确认或审批。资料整理仅覆盖已封存片段，不代表整库或全文检索。</p>
+  <section className="design-summary"><h2>当前研究与本人草稿</h2><p>{user?user.displayName+' · '+user.username:"正在核对身份与当前研究权限。"}</p>{studyGroup&&studyProject&&<p>当前课题：{studyProject.name} · {studyGroup.name}</p>}<p>仅本人私有合成草稿，不代表正式立项、方法学确认或审批。资料整理仅覆盖已封存片段，不代表整库或全文检索。</p>
    <div className="design-actions"><Button onClick={()=>void initialize()} disabled={busy} loading={busy}>刷新草稿列表</Button><a href="/pages/k01/">返回知识资料</a></div>
   </section>
   {error&&<p role="alert" ref={errorRef} tabIndex={-1} className="design-error">{error}</p>}

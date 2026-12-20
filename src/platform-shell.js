@@ -9,7 +9,7 @@ import {formalTasksHeader} from './formal-tasks-session.js';
 import {captureHeader} from './formal-capture-session.js';
 import {subjectHeader,subjectUrl} from './research-subjects-session.js';
 import {formalHeader,readFormalRoute,formalBackHref} from './formal-preparation-session.js';
-import {isResearchProjectRoute,researchCreationHeader,researchProjectUrl,researchStudyUrl} from './research-projects-session.js';
+import {isResearchProjectRoute,researchCreationHeader,researchProjectUrl,researchStudyUrl,researchProjectsUrl} from './research-projects-session.js';
 import {readContext} from './route-context.js';
 import {assetDraftHeader,isAssetDraftRoute} from './synthetic-asset-route.js';
 import {memberInvitationHeader} from './member-invitation-route.js';
@@ -318,6 +318,7 @@ export function createBreadcrumb(crumbs,pageId) {
     const node = document.createElement(page ? 'button' : 'span');
     node.textContent = label;
     let studyHref;
+    if (page === 'q02' && context?.researchProjects === '1') studyHref = researchProjectsUrl;
     if (page === 's01' && context?.researchStudy === '1') studyHref = researchStudyUrl(context.studyId);
     if (page === 's03' && context?.formalSubjects === '1') studyHref = subjectUrl('s03', context.studyId);
     if (page === 'p01' && studyTrail) studyHref = '/pages/p01/';
@@ -521,11 +522,10 @@ function mountContextHeader(pageId) {
   if(realIdentityMode&&isStudyTaskRoute(pageId,window.location.search))config=studyTasksHeader(pageContexts.s08,window.location.search);
   if (document.querySelector('#root > main.real-workspace-entry')) {
     const entryCopy={
-      q02:['我的研究设计',"选择已授权研究，继续本人的草稿。"],
       a01:['科研资产','整理、核对和使用有权访问的科研资产。'],
       ai01:['岐研 AI',"基于已审核资料提问，或进入研究设计。"],
     }[pageId];
-    if(entryCopy)config={...config,title:pageId==='a01'?'科研资产':pageId==='q02'?'我的课题与草稿':entryCopy[0],description:entryCopy[1],meta:'',nav:undefined,
+    if(entryCopy)config={...config,title:pageId==='a01'?'科研资产':entryCopy[0],description:entryCopy[1],meta:'',nav:undefined,
       actions:pageId==='a01'?catalogEntryActions():[]};
   }
   if(realIdentityMode&&['o01','o02','h07'].includes(pageId)){config={...config,meta:'',headerAside:undefined,navActions:false,actions:pageId==='o01'?[['我的关注']]:[],...(pageId==='h07'?{description:'浏览当前领域已授权公开的研究简介。'}:{}),...(pageId==='o02'?{title:'研究机会详情',description:'核对研究问题、证据来源与研究缺口。',crumbs:[['领域研究','h05'],['针灸治疗情志病','h01'],['研究机会','o01'],['机会详情']]}:{})};}

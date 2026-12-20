@@ -17,9 +17,18 @@ export function readResearchProjectRoute(page,search=''){
 export function researchProjectUrl(id){if(id!=null&&!valid(id))throw Error('课题标识无效');return'/pages/q01/?'+new URLSearchParams({researchCreation:'1',...(id?{projectIntentId:id}:{})});}
 export function researchStudyUrl(id){if(!valid(id))throw Error('研究标识无效');return'/pages/s01/?'+new URLSearchParams({researchStudy:'1',studyId:id});}
 export const researchProjectsUrl='/pages/q02/?researchProjects=1';
+function projectHeader(config,title,description,crumbs){
+ return {...config,workspace:'我的工作台',title,description,meta:'',actions:[],nav:undefined,crumbs:[['我的工作台','p01'],...crumbs]};
+}
+const projectParent=()=>['我的课题','q02',{researchProjects:'1'}];
+export function studyOverviewHeader(config){
+ return projectHeader(config,'研究概览','查看当前研究与准备情况。',[projectParent(),['研究概览']]);
+}
 export function researchCreationHeader(config,page,search){
- if(!isResearchProjectRoute(page,search))return config;
- return{...config,workspace:'我的工作台',title:page==='q01'?'研究课题':page==='q02'?'我的课题与草稿':'研究概览',description:page==='q01'?'明确研究问题，保存后继续研究准备。':page==='q02'?'查看已保存课题，继续编辑或进入研究。':'查看当前研究与准备情况。',meta:'',actions:[],nav:undefined,crumbs:[['我的工作台','p01'],['我的课题','q02',{researchProjects:'1'}],...(page==='q02'?[]:[[page==='q01'?'研究课题':'研究概览']])],hide:page==='q01'?['.platform-hero']:config.hide};
+ if(!(page==='q02'&&!search)&&!isResearchProjectRoute(page,search))return config;
+ if(page==='s01')return studyOverviewHeader(config);
+ if(page==='q02')return projectHeader(config,'我的课题与草稿','',[['我的课题']]);
+ return projectHeader({...config,hide:['.platform-hero']},'研究课题','明确研究问题，保存后继续研究准备。',[projectParent(),['研究课题']]);
 }
 export function createResearchProjectsClient({fetchImpl=globalThis.fetch,onAccessLost=()=>{}}={}){
  let epoch=0;

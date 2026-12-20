@@ -60,3 +60,13 @@
 @media(min-width:801px) and (max-width:1200px){
  .rh-project-creation .main-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+@media(max-width:800px){
+ body[data-platform-page="q02"] header.global-platform-header :is(.qiyan-header-search,.qiyan-header-notification,.qiyan-header-separator){display:none!important}
+ body[data-platform-page="q02"] header.global-platform-header .qiyan-header-brand{width:calc(100% - 158px)!important;padding-left:12px!important;min-width:0}
+ body[data-platform-page="q02"] header.global-platform-header .lingshu-brand-copy small{display:none!important}
+ body[data-platform-page="q02"] header.global-platform-header .qiyan-user-trigger{right:6px!important}
+}
+@media(max-width:360px){
+ body[data-platform-page="q02"] header.global-platform-header .lingshu-brand-copy{display:none!important}
+}

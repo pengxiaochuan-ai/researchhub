@@ -7,7 +7,6 @@ import {createResearchStudiesController} from '../server/research-studies/contro
 import {createLocalAnalysisFactory} from './local-research-analysis.mjs';
 import {composeLocalAnalysisJobs} from './local-analysis-jobs.mjs';
 import {createLocalExecutionJobSchemaCheck} from './local-analysis-job-schema.mjs';
-import {canOpenDesignWorkspace} from './my-research-overview.mjs';
 import {simulationIngestServiceClass} from '../server/research-simulation/ingest-core-adapter.mjs';
 
 export const researchCreationBodyRoute=path=>/^\/api\/(?:research-projects|research-studies|research-hub-roles)(?:\/|$)/.test(path);
@@ -42,5 +41,5 @@ export async function createLocalResearchStudiesController({env,ids,load,require
  const forbidden=()=>{throw Error('LOCAL_FORMAL_INGEST_DEPENDENCY_FORBIDDEN');};
  const LegacyIngest=load('ingest/ingest.service','IngestService'),Ingest=fullStudy?simulationIngestServiceClass({Service:LegacyIngest,simulation:fullStudy.simulation,HttpException:require('@nestjs/common').HttpException}):LegacyIngest;
  const ingestService=storage?new Ingest(prisma,storage,{kick:forbidden},{ensureUngrouped:forbidden}):undefined;
- return createResearchStudiesController({require,load:fullStudy?.load??load,prisma,scope,studyMailer:fullStudy?.studyMailer??studyMailer,storage,ingestService,createAnalysisServices,createSimulation:fullStudy?.createSimulation,createVisitProjection:fullStudy?.createVisitProjection,formAdapter:fullStudy?.formAdapter,limitedImportRead,limitedMediaRead,origin:'http://127.0.0.1:19501',legacyHints:({user,group,project,membership})=>({canOpenDesignWorkspace:canOpenDesignWorkspace({...project,studyGroupId:group.id,permissions:{menus:membership?.role?.menuPermissions??[],buttons:membership?.role?.buttonPermissions??[]}},user.accountId,ids)})});
+ return createResearchStudiesController({require,load:fullStudy?.load??load,prisma,scope,studyMailer:fullStudy?.studyMailer??studyMailer,storage,ingestService,createAnalysisServices,createSimulation:fullStudy?.createSimulation,createVisitProjection:fullStudy?.createVisitProjection,formAdapter:fullStudy?.formAdapter,limitedImportRead,limitedMediaRead,origin:'http://127.0.0.1:19501'});
 }

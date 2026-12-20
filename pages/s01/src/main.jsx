@@ -288,5 +288,5 @@ function App() {
 }
 
 let explicitDemo=false;try{explicitDemo=sessionStorage.getItem('lingshu-demo-mode')==='true';}catch{}
-const realOverview=realModeRouteState('s01',location.search,{configured:Boolean(import.meta.env.VITE_AUTH_TENANT_SLUG),explicitDemo})==='live'&&isStudyOverviewRoute('s01',location.search);
-createRoot(document.getElementById('root')).render(isResearchProjectRoute('s01',location.search)&&realModeRouteState('s01',location.search,{configured:Boolean(import.meta.env.VITE_AUTH_TENANT_SLUG),explicitDemo})==='live'?<ResearchStudyOverview/>:realOverview?<RealStudyOverview/>:new URLSearchParams(location.search).has('projectId')?<WorkflowPage pageId="s01"/>:<App/>);
+const liveOverview=realModeRouteState('s01',location.search,{configured:Boolean(import.meta.env.VITE_AUTH_TENANT_SLUG),explicitDemo})==='live';
+createRoot(document.getElementById('root')).render(liveOverview&&isResearchProjectRoute('s01',location.search)?<ResearchStudyOverview/>:liveOverview&&isStudyOverviewRoute('s01',location.search)?<RealStudyOverview/>:new URLSearchParams(location.search).has('projectId')?<WorkflowPage pageId="s01"/>:<App/>);

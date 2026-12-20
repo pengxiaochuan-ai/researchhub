@@ -47,3 +47,10 @@ test('directory summary is at most 160 characters without shortening title',()=>
  const title='完整题名'.repeat(60),summary='研究问题'.repeat(500),item=presentDirectoryItem({key:'intent:i1',intent_read:true,intent_id:'i1',title,summary,status:'draft',updated_at:'2026-11-11T00:00:00.000000Z'});
  assert.equal(item.title,title);assert.equal(Array.from(item.summary).length,160);assert(item.summary.endsWith('…'));
 });
+
+test('design entry requires its own scoped authority and never follows an intent-only row',()=>{
+ const row={key:'execution:legacy',execution_id:'legacy',group_id:'group',legacy_read:true,design_read:true,title:'合成课题',summary:'',status:'active',updated_at:'2026-11-11T02:00:00Z'};
+ assert.equal(presentDirectoryItem(row).links.design,'/pages/q02/?designWorkspace=1&studyGroupId=group&researchProjectId=legacy');
+ assert.equal(presentDirectoryItem({...row,design_read:false}).links.design,undefined);
+ assert.equal(presentDirectoryItem({...row,intent_read:true,intent_id:'mydraft',legacy_read:false}).links.design,undefined);
+});

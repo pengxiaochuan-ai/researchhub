@@ -22,13 +22,23 @@ export function legacyProjectPermitted(user,group,membership,project,member){
  if(isTenantAdmin(user))return true;
  return Boolean(membership?.tenantId===user.tenantId&&membership.studyGroupId===group.id&&membership.status==='active'&&membership.role?.tenantId===user.tenantId&&membership.role.status==='active'&&member?.tenantId===user.tenantId&&member.studyGroupId===group.id&&member.researchProjectId===project.id&&member.status==='active');
 }
+// Mirrors canUseResearchPlans and the draft service. Even a tenant admin
+// needs an active project membership and the actual active group's role.
+export function designWorkspaceAllowed(projectMember,role){
+ if(!projectMember)return false;
+ const all=(values,required)=>Array.isArray(values)&&(values.includes('*')||required.every(key=>values.includes(key)));
+ return all(role?.menuPermissions,['knowledge','workbench','artifacts'])&&
+   all(role?.buttonPermissions,['chat.use','artifact.read','artifact.create','artifact.edit']);
+}
 export function presentDirectoryItem(row){
  const hasIntent=row.intent_read===true,studyRead=hasIntent&&row.study_read===true,legacyRead=row.legacy_read===true;
  const intentUrl=hasIntent?'/pages/q01/?'+new URLSearchParams({researchCreation:'1',projectIntentId:row.intent_id}):null;
  const overview=studyRead?'/pages/s01/?'+new URLSearchParams({researchStudy:'1',studyId:row.study_id}):legacyRead?'/pages/s01/?'+new URLSearchParams({studyGroupId:row.group_id,researchProjectId:row.execution_id}):null;
  const canEdit=hasIntent&&row.can_edit===true;
+ const design=legacyRead&&row.design_read===true&&identifier(row.group_id)&&identifier(row.execution_id)
+  ?'/pages/q02/?'+new URLSearchParams({designWorkspace:'1',studyGroupId:row.group_id,researchProjectId:row.execution_id}):null;
  const fullSummary=Array.from(row.summary??''),summary=fullSummary.length>160?fullSummary.slice(0,159).join('')+'…':fullSummary.join('');
- return{key:row.key,kind:hasIntent?'intent':'execution',id:hasIntent?row.intent_id:row.execution_id,title:row.title,summary,status:row.status,updatedAt:new Date(row.updated_at).toISOString(),...(row.group_id?{studyGroupId:row.group_id,studyGroupName:row.group_name}:{}),...(row.execution_id?{executionProjectId:row.execution_id}:{}),...(hasIntent?{intentId:row.intent_id}:{}),...(studyRead?{studyId:row.study_id}:{}),links:{primary:overview??intentUrl,...(overview?{overview}:{}),...(canEdit?{edit:intentUrl}:{})},capabilities:{canEdit,canOpenStudy:Boolean(overview)}};
+ return{key:row.key,kind:hasIntent?'intent':'execution',id:hasIntent?row.intent_id:row.execution_id,title:row.title,summary,status:row.status,updatedAt:new Date(row.updated_at).toISOString(),...(row.group_id?{studyGroupId:row.group_id,studyGroupName:row.group_name}:{}),...(row.execution_id?{executionProjectId:row.execution_id}:{}),...(hasIntent?{intentId:row.intent_id}:{}),...(studyRead?{studyId:row.study_id}:{}),links:{primary:overview??intentUrl,...(overview?{overview}:{}),...(canEdit?{edit:intentUrl}:{}),...(design?{design}:{})},capabilities:{canEdit,canOpenStudy:Boolean(overview)}};
 }
 export function mergeDirectoryPages(pages,user,query,{reviewCursors=false}={}){
  const rows=pages.flatMap(p=>p.items).sort((a,b)=>timestamp(a.updated_at)<timestamp(b.updated_at)?1:timestamp(a.updated_at)>timestamp(b.updated_at)?-1:(a.key<b.key?1:a.key>b.key?-1:0));
@@ -47,10 +57,10 @@ async function readUnbound(tx,user,query){
  )SELECT (SELECT count(*)::int FROM filtered) AS total,COALESCE((SELECT jsonb_agg(to_jsonb(page) ORDER BY updated_at DESC,key COLLATE "C" DESC) FROM page),'[]'::jsonb) AS items`;
  return page;
 }
-async function readGroup(tx,user,groupId,query){
+async function readGroup(tx,user,groupId,query,executionId=null){
  await setContext(tx,user,groupId);
  const [page]=await tx.$queryRaw`WITH g AS(SELECT * FROM public.study_group WHERE "tenantId"=${user.tenantId} AND id=${groupId}),
- gm AS(SELECT m.id,r."menuPermissions",r."dataScope" FROM public.study_group_membership m JOIN public.permission_role r ON r.id=m."roleId" AND r."tenantId"=m."tenantId" WHERE m."tenantId"=${user.tenantId} AND m."studyGroupId"=${groupId} AND m."accountId"=${user.accountId} AND m.status='active' AND r.status='active'),
+ gm AS(SELECT m.id,r."menuPermissions",r."buttonPermissions",r."dataScope" FROM public.study_group_membership m JOIN public.permission_role r ON r.id=m."roleId" AND r."tenantId"=m."tenantId" WHERE m."tenantId"=${user.tenantId} AND m."studyGroupId"=${groupId} AND m."accountId"=${user.accountId} AND m.status='active' AND r.status='active'),
  bound AS(SELECT b.id AS study_id,b.execution_project_id,b.study_group_id,b.hub_key,i.id AS intent_id,i.owner_id,i.title,i.question,i.status AS intent_status,i.updated_at FROM rh_research.study_binding b JOIN rh_research.project_intent i ON i.id=b.project_intent_id AND i.tenant_id=b.tenant_id WHERE b.tenant_id=${user.tenantId} AND b.study_group_id=${groupId} AND b.is_default),
  roots AS(SELECT p.id AS execution_id,p.name,p.description,p.status AS execution_status,p."updatedAt" AT TIME ZONE 'UTC' AS execution_updated_at,b.*,g.name AS group_name,g.status AS group_status,
   EXISTS(SELECT 1 FROM gm) AS group_member,
@@ -66,13 +76,15 @@ async function readGroup(tx,user,groupId,query){
   FROM roots),allowed AS(SELECT *, (manage_intent OR study_read) AS intent_read FROM rights),projected AS(
   SELECT 'execution:'||COALESCE(execution_id,execution_project_id) AS key,CASE WHEN intent_read THEN intent_id END AS intent_id,COALESCE(execution_id,execution_project_id) AS execution_id,CASE WHEN intent_read AND study_read THEN study_id END AS study_id,${groupId}::text AS group_id,group_name,
   CASE WHEN intent_read THEN title ELSE name END AS title,CASE WHEN intent_read THEN question ELSE COALESCE(description,'') END AS summary,CASE WHEN intent_read THEN intent_status ELSE execution_status END AS status,CASE WHEN intent_read THEN updated_at ELSE execution_updated_at END AS updated_at,
-  intent_read,study_read,legacy_read,(manage_intent AND study_read) AS can_edit FROM allowed WHERE intent_read OR legacy_read
- ),filtered AS(SELECT * FROM projected WHERE strpos(lower(title||' '||summary),lower(${query.q}))>0),page AS(
+  intent_read,study_read,legacy_read,project_member,(manage_intent AND study_read) AS can_edit FROM allowed WHERE intent_read OR legacy_read
+ ),filtered AS(SELECT * FROM projected WHERE (${executionId}::text IS NULL OR execution_id=${executionId}) AND strpos(lower(title||' '||summary),lower(${query.q}))>0),page AS(
   SELECT * FROM filtered WHERE ${query.last===null} OR updated_at<${query.last?.time??null}::timestamptz OR(updated_at=${query.last?.time??null}::timestamptz AND key COLLATE "C"<${query.last?.key??null} COLLATE "C") ORDER BY updated_at DESC,key COLLATE "C" DESC LIMIT ${query.limit+1}
- )SELECT(SELECT count(*)::int FROM filtered) AS total,COALESCE((SELECT jsonb_agg(to_jsonb(page) ORDER BY updated_at DESC,key COLLATE "C" DESC) FROM page),'[]'::jsonb) AS items`;
+ )SELECT(SELECT count(*)::int FROM filtered) AS total,COALESCE((SELECT jsonb_agg(to_jsonb(page) ORDER BY updated_at DESC,key COLLATE "C" DESC) FROM page),'[]'::jsonb) AS items,
+   (SELECT jsonb_build_object('menuPermissions',"menuPermissions",'buttonPermissions',"buttonPermissions") FROM gm LIMIT 1) AS permissions`;
+ for(const row of page.items)row.design_read=row.legacy_read&&designWorkspaceAllowed(row.project_member,page.permissions);
  return page;
 }
-export function createResearchDirectory({transact,legacyHints=()=>({canOpenDesignWorkspace:false})}){
+export function createResearchDirectory({transact}){
  const list=(principal,input,reviewCursors=false)=>transact(principal,async(tx,user)=>{
   const query=readDirectoryQuery(input,user),groups=await tx.studyGroup.findMany({where:{tenantId:user.tenantId},select:{id:true},orderBy:{id:'asc'}}),pages=[await readUnbound(tx,user,query)];
   for(const group of groups)pages.push(await readGroup(tx,user,group.id,query));return mergeDirectoryPages(pages,user,query,{reviewCursors});
@@ -87,8 +99,28 @@ export function createResearchDirectory({transact,legacyHints=()=>({canOpenDesig
     tx.studyGroup.findFirst({where:{id:input.studyGroupId,tenantId:user.tenantId}}),tx.researchProject.findFirst({where:{id,tenantId:user.tenantId,studyGroupId:input.studyGroupId}}),tx.studyGroupMembership.findFirst({where:{tenantId:user.tenantId,studyGroupId:input.studyGroupId,accountId:user.accountId,status:'active'},include:{role:true}}),tx.researchProjectMembership.findFirst({where:{tenantId:user.tenantId,studyGroupId:input.studyGroupId,researchProjectId:id,accountId:user.accountId,status:'active'}}),tx.account.findFirst({where:{id:user.accountId,tenantId:user.tenantId},select:{displayName:true,tenant:{select:{name:true}}}})
    ]);
    if(!legacyProjectPermitted(user,group,membership,project,member))throw researchError(404,'RESEARCH_EXECUTION_NOT_FOUND','研究不存在或当前账号无权查看。');
-   const menus=Array.isArray(membership?.role?.menuPermissions)?membership.role.menuPermissions:[],buttons=Array.isArray(membership?.role?.buttonPermissions)?membership.role.buttonPermissions:[],hints=await legacyHints({user,group,project,membership,member});
-   return{profile:{displayName:account.displayName,tenantName:account.tenant.name},group:{id:group.id,name:group.name},project:{id:project.id,name:project.name,description:project.description??null,status:project.status,studyGroupId:group.id,canReadDrafts:isTenantAdmin(user)||menus.includes('artifacts')&&buttons.includes('artifact.read'),canReadTasks:isTenantAdmin(user)||menus.includes('workbench'),canOpenDesignWorkspace:hints?.canOpenDesignWorkspace===true},capabilities:{canOpenStudy:true,canEdit:false}};
+   // Reuse the directory's exact authorized projection. Limit only after
+   // restricting the execution ID, independent of page size or title.
+   const page=await readGroup(tx,user,group.id,{q:'',last:null,limit:1},project.id);
+   const row=page.items[0];
+   if(page.total!==1||row?.legacy_read!==true||row.group_id!==group.id||row.execution_id!==project.id)
+    throw researchError(404,'RESEARCH_EXECUTION_NOT_FOUND','研究不存在或当前账号无权查看。');
+   const linkedStudyId=row.intent_read&&row.study_read&&identifier(row.study_id)?row.study_id:null;
+   const menus=Array.isArray(membership?.role?.menuPermissions)?membership.role.menuPermissions:[],buttons=Array.isArray(membership?.role?.buttonPermissions)?membership.role.buttonPermissions:[];
+   const canReadTasks=isTenantAdmin(user)||menus.includes('workbench');
+   let counts;
+   if(!linkedStudyId&&canReadTasks){
+    await setContext(tx,user,group.id,project.id);
+    const where={tenantId:user.tenantId,studyGroupId:group.id,researchProjectId:project.id};
+    const [subjects,members,tasks,protocols]=await Promise.all([
+     tx.subject.count({where:{...where,deletedAt:null}}),
+     tx.researchProjectMembership.count({where:{...where,status:'active'}}),
+     tx.studyTask.count({where}),
+     tx.studyProtocolVersion.count({where:{...where,acceptanceFixture:false}})
+    ]);
+    counts={subjects,members,tasks,protocols};
+   }
+   return{...(linkedStudyId?{linkedStudyId}:{}),...(counts?{counts}:{}),profile:{displayName:account.displayName,tenantName:account.tenant.name},group:{id:group.id,name:group.name},project:{id:project.id,name:project.name,description:project.description??null,status:project.status,studyGroupId:group.id,canReadDrafts:isTenantAdmin(user)||menus.includes('artifacts')&&buttons.includes('artifact.read'),canReadTasks,canOpenDesignWorkspace:row.design_read===true},capabilities:{canOpenStudy:true,canEdit:false}};
   })
  };
 }
