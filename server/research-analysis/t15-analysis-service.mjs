@@ -61,8 +61,10 @@ export function createT15AnalysisService({studies,core,receipts=repository,curso
    const selected=snapshots.slice(0,pagination.limit),nextSnapshotsCursor=snapshots.length>pagination.limit?cursors.encode(pagination.binding,selected.at(-1).snapshotId):null;
    return {studyId,planId:p.id,definition:p.definition,contentHash:p.content_hash,capabilities:capabilities(current),review:review?{reviewId:review.id,sequence:review.sequence,decision:review.decision,reason:review.reason}:null,snapshots:selected,nextSnapshotsCursor};
   }),
-  submitPlan(user,studyId,body){only(body,['requestKey','definition']);const definition=validateT15Plan(body.definition);return mutate(user,studyId,body,'analysis.plan.submit',studyId,async(tx,s)=>{
-   await core.validateSources(tx,user,s,studyId,definition);const planId=uid('plan'),hash=core.hash(definition);
+  submitPlan(user,studyId,body){only(body,['requestKey','definition']);const definition=validateT15Plan(body.definition,{submitting:true});return mutate(user,studyId,body,'analysis.plan.submit',studyId,async(tx,s)=>{
+   const sources=await core.validateSources(tx,user,s,studyId,definition,{submitting:true});
+   if(definition.sourceKind==='raw_technical')definition.rawSourceHash=sources.rawSourceHash;
+   const planId=uid('plan'),hash=core.hash(definition);
    await tx.$executeRaw`INSERT INTO rh_analysis.plan(id,tenant_id,study_group_id,research_project_id,study_id,protocol_version_id,definition,content_hash,submitted_by) VALUES(${planId},${s.tenantId},${s.studyGroupId},${s.researchProjectId},${studyId},${definition.protocolVersionId},${JSON.stringify(definition)}::jsonb,${hash},${user.accountId})`;
    return {planId,contentHash:hash,definition};
   });},

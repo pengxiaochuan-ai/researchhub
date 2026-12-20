@@ -80,19 +80,43 @@ function session(){
   modalityFile:{create:async({data})=>file={id:'file',createdAt:new Date(),...data},findFirst:async()=>file,update:async({data})=>{file={...file,...data};writes++;}},
   $queryRawUnsafe:async(sql,...args)=>{
    if(sql.includes('session_media_uploads'))return [media];
+   if(sql.includes('JOIN public.modality_file')){
+    assert.match(sql,/FOR SHARE OF i,f/);
+    assert.deepEqual(args,['t','a','study','g','p','subject','visit','s','tongue']);
+    const saved=file.meta.hubTechnicalQuality;
+    return Array.from({length:control.matches??1},()=>({...plan,audit_id:plan.receipt.auditId,
+     quality_audit_id:saved?.auditId,quality_state:saved?.state,file_status:file.status}));
+   }
    if(sql.startsWith('UPDATE rh_ai.session_media_ingests')){Object.assign(plan,{version:2,state:'committed',modality_file_id:'file',receipt:JSON.parse(args[1])});return [plan];}
    if(sql.startsWith('SELECT * FROM rh_ai.session_media_ingests'))return [plan];
    if(sql.includes('set_config')||sql.includes('pg_advisory')||sql.includes('public.modality_file')||sql.startsWith('SELECT id FROM rh_ai.session_media_ingests'))return [];
    throw Error(sql);
   }};
+ const context={studyId:'study',studyGroupId:'g',executionProjectId:'p'};
+ tx.subjectVisit={findFirst:async({where})=>{
+  assert.equal(where.visitPlan.is.code,'BASELINE');
+  assert.equal(where.scheduleState,'scheduled');assert.equal(where.status,'completed');
+  assert.equal(where.acceptanceFixture,false);
+  assert.deepEqual([where.tenantId,where.studyGroupId,where.researchProjectId,where.id,where.subjectId,
+   where.protocolVersionId,where.enrollmentId],['t','g','p','visit','subject','protocol','enrollment']);
+  return control.completed?{id:'visit'}:null;
+ }};
+ tx.auditLog.findFirst=async({where})=>{
+  assert.deepEqual(where,{id:'audit',tenantId:'t',studyGroupId:'g',researchProjectId:'p',accountId:'a',
+   action:'hub_media_ingest_quality_recorded',target:'plan'});
+  return control.auditMissing?null:{meta:{sessionId:'sid',studyId:'study'}};
+ };
  const api=createSessionMediaIngests({scopeKey:'s',allowedStudyIds:['study'],native:{
   currentInTx:async()=>({permissionRef}),targetInTx:async()=>target,qualityAllowed:async()=>control.permitted},
   studies:{withResearchStudyTransaction:async(u,study,op,fn)=>fn(tx,{studyId:study,studyGroupId:'g',executionProjectId:'p'})},
   sourceAccess:{transaction:async(_u,sid,fn)=>fn(tx,actor),inTransaction:async(_tx,u,sid,fn)=>fn(tx,actor)},
-  storage:{statObject:async()=>({size:bytes.length,metaData:{'aisci-sha256':digest(bytes),'aisci-media-id':'mid','aisci-account-id':'a','aisci-session-id':'sid'}}),
+  storage:{statObject:async()=>({size:control.removed?0:bytes.length,metaData:{'aisci-sha256':digest(bytes),'aisci-media-id':'mid','aisci-account-id':'a','aisci-session-id':'sid'}}),
    getStream:async()=>{reads++;control.afterRead();return Readable.from([control.bad?Buffer.alloc(bytes.length):bytes]);}}});
  const args=[actor,'study','subject','plan'];
- return {control,audit,statuses,reads:()=>reads,writes:()=>writes,file:()=>file,
+ return {actor,control,audit,statuses,
+  source:(patch={})=>api.readTechnicalSource(tx,actor,context,{subjectId:'subject',visitId:'visit',
+   modality:'tongue',protocolVersionId:'protocol',enrollmentId:'enrollment',...patch}),
+  reads:()=>reads,writes:()=>writes,file:()=>file,
   confirm:()=>api.confirm(actor,'sid','mid','plan',{expectedVersion:1,confirmationHash:snapshot.hash}),
   review:()=>api.subjectGet(...args),measure:(sha=digest(bytes))=>api.quality(...args,{sourceSha256:sha})};
 }
@@ -131,4 +155,41 @@ test('storage mismatch leaves registration intact and alerts without publishing 
  f.control.bad=false;
  assert.equal((await f.measure()).quality.state,'measured');
  assert.equal(f.statuses.length,2);
+});
+
+
+test('technical statistics recheck one owned baseline registration without writing or remeasuring',async()=>{
+ const f=session();await f.confirm();
+ assert.equal((await f.review()).technicalAnalysis,undefined);
+ await assert.rejects(f.source(),{code:'MEDIA_INGEST_SOURCE_CHANGED'});
+ f.control.completed=true;
+ assert.equal((await f.review()).technicalAnalysis,undefined);
+ Object.assign(f.actor,{role:'tenant_admin',isTenantAdmin:true});
+ assert.deepEqual((await f.review()).technicalAnalysis,{protocolVersionId:'protocol'});
+ const before=[...f.audit];
+ const source=await f.source();
+ assert.equal(source.auditId,'audit');
+ assert.equal(source.item.quality.values.samples,256);
+ assert.equal(source.row.modality_file_id,'file');
+ assert.equal(source.item.source.sha256,source.media.source_sha256);
+ assert.equal(source.item.technicalAnalysis,undefined);
+ assert.deepEqual(f.audit,before);
+ assert.equal(f.reads(),1);assert.equal(f.writes(),1);
+ for(const matches of [0,2]){
+  f.control.matches=matches;
+  await assert.rejects(f.source(),{code:'MEDIA_INGEST_SOURCE_UNAVAILABLE'});
+ }
+ f.control.matches=1;
+ for(const change of [{protocolVersionId:'new'},{enrollmentId:'new'}])
+  await assert.rejects(f.source(change),{code:'MEDIA_INGEST_SOURCE_CHANGED'});
+ f.control.auditMissing=true;
+ await assert.rejects(f.source(),{code:'MEDIA_INGEST_SOURCE_CHANGED'});
+ f.control.auditMissing=false;f.control.removed=true;
+ await assert.rejects(f.source(),{code:'MEDIA_INGEST_SOURCE_UNAVAILABLE'});
+ f.control.removed=false;f.control.permitted=false;
+ await assert.rejects(f.source(),{code:'MEDIA_INGEST_PERMISSION'});
+ f.control.permitted=true;
+ f.file().meta.hubTechnicalQuality.version='obsolete';
+ await assert.rejects(f.source(),{code:'MEDIA_INGEST_SOURCE_CHANGED'});
+ assert.deepEqual(f.audit,before);
 });

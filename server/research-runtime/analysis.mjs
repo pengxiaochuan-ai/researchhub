@@ -35,7 +35,7 @@ export async function assertJobSchemaReady(prisma,scope){
  }
 }
 
-export function runtimeAnalysisFactory({env,load,prisma,storage,scope,reportExportEnabled=false}){
+export function runtimeAnalysisFactory({env,readTechnicalSource,load,prisma,storage,scope,reportExportEnabled=false}){
  const url=env.RESEARCH_METHODS_WORKER_URL,token=env.RESEARCH_METHODS_WORKER_TOKEN;
  if(typeof url!=='string'||!url||typeof token!=='string'||token.trim().length<32)throw Error('RESEARCH_RUNTIME_METHOD_WORKER_CONFIGURATION_REQUIRED');
  const features=new(load('tenants/tenant-features.service','TenantFeaturesService'))(prisma);
@@ -49,7 +49,7 @@ export function runtimeAnalysisFactory({env,load,prisma,storage,scope,reportExpo
   :scope;
  let reports;
  function createServices(studies,{jobAdapter}){
-  const core=createT15AnalysisCore({load,requireApprovedSyntheticScope:true});
+  const core=createT15AnalysisCore({load,readTechnicalSource,requireApprovedSyntheticScope:true});
   const analysis=createT15AnalysisService({studies,core});
   const methods=new(load('research-methods/research-methods.service','ResearchMethodsService'))(prisma,features,worker,quality,{assertCurrent:analysis.assertCurrent},jobAdapter);
   reports=createT17Reports({studies,analysis,storage,load,deploymentScope:reportScope});

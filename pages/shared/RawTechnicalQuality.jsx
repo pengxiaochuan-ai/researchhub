@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {analysisUrl} from '../../src/formal-analysis-session.js';
 import {Button} from './Components.jsx';
 import {assertMediaIngest,mediaIngestSubjectBase} from '../../src/session-media-ingests.js';
 
@@ -27,7 +28,9 @@ function Measures({source,values:v}){
  </>;
 }
 export function RawTechnicalQuality({item,client}){
- const [quality,setQuality]=useState(item.quality),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [current,setCurrent]=useState(item);
+ const quality=current?.id===item.id&&current.source.sha256===item.source.sha256?current.quality:null;
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const generation=useRef(0);
  const path=mediaIngestSubjectBase(item.study.id,item.subject.id)+'/'+item.id;
  useEffect(()=>{
@@ -36,13 +39,13 @@ export function RawTechnicalQuality({item,client}){
   async function read(){
    const turn=++generation.current;
    ac?.abort();
-   if(!client||document.visibilityState==='hidden'){setQuality(null);setBusy(false);return;}
+   if(!client||document.visibilityState==='hidden'){setCurrent(null);setBusy(false);return;}
    ac=new AbortController();
-   setBusy(true);setQuality(null);setError('');
+   setBusy(true);setCurrent(null);setError('');
    try{
     const row=assertMediaIngest(await client.request(path,{signal:ac.signal}),item.source.mediaId);
     if(row.id!==item.id||row.source.sha256!==item.source.sha256)throw Error('source changed');
-    if(turn===generation.current)setQuality(row.quality);
+    if(turn===generation.current)setCurrent(row);
    }catch{if(turn===generation.current)setError('暂时无法核对采集质量，请重新打开登记记录。');}
    finally{if(turn===generation.current)setBusy(false);}
   }
@@ -58,10 +61,10 @@ export function RawTechnicalQuality({item,client}){
   try{
    const row=assertMediaIngest(await client.request(path+'/quality',{method:'POST',body:{sourceSha256:item.source.sha256}}),item.source.mediaId);
    if(row.id!==item.id||row.source.sha256!==item.source.sha256||row.quality?.state!=='measured')throw Error();
-   if(turn===generation.current)setQuality(row.quality);
+   if(turn===generation.current)setCurrent(row);
   }catch(e){
    if(turn!==generation.current)return;
-   setQuality(null);
+   setCurrent(null);
    setError(e.code==='MEDIA_QUALITY_BUSY'?'正在计算其他原件，请稍后重新打开登记记录。':'未能确认测量结果，请重新打开登记记录核对。原件无需再次上传。');
   }finally{if(turn===generation.current)setBusy(false);}
  }
@@ -73,7 +76,9 @@ export function RawTechnicalQuality({item,client}){
   {client?<Button onClick={measure}>计算采集质量</Button>:<p>请从本次访视的登记记录核对。</p>}</div>;
  return <div><strong>采集质量 · 待人工复核</strong>
   <Measures source={item.source} values={quality.values}/>
-  <p>仅供核对采集信号，未纳入正式分析。</p>
+  {current.technicalAnalysis?<p>请核对原件与采集参数。 <a className="study-data-link" href={analysisUrl(item.study.id,{
+    rawProtocolVersionId:current.technicalAnalysis.protocolVersionId,rawSubjectId:item.subject.id,rawModality:item.source.modality??'video',
+  })}>用采集指标新建分析计划</a></p>:<p>仅供核对采集信号，测量后不会自动纳入分析。</p>}
   <details><summary>测量依据</summary><p>采集质量测量第 1 版 · {new Date(quality.at).toLocaleString('zh-CN')}</p><p>原件 SHA-256　<code style={{overflowWrap:'anywhere'}}>{item.source.sha256}</code></p></details>
  </div>;
 }

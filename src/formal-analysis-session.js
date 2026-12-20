@@ -1,3 +1,4 @@
+import {rawMetrics,rawVersions,isRawPlan,validRawSelection,validRawCell} from './raw-technical-analysis.js';
 export {hasForm,numericField,pairedCode,pairedLabel,pairedVersions} from './paired-analysis.js';
 import {pairColumns,validPairSelection} from './paired-analysis.js';
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
@@ -8,9 +9,13 @@ const actions={submit:'analysis.plan.submit',review:'analysis.plan.review',relea
 export const syntheticPlanVersions=Object.freeze({sapVersion:'synthetic-sap-v1',variableMapVersion:'synthetic-map-v1'});
 export const isAnalysisRoute=(page,search='')=>page==='s05'&&new URLSearchParams(search).has('formalAnalysis');
 export function readAnalysisRoute(search=''){
- const p=new URLSearchParams(search),allowed=['formalAnalysis','studyId','planId','snapshotId','runGroupId','jobId'];
+ const prefill=['rawModality','rawSubjectId','rawProtocolVersionId'];
+ const p=new URLSearchParams(search),allowed=[...prefill,'formalAnalysis','studyId','planId','snapshotId','runGroupId','jobId'];
  if(p.get('formalAnalysis')!=='1'||[...p.keys()].some(k=>!allowed.includes(k)||p.getAll(k).length!==1)||!id(p.get('studyId'))||['planId','snapshotId','runGroupId','jobId'].some(k=>p.has(k)&&!id(p.get(k)))||p.has('snapshotId')&&!p.has('planId')||p.has('jobId')&&['planId','snapshotId','runGroupId'].some(k=>p.has(k)))throw Error('分析数据链接无效，请从研究重新进入。');
- return {studyId:p.get('studyId'),planId:p.get('planId'),snapshotId:p.get('snapshotId'),...(p.has('runGroupId')?{runGroupId:p.get('runGroupId')}:{}),...(p.has('jobId')?{jobId:p.get('jobId')}:{})};
+ const hasPrefill=prefill.some(k=>p.has(k));
+ if(hasPrefill&&(!prefill.every(k=>id(p.get(k)))||!rawMetrics.some(m=>m.variable.modality===p.get('rawModality'))||
+  ['planId','snapshotId','runGroupId','jobId'].some(k=>p.has(k))))throw Error('原件分析链接无效，请从本次访视重新进入。');
+ return {...(hasPrefill?Object.fromEntries(prefill.map(k=>[k,p.get(k)])):{}),studyId:p.get('studyId'),planId:p.get('planId'),snapshotId:p.get('snapshotId'),...(p.has('runGroupId')?{runGroupId:p.get('runGroupId')}:{}),...(p.has('jobId')?{jobId:p.get('jobId')}:{})};
 }
 export function analysisUrl(studyId,context={}){const p=new URLSearchParams({formalAnalysis:'1',studyId,...Object.fromEntries(Object.entries(context).filter(([,v])=>v!=null))});readAnalysisRoute(p.toString());return '/pages/s05/?'+p;}
 export function analysisHeader(config,page,search){if(!isAnalysisRoute(page,search))return config;let route;try{route=readAnalysisRoute(search);}catch{}return {...config,title:'研究分析',description:'',meta:'',actions:[],nav:undefined,crumbs:[['我的工作台','p01'],...(route?[['研究概览','s01',{researchStudy:'1',studyId:route.studyId}]]:[]),['研究分析']]};}
@@ -18,7 +23,21 @@ export function validAnalysisMarker(p,scope){const keys=['actor','authVersion','
 export const analysisBase=studyId=>'/research-studies/'+studyId+'/analysis';
 export const analysisCommandPath=p=>analysisBase(p.studyId)+'/plans'+(p.action==='submit'?'':'/'+p.planId+(p.action==='review'?'/reviews':'/snapshots'));
 export const analysisReceiptPath=p=>analysisBase(p.studyId)+'/receipts/'+p.requestKey+'?'+new URLSearchParams({action:actions[p.action],targetId:p.action==='submit'?p.studyId:p.planId});
-export function validAnalysisDefinition(d){return !!d&&d.schemaVersion==='t15-synthetic-plan-v1'&&d.dataClassification==='synthetic'&&d.purposeKey==='synthetic-research-only'&&d.method==='descriptive'&&d.statisticalUnit==='subject'&&d.visitCode==='BASELINE'&&['protocolVersionId','sapVersion','variableMapVersion'].every(k=>id(d[k]))&&Array.isArray(d.subjectIds)&&d.subjectIds.length===3&&d.subjectIds.every(id)&&new Set(d.subjectIds).size===3&&typeof d.reason==='string'&&!!d.reason.trim()&&d.reason.length<=5000&&Array.isArray(d.variables)&&d.variables.length>0&&d.variables.length<=30&&validPairSelection(d)&&new Set(d.variables.map(v=>v.key)).size===d.variables.length&&d.variables.every(v=>id(v.key)&&v.key!=='__proto__'&&id(v.formVersionId)&&typeof v.fieldKey==='string'&&!!v.fieldKey&&['number','integer','boolean','text','select'].includes(v.valueType)&&(v.unit===null||typeof v.unit==='string'&&!!v.unit.trim()));}
+export function validAnalysisDefinition(d,{draft=false}={}){
+ if(!d||d.schemaVersion!=='t15-synthetic-plan-v1'||d.dataClassification!=='synthetic'||d.purposeKey!=='synthetic-research-only'||
+   d.method!=='descriptive'||d.statisticalUnit!=='subject'||d.visitCode!=='BASELINE'||
+   !['protocolVersionId','sapVersion','variableMapVersion'].every(k=>id(d[k]))||
+   !Array.isArray(d.subjectIds)||!d.subjectIds.every(id)||new Set(d.subjectIds).size!==d.subjectIds.length||
+   typeof d.reason!=='string'||!d.reason.trim()||d.reason.length>5000||
+   !Array.isArray(d.variables)||!d.variables.length||d.variables.length>30)return false;
+ if(isRawPlan(d))return validRawSelection(d)&&d.subjectIds.length>=1&&d.subjectIds.length<=3&&
+   (draft?!Object.hasOwn(d,'rawSourceHash'):hash(d.rawSourceHash));
+ return d.subjectIds.length===3&&!Object.hasOwn(d,'sourceKind')&&!Object.hasOwn(d,'rawSourceHash')&&
+   d.sapVersion!==rawVersions.sapVersion&&d.variableMapVersion!==rawVersions.variableMapVersion&&
+   d.variables.every(v=>id(v?.key)&&v.key!=='__proto__'&&id(v.formVersionId)&&typeof v.fieldKey==='string'&&!!v.fieldKey&&
+    ['number','integer','boolean','text','select'].includes(v.valueType)&&(v.unit===null||typeof v.unit==='string'&&!!v.unit.trim()))&&
+   validPairSelection(d)&&new Set(d.variables.map(v=>v.key)).size===d.variables.length;
+}
 export function validAnalysisResult(v,p){if(v?.studyId!==p.studyId||!id(v.planId)||p.action!=='submit'&&v.planId!==p.planId||v.receipt?.requestKey!==p.requestKey||v.receipt.action!==actions[p.action]||v.receipt.targetId!==(p.action==='submit'?p.studyId:p.planId))return false;return p.action==='submit'?hash(v.contentHash)&&validAnalysisDefinition(v.definition):p.action==='review'?id(v.reviewId)&&positive(v.sequence)&&['approved','revoked'].includes(v.decision):id(v.snapshotId)&&hash(v.manifestHash)&&id(v.qualityGateId)&&v.qualityGateVersion===1;}
 export const validAnalysisCapabilities=c=>!!c&&['canSubmitPlan','canReviewPlan','canReleaseSnapshot'].every(k=>typeof c[k]==='boolean');
 const review=r=>r===null||!!r&&id(r.reviewId)&&positive(r.sequence)&&['approved','revoked'].includes(r.decision)&&typeof r.reason==='string';
@@ -52,16 +71,32 @@ function validPairedRows(rows,definition){
 }
 export function validAnalysisManifest(m,plan){
  const d=plan?.definition,r=plan?.review;
- if(!validAnalysisDefinition(d)||m?.pairedVisitCode!==d.pairedVisitCode)return false;
+ if(!validAnalysisDefinition(d)||m?.pairedVisitCode!==d.pairedVisitCode||m?.sourceKind!==d.sourceKind)return false;
+ const n=d.subjectIds.length;
  const variables=d.pairedVisitCode?pairColumns(d.variables):d.variables;
- if(r?.decision!=='approved'||m?.schemaVersion!=='t15-formal-projection-v1'||m.hashAlgorithm!=='m10-canonical-manifest-sha256'||m.studyId!==plan.studyId||['purposeKey','protocolVersionId','sapVersion','variableMapVersion','statisticalUnit'].some(k=>m[k]!==d[k])||!id(m.executionPolicyVersionId)||!hash(m.consentViewHash)||!hash(m.blindingViewHash)||m.analysisPlan?.id!==plan.planId||m.analysisPlan.contentHash!==plan.contentHash||m.analysisPlan.reviewId!==r.reviewId||m.analysisPlan.reviewSequence!==r.sequence||m.rowCount!==3||m.subjectCount!==3||!Array.isArray(m.rows)||m.rows.length!==3||new Set(m.rows.map(x=>x.subjectId)).size!==3||new Set(m.rows.map(x=>x.visitId)).size!==3||!Array.isArray(m.variables)||m.variables.length!==variables.length||new Set(m.variables.map(x=>x.key)).size!==m.variables.length||!m.variables.every(v=>variables.some(w=>sameVariable(v,w))))return false;
+ if(r?.decision!=='approved'||m?.schemaVersion!=='t15-formal-projection-v1'||m.hashAlgorithm!=='m10-canonical-manifest-sha256'||m.studyId!==plan.studyId||['purposeKey','protocolVersionId','sapVersion','variableMapVersion','statisticalUnit'].some(k=>m[k]!==d[k])||!id(m.executionPolicyVersionId)||!hash(m.consentViewHash)||!hash(m.blindingViewHash)||m.analysisPlan?.id!==plan.planId||m.analysisPlan.contentHash!==plan.contentHash||m.analysisPlan.reviewId!==r.reviewId||m.analysisPlan.reviewSequence!==r.sequence||m.rowCount!==n||m.subjectCount!==n||!Array.isArray(m.rows)||m.rows.length!==n||new Set(m.rows.map(x=>x?.subjectId)).size!==n||new Set(m.rows.map(x=>x?.visitId)).size!==n||!Array.isArray(m.variables)||m.variables.length!==variables.length||new Set(m.variables.map(x=>x?.key)).size!==m.variables.length||!m.variables.every(v=>variables.some(w=>sameVariable(v,w))))return false;
+ if(isRawPlan(d)){
+  if(!validRawSelection(m)||m.rawSourceHash!==d.rawSourceHash||m.variables[0].modality!==d.variables[0].modality)return false;
+  const seenFiles=new Set(),seenRegistrations=new Set(),digests=new Set();
+  let capture;
+  for(const row of m.rows){
+   if(!row||row.visitStatus!=='completed'||row.completionIntegrity!=='current'||row.followupVisit||
+    !Array.isArray(row.cells)||row.cells.length!==1||!validRawCell(row.cells[0],d.variables[0]))return false;
+   const {fileId,registrationId,sha256,measurementHash,acquisition}=row.cells[0].source;
+   if(!hash(measurementHash)||!positive(acquisition?.samples)||Object.values(acquisition).some(v=>!Number.isFinite(v)))return false;
+   if(capture&&(Object.keys(capture).length!==Object.keys(acquisition).length||Object.keys(capture).some(k=>capture[k]!==acquisition[k])))return false;
+   capture=acquisition;
+   seenFiles.add(fileId);seenRegistrations.add(registrationId);digests.add(sha256);
+  }
+  if(seenFiles.size!==n||seenRegistrations.size!==n||digests.size!==n)return false;
+ }
  if(d.pairedVisitCode&&!validPairedRows(m.rows,d))return false;
- return m.rows.every(row=>d.subjectIds.includes(row.subjectId)&&id(row.enrollmentId)&&id(row.visitId)&&row.protocolVersionId===d.protocolVersionId&&['planned','due_soon','overdue','in_progress','deviation','completed'].includes(row.visitStatus)&&count(row.visitVersion)&&['not_completed','current','requires_review','legacy_unversioned'].includes(row.completionIntegrity)&&(row.visitStatus!=='completed'||row.completionIntegrity==='current')&&Array.isArray(row.cells)&&row.cells.length===variables.length&&new Set(row.cells.map(c=>c.key)).size===row.cells.length&&row.cells.every(c=>{
+ return m.rows.every(row=>row&&d.subjectIds.includes(row.subjectId)&&id(row.enrollmentId)&&id(row.visitId)&&row.protocolVersionId===d.protocolVersionId&&['planned','due_soon','overdue','in_progress','deviation','completed'].includes(row.visitStatus)&&count(row.visitVersion)&&['not_completed','current','requires_review','legacy_unversioned'].includes(row.completionIntegrity)&&(row.visitStatus!=='completed'||row.completionIntegrity==='current')&&Array.isArray(row.cells)&&row.cells.length===variables.length&&new Set(row.cells.map(c=>c.key)).size===row.cells.length&&(isRawPlan(d)||row.cells.every(c=>{
   const variable=variables.find(v=>v.key===c.key),s=c.source,f=s?.ref;if(!variable||c.unit!==variable.unit||s?.formVersionId!==variable.formVersionId||s.fieldKey!==variable.fieldKey||!hash(s.formDefinitionHash)||!positive(s.responseVersion)||!id(f?.assignmentId)||!id(f.responseId)||!positive(f.revisionNo)||!hash(f.contentHash))return false;
   if(c.missing==='not_recorded'||c.missing==='null')return c.value===null;
   if(c.missing==='blank')return c.value==='';if(c.missing!==null)return false;
   return ['number','integer'].includes(variable.valueType)?typeof c.value==='number'&&Number.isFinite(c.value)&&(variable.valueType!=='integer'||Number.isSafeInteger(c.value)):variable.valueType==='boolean'?typeof c.value==='boolean':typeof c.value==='string'&&c.value!=='';
- }));
+ })));
 }
 export const validAnalysisEvaluation=e=>!!e&&['review_required','blocked','not_evaluable'].includes(e.status)&&count(e.blockingCount)&&count(e.warningCount)&&Array.isArray(e.blockingFingerprints)&&e.blockingFingerprints.every(x=>typeof x==='string')&&new Set(e.blockingFingerprints).size===e.blockingFingerprints.length&&e.blockingCount===e.blockingFingerprints.length&&(e.status==='blocked'?e.blockingCount>0:e.status==='review_required'?e.blockingCount===0:true);
 export const validAnalysisPreview=(v,p)=>v?.studyId===p?.studyId&&v.planId===p.planId&&hash(v.manifestHash)&&validAnalysisManifest(v.manifest,p)&&validAnalysisEvaluation(v.evaluation);

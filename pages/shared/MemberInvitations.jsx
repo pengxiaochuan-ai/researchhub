@@ -152,7 +152,7 @@ function Acceptance(){
   finally{if(isCurrent(current)){pending.current=false;setBusy(false);}}
  }
  const accepted=result||preview?.alreadyAccepted,scope=result??(preview?{studyGroupId:preview.studyGroup.id,researchProjectId:preview.researchProject.id}:null);
- return <section className="ls-profile-card wp02-access member-accept"><h1>确认研究成员邀请</h1><p>只在登录邮箱与邀请邮箱匹配、邮箱已验证且邀请仍有效时可接受。打开邮件不等于加入研究。</p><p>{user?'当前账号：'+user.displayName+' · '+user.username:'正在核对登录身份…'}</p>
+ return <section className="ls-profile-card wp02-access member-accept"><h1>确认研究成员邀请</h1><p>只在登录邮箱与邀请邮箱匹配、邮箱已验证且邀请仍有效时可接受。打开邮件不等于加入研究。</p>{user?<p>当前账号：{user.displayName} · {user.username}</p>:busy&&!error?<p role="status">正在核对登录身份…</p>:null}
   {error&&<p className="wp02-error" role="alert" tabIndex={-1} ref={errorRef}>{error}</p>}
   {preview&&<><h2>{preview.researchProject.name}</h2><p>课题组：{preview.studyGroup.name}</p><p>将获得：{preview.targetRoleName}。{preview.targetRoleName.includes('研究成员')?'本邀请不授予研究概览、执行、数据查阅、审核或导出权限。':'不包括其他Study、Agent、审批、锁库、发布、共享或导出。'}</p><p>有效期至 {new Date(preview.expiresAt).toLocaleString()}</p>{accepted?<p role="status">已确认加入研究。</p>:<Button type="button" className="ls-primary" loading={busy} onClick={accept}>{preview.targetRoleName==='科研资产成员'?'确认接受科研资产邀请':preview.targetRoleName.includes('研究成员')?'确认加入研究':'确认接受最小只读邀请'}</Button>}</>}
   {accepted&&!preview&&result?.name&&<><h2>{result.name}</h2><p role="status">已确认加入研究。</p></>}

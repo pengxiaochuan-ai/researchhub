@@ -1,3 +1,5 @@
+import {isRawPlan,validRawSelection,rawVersions} from '../../src/raw-technical-analysis.js';
+import {projectTechnical} from './raw-technical-projection.mjs';
 import {validPairSelection} from '../../src/paired-analysis.js';
 import {verifyPairedVisits,pairedProjection} from './paired-projection.mjs';
 import {revisionReader} from '../research-capture/revision-time.mjs';
@@ -12,15 +14,21 @@ export function assertT15SyntheticUsePolicy(sections,{requireExplicitScope=false
  if(requireExplicitScope&&sections?.dataUse?.status!=='configured')fail('ANALYSIS_USE_POLICY_UNAVAILABLE');
  if(['ethics','screening','researchConsent','dataUse','withdrawal'].some(k=>!['configured','not_applicable'].includes(sections?.[k]?.status))||sections?.blinding?.status!=='not_applicable'||sections.dataUse.status==='configured'&&!syntheticScopes.has(sections.dataUse.rules?.scope))fail('ANALYSIS_USE_POLICY_UNAVAILABLE');
 }
-export function validateT15Plan(value){
- only(value,['schemaVersion','dataClassification','purposeKey','method','statisticalUnit','protocolVersionId','visitCode','pairedVisitCode','subjectIds','variables','sapVersion','variableMapVersion','reason']);
- if(value.schemaVersion!=='t15-synthetic-plan-v1'||value.dataClassification!=='synthetic'||value.purposeKey!=='synthetic-research-only'||value.method!=='descriptive'||value.statisticalUnit!=='subject'||value.visitCode!=='BASELINE'||!['protocolVersionId','sapVersion','variableMapVersion'].every(k=>id(value[k]))||!Array.isArray(value.subjectIds)||value.subjectIds.length!==3||new Set(value.subjectIds).size!==3||value.subjectIds.some(x=>!id(x))||typeof value.reason!=='string'||!value.reason.trim()||value.reason.length>5000||!Array.isArray(value.variables)||!value.variables.length||value.variables.length>30)fail('ANALYSIS_PLAN_INVALID');
+export function validateT15Plan(value,{submitting=false}={}){
+ const raw=isRawPlan(value);
+ only(value,[...(raw?['sourceKind',...(submitting?[]:['rawSourceHash'])]:[]),'schemaVersion','dataClassification','purposeKey','method','statisticalUnit','protocolVersionId','visitCode','pairedVisitCode','subjectIds','variables','sapVersion','variableMapVersion','reason']);
+ if(value.schemaVersion!=='t15-synthetic-plan-v1'||value.dataClassification!=='synthetic'||value.purposeKey!=='synthetic-research-only'||value.method!=='descriptive'||value.statisticalUnit!=='subject'||value.visitCode!=='BASELINE'||!['protocolVersionId','sapVersion','variableMapVersion'].every(k=>id(value[k]))||!Array.isArray(value.subjectIds)||(raw?value.subjectIds.length<1||value.subjectIds.length>3:value.subjectIds.length!==3)||new Set(value.subjectIds).size!==value.subjectIds.length||value.subjectIds.some(x=>!id(x))||typeof value.reason!=='string'||!value.reason.trim()||value.reason.length>5000||!Array.isArray(value.variables)||!value.variables.length||value.variables.length>30)fail('ANALYSIS_PLAN_INVALID');
+ if(raw){
+  if(!validRawSelection(value)||!submitting&&!(typeof value.rawSourceHash==='string'&&/^[a-f0-9]{64}$/.test(value.rawSourceHash)))fail('ANALYSIS_PLAN_INVALID');
+  return JSON.parse(JSON.stringify(value));
+ }
+ if(value.sapVersion===rawVersions.sapVersion||value.variableMapVersion===rawVersions.variableMapVersion)fail('ANALYSIS_PLAN_INVALID');
  const keys=new Set();for(const v of value.variables){only(v,['key','formVersionId','fieldKey','valueType','unit']);if(!id(v.key)||v.key==='__proto__'||keys.has(v.key)||!id(v.formVersionId)||typeof v.fieldKey!=='string'||!v.fieldKey||!['number','integer','boolean','text','select'].includes(v.valueType)||(v.unit!==null&&(typeof v.unit!=='string'||!v.unit.trim())))fail('ANALYSIS_PLAN_INVALID');keys.add(v.key);}
  if(!validPairSelection(value))fail('ANALYSIS_PLAN_INVALID');
  return JSON.parse(JSON.stringify(value));
 }
 /** Actual existing TS core functions, never caller-supplied response values or a mock permission default. */
-export function createT15AnalysisCore({load,syntheticStudyIds,requireApprovedSyntheticScope=false}){
+export function createT15AnalysisCore({load,syntheticStudyIds,requireApprovedSyntheticScope=false,readTechnicalSource}){
  if(typeof load!=='function'||(requireApprovedSyntheticScope===true?syntheticStudyIds!==undefined:!Array.isArray(syntheticStudyIds)||!syntheticStudyIds.length||syntheticStudyIds.some(x=>!id(x))))throw Error('T15_SYNTHETIC_SCOPE_REQUIRED');
  const get=(file,name)=>load('study-operations/'+file,name),lockAuthorization=load('common/worker-publication','lockAuthorizationMutation');
  const auth=get('formal-response-authority','authorizeFormalResponse'),lockScope=get('protocol-migration-lock','lockCaptureScope'),lockBinding=get('protocol-migration-lock','lockCaptureBinding'),capture=get('participation-capture','assertParticipationCapture');
@@ -73,14 +81,26 @@ export function createT15AnalysisCore({load,syntheticStudyIds,requireApprovedSyn
   const events=await tx.$queryRaw`SELECT id,"subjectId","enrollmentId",sequence,kind,decision,"policyVersionId","effectiveAt" FROM public.study_participation_event WHERE "tenantId"=${s.tenantId} AND "studyGroupId"=${s.studyGroupId} AND "researchProjectId"=${s.researchProjectId} AND "protocolVersionId"=${protocol.id} AND "subjectId"=ANY(${definition.subjectIds}::text[]) ORDER BY "subjectId",sequence`;
   return {decision:'allowed',executionPolicyVersionId:policy.id,consentViewHash:canonicalManifestHash({policyHash:policy.contentHash,events:events.map(e=>({...e,effectiveAt:new Date(e.effectiveAt).toISOString()})),purposeKey:definition.purposeKey}),blindingViewHash:canonicalManifestHash({policyHash:policy.contentHash,blinding:policy.sections.blinding})};
  }
- async function validateSources(tx,user,s,studyId,definition){
-  validateT15Plan(definition);const observations=await lockPlanSources(tx,user,s,studyId,definition);await usage(tx,user,s,studyId,definition);
+ async function validateSources(tx,user,s,studyId,definition,{submitting=false}={}){
+  validateT15Plan(definition,{submitting});
+  const observations=await lockPlanSources(tx,user,s,studyId,definition);
+  const use=await usage(tx,user,s,studyId,definition);
+  if(isRawPlan(definition))return projectTechnical({tx,user,scope:s,studyId,definition,observations,use,readVisit,readTechnicalSource,hash:canonicalManifestHash});
   for(const formId of [...new Set(definition.variables.map(v=>v.formVersionId))]){const form=await tx.formVersion.findFirst({where:{...s,id:formId,status:{in:['published','locked']}}});if(!form)fail('ANALYSIS_FORM_UNAVAILABLE');const fields=normalizeSchema(form.schema).fields;for(const v of definition.variables.filter(v=>v.formVersionId===formId))if(!fields.some(f=>f.key===v.fieldKey&&f.type===v.valueType&&(typeof f.unit==='string'&&f.unit.trim()?f.unit:null)===v.unit))fail('ANALYSIS_FIELD_MAPPING_INVALID');}
   return observations;
  }
  async function project(tx,user,s,studyId,plan,review,phase='snapshot'){
   const definition=validateT15Plan(plan.definition);if(canonicalManifestHash(definition)!==plan.content_hash||review?.decision!=='approved')fail('ANALYSIS_PLAN_NOT_APPROVED');
   const observations=await validateSources(tx,user,s,studyId,definition);
+  const dataset=isRawPlan(definition)?observations:await projectForms(tx,user,s,studyId,definition,observations,phase);
+  const visitIds=(isRawPlan(definition)?dataset.rows:observations).map(o=>o.visitId),parents={...s,acceptanceFixture:false,OR:[{subjectVisitId:{in:visitIds}},{subjectVisitId:null,subjectId:{in:definition.subjectIds}},{subjectVisitId:null,subjectId:null}]};
+  const [queries,deviations]=await Promise.all([tx.dataQuery.findMany({where:parents,select:{id:true,status:true,updatedAt:true},orderBy:{id:'asc'}}),tx.protocolDeviation.findMany({where:parents,select:{id:true,status:true,updatedAt:true},orderBy:{id:'asc'}})]);
+  const quality={rulesetVersion:'t15-structural-v1',queries:queries.map(q=>({...q,updatedAt:q.updatedAt.toISOString()})),deviations:deviations.map(q=>({...q,updatedAt:q.updatedAt.toISOString()}))};
+  const manifest={...dataset,analysisPlan:{id:plan.id,contentHash:plan.content_hash,reviewId:review.id,reviewSequence:review.sequence},quality};
+  const blockers=[...queries.map(q=>({...q,kind:'query'})),...deviations.map(q=>({...q,kind:'deviation'}))].filter(q=>q.status!=='closed').map(q=>q.kind+':'+q.id);
+  return {manifest,manifestHash:canonicalManifestHash(manifest),evaluation:createGateEvaluation({blockingCount:blockers.length,warningCount:0,findingFingerprints:blockers,isEmpty:manifest.rowCount===0})};
+ }
+ async function projectForms(tx,user,s,studyId,definition,observations,phase){
   for(const row of observations)for(const formId of [...new Set(definition.variables.map(v=>v.formVersionId))]){
    const assignments=await tx.formAssignment.findMany({where:{...s,subjectId:row.subjectId,enrollmentId:row.enrollmentId,subjectVisitId:row.visitId,formVersionId:formId,acceptanceFixture:false},select:{id:true},take:2});if(assignments.length!==1)fail('ANALYSIS_SOURCE_UNAVAILABLE');
    const current=await readResponse(tx,user,s,assignments[0].id);if(!current.response.ref)fail('ANALYSIS_SOURCE_UNAVAILABLE');row.sources.push(current.response.ref);
@@ -89,13 +109,7 @@ export function createT15AnalysisCore({load,syntheticStudyIds,requireApprovedSyn
   const reader=createT15FormalProjectionReader({lockSources:async()=>{},authorizeUse:()=>usage(tx,user,s,studyId,definition),readResponse,readRevision,readVisit,normalizeSchema,canonicalManifestHash});
   const paired=Boolean(definition.pairedVisitCode);
   const projected=await reader.read(tx,user,s,{...definition,studyId,observations,statisticalUnit:paired?'subject_visit':definition.statisticalUnit},{phase});
-  const dataset=paired?pairedProjection(projected.manifest,definition):projected.manifest;
-  const visitIds=observations.map(o=>o.visitId),parents={...s,acceptanceFixture:false,OR:[{subjectVisitId:{in:visitIds}},{subjectVisitId:null,subjectId:{in:definition.subjectIds}},{subjectVisitId:null,subjectId:null}]};
-  const [queries,deviations]=await Promise.all([tx.dataQuery.findMany({where:parents,select:{id:true,status:true,updatedAt:true},orderBy:{id:'asc'}}),tx.protocolDeviation.findMany({where:parents,select:{id:true,status:true,updatedAt:true},orderBy:{id:'asc'}})]);
-  const quality={rulesetVersion:'t15-structural-v1',queries:queries.map(q=>({...q,updatedAt:q.updatedAt.toISOString()})),deviations:deviations.map(q=>({...q,updatedAt:q.updatedAt.toISOString()}))};
-  const manifest={...dataset,analysisPlan:{id:plan.id,contentHash:plan.content_hash,reviewId:review.id,reviewSequence:review.sequence},quality};
-  const blockers=[...queries.map(q=>({...q,kind:'query'})),...deviations.map(q=>({...q,kind:'deviation'}))].filter(q=>q.status!=='closed').map(q=>q.kind+':'+q.id);
-  return {manifest,manifestHash:canonicalManifestHash(manifest),evaluation:createGateEvaluation({blockingCount:blockers.length,warningCount:0,findingFingerprints:blockers,isEmpty:manifest.rowCount===0})};
+  return paired?pairedProjection(projected.manifest,definition):projected.manifest;
  }
  return {authorize,validateSources,project,hash:canonicalManifestHash,releaseGate,assertQualityReleased};
 }

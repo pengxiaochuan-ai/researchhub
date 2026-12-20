@@ -100,7 +100,7 @@ export async function bootResearchRuntime(env=process.env,options={}){
   if(foundation)accounts=await (await import('./accounts.mjs')).createRuntimeAccounts({env,config,transactionEnv:foundation.transactionEnv,runtimePolicy:foundation.runtimePolicy,admission:admission.service,require,load});
   const uploads=foundation?await (await import('./study-uploads.mjs')).createRuntimeStudyUploads({foundation,config,load,require,prisma,env}):null;
   if(foundation)methodProcess=await startMethodProcess(env.RH_EEGLAB_PYTHON);
-  const analysis=foundation?(await import('./analysis.mjs')).runtimeAnalysisFactory({env:methodProcess.settings,reportExportEnabled:true,load,prisma,storage:foundation.storage,scope:config.scope}):null;
+  const analysis=foundation?(await import('./analysis.mjs')).runtimeAnalysisFactory({env:methodProcess.settings,readTechnicalSource:uploads.readTechnicalSource,reportExportEnabled:true,load,prisma,storage:foundation.storage,scope:config.scope}):null;
   const ingestService=foundation?{ingestPreprocessed:(...args)=>app.get(load('ingest/ingest.service','IngestService')).ingestPreprocessed(...args)}:undefined;
   const controllerFactory=options.controllerFactory??(await import('../research-studies/controller.mjs')).createResearchStudiesController;
   const StudiesController=await controllerFactory({require,load,prisma,scope:config.scope,origin:config.origin,...(foundation?{storage:foundation.storage,ingestService,studyMailer:accounts.studyMailer,limitedMediaRead:uploads.limitedMediaRead,limitedImportRead:uploads.limitedImportRead,createAnalysisServices:analysis?.create}:{} )});

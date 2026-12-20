@@ -51,7 +51,7 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
   if(row.study_id!==c.studyId||row.study_group_id!==c.studyGroupId||row.research_project_id!==c.executionProjectId||row.session_id!==source.sessionId||row.source_study_group_id!==source.studyGroupId||row.source_research_project_id!==source.researchProjectId)fail('MEDIA_INGEST_SOURCE_CHANGED');
   if(row.media_id!==media.id||row.source_sha256!==media.source_sha256||media.archive_state!=='archived')fail('MEDIA_INGEST_SOURCE_CHANGED');
   const target=await native.targetInTx(tx,u,c,row.subject_id,row.visit_id,row.collected_at?.toISOString()??null,{permission});
-  let quality;
+  let quality,technicalAnalysis;
   if(row.state==='committed'){
    if(checkQuality&&native.qualityAllowed&&await native.qualityAllowed(tx,u,c,permission,target)){
     if(target.enrollment?.id!==row.enrollment_id||target.protocol?.id!==row.protocol_id||media.version!==row.source_version||
@@ -86,10 +86,14 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
       ...quality,sourceSha256:row.source_sha256,registration:row.id,auditId:entry.id}}}});
     }
     if(checkQuality.start&&quality.state==='pending')await audit(tx,u,c,row.session_id,'quality_started',row.id);
-    if(quality.state==='measured'&&!checkQuality.write)await audit(tx,u,c,row.session_id,'quality_viewed',row.id);
+    if(quality.state==='measured'&&!checkQuality.analysis){
+     if(!checkQuality.write)await audit(tx,u,c,row.session_id,'quality_viewed',row.id);
+     if(u.role==='tenant_admin'&&u.isTenantAdmin===true&&await completedBaseline(tx,u,c,row))
+      technicalAnalysis={protocolVersionId:row.protocol_id};
+    }
    }
   }
-  return{...(quality?{quality}:{}),id:row.id,version:row.version,state:row.state,confirmationHash:row.confirmation_hash,requestKey:row.request_key,
+  return{...(technicalAnalysis?{technicalAnalysis}:{}),...(quality?{quality}:{}),id:row.id,version:row.version,state:row.state,confirmationHash:row.confirmation_hash,requestKey:row.request_key,
    source:{mediaId:row.media_id,sha256:row.source_sha256,byteSize:Number(media.byte_size),...(mediaIsEeglab(media)?{modality:'eeg'}:mediaIsAudio(media)?{modality:'audio'}:mediaIsImage(media)?{modality:'tongue'}:{}),inspection:row.snapshot.source.inspection},
    study:{id:c.studyId,name:target.studyName},subject:{id:target.subject.id,subjectCode:target.subject.subjectId},visit:target.visit?{id:target.visit.id,name:target.visit.name}:null,
    collectedAt:row.collected_at?.toISOString()??null,...(row.receipt?{receipt:row.receipt,contentHref:`/api/research-studies/${c.studyId}/subjects/${row.subject_id}/session-media-ingests/${row.id}/content`}:{})};
@@ -110,7 +114,55 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
    return{item,row,media};
   });
  }
+ async function completedBaseline(tx,u,c,row){
+  if(![row.visit_id,row.enrollment_id,row.protocol_id].every(id))return false;
+  const scope={tenantId:u.tenantId,studyGroupId:c.studyGroupId,researchProjectId:c.executionProjectId,protocolVersionId:row.protocol_id};
+  return Boolean(await tx.subjectVisit.findFirst({where:{
+   ...scope,id:row.visit_id,subjectId:row.subject_id,enrollmentId:row.enrollment_id,acceptanceFixture:false,
+   status:'completed',scheduleState:'scheduled',visitPlan:{is:{...scope,code:'BASELINE'}},
+  },select:{id:true}}));
+ }
+ // T15 already owns the authorization, subject and visit locks. Reuse its transaction,
+ // never select by client-provided media IDs or run the decoder while taking a snapshot.
+ async function readTechnicalSource(tx,u,context,{subjectId,visitId,enrollmentId,protocolVersionId,modality}){
+  if(!context||context.tenantId!==undefined&&context.tenantId!==u?.tenantId)fail('MEDIA_INGEST_PERMISSION',403);
+  const c={...context,tenantId:u?.tenantId,projectIntentId:context.projectIntentId??null};
+  if(![u?.tenantId,u?.accountId,c.studyId,c.studyGroupId,c.executionProjectId,subjectId,visitId,enrollmentId,protocolVersionId].every(id)||
+     !knownTarget(c.studyId)||!['tongue','eeg','audio','video'].includes(modality))fail('MEDIA_INGEST_INPUT',400);
+  await restore(tx,u,c);
+  // Keep all active candidates until cardinality has been checked. A second raw file
+  // must not disappear merely because its measurement is not yet available.
+  const rows=await tx.$queryRawUnsafe(`SELECT i.*, f.meta #>> '{hubTechnicalQuality,auditId}' AS quality_audit_id,
+    f.meta #>> '{hubTechnicalQuality,state}' AS quality_state, f.status AS file_status
+   FROM rh_ai.session_media_ingests i JOIN public.modality_file f ON f.id=i.modality_file_id
+    AND f."tenantId"=i.tenant_id AND f."createdBy"=i.account_id AND f."subjectId"=i.subject_id
+    AND f."subjectVisitId"=i.visit_id AND f."deletedAt" IS NULL AND f.kind='raw' AND f.modality=$9
+   WHERE i.tenant_id=$1 AND i.account_id=$2 AND i.study_id=$3 AND i.study_group_id=$4
+    AND i.research_project_id=$5 AND i.subject_id=$6 AND i.visit_id=$7 AND i.scope_key=$8 AND i.state='committed'
+   ORDER BY i.id LIMIT 2 FOR SHARE OF i,f`,
+   u.tenantId,u.accountId,c.studyId,c.studyGroupId,c.executionProjectId,subjectId,visitId,scopeKey,modality);
+  if(rows.length!==1)fail('MEDIA_INGEST_SOURCE_UNAVAILABLE');
+  const row=rows[0],auditId=row.quality_audit_id;
+  if(row.enrollment_id!==enrollmentId||row.protocol_id!==protocolVersionId||row.quality_state!=='measured'||!id(auditId)||
+     row.file_status!=='needs_review'||row.receipt?.auditId!==row.audit_id||row.receipt?.modalityFileId!==row.modality_file_id)
+   fail('MEDIA_INGEST_SOURCE_CHANGED');
+  const {actor,media,source}=await sourceInTx(tx,u,c,row.session_id,row.media_id,row);
+  const item=await view(tx,actor,c,source,media,row,{analysis:true});
+  if(!item.quality)fail('MEDIA_INGEST_PERMISSION',403);
+  if(item.quality.state!=='measured'||(item.source.modality??'video')!==modality||
+     (row.snapshot.source.modality??'video')!==modality||!await completedBaseline(tx,actor,c,row))
+   fail('MEDIA_INGEST_SOURCE_CHANGED');
+  const entry=await tx.auditLog.findFirst({where:{id:auditId,tenantId:u.tenantId,studyGroupId:c.studyGroupId,
+   researchProjectId:c.executionProjectId,accountId:u.accountId,action:'hub_media_ingest_quality_recorded',target:row.id},
+   select:{meta:true}});
+  if(entry?.meta?.sessionId!==row.session_id||entry.meta.studyId!==c.studyId)fail('MEDIA_INGEST_SOURCE_CHANGED');
+  // Do not propagate object keys or infrastructure error details to analysis clients.
+  try{assertMediaObject(media,await storage.statObject(media.storage_key));}
+  catch{fail('MEDIA_INGEST_SOURCE_UNAVAILABLE');}
+  return{item,row,media,auditId};
+ }
  const service={
+  readTechnicalSource,
   async targets(u,sid,mid,query={}){
    mediaIngestTargetQuery(query);
    const current=await meta(u,sid,mid),items=[];
