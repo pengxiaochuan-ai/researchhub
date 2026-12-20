@@ -93,3 +93,9 @@ CI浏览器步骤因下载Chromium依赖耗时约8分钟，最终完整通过；
 ## main普通push自动触发验证已通过
 
 文档提交5f142ae51aaa0bb29510b948f3a1d5464aa0d00b实际触发push事件运行[44528390325](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/44528390325)，completed success。计划正确引用刚发布的hub-runtime-8f5aee04-44525278754001为基线，frontend=false/backend=false/databaseChanged=false/releaseRequired=false；构建、复用、封包、服务器apply、browser、finalize全部skipped，未产生新部署。由此证明main自动入口和文档独有差额跳过已实际生效。最终此条证据以`[skip ci]`文档归档，避免仅为记录验证重复触发工作流；运行镜像仍保持上述配对版本。
+
+## 2026-12-20 · 原件采集指标发布
+
+[自动发布 50606362092](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/50606362092) 成功。前后端均重建，生产版本 hub-runtime-af9bcc68-50606362092001，回滚版本 hub-runtime-230de416-50516724127001。未执行数据库迁移。只读浏览器检查和成功指针已完成。
+
+切换仍存在短暂不可用。北京时间 17:24:01 首页为 200，17:24:07 至 17:24:33 共 5 次 502，17:24:39 恢复 200。抽样间隔约 6 秒，不能由此推定精确中断秒数。切换后的根域和研究应用均已恢复。后续需要在旧实例停止服务前确认新实例就绪并验证回退。
