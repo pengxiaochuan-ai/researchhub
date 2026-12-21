@@ -1,4 +1,6 @@
+import {matchesPublishedCrf} from '../../src/crf-publication.js';
 import {randomUUID} from 'node:crypto';
+import {createCrfReviews} from './crf-reviews.mjs';
 import {invalid,only,requestHash,researchError} from '../research-studies/contract.mjs';
 import * as repository from '../research-studies/repository.mjs';
 import {authorizeProtocolConfiguration,normalizeConfiguration,validateProtocolReferences} from './protocols.mjs';
@@ -79,7 +81,7 @@ export function buildFormalConfiguration({config,pico},selection,candidates,mapp
  for(const id of selection.outcomeIds){
   const o=candidates.outcomes.find(o=>o.id===(mapping.outcomes?.[id]??id));
   const visit=visitPlans.find(v=>v.code===o?.timepointCode);
-  if(!o||o.sourceType!=='data_field'||!visit||visit.requirements.filter(r=>byId.get(r.config.formVersionId)?.schema?.fields?.some(f=>f.key===o.dataFieldKey)).length!==1)
+  if(!o||o.sourceType!=='data_field'||!visit||!matchesPublishedCrf(o,visit.requirements.map(r=>byId.get(r.config.formVersionId)))||visit.requirements.filter(r=>byId.get(r.config.formVersionId)?.schema?.fields?.some(f=>f.key===o.dataFieldKey)).length!==1)
    conflict('所选结局需对应同一访视内唯一的固定表单字段，请核对时间点及表单。');
   (o.role==='primary'?primaryOutcomes:secondaryOutcomes).push({outcomeDefinitionId:o.id,versionNumber:o.versionNumber});
  }
@@ -87,7 +89,7 @@ export function buildFormalConfiguration({config,pico},selection,candidates,mapp
  return normalizeConfiguration({...transferSummary(config,pico),primaryOutcomes,secondaryOutcomes,visitPlans});
 }
 
-export function createPreparationHandoff({studies,inDraft,core,templates}){
+export function createPreparationHandoff({studies,inDraft,core,templates,policy}){
  async function target(tx,user,source,id,linked){
   if(!valid(id)||linked&&linked.id!==id)denied();
   const ctx=await studies.resolveResearchStudyInTransaction(tx,user,id,'configure');
@@ -95,11 +97,8 @@ export function createPreparationHandoff({studies,inDraft,core,templates}){
   return authorizeProtocolConfiguration(tx,user,ctx,true);
  }
 
- function run(principal,planId,source,requestedStudy,fn){
-  if(![planId,source.studyGroupId,source.researchProjectId].every(valid))invalid();
-  const {studyGroupId,researchProjectId}=source;
-  const version=integer(source.version,1),revisionNo=integer(source.revisionNo,1);
-  return studies.withPreparationTransaction(principal,async(tx,user)=>{
+ async function readSource(tx,user,proof,checkIdle){
+  const {studyGroupId,researchProjectId,planId,version,revisionNo}=proof;
    await repository.setContext(tx,user,studyGroupId,researchProjectId);
    return inDraft(tx,{...user,studyGroupId,researchProjectId},planId,'artifact.edit',async(_tx,plan,state)=>{
     if(state!=='current'||plan.block.stage!=='protocol_draft'||!plan.block.confirmation?.hash)
@@ -107,38 +106,63 @@ export function createPreparationHandoff({studies,inDraft,core,templates}){
     const block=readPreparationBlock(plan.block);
     if(!preparationCurrent(block,plan.a.currentVersionNo)||version!==plan.a.currentVersionNo||block.revisionNo!==revisionNo)
      conflict('执行准备草稿已有变更，请刷新后重新核对。','PREPARATION_TRANSFER_STALE');
-    if(requestedStudy)try{await assertPreparationIdle(plan,id=>tx.knowledgeChatJob.findUnique({where:{id}}));}
+    if(checkIdle)try{await assertPreparationIdle(plan,id=>tx.knowledgeChatJob.findUnique({where:{id}}));}
     catch(e){
      if(e.code!=='ERR_ASSERTION')throw e;
      if(e.message==='PREPARATION_JOB_PENDING')conflict('当前方案仍有任务进行中，请稍后重试。');
      conflict('方案任务与当前版本不一致，请先核对原方案。');
     }
-    const proof={planId,studyGroupId,researchProjectId,version,revisionNo};
     const key='formal-'+requestHash({actor:user.accountId,...proof});
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${user.tenantId+':'+user.accountId+':'+key},0))::text AS locked`;
     const linked=(await tx.$queryRaw`SELECT id FROM rh_research.study_binding WHERE tenant_id=${user.tenantId} AND execution_project_id=${researchProjectId} AND study_group_id=${studyGroupId}`)[0];
     const resolve=id=>target(tx,user,proof,id,linked);
-    const saved=await repository.getReceipt(tx,user,key);
-    if(saved){
-     if(saved.action!==action||requestedStudy&&(requestedStudy!==saved.result.studyId||saved.request_hash!==requestHash(source)))
-      conflict('此版已转为正式方案，请核对已有配置。','PREPARATION_ALREADY_TRANSFERRED');
-     const {studyId,protocolId}=saved.result;
-     const ctx=await resolve(studyId);
-     const live=await tx.studyProtocolVersion.findFirst({where:{...scope(ctx),id:protocolId,acceptanceFixture:false},select:{status:true,versionNumber:true}});
-     if(!live)denied();
-     return {existing:{studyId,studyTitle:ctx.studyTitle,protocolId,...live}};
-    }
-    return fn({tx,user,proof,key,linked,resolve,config:block.config,pico:plan.block.pico,basis:block.basis.versionNo});
+    return {tx,user,proof,key,linked,resolve,config:block.config,pico:plan.block.pico,basis:block.basis.versionNo};
    });
+ }
+ const crf=createCrfReviews({studies,policy,readSource});
+
+ function run(principal,planId,source,requestedStudy,fn,submitting=false){
+  if(![planId,source.studyGroupId,source.researchProjectId].every(valid))invalid();
+  const {studyGroupId,researchProjectId}=source;
+  const version=integer(source.version,1),revisionNo=integer(source.revisionNo,1);
+  return studies.withPreparationTransaction(principal,async(tx,user)=>{
+   const current=await readSource(tx,user,{planId,studyGroupId,researchProjectId,version,revisionNo},!!requestedStudy);
+   const {key,resolve}=current;
+   const saved=await repository.getReceipt(tx,user,key);
+   if(saved){
+    if(submitting)conflict('此版已转入正式方案，请在更新执行准备后再送审。');
+    if(saved.action!==action||requestedStudy&&(requestedStudy!==saved.result.studyId||saved.request_hash!==requestHash(source)))
+     conflict('此版已转为正式方案，请核对已有配置。','PREPARATION_ALREADY_TRANSFERRED');
+    const {studyId,protocolId}=saved.result;
+    const ctx=await resolve(studyId);
+    const live=await tx.studyProtocolVersion.findFirst({where:{...scope(ctx),id:protocolId,acceptanceFixture:false},select:{status:true,versionNumber:true}});
+    if(!live)denied();
+    return {existing:{studyId,studyTitle:ctx.studyTitle,protocolId,...live}};
+   }
+   return fn(current);
   });
  }
 
  return {
+  crf,
+  submitCrf(principal,studyId,body){
+   only(body,[...sourceKeys,'planId','selection']);
+   if(!valid(studyId))invalid();
+   return run(principal,body.planId,body,studyId,current=>{
+    transferSummary(current.config,current.pico);
+    return crf.submit(current,studyId,body.selection);
+   },true);
+  },
   targets(principal,id,query){
    only(query,[...sourceKeys,'offset','search']);
    const offset=integer(query.offset===undefined?0:query.offset,0),search=query.search??'';
    if(typeof search!=='string'||search.length>100||search.includes('\0'))invalid();
-   return run(principal,id,query,false,async({tx,user,proof,linked,resolve,config,pico})=>{
+   return run(principal,id,query,false,async current=>{
+    const {tx,user,proof,linked,resolve,config,pico}=current;
+    const review=await crf.forAuthor(current);
+    if(review&&review.version===proof.version){
+     return {items:[{id:review.studyId,title:review.studyTitle}],crf:review,bound:true,nextOffset:null,summary:transferSummary(config,pico)};
+    }
     const rows=linked?[linked]:await tx.$queryRaw`SELECT b.id FROM rh_research.study_binding b JOIN rh_research.project_intent p ON b.project_intent_id=p.id AND p.tenant_id=b.tenant_id
      WHERE b.tenant_id=${user.tenantId} AND b.study_group_id=${proof.studyGroupId} AND b.is_default=true AND strpos(lower(p.title),lower(${search}))>0 ORDER BY b.created_at DESC,b.id LIMIT 21 OFFSET ${offset}`;
     const items=[];
@@ -148,13 +172,19 @@ export function createPreparationHandoff({studies,inDraft,core,templates}){
       items.push({id:ctx.studyId,title:ctx.studyTitle});
      }catch(e){if(linked||![403,404].includes(e.status))throw e;}
     }
-    return {items,bound:!!linked,nextOffset:rows.length>20?offset+20:null,summary:transferSummary(config,pico)};
+    return {items,previousCrf:review,bound:!!linked,nextOffset:rows.length>20?offset+20:null,summary:transferSummary(config,pico)};
    });
   },
   create(principal,studyId,body){
    if(!valid(studyId))invalid();
    const selection=readTransferSelection(body);
-   return run(principal,body.planId,body,studyId,async({tx,user,proof,key,resolve,config,pico,basis})=>{
+   return run(principal,body.planId,body,studyId,async current=>{
+    const {tx,user,proof,key,resolve,config,pico,basis}=current;
+    const review=await crf.forAuthor(current);
+    if(review?.version===proof.version){
+     if(review.status==='pending')conflict('个人表单正在审核，请先核对审核结果。');
+     if(review.studyId!==studyId)conflict('本次送审对应其他研究，请重新核对。');
+    }
     const ctx=await resolve(studyId);
     const imported=body.template?await templates.prepareMaterials(tx,user,ctx,body.template,{
      formIds:selection.forms.map(f=>f.formVersionId),outcomeIds:selection.outcomeIds

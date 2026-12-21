@@ -1,0 +1,13 @@
+.crf-snapshot{min-width:0;overflow-wrap:anywhere;font:400 14px/22px var(--font-zh)}
+.crf-snapshot p,.crf-snapshot ol{margin:8px 0;white-space:pre-line}
+.crf-snapshot ol{padding-inline-start:24px}
+.crf-snapshot li+li{margin-top:6px}
+.gp-page .crf-review .gp-items>li{display:block}
+.crf-review .gp-item-body h3{overflow-wrap:anywhere}
+.crf-review .gp-heading .gp-item-body{min-width:min(280px,100%)}
+.crf-review .ui-button,.crf-review .ui-confirm-dialog .ui-button{min-height:44px;height:auto;white-space:normal;overflow-wrap:anywhere}
+.gp-page .crf-review .ui-button.primary{background:var(--brand-primary);border-color:var(--brand-primary);color:var(--text-on-brand,#fff)}
+.crf-review .crf-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;margin-top:16px}
+.crf-review .crf-snapshot{margin-top:12px}
+.crf-review .crf-reason{box-sizing:border-box;display:block;width:100%;font:inherit;line-height:22px;margin-top:8px;padding:8px;resize:vertical;border:1px solid var(--border);border-radius:var(--radius-button,6px);color:var(--text-primary);background:var(--surface)}
+.crf-review :is(h2,p):focus-visible{outline:2px solid var(--brand-primary);outline-offset:4px}

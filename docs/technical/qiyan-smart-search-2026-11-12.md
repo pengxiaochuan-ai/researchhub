@@ -1,5 +1,14 @@
 # 岐研AI智能搜索 · 2026-11-12
 
+## 2026-12-22 · 个人 CRF 送审、发布与复用
+
+- 由原执行准备服务装配。POST `/api/research-studies/:id/crf-reviews` 接受原方案、范围、版本、修订号，以及 `selection` 的结局、字段、访视键。服务端校验当前作者、关联研究、草稿阶段、确认状态、任务空闲及材料授权，从已保存内容构造最小快照。客户端不能上传待发布定义。
+- 作者通过 `/api/research-plan-drafts/:planId/formal-targets` 读取本版记录、上版提示或已转入结果。审核人通过 GET `/api/research-crf-reviews?status=pending|processed` 分页、GET `/api/research-studies/:id/crf-reviews/:reviewId` 核对。POST 同路径下的 `/decision` 接受 `action`、`fingerprint` 及退回时必填的 `reason`。动作限 `return`、`publish`。
+- 审核读取按目标研究的现有管理权限过滤，作者不能自审。先校验当前作者的版本，发布前复核原始授权与快照，恢复审核人事务上下文后写入。提交按作者和版本加锁，决定按审核记录加锁。提交、退回和发布各有操作回执与审计。重复相同请求找回原结果，冲突或过期拒绝写入。
+- 每次独立发布产生新的活动模板、锁定 v1 与一个已发布的 `data_field` 主要结局。以同一发布标识绑定表单、结局和版本，按指定访视校验唯一观测字段。已审核方案复制保留该关联，在目标研究映射为本地标识。复用原有表及事务，无数据库迁移或新开关。
+
+[本机复验与适用范围](../testing/crf-publication-2026-12-22.md)
+
 ## 2026-12-21 · 执行准备转正式配置与按访视分配量表
 
 **接口**　GET `/api/research-plan-drafts/:planId/formal-targets` 带原 studyGroupId、researchProjectId、version 和 revisionNo，可带 search、offset。校验当前账号、本人的原方案及有效来源。若该版已转入，读取目标正式版本当前状态。已有绑定只返回原研究，未绑定时在当前课题组分页查找有权配置的研究。

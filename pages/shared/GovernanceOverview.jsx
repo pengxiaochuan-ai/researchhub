@@ -9,6 +9,7 @@ import {governanceKinds,governanceModules,loadGovernanceItems,selectGovernanceIt
 import {createGovernanceUsersClient} from '../../src/governance-users-session.js';
 import {createAccountAccessClient} from '../../src/account-session.js';
 import {loadGovernanceResults} from '../../src/governance-loading.js';
+import {protocolReviewHref} from '../../src/governance-protocol-route.js';
 import {governanceShortcuts} from '../../src/governance-shortcuts.js';
 import './governance-overview.css';
 
@@ -64,7 +65,7 @@ function OverviewContent({identity}){
  return <div className="governance-overview">
   <section className="governance-panel governance-common" aria-labelledby="governance-common"><h2 id="governance-common">常用管理</h2><nav className="governance-shortcuts" aria-label="常用管理">{governanceShortcuts.map(item=><a key={item.href} href={item.href}>{item.label}</a>)}</nav></section>
   <section className="governance-panel" aria-labelledby="governance-pending"><h2 id="governance-pending">待处理事项</h2><p className="governance-muted">汇总范围：方案审核、数据治理、用户与权限、系统配置</p>
-   <div className="governance-toolbar"><label>所属模块<select aria-label="所属模块" value={location.module} onChange={e=>change({module:e.target.value,page:1})}><option value="all">全部模块</option>{Object.entries(governanceModules).map(([key,value])=><option key={key} value={key}>{value.name}</option>)}</select></label><Button disabled={!ready||!result||Object.values(result).some(x=>x.state==='loading')||!supported} onClick={()=>setRefresh(v=>v+1)}>刷新待办</Button></div>
+   <div className="governance-toolbar"><label>所属模块<select aria-label="所属模块" value={location.module} onChange={e=>change({module:e.target.value,page:1})}><option value="all">全部模块</option>{Object.entries(governanceModules).map(([key,value])=><option key={key} value={key}>{value.name}</option>)}</select></label><Button disabled={!ready||!result||Object.values(result).some(x=>x.state==='loading')||!supported} onClick={()=>setRefresh(v=>v+1)}>刷新待办</Button>{ready&&['all','ethics'].includes(location.module)&&<a className="governance-action" href={protocolReviewHref()}>审核 CRF 与方案</a>}</div>
    {location.module==='ethics'&&<p className="governance-muted">此处处理研究方案审核，不代表外部伦理审批。</p>}
    {!ready?<p role="status">{identity.checking?'正在核对当前身份…':identity.unavailable?'身份暂时无法核对，请检查网络后重试。':'请登录有管理权限的账号查看事项。'}</p>:<GovernanceQueue key={location.module} result={result} module={location.module} disposition="action" ready={ready} page={location.page} onPage={page=>change({page})}/>}
   </section>

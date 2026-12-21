@@ -55,3 +55,8 @@
 .execution-preparation .ep-handoff legend{max-width:100%;overflow-wrap:anywhere}
 .execution-preparation .ep-handoff .ep-actions .ep-checkbox{box-sizing:border-box;padding:0}
 .execution-preparation .ep-handoff h3{margin-top:16px}
+
+.execution-preparation .ep-personal-crf{margin-block:16px;min-width:0;overflow-wrap:anywhere}
+.execution-preparation .ep-personal-crf .ep-label{max-width:100%}
+.execution-preparation .ep-personal-crf summary{cursor:pointer}
+.execution-preparation .ep-personal-crf .ui-button{margin-block:6px}

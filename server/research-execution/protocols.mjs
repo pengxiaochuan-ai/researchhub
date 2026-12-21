@@ -1,3 +1,4 @@
+import {crfFormKey,matchesPublishedCrf} from '../../src/crf-publication.js';
 import {invalid,only,requestHash} from '../research-studies/contract.mjs';
 // Mirrors VISIT_REQUIREMENT_KINDS in the shared study-operations policy.
 const requirementKinds=new Set(['scale','form_response','profile_field','modality_file','procedure','sample','confirmation']);
@@ -77,7 +78,14 @@ export async function protocolTemplateOrigin(tx,ctx,protocolId){
 }
 export async function validateProtocolReferences(tx,ctx,data){
  const candidates=await listCaptureCandidates(tx,ctx),forms=new Map(candidates.forms.map(x=>[x.id,x])),scales=new Map(candidates.scales.map(x=>[x.id,x])),outcomes=new Map(candidates.outcomes.map(x=>[x.id,x]));
- for(const o of [...data.primaryOutcomes,...data.secondaryOutcomes]){const row=outcomes.get(o.outcomeDefinitionId);if(!row||row.versionNumber!==o.versionNumber)invalid();}
+ for(const o of [...data.primaryOutcomes,...data.secondaryOutcomes]){const row=outcomes.get(o.outcomeDefinitionId);if(!row||row.versionNumber!==o.versionNumber)invalid();
+  if(crfFormKey(row)){
+   const plan=data.visitPlans.find(v=>v.code===row.timepointCode);
+   const selected=plan?.requirements.filter(r=>r.kind==='form_response').map(r=>forms.get(r.config.formVersionId))??[];
+   if(!data.primaryOutcomes.includes(o)||!matchesPublishedCrf(row,selected))
+    throw researchError(400,'CRF_REFERENCE_MISMATCH','请将主要结局与该次访视已审核的 CRF 一起使用，核对是否有同名观测字段。');
+  }
+ }
  for(const p of data.visitPlans)for(const q of p.requirements){if(q.kind==='form_response'){const form=forms.get(q.config.formVersionId);if(!form)invalid();if((q.config.allowedCaptureModes??['researcher']).some(mode=>!form.allowedCaptureModes.includes(mode)))throw researchError(400,'FORM_CAPTURE_MODE_NOT_SUPPORTED','此表由研究人员评定，请选择研究人员录入。');}if(q.kind==='scale'){const s=scales.get(q.config.scaleVersionId);if(!s||s.code.toUpperCase()!==q.code.toUpperCase())invalid();}}
 }
 async function getProtocol(tx,ctx,id){const p=await tx.studyProtocolVersion.findFirst({where:{...where(ctx),id,acceptanceFixture:false},include:protocolInclude});if(!p)missing();return p;}

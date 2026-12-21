@@ -1,4 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
+import CrfReviewQueue from './CrfReviewQueue.jsx';
 import {Button} from './Components.jsx';
 import {useDirectoryIdentity} from './DirectoryState.jsx';
 import {createResearchProjectsClient} from '../../src/research-projects-session.js';
@@ -35,6 +36,7 @@ export default function GovernanceProtocolWorkspace(){
  const visible=ready&&state?.identity===identity.identityKey&&state.tab===tab?state:null;
  return <main className="platform-main gp-page"><div className="gp-content">
   <nav className="gp-tabs" aria-label="方案审核记录">{[['pending','待审核'],['processed','已处理']].map(([key,label])=><a key={key} aria-current={tab===key?'page':undefined} href={protocolReviewHref(key)}>{label}</a>)}</nav>
+  {ready&&!routeError&&<CrfReviewQueue key={identity.identityKey+':'+tab} tab={tab} revision={revision}/>}
   <section className="gp-card" aria-busy={ready&&(!visible||visible.kind==='loading')}><div className="gp-heading"><h2>{tab==='pending'?'待审核方案':'审核决定记录'}</h2><Button disabled={!ready||visible?.kind==='loading'} onClick={()=>setRevision(x=>x+1)}>刷新列表</Button></div>
    <p className="gp-explanation">{tab==='pending'?'核对固定方案后，在方案详情完成内部审核。批准后仍需单独启用。':'按研究展示已记录的决定；同一版本可能有多次退回、批准或启用记录。'}</p>
    {routeError?<p role="alert">{routeError}</p>:identity.unavailable?<p role="alert">暂时无法核对登录状态，请检查网络后刷新。</p>:!ready?<p role="status">正在核对登录身份…</p>:<>

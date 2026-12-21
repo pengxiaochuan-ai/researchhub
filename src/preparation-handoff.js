@@ -1,3 +1,4 @@
+import {matchesPublishedCrf} from './crf-publication.js';
 export function fixedSchedule(forms,visits,template){
  return forms.filter(f=>!f.simulationOnly).map(f=>{
   const matches=visits.map(v=>{
@@ -16,7 +17,9 @@ export function availableOutcomes(rows,visits,materials){
  return materials.outcomes.filter(o=>{
   if(o.sourceType!=='data_field')return false;
   const v=visits.find(v=>v.key.toUpperCase()===o.timepointCode);
-  return v&&rows.filter(row=>row.visitKeys.includes(v.key)&&materials.forms.find(f=>f.id===row.formVersionId)?.schema?.fields?.some(f=>f.key===o.dataFieldKey)).length===1;
+  if(!v)return false;
+  const selected=rows.filter(row=>row.visitKeys.includes(v.key)).map(row=>materials.forms.find(f=>f.id===row.formVersionId));
+  return matchesPublishedCrf(o,selected)&&selected.filter(f=>f?.schema?.fields?.some(field=>field.key===o.dataFieldKey)).length===1;
  });
 }
 export function templateReference(t){

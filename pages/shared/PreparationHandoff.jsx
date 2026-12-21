@@ -1,6 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,Card} from './Components.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
+import PersonalCrf from './PersonalCrf.jsx';
+import {applyPublishedCrf} from '../../src/crf-submission.js';
 import {CaptureModeField} from './CaptureFields.jsx';
 import {formalUrl,createFormalClient} from '../../src/formal-preparation-session.js';
 import {fixedSchedule,availableOutcomes,templateReference} from '../../src/preparation-handoff.js';
@@ -23,6 +25,8 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
  const chosen=rows.filter(r=>r.visitKeys.length);
  const missing=visits.filter(v=>!chosen.some(r=>r.visitKeys.includes(v.key)));
  const existing=targets?.existing;
+ const prior=targets?.previousCrf;
+ const resume=prior&&!targets.bound&&!search.trim()&&{id:prior.studyId,title:prior.studyTitle};
  const query=(offset=0)=>'/research-plan-drafts/'+view.id+'/formal-targets?'+new URLSearchParams({...source,search:search.trim(),offset});
  const request=(...args)=>client.current.request(...args);
  useEffect(()=>()=>{seq.current++;client.current.invalidate();},[]);
@@ -31,7 +35,7 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
   const warn=e=>{if((busy||unknown||chosen.length)&&!existing){e.preventDefault();e.returnValue='';}};
   window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
  },[busy,unknown,chosen.length,existing]);
- async function run(fn){
+ async function run(fn,kind='formal'){
   if(running.current||blocked)return;
   const token=++seq.current;
   running.current=true;setBusy(true);setError('');
@@ -39,23 +43,34 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
   catch(e){
    if(seq.current!==token)return;
    if(e.status===401||e.status===403){onLost(e.message,e.status===401);return;}
-   if(e.unknown||e.code==='PREPARATION_ALREADY_TRANSFERRED')setUnknown(true);
-   setError(e.unknown?'保存结果尚未确认，请核对正式配置。':e.message);
+   if(e.unknown||e.code==='PREPARATION_ALREADY_TRANSFERRED'||e.code==='CRF_REVIEW_CHANGED')setUnknown(kind);
+   setError(e.unknown?(kind==='crf'?'送审结果尚未确认，请先核对。':'保存结果尚未确认，请核对正式配置。'):e.message);
   }finally{if(seq.current===token){running.current=false;setBusy(false);}}
  }
- function useMaterials(data){
-  setOutcomes([]);setRows(fixedSchedule(data.forms,visits,data.configuration));
+ function useMaterials(data,review){
+  const prefill=applyPublishedCrf(fixedSchedule(data.forms,visits,data.configuration),review,visits,data);
+  setOutcomes(prefill.outcomes);setRows(prefill.rows);
  }
- async function choose(item){
+ async function choose(item,review){
   const data=await request(path(item.id)+'/configuration');
   if(!data.capabilities?.canConfigure||data.study.id!==item.id)throw Error('当前研究暂不可配置。');
-  setSelected(item);setFixed(data);setTemplate(null);setList(null);setFilter('');useMaterials(data);
+  useMaterials(data,review);setSelected(item);setFixed(data);setTemplate(null);setList(null);setFilter('');
  }
  async function load(offset=0){
   const data=await request(query(offset));
-  if(unknown&&!data.existing){setUnknown(false);setError('暂未查到已保存的配置，请核对选择后再试。');return;}
+  if(unknown&&!data.existing&&!(unknown==='crf'&&data.crf)){
+   setUnknown(false);setError(unknown==='crf'?'暂未查到送审记录，请核对选择后再试。':'暂未查到已保存的配置，请核对选择后再试。');return;
+  }
+  if(data.bound&&data.items?.length===1)await choose(data.items[0],data.crf);
   setTargets(data);setUnknown(false);
-  if(data.bound&&data.items?.length===1)await choose(data.items[0]);
+ }
+ async function submitCrf(selection){
+  const body={...source,planId:view.id,selection};
+  const {item}=await request(path(selected.id)+'/crf-reviews',{method:'POST',body});
+  if(item?.studyId!==selected.id||item.version!==view.version||item.revisionNo!==view.revisionNo)
+   throw Object.assign(Error('请核对送审结果。'),{unknown:true});
+  if(item.status==='published')await choose(selected,item);
+  setTargets({...targets,crf:item,bound:true});
  }
  async function templates(cursor){
   const result=await request(path(selected.id)+'/protocol-templates?'+new URLSearchParams({search:filter.trim(),limit:20,...cursor?{cursor}:{}}));
@@ -79,7 +94,7 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
   {existing?<div tabIndex={-1} ref={status} className="ep-notice">
    <p>{existing.studyTitle} · 正式方案 v{existing.versionNumber} 已保存</p>
    <a href={formalUrl(existing.status==='draft'?'s11':'s07',existing.studyId,existing.protocolId)}>{existing.status==='draft'?'核对配置并提交审核':'查看方案与审核状态'}</a>
-  </div>:unknown?<Button primary disabled={blocked||busy} onClick={()=>run(()=>load())}>核对正式配置</Button>:
+  </div>:unknown?<Button primary disabled={blocked||busy} onClick={()=>run(()=>load(),unknown)}>{unknown==='crf'?'核对送审结果':'核对正式配置'}</Button>:
   <fieldset className="ep-controls" disabled={blocked||busy}>
    {!targets?<div><Button primary onClick={()=>run(()=>load())}>准备正式研究配置</Button></div>:<>
     {!selected?<section>
@@ -87,8 +102,10 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
      <form className="ep-actions" onSubmit={e=>{e.preventDefault();void run(()=>load());}}>
       <label className="ep-label">查找目标研究<input type="search" value={search} onChange={e=>setSearch(e.target.value)} maxLength={100}/></label><Button type="submit">查找研究</Button>
      </form>
-     {!targets.items.length&&<p>当前列表没有可配置的研究。可先在“我的课题”准备研究，再返回此处。</p>}
-     {targets.items.map(item=><p key={item.id}><Button onClick={()=>run(()=>choose(item))}>{item.title}</Button></p>)}
+     {!resume&&!targets.items.length&&<p>当前列表没有可配置的研究。可先在“我的课题”准备研究，再返回此处。</p>}
+     {targets.previousCrf?.status==='returned'&&<p>上次退回　{targets.previousCrf.studyTitle} · {targets.previousCrf.reason}</p>}
+     {resume&&<p><Button onClick={()=>run(()=>choose(resume))}>继续配置上次研究 · {resume.title}</Button></p>}
+     {targets.items.filter(item=>item.id!==resume?.id).map(item=><p key={item.id}><Button onClick={()=>run(()=>choose(item))}>{item.title}</Button></p>)}
      {targets.nextOffset!=null&&<Button onClick={()=>run(()=>load(targets.nextOffset))}>下一页研究</Button>}
     </section>:<>
      <section>
@@ -103,12 +120,15 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
       </select></label>
       {visits.some(v=>[v.targetDayOffset,v.windowBeforeDays,v.windowAfterDays].includes(null))&&<p>未确定的时点和窗口会留空，请在提交审核前补齐。</p>}
      </section>
-     <section>
+     {!template&&<PersonalCrf key={selected.id} config={view.config} study={selected} review={targets.crf}
+      previous={targets.previousCrf?.studyId===selected.id?targets.previousCrf:null} empty={!rows.length} blocked={blocked||busy}
+      onSubmit={selection=>run(()=>submitCrf(selection),'crf')} onRefresh={()=>run(()=>load())}/>}
+     {!['pending','returned'].includes(targets.crf?.status)&&<section>
       <h3>按访视分配量表和表单</h3>
-      <p>{template?'已审模板 · '+template.source.title+' v'+template.source.versionNumber:'当前研究的已发布表单'}。个人 CRF 仅供核对，采集使用下方所选的固定版本。</p>
+      <p>{template?'已审模板 · '+template.source.title+' v'+template.source.versionNumber:'当前研究的已发布表单'}。</p>
       <div className="ep-actions">
        <Button onClick={()=>run(()=>templates())}>从已审核方案选表</Button>
-       {template&&<Button onClick={()=>{setTemplate(null);useMaterials(fixed);}}>使用当前研究的表单</Button>}
+       {template&&<Button onClick={()=>{setTemplate(null);useMaterials(fixed,targets.crf);}}>使用当前研究的表单</Button>}
       </div>
       {list&&<section>
        <form className="ep-actions" onSubmit={e=>{e.preventDefault();void run(()=>templates());}}>
@@ -119,7 +139,8 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
        {list.items.map(t=><p key={t.sourceProtocolId}><Button onClick={()=>run(()=>useTemplate(t))}>{t.studyTitle} · {t.title} v{t.versionNumber}</Button></p>)}
        {list.nextCursor&&<Button onClick={()=>run(()=>templates(list.nextCursor))}>查看更多模板</Button>}
       </section>}
-      {!rows.length&&<p>当前没有可选表单，请选择含已发布表单的已审核方案。</p>}
+      {!rows.length&&<p>也可从已审核方案复用现有表单。</p>}
+      {!!rows.length&&<>
       {rows.map((row,i)=>{
        const f=materials.forms.find(x=>x.id===row.formVersionId);
        return <fieldset key={f.id}><legend>{f.name} · v{f.versionNumber}</legend>
@@ -138,7 +159,8 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
       {possible.map(o=><label key={o.id} className="ep-checkbox"><input type="checkbox" checked={approvedOutcomes.includes(o.id)} onChange={()=>setOutcomes(toggle(approvedOutcomes,o.id))}/>{o.role==='primary'?'主要':'次要'}结局 · {o.name} v{o.versionNumber} · {visits.find(v=>v.key.toUpperCase()===o.timepointCode)?.name}</label>)}
       {!possible.some(o=>o.role==='primary')&&<p>需要已发布的主要结局。请核对访视、表单及结局对应字段，或更换已审核方案。</p>}
       <Button primary disabled={!canSave} onClick={()=>setConfirm(true)}>保存为正式方案草稿</Button>
-     </section>
+      </>}
+     </section>}
     </>}
    </>}
   </fieldset>}
