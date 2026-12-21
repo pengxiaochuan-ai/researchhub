@@ -17,3 +17,20 @@ test('original page commands submit uses the same native queue and preserves ide
 });
 test('original page cannot enable network execution or enqueue in a historical session',async()=>{const h=harness(),body={text:'synthetic question',requestKey:'request-key',kbIds:[],networkIntent:{schema:'hub-network-intent.v1',enabled:true}};await assert.rejects(()=>h.controller.command(h.req,h.id,body),e=>e.getStatus()===503);await assert.rejects(()=>h.controller.command(h.req,'historical-session',{...body,networkIntent:{schema:'hub-network-intent.v1',enabled:false}}),e=>e.getStatus()===409);assert.equal(h.jobs.length,0);});
 test('ordinary Hub forwards only a valid optional lower cost ceiling without changing the page command',async()=>{const h=harness(),body={text:'synthetic question',requestKey:'cost-bound-request',kbIds:[],maxCostMicroCny:500000};await h.controller.command(h.req,h.id,body);assert.equal(h.inputs[0].maxCostMicroCny,500000);const bad=harness();for(const cap of [null,0,500001,'500000'])await assert.rejects(()=>bad.controller.command(bad.req,bad.id,{...body,maxCostMicroCny:cap}),e=>e.getStatus()===409);assert.equal(bad.jobs.length,0);});
+
+import {withReviewPlanAccess} from './chat.mjs';
+test('AI01 plan link uses an active server capability only on verified answers, independent of profile roles',async()=>{
+ const user={studyGroupId:'g',researchProjectId:'p'};
+ const answer={role:'assistant',meta:{sourceStatus:'snapshot',provenance:{webOutput:{review:{rows:[{summary:'比较',quote:'original'}]}}}}};
+ const denied={...answer,meta:{sourceStatus:'restricted'}};
+ let checks=0;
+ const drafts={enabled:async scope=>{checks++;assert.equal(scope,user);return true;}};
+ const rows=await withReviewPlanAccess([answer,denied,answer],user,drafts);
+ assert.equal(checks,1);assert.equal(rows[0].meta.reviewPlanAllowed,true);assert(!rows[1].meta.reviewPlanAllowed);
+ for(const enabled of [async()=>false,async()=>{throw Error('offline');}]){
+  const [row]=await withReviewPlanAccess([answer],user,{enabled});
+  assert.equal(row.meta.reviewPlanAllowed,false);assert.equal(row.meta.provenance,answer.meta.provenance);
+ }
+ assert.equal((await withReviewPlanAccess([answer],{},drafts))[0].meta.reviewPlanAllowed,false);
+ assert.equal(checks,1);
+});

@@ -4,6 +4,7 @@ const failure=/^HUB_DESIGN_OUTPUT_INVALID:(json|schema|field|format|quantity|ass
 
 function feedback(job){
  if(job.status!=='failed'||job.errorCode!=='KNOWLEDGE_CHAT_FAILED'||typeof job.errorMessage!=='string')return null;
+ if(/^(?:SMART_OUTPUT_INVALID|HUB_MODEL_TRUNCATED|SMART_PROVIDER_UNKNOWN)$/.test(job.errorMessage))return {kind:'synthesis',actualTokens:null};
  const match=failure.exec(job.errorMessage);
  if(!match)return null;
  const [field,index,detail]=match[2].split('.');
@@ -37,5 +38,9 @@ export async function projectDesignFailures(chat,user,sessionId,jobs){
  for(const {id,totalTokens} of usage){
   if(failures.has(id)&&Number.isSafeInteger(totalTokens)&&totalTokens>=0)failures.get(id).actualTokens=totalTokens;
  }
- return jobs.map(job=>failures.has(job.id)?{...job,designFailure:failures.get(job.id)}:job);
+ return jobs.map(job=>{
+  const item=failures.get(job.id);
+  if(item?.kind==='synthesis')return {...job,synthesisFailure:{actualTokens:item.actualTokens}};
+  return item?{...job,designFailure:item}:job;
+ });
 }

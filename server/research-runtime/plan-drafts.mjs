@@ -31,7 +31,7 @@ export async function prepareDraftEvidence({turn,evidence,plans,design}){
  return {...prepared,sources,tool:{mutated:false,result}};
 }
 
-export async function createPlanDrafts({ids,prisma,load,require,storage,getChat}){
+export async function createPlanDrafts({ids,prisma,load,require,storage,getChat,agentOrigin}){
  const {HttpException}=require('@nestjs/common');
  const quota={
   status:async(user,tx)=>(await getChat().draftStatus(user,{tx})).quota,
@@ -47,7 +47,7 @@ export async function createPlanDrafts({ids,prisma,load,require,storage,getChat}
   return s;
  };
  const shared={ids,prisma,load,require,storage,quota,own};
- const plans=await createResearchPlans({...shared,knowledge:{search:(u,input)=>getChat().draftSearch(u,input)}});
+ const plans=await createResearchPlans({...shared,agentOrigin,validateAgentSources:(user,kbId,sources,tx)=>getChat().knowledge.evidence.validate(user,kbId,sources,tx),knowledge:{search:(u,input)=>getChat().draftSearch(u,input)}});
  const design=await createLocalResearchDesign({...shared,plans});
  return {
   Controllers:[plans.Controller,design.Controller],

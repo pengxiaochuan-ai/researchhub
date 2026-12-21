@@ -73,3 +73,10 @@ test('session ownership is enforced before accessing any failure or usage',async
  await assert.rejects(f.state,e=>e.getStatus()===403);
  assert.equal(f.queries.length,0);
 });
+
+test('synthesis failures show only settled usage or explicitly unknown usage',async()=>{
+ const jobs=['known','pending'].map(id=>({...failed(id,'root'),errorMessage:'SMART_OUTPUT_INVALID'}));
+ const result=await fixture(jobs,[{id:'known',totalTokens:24}]).state();
+ assert.deepEqual(result.jobs.map(j=>j.synthesisFailure),[{actualTokens:24},{actualTokens:null}]);
+ assert(!result.jobs.some(j=>j.designFailure));
+});

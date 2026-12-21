@@ -35,11 +35,11 @@ import {createVisitFileUploadService} from '../research-capture/file-upload.mjs'
 import {createResearchFormAdapter} from '../research-capture/form-core-adapter.mjs';
 import {readAnalysisMode} from './analysis-mode.mjs';
 import {withAnalysisListLifetime} from '../http/analysis-list-lifetime.mjs';
-export function createResearchStudiesController({require,load,prisma,scope,origin,studyMailer,storage,ingestService,createAnalysisServices,createSimulation,createVisitProjection,formAdapter,limitedImportRead,limitedMediaRead,cursorSecret=randomBytes(32).toString('hex')}){
+export function createResearchStudiesController({require,load,prisma,scope,origin,agentOrigin,studyMailer,storage,ingestService,createAnalysisServices,createSimulation,createVisitProjection,formAdapter,limitedImportRead,limitedMediaRead,cursorSecret=randomBytes(32).toString('hex')}){
  const forms=formAdapter??createResearchFormAdapter({require,load}),formLoad=forms.load;
  const {Controller,Get,Post,Patch,Put,Param,Query,Req,Res,Body,HttpException,HttpCode}=require('@nestjs/common');
  const core=new(load('study-groups/study-groups.service','StudyGroupsService'))(prisma);
- const service=createResearchStudiesService({prisma,scope,lockAuthorization:load('common/worker-publication','lockAuthorizationMutation'),createResearchProject:(tx,user,group,input)=>core.createResearchProjectInTransaction(tx,user,group,input)});
+ const service=createResearchStudiesService({prisma,scope,agentOrigin,lockAuthorization:load('common/worker-publication','lockAuthorizationMutation'),createResearchProject:(tx,user,group,input)=>core.createResearchProjectInTransaction(tx,user,group,input)});
  const analysisServices=createAnalysisServices?.(service),analysis=analysisServices?.analysis,analysisRuns=analysisServices?.runs,reports=analysisServices?.reports,jobs=analysisServices?.jobs,jobLifecycle=analysisServices?.jobLifecycle;
  const simulation=createSimulation?.(service);
  const simulate=(tx,user,s,fn,options)=>simulation?simulation.withExecutionTx(tx,user,s,fn,options):fn(tx);
@@ -137,7 +137,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
  }});
  class ResearchStudiesController{async onModuleInit(){await jobLifecycle?.start();}async onModuleDestroy(){await jobLifecycle?.stop();}}
  Controller()(ResearchStudiesController);
- const routes=[['directory',Get,'research-directory',false],['executionDetail',Get,'research-directory/execution/:id',false],['context',Get,'research-projects/context',false],['list',Get,'research-projects',false],['projectReceipt',Get,'research-projects/receipts/:requestKey',false],['detail',Get,'research-projects/:id',false],['create',Post,'research-projects',true],['update',Patch,'research-projects/:id',true],['createStudy',Post,'research-projects/:id/studies',true],['protocolReviews',Get,'research-studies/protocol-reviews',false],['configuration',Get,'research-studies/:id/configuration',false],['createProtocol',Post,'research-studies/:id/protocols',true],['updateConfiguration',Put,'research-studies/:id/protocols/:protocolId/configuration',true],['overview',Get,'research-studies/:id',false],['setHubRole',Put,'research-hub-roles/:hubKey/:accountId',true]];
+ const routes=[['agentHandoff',Post,'research-projects/agent-handoff',true],['agentPreview',Post,'research-projects/agent-preview',true],['directory',Get,'research-directory',false],['executionDetail',Get,'research-directory/execution/:id',false],['context',Get,'research-projects/context',false],['list',Get,'research-projects',false],['projectReceipt',Get,'research-projects/receipts/:requestKey',false],['detail',Get,'research-projects/:id',false],['create',Post,'research-projects',true],['update',Patch,'research-projects/:id',true],['createStudy',Post,'research-projects/:id/studies',true],['protocolReviews',Get,'research-studies/protocol-reviews',false],['configuration',Get,'research-studies/:id/configuration',false],['createProtocol',Post,'research-studies/:id/protocols',true],['updateConfiguration',Put,'research-studies/:id/protocols/:protocolId/configuration',true],['overview',Get,'research-studies/:id',false],['setHubRole',Put,'research-hub-roles/:hubKey/:accountId',true]];
  const releaseCommands={releaseCheck:'check',releaseSubmit:'submit',releaseReturn:'returnToDraft',releaseApprove:'approve',releaseActivate:'activate'};
  routes.unshift(['protocolDecisions',Get,'research-studies/protocol-decisions',false]);
  routes.push(['protocolTemplates',Get,'research-studies/:id/protocol-templates',false],['protocolTemplatePreview',Get,'research-studies/:id/protocol-templates/:sourceStudyId/:sourceProtocolId',false],['protocolTemplateImport',Post,'research-studies/:id/protocol-template-imports',true],['protocolTemplateReceipt',Get,'research-studies/:id/protocol-template-imports/receipts/:requestKey',false]);
@@ -190,6 +190,8 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
     if(write){assertSessionOrigin(req,origin);if(Buffer.byteLength(JSON.stringify(body??null),'utf8')>256*1024)throw Object.assign(new Error('课题内容超过256KiB，请缩短后重试。'),{status:413,code:'RESEARCH_INPUT_TOO_LARGE'});}
     if(name==='directory')return await service.directory(req.user,query);
     if(name==='executionDetail')return await service.executionDetail(req.user,params.id,query);
+    if(name==='agentHandoff')return await service.agentHandoff(req.user,body);
+    if(name==='agentPreview')return await service.agentPreview(req.user,body);
     if(name==='context')return await service.context(req.user);
     if(name==='list')return await service.list(req.user,query);
     if(name==='projectReceipt')return await service.projectReceipt(req.user,params.requestKey,query);

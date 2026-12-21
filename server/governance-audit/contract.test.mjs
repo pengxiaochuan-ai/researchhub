@@ -30,3 +30,13 @@ test('directory proof exposes decision/version only and unknown evidence is expl
 test('token proof projects reconciled usage, never prompt, credentials or remaining balance',()=>{
  const v=projectProof({...row,action:'hub.token.reconciled'},{kind:'billing',row:{actualTokens:125,prompt:'SECRET',balance:999}});assert.equal(v.status,'verified');assert.deepEqual(v.fields,[{label:'该次已结算Token',value:'125'}]);assert(!JSON.stringify(v).includes('SECRET'));assert(!JSON.stringify(v).includes('999'));
 });
+
+test('retrieval receipt discloses bounded counts only and never implies a model charge',()=>{
+ const log={action:'hub.review.retrieval'};
+ const entry={kind:'review',row:{status:'partial',records:4,abstracts:2,query:'PRIVATE_DATA'}};
+ const result=projectProof(log,entry);
+ assert.equal(result.status,'receipt');assert.equal(result.fields[2].value,'2');
+ assert(!JSON.stringify(result).includes('PRIVATE_DATA'));
+ assert.equal(projectProof(log,{...entry,row:{...entry.row,abstracts:5}}).status,'unavailable');
+ assert.equal(projectProof(log,null).status,'missing');
+});

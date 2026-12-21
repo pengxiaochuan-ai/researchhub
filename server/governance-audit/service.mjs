@@ -10,6 +10,11 @@ export function createGovernanceAudit({transact,normalize,cursorSecret}){
  }
  async function proof(tx,p,r){
   const m=r.meta??{};
+  if(r.action==='hub.review.retrieval'&&m.schema==='hub-review-stage.v1'&&hash(m.contextHash)&&safeId(r.target)){
+   const job=await tx.knowledgeChatJob.findFirst({where:{id:r.target,tenantId:p.tenantId,accountId:r.accountId,
+    studyGroupId:r.studyGroupId,researchProjectId:r.researchProjectId,payload:{path:['hubReviewStage'],equals:m}},select:{id:true}});
+   return job?{kind:'review',row:m}:null;
+  }
   if(r.action.startsWith('researchhub.protocol.')){const rows=await tx.$queryRaw`SELECT audit_id,actor_id,action,target_id,result FROM rh_research.operation WHERE tenant_id=${p.tenantId} AND audit_id=${r.id} AND actor_id=${r.accountId} LIMIT 2`;return rows.length===1?{kind:'operation',row:rows[0]}:null;}
   if(r.action.startsWith('directory_decision_')&&hash(m.contentHash)){
    const rows=await tx.$queryRaw`SELECT decision_version,decision,audience FROM rh_directory.decision WHERE tenant_id=${p.tenantId} AND assertion_id=${r.target} AND reviewer_account_id=${r.accountId} AND request_hash=${m.contentHash} LIMIT 2`;return rows.length===1?{kind:'decision',row:rows[0]}:null;

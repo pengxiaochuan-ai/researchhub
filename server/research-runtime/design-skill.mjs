@@ -32,7 +32,7 @@ export function createDesignSkillAdapter({config,prisma,load,agentId,routing:pro
  const ready=(async()=>{
   if(providedRouting)return providedRouting;
   const catalog=await loadSkillCatalog(root),defaults=createHubDefaultSkills({scope:config.scope,tenantId,agentId,catalog,transaction:fn=>prisma.elevated.$transaction(fn),lockAuthorization:async()=>{},resolveEffectiveSkillCatalog:load('agents/effective-skills-policy','resolveEffectiveSkillCatalog')});
-  return createSessionSkillRouting({tenantId,agentId,catalog,contextOf:()=>({kind:'hub'}),researchDesignEnabled:true,smartSearchEnabled:true,transaction:(fn,u)=>prisma.withTenantTransaction(u.tenantId,u.studyGroupId,u.researchProjectId,fn),effectiveInTx:defaults.listInTransaction,verifySource:source=>verifySkillSnapshot(root,source)});
+  return createSessionSkillRouting({tenantId,agentId,catalog,contextOf:()=>({kind:'hub'}),researchDesignEnabled:true,researchReviewEnabled:true,smartSearchEnabled:true,transaction:(fn,u)=>prisma.withTenantTransaction(u.tenantId,u.studyGroupId,u.researchProjectId,fn),effectiveInTx:defaults.listInTransaction,verifySource:source=>verifySkillSnapshot(root,source)});
  })();ready.catch(()=>{});
  async function method(){
   // Reuse only these reviewed method sections; platform/document tool instructions

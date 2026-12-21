@@ -5,7 +5,7 @@ import useAgentCommands from './useAgentCommands.js';
 import {useRecordAgentHistory} from './AgentHistory.jsx';
 import {agentCommandView} from '../../src/agent-command-view.js';
 import {agentQuestionError,agentQuestionLength,AGENT_QUESTION_MAX_CHARACTERS} from '../../src/agent-question.js';
-export default function AgentCommandComposer({client,sessionId,paused=false,unavailable=false,inputUnavailable=unavailable,running=false,onRefresh,getSession,onPendingChange,onDirtyChange,initialQuestion='',label='研究问题',inputId='hub-agent-question',quota,networkIntent}){
+export default function AgentCommandComposer({reviewRef,client,sessionId,paused=false,unavailable=false,inputUnavailable=unavailable,running=false,onRefresh,getSession,onPendingChange,onDirtyChange,initialQuestion='',label='研究问题',inputId='hub-agent-question',quota,networkIntent}){
  const [question,setQuestion]=useState(initialQuestion),[editing,setEditing]=useState(null),[editText,setEditText]=useState(''),[mutating,setMutating]=useState(false);
  useEffect(()=>{onDirtyChange?.(Boolean(question.trim()||editing));},[question,editing,onDirtyChange]);
  useEffect(()=>()=>onDirtyChange?.(false),[onDirtyChange]);
@@ -21,6 +21,10 @@ export default function AgentCommandComposer({client,sessionId,paused=false,unav
  const questionError=agentQuestionLength(question)>AGENT_QUESTION_MAX_CHARACTERS?agentQuestionError(question):'';
  const editError=agentQuestionLength(editText)>AGENT_QUESTION_MAX_CHARACTERS?agentQuestionError(editText):'';
  const cannotSend=blocked||Boolean(quota?.blocked)||commands.sending||commands.uncertain||Boolean(agentQuestionError(question));
+ React.useImperativeHandle(reviewRef,()=>async original=>{
+  if(blocked||quota?.blocked||commands.sending||commands.uncertain||running||!sessionId)return false;
+  return commands.submit(original,getSession,confirmed=>recordHistory?.(confirmed),{enabled:true});
+ });
  const submit=async event=>{event.preventDefault();if(cannotSend)return;const original=question;await commands.submit(original,getSession,confirmed=>{if(currentQuestion.current===original)setQuestion('');recordHistory?.(confirmed);},networkIntent);};
  const keyDown=event=>{
   if(event.key!=='Enter'||event.shiftKey||composing.current||event.nativeEvent.isComposing||event.keyCode===229)return;

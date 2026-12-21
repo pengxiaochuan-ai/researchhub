@@ -2,6 +2,7 @@ export const safeId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
 const code=v=>typeof v==='string'&&/^[A-Za-z0-9_.:-]{1,128}$/.test(v);
 export const auditError=(status,code,message)=>Object.assign(Error(message),{status,code});
 export const actionLabels={
+ 'hub.review.retrieval':'核对科研检索范围',
  'researchhub.protocol.create':'创建研究方案','researchhub.protocol.update':'修改研究方案','researchhub.protocol.submit':'提交方案审核','researchhub.protocol.return':'退回研究方案','researchhub.protocol.approve':'批准研究方案','researchhub.protocol.activate':'启用研究方案','researchhub.protocol.check':'检查研究方案','researchhub.protocol.policy.save':'保存研究执行规则',
  directory_team_create:'创建团队草稿',directory_team_save:'保存团队草稿',directory_team_review:'审核团队资料',directory_entity_create:'创建目录档案',directory_assertion_create:'修订目录资料',directory_decision_approve:'批准目录资料',directory_decision_revoke:'撤回目录资料',
  'researchhub.source_review.receipt':'审核来源资料',update_account:'调整账号状态',pi_project_member_change:'维护研究成员',
@@ -21,6 +22,12 @@ const unavailable=()=>({status:'unavailable',label:'该记录的依据尚不能�
 const states={draft:'草稿',pending_review:'待审核',approved:'已批准',executing:'执行中',released:'已放行',active:'有效',disabled:'已停用'};
 export function projectProof(log,proof){
  if(!proof){if(!Object.hasOwn(actionLabels,log.action))return{status:'unrecognized',label:'历史操作类型尚未识别，仅展示基本记录',fields:[]};if(!log.meta||!Object.keys(log.meta).length)return{status:'missing',label:'原记录未保存决定或版本依据',fields:[]};return unavailable();}const r=proof.row,fields=[];
+ if(proof.kind==='review'&&log.action==='hub.review.retrieval'){
+  const state={snapshot:'沿用已核对文献',complete:'索引查询完成',partial:'部分索引或记录未读取',failed:'索引读取失败'};
+  if(!r||!Object.hasOwn(state,r.status)||![r.records,r.abstracts].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=10)||r.abstracts>r.records)return unavailable();
+  return{status:'receipt',label:'仅核对检索范围，模型用量请查用量与对账',fields:[
+   {label:'检索状态',value:state[r.status]},{label:'本批记录',value:String(r.records)},{label:'可供综合的摘要',value:String(r.abstracts)}]};
+ }
  if(proof.kind==='operation'){
   if(r?.audit_id!==log.id||r.actor_id!==log.accountId||r.action!==(log.action??'').replace(/^researchhub\./,'')||r.target_id!==log.target)return unavailable();
   const p=r.result?.protocol;if(!p||p.id!==log.target||!Number.isSafeInteger(p.versionNumber)||!Object.hasOwn(states,p.status))return unavailable();

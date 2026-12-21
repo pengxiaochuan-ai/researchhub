@@ -14,9 +14,20 @@ function designFailureMessage({field,optionNumber,reason,actualTokens}){
 
 export function agentFailureMessage(job){
  if(job?.status==='failed'&&job.errorCode==='KNOWLEDGE_CHAT_FAILED'&&job.designFailure)return designFailureMessage(job.designFailure);
- if(job?.errorCode==='KNOWLEDGE_CHAT_FAILED'&&job.errorMessage==='HUB_AGENT_NO_EVIDENCE')return '当前领域没有可用依据。请保留必要条件，改用明确的主题词提问。查找公开资料可开启智能搜索，请勿输入私人资料。';
+ if(job?.errorCode==='KNOWLEDGE_CHAT_FAILED'&&job.errorMessage==='HUB_AGENT_NO_EVIDENCE')return '当前领域没有可用依据，或来源未通过核对。问题已保留，请核对资料范围。';
  if(job?.errorCode==='KNOWLEDGE_CHAT_FAILED'){
   if(job.errorMessage==='HUB_ANSWER_NOT_DELIVERABLE:NUMERIC_BOUNDARY')return '回答含无法与依据核对的数值，未予展示。可改问定性结论和研究局限。模型已调用，不会自动重试。';
+  if(job.status==='failed'&&job.synthesisFailure){
+   const tokens=job.synthesisFailure.actualTokens;
+   const usage=Number.isSafeInteger(tokens)&&tokens>=0?'本次已用 '+tokens.toLocaleString('zh-CN')+' Token。':'用量尚未核实。';
+   return '未能生成可核对的完整回答。'+usage+'原问题已保留，不会自动重试。';
+  }
+  if(job.errorMessage==='SMART_INPUT_LIMIT')return '本批选段超过本次可用额度，未调用模型。可缩小范围后再试。';
+  if(job.errorMessage==='HUB_TOPIC_EMPTY')return '在已授权的领域资料中未找到匹配项。问题已保留，本次未调用模型。';
+  if(job.errorMessage==='RESEARCH_INDEX_UNAVAILABLE')return '本次论文索引读取失败，未核实检索结果。问题已保留，可稍后重新检索。';
+  if(job.errorMessage==='RESEARCH_DATE_UNVERIFIED')return '未能核对指定时间内的题录。请检查日期范围。';
+  if(job.errorMessage==='RESEARCH_FILTER_EMPTY')return '上一批资料中没有符合筛选条件的可读摘要。原清单已保留，未重新联网。';
+  if(job.errorMessage==='RESEARCH_NO_ABSTRACT')return '取得的资料不足以核对干预方案。未调用模型，请补充原文或调整检索范围。';
   if(job.errorMessage==='SMART_NO_RECORD')return '本次公开检索未找到可核对的记录。请核对检索词或提供原站链接。';
   if(/^SMART_(?:SEARCH_UNAVAILABLE|READER_UNAVAILABLE|READ_NOT_EXECUTED|NO_PAGE_EVIDENCE|EXECUTION_FAILED)$/.test(job.errorMessage))return '本次未取得可核对的网页依据。可以提供公开原站链接再试。已调用的模型可能产生用量，不会自动重试。';
  }

@@ -41,7 +41,7 @@ function KnowledgeHost() {
   if(management)frameQuery.set('mode','manage');
   return <Shell stableSlots active="科研资产" hero={{ breadcrumb: '科研资产 › 知识资料', title: '知识资料', en: 'Knowledge', subtitle: '整理研究材料，经审核后检索与复用。数据范围以当前登录会话和研究项目授权为准。' }}>
     <div className="content knowledge-host">
-      <div className="knowledge-host-toolbar"><span>研究资料与知识检索</span><div><a href="/pages/a01/">返回科研资产</a>{admin && <button type="button" onClick={switchMode}>{management ? '返回资料模式' : '知识库治理'}</button>}</div></div>
+      <div className="knowledge-host-toolbar"><span>{target.sourceAgentResult&&!management?'选择知识库，在「科研 Agent」中核对论文并建立方案草稿。':'研究资料与知识检索'}</span><div><a href="/pages/a01/">返回科研资产</a>{admin && <button type="button" onClick={switchMode}>{management ? '返回资料模式' : '知识库治理'}</button>}</div></div>
       {target.kind==='invalid'?<p role="alert">资料链接无效，请从原会话重新进入。</p>:<iframe key={management ? 'manage' : 'read'} ref={frame} title="知识资料操作区" onLoad={()=>{updateVisibleFrame();attachSessionActivityDocument(frame.current?.contentDocument);}} src={'/pages/k01/frame.html'+(frameQuery.size?'?'+frameQuery:'')}/>}
       <p className="knowledge-host-note">仅上传合成材料。AI问答使用已审核、已授权资料，按实际用量计费。</p>
       <dialog ref={dialog} onCancel={() => close(false)} aria-labelledby="knowledge-unsaved-title"><h2 id="knowledge-unsaved-title">有未保存或进行中的操作</h2><p>切换模式将离开当前资料视图。请先保存草稿并确认导入任务状态。</p><div><button onClick={() => close(false)} autoFocus>继续编辑</button><button onClick={() => close(true)}>仍然切换</button></div></dialog>

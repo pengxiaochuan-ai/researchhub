@@ -1,3 +1,4 @@
+import {planIdentifier,matchingPlanHits,previewHash} from '../server/research-studies/plan-origin.mjs';
 import {coreSourcePath} from '../server/research-runtime/dependencies.mjs';
 // Candidate-only adapter for the authenticated study. Old domain services and tables remain authoritative.
 import {AsyncLocalStorage} from 'node:async_hooks';
@@ -6,7 +7,7 @@ import {PLAN_MARKER,confirmPico,parsePicoCandidate,parsePlanCandidate,stagePromp
 import {readDesignBlock,researchDesignNextAction,assertDesignWriteIdle,assertDesignRequestSize,designInputBinding,designTaskBinding,evidenceBindingCurrent,designSuggestionsCurrent,assertDesignFreshRequestKey} from './research-design-contract.mjs';
 import {preparationSummary,assertPreparationIdle} from './research-execution-preparation-contract.mjs';
 
-export async function createResearchPlans({ids,prisma,knowledge,storage,load,require,quota,own,extensions=false,scopeAllowed=()=>true}){
+export async function createResearchPlans({ids,prisma,knowledge,storage,load,require,quota,own,agentOrigin,validateAgentSources,extensions=false,scopeAllowed=()=>true}){
  const {Controller,Get,Post,Req,Body,Param,Query,HttpException}=require('@nestjs/common');
  const {RequireStudyGroup,RequireResearchProject,RequireStudyGroupMenu,RequireStudyGroupPermission}=require(coreSourcePath('common/decorators'));
  const {withCurrentKnowledgeRead}=require(coreSourcePath('knowledge/retrieval.service'));
@@ -74,20 +75,63 @@ export async function createResearchPlans({ids,prisma,knowledge,storage,load,req
   const pending=state==='current'?await pendingResult(tx,user,plan):{};
   return{extensions,id:plan.a.id,version:plan.a.currentVersionNo,title:plan.a.title,stage:plan.block.stage,sourceStatus:state,sources:plan.block.sources,sessionId:plan.block.sessionId,pico:plan.block.pico??null,picoCandidate:plan.block.picoProposal??null,confirmation:plan.block.confirmation??null,contentMd:plan.block.stage==='protocol_draft'?editablePlanContent(plan.v.contentMd):'',versions:await tx.researchArtifactVersion.findMany({where:{artifactId:plan.a.id},select:{versionNo:true,changeSummary:true,createdAt:true},orderBy:{versionNo:'desc'},take:30}),...pending,quota:await quota.status(user,tx)};
  }
+ async function checkedOrigin(tx,user,token){
+  if(!agentOrigin||!validateAgentSources)throw error('PLAN_AGENT_DISABLED','当前无法接收岐研 AI 来源，请先核对原会话。');
+  try{return await agentOrigin.plan(tx,user,token);}
+  catch{throw error('PLAN_AGENT_CHANGED','当前研究、账号或原回答已变化，请回到岐研 AI 重新核对。');}
+ }
+ async function agentSelection(user,kbId,input){
+  const source=await locked(user,'artifact.create',tx=>checkedOrigin(tx,user,input.sourceAgentResult));
+  if(input.sourceIndex===undefined)return {papers:source.sources.map((p,index)=>({index,title:p.title,available:Boolean(planIdentifier(p))}))};
+  const index=input.sourceIndex;
+  if(!Number.isInteger(index)||index<0||index>=source.sources.length)invalid('请选择一篇当前回答中的论文。');
+  const paper=source.sources[index],planQuery=planIdentifier(paper);
+  if(!planQuery)throw error('PLAN_NO_IDENTIFIER','所选文献缺少 DOI 或 PMID，请核对原文。',422);
+  const hits=matchingPlanHits(await knowledge.search(user,{query:planQuery,kbIds:[kbId],topK:6}),paper);
+  if(!hits.length)throw error('PLAN_NO_EVIDENCE','当前知识库未找到题名及 DOI 或 PMID 均一致的已审核片段。请收录并审核对应论文，或选择其他知识库。',422);
+  return {hits,planQuery,source,paper};
+ }
+ async function collectSources(tx,user,kbId,selected,input){
+  const {hits,planQuery,source,paper}=selected;
+  if(source){
+   const latest=await checkedOrigin(tx,user,input.sourceAgentResult);
+   if(latest.originHash!==source.originHash||latest.version!==source.version||planIdentifier(latest.sources[input.sourceIndex])!==planQuery)throw error('PLAN_AGENT_CHANGED','原回答已变化，请重新核对。');
+  }
+  const sources=[];
+  for(const h of hits){
+   if(h.kbId!==kbId)throw error('PLAN_SOURCE_CHANGED','当前资料已变化');
+   const snapshot=buildSourceSnapshot(h,await tx.knowledgeDoc.findUnique({where:{id:h.docId}}),await tx.knowledgeChunk.findUnique({where:{id:h.chunkId}}));
+   sources.push({...snapshot,planQuery,...source&&{agentBinding:source.originHash}});
+  }
+  if(await sourcesState(tx,user,sources,kbId)!=='current')throw error('PLAN_SOURCE_CHANGED','当前资料已变化');
+  if(source){
+   await validateAgentSources(user,kbId,sources,tx);
+   if(input.previewHash!==undefined&&previewHash(source,paper,sources)!==input.previewHash)throw error('PLAN_SOURCE_CHANGED','所选证据版本已变化，请重新核对后再建立草稿。');
+  }
+  return sources;
+ }
+ async function agentEvidence(user,input){
+  body(input,['sessionId','sourceAgentResult',...input?.sourceIndex!==undefined?['sourceIndex']:[]]);id(input.sessionId);
+  const s=await own(user,input.sessionId),kbId=s.contextKey.slice(3);
+  const selected=await agentSelection(user,kbId,input);
+  if(selected.papers)return selected;
+  return locked(user,'artifact.create',async tx=>{
+   const sources=await collectSources(tx,user,kbId,selected,input);
+   return {previewHash:previewHash(selected.source,selected.paper,sources),quotes:sources.map(s=>s.quote)};
+  });
+ }
  async function create(user,input){
-  body(input,['sessionId','requestKey']);id(input.sessionId);id(input.requestKey);if(input.requestKey.length<8)invalid('请求标识无效');const s=await own(user,input.sessionId),kbId=s.contextKey.slice(3),key='rh-plan-20261022:'+user.accountId+':'+input.requestKey,requestHash=hashText(input.sessionId);
+  const fromAgent=Boolean(input&&Object.hasOwn(input,'sourceAgentResult'));
+  body(input,['sessionId','requestKey',...fromAgent?['sourceAgentResult','sourceIndex','previewHash']:[]]);
+  if(fromAgent&&(typeof input.previewHash!=='string'||!/^[a-f0-9]{64}$/.test(input.previewHash)||!Number.isInteger(input.sourceIndex)))invalid('请先核对已选文献。');
+  id(input.sessionId);id(input.requestKey);if(input.requestKey.length<8)invalid('请求标识无效');
+  const s=await own(user,input.sessionId),kbId=s.contextKey.slice(3),key='rh-plan-20261022:'+user.accountId+':'+input.requestKey;
+  const requestHash=hashText(fromAgent?JSON.stringify([input.sessionId,input.sourceAgentResult,input.sourceIndex,input.previewHash]):input.sessionId);
   const existing=await locked(user,'artifact.create',tx=>tx.researchArtifact.findUnique({where:{tenantId_idempotencyKey:{tenantId:ids.tenant,idempotencyKey:key}}}));if(existing){if(existing.creationRequestHash!==requestHash)throw error('PLAN_REQUEST_KEY_CONFLICT','请求标识已用于另一会话');return read(user,existing.id);}
-  const selected=await retrievePlanSources(query=>knowledge.search(user,{query,kbIds:[kbId],topK:6}));
+  const selected=fromAgent?await agentSelection(user,kbId,input):await retrievePlanSources(query=>knowledge.search(user,{query,kbIds:[kbId],topK:6}));
   if(!selected)throw error('PLAN_NO_EVIDENCE','当前库未匹配到已审核的研究资料。请补充研究对象、干预或结局等内容并审核发布，再建立草稿。本次未生成候选。',422);
-  const {hits,planQuery}=selected;
   const artifactId=await locked(user,'artifact.create',async tx=>{
-   const sources=[];
-   for(const h of hits){
-    if(h.kbId!==kbId)throw error('PLAN_SOURCE_CHANGED','当前资料已变化');
-    const snapshot=buildSourceSnapshot(h,await tx.knowledgeDoc.findUnique({where:{id:h.docId}}),await tx.knowledgeChunk.findUnique({where:{id:h.chunkId}}));
-    sources.push({...snapshot,planQuery});
-   }
-   if(await sourcesState(tx,user,sources,kbId)!=='current')throw error('PLAN_SOURCE_CHANGED','当前资料已变化');
+   const sources=await collectSources(tx,user,kbId,selected,input);
    const block={type:PLAN_MARKER,ownerAccountId:user.accountId,sessionId:s.id,kbId,sources,stage:'awaiting_pico',operations:[]};
    return(await service(tx).create(user,{title:'合成研究方案候选',typeKey:'protocol_draft',idempotencyKey:key,creationRequestHash:requestHash,contentMd:content('PICO候选尚未生成，研究者尚未确认。',block),contentBlocks:[seal(block)]})).id;
   });return read(user,artifactId);
@@ -145,9 +189,9 @@ export async function createResearchPlans({ids,prisma,knowledge,storage,load,req
    const block={...plan.block,stage:'protocol_draft',protocolProposal:proposal??plan.block.protocolProposal,pending:null};await version(tx,user,plan,block,input.contentMd,'保存方案草稿',input.requestKey,requestHash);
   });return read(user,artifactId);
  }
- class LocalResearchPlansController{create(req,b){return create(req.user,b);}list(req,q){return list(req.user,q);}read(req,p){return read(req.user,p);}history(req,p,n){return history(req.user,p,n);}run(req,p,b){return run(req.user,p,b);}confirm(req,p,b){return confirm(req.user,p,b);}save(req,p,b){return save(req.user,p,b,req.researchDesignBytes);}}
+ class LocalResearchPlansController{agentEvidence(req,b){return agentEvidence(req.user,b);}create(req,b){return create(req.user,b);}list(req,q){return list(req.user,q);}read(req,p){return read(req.user,p);}history(req,p,n){return history(req.user,p,n);}run(req,p,b){return run(req.user,p,b);}confirm(req,p,b){return confirm(req.user,p,b);}save(req,p,b){return save(req.user,p,b,req.researchDesignBytes);}}
  Controller('research-plan-drafts')(LocalResearchPlansController);RequireStudyGroup()(LocalResearchPlansController);RequireResearchProject()(LocalResearchPlansController);RequireStudyGroupMenu('artifacts')(LocalResearchPlansController);RequireStudyGroupPermission('artifact.read')(LocalResearchPlansController);
- for(const[method,verb,path]of[['create',Post,''],['read',Get,':id'],['run',Post,':id/jobs'],['confirm',Post,':id/pico-confirmations'],['save',Post,':id/versions']]){verb(path)(LocalResearchPlansController.prototype,method,Object.getOwnPropertyDescriptor(LocalResearchPlansController.prototype,method));Req()(LocalResearchPlansController.prototype,method,0);if(method==='create')Body()(LocalResearchPlansController.prototype,method,1);else{Param('id')(LocalResearchPlansController.prototype,method,1);if(method!=='read')Body()(LocalResearchPlansController.prototype,method,2);}}
+ for(const[method,verb,path]of[['agentEvidence',Post,'agent-evidence'],['create',Post,''],['read',Get,':id'],['run',Post,':id/jobs'],['confirm',Post,':id/pico-confirmations'],['save',Post,':id/versions']]){verb(path)(LocalResearchPlansController.prototype,method,Object.getOwnPropertyDescriptor(LocalResearchPlansController.prototype,method));Req()(LocalResearchPlansController.prototype,method,0);if(method==='create'||method==='agentEvidence')Body()(LocalResearchPlansController.prototype,method,1);else{Param('id')(LocalResearchPlansController.prototype,method,1);if(method!=='read')Body()(LocalResearchPlansController.prototype,method,2);}}
  Get('')(LocalResearchPlansController.prototype,'list',Object.getOwnPropertyDescriptor(LocalResearchPlansController.prototype,'list'));Req()(LocalResearchPlansController.prototype,'list',0);Query()(LocalResearchPlansController.prototype,'list',1);
  Get(':id/versions/:version')(LocalResearchPlansController.prototype,'history',Object.getOwnPropertyDescriptor(LocalResearchPlansController.prototype,'history'));Req()(LocalResearchPlansController.prototype,'history',0);Param('id')(LocalResearchPlansController.prototype,'history',1);Param('version')(LocalResearchPlansController.prototype,'history',2);
  return{extensions,Controller:LocalResearchPlansController,canUse:user=>locked(user,'artifact.create',async tx=>{await authorize(tx,user,'artifact.edit');return true;}),setQueue:q=>{queue=q;},formatContent:content,

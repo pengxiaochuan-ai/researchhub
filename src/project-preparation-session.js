@@ -1,3 +1,4 @@
+import {agentReference} from './agent-project-origin.js';
 import {opportunityReference} from './opportunity-project-origin.js';
 import {formalUrl} from './formal-preparation-session.js';
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
@@ -5,7 +6,7 @@ export async function projectPreparationHash(value){const bytes=await crypto.sub
 const valid=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(value);
 const stale=()=>Object.assign(Error('登录状态或当前课题已变化，请重新核对。'),{code:'RESEARCH_STALE'});
 const conflict=()=>Object.assign(Error('课题已有更新，当前输入已保留，请核对最新版本后继续。'),{status:409});
-const bodyValues=(value,includeSource=true)=>({title:value.title??'',question:value.question??'',researchType:value.researchType??'',hubKey:value.hubKey||null,pico:{p:'',i:'',c:'',o:'',...value.pico},...(includeSource&&value.sourceOpportunity?{sourceOpportunity:opportunityReference(value.sourceOpportunity)}:{})});
+const bodyValues=(value,includeSource=true)=>({title:value.title??'',question:value.question??'',researchType:value.researchType??'',hubKey:value.hubKey||null,pico:{p:'',i:'',c:'',o:'',...value.pico},...(includeSource&&value.sourceAgentResult?{sourceAgentResult:agentReference(value.sourceAgentResult)}:{}),...(includeSource&&value.sourceOpportunity?{sourceOpportunity:opportunityReference(value.sourceOpportunity)}:{})});
 const identity=value=>value&&valid(value.actorId)&&Number.isSafeInteger(value.authVersion)?JSON.stringify([value.actorId,value.authVersion]):null;
 // Only opaque operation proof is persisted. Draft text stays in the current form.
 export function createProjectPreparation({request,storage=globalThis.sessionStorage,scope,key=()=>crypto.randomUUID(),projectId=null,creationScope=null,onSaved=()=>{}}){

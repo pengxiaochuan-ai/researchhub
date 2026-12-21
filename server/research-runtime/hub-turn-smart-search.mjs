@@ -1,3 +1,4 @@
+import {reviewFollowup} from '../ai-agent/research-review-route.mjs';
 import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import {isHubConversation} from '../../scripts/hub-agent-contract.mjs';
@@ -22,11 +23,11 @@ function checkPublicJob(payload){
 
 // The native queue owns message creation and replay. Bind web intent in the
 // same transaction; a replay may never upgrade an offline job to a web search.
-export function createSmartSearchAdapter({config,prisma,load,researchDesign,run}){
+export function createSmartSearchAdapter({config,prisma,load,researchDesign,run,runReview}){
  const tenantId=config.scope.defaultTenantId;
  const transaction=(fn,u)=>prisma.withTenantTransaction(u.tenantId,u.studyGroupId,u.researchProjectId,fn);
  const service=createSmartSearchSession({
-  root:fileURLToPath(new URL('../../',import.meta.url)),tenantId,transaction,run,
+  root:fileURLToPath(new URL('../../',import.meta.url)),tenantId,transaction,run,runReview,
   routing:{
    validateInTx:async(...args)=>(await researchDesign.ready).validateInTx(...args),
    assertNetwork:async(...args)=>(await researchDesign.ready).assertNetwork(...args),
@@ -44,9 +45,9 @@ export function createSmartSearchAdapter({config,prisma,load,researchDesign,run}
    const where={...owner(user),sessionId:result.sessionId};
    if(!enabled){
     // Only follow-ups to a previously delivered web answer can use a frozen snapshot.
-    if(!/^(?:继续|再详细|展开|接着说)|上述|上轮|这些|第.{0,3}篇|第.{0,3}(?:条|个).{0,5}(?:来源|资料|网页|文献)/.test(input.text.trim()))return false;
+    if(!reviewFollowup(input.text)&&!/^(?:继续|再详细|展开|接着说)|上述|上轮|这些|第.{0,3}篇|第.{0,3}(?:条|个).{0,5}(?:来源|资料|网页|文献)/.test(input.text.trim()))return false;
     const last=await tx.knowledgeChatJob.findFirst({where:{...where,status:'completed'},orderBy:[{createdAt:'desc'},{id:'desc'}],select:{id:true,payload:true}});
-    if(!isWeb(last?.payload)||routeSkillTask({context:{kind:'hub'},text:input.text,networkIntent:intent,smartSearchEnabled:true,researchDesignEnabled:true,previous:{...last.payload.hubSkillRoute.decision,jobId:last.id}}).mode!==mode)return false;
+    if(!isWeb(last?.payload)||routeSkillTask({context:{kind:'hub'},text:input.text,networkIntent:intent,smartSearchEnabled:true,researchReviewEnabled:true,researchDesignEnabled:true,previous:{...last.payload.hubSkillRoute.decision,jobId:last.id}}).mode!==mode)return false;
    }
    const session=await tx.session.findFirst({where:{...owner(user),id:result.sessionId,status:'active',deletedAt:null}});
    if(!session||!isHubConversation(session.contextKey)||user.tenantId!==tenantId)fail();
@@ -76,6 +77,7 @@ export function createSmartSearchAdapter({config,prisma,load,researchDesign,run}
    if(turn.web.networkEnabled&&!effectiveNetworkIntent(job.payload.networkIntent,job.text).enabled)fail();
   },
   verify:(turn,tx)=>tx?service.validateInTx(tx,turn):service.validate(turn),
+  readReview:service.readReview,
   execute:service.execute,
   provenance:service.provenance,
   async project(user,session,messages){
@@ -96,9 +98,9 @@ export function createSmartSearchAdapter({config,prisma,load,researchDesign,run}
    return checked.map(m=>{
     const p=m.meta?.provenance;
     if(!p?.webEvidence)return m;
-    const sources=p.webEvidence.sources.map(({id,url,title,coverage,retrievedAt,scope})=>({id,url,title,coverage,retrievedAt,...scope&&{scope}}));
+    const sources=p.webEvidence.sources.map(({id,url,title,coverage,retrievedAt,scope,doi,pmid,date,sourceName})=>({id,url,title,coverage,retrievedAt,...scope&&{scope},...sourceName&&{sourceName,doi,pmid,date}}));
     const tools=p.webEvidence.tools.map(({tool,status,requestedUrl,at,query})=>({tool,status,requestedUrl,at,...tool==='hub_public_websearch'&&{query}}));
-    return{...m,meta:{...m.meta,sourceStatus:'snapshot',provenance:{mode,answerScope:p.answerScope,webOutput:{status:p.webOutput.status},webEvidence:{sources,tools}}}};
+    return{...m,meta:{...m.meta,sourceStatus:'snapshot',provenance:{mode,answerScope:p.answerScope,webOutput:{status:p.webOutput.status,...p.webEvidence.runtime?.reviewHash&&{review:p.webOutput.review,version:p.webEvidence.hash}},webEvidence:{sources,tools}}}};
    });
   },
  };

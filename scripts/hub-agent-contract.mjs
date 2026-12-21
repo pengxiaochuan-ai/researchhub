@@ -13,6 +13,7 @@ export function bindHubSynthesisQuestion(messages,question){
  if(messages.length!==2||messages[0]?.role!=='system'||typeof messages[0].content!=='string'||messages[1]?.role!=='user'||!messages[1].content?.startsWith(prefix))throw Error('HUB_SYNTHESIS_INPUT_CHANGED');
  return [{...messages[0],content:messages[0].content+'\n'+[
   'Hub固定来源引用规则：每个实质结论须引用下方工具证据中已有的[n]来源标识，例如[1]；不得编造、遗漏或使用越界来源编号。',
+  '本轮只检索了已授权领域资料，主题匹配不证明日期、诊断或试验类型符合。问到近期进展时明确检索范围，不声称已检索最新公开文献。',
   '只陈述本轮工具证据支持的事实。资料未报告的年份、样本量、疗程、阈值或统计结果须明确写“未报告”，不得凭常识补全、计算或改写数值。',
   ...(/研究(?:关注|现状|进展|局限|重点)|证据局限|缺少依据|概述|简要说明/.test(question)&&!/样本量|多少|年份|统计量|数值|疗程|效应量/.test(question)?[
    '本题只作定性概述。用简短中文段落说明研究关注的问题、证据范围及不能推出的结论。不要写样本量、时间、年份、统计结果、百分比、注册号、量表编号、论文题名或任何数量。唯一允许的数字是单独的证据标记，例如[1][2]。不要使用编号列表、范围或合并标记。来源不足时说明局限。',

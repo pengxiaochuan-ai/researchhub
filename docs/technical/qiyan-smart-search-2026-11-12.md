@@ -1,5 +1,14 @@
 # 岐研AI智能搜索 · 2026-11-12
 
+## 2026-12-21 · 岐研 AI 科研检索与草稿衔接（本机开发，未发布）
+
+普通 Hub 会话沿用 POST /api/sessions/{id}/commands 和单次 networkIntent。检索计划版本为 hub-evidence-review.v1，规划由词表完成，不消耗模型。公开索引由服务端按关键词组和许可访问，显式 PubMed 必须核对来源技能。原问题、用户身份和内部研究上下文不进入索引。固定追问重新校验原证据并沿用选择。检索回执 hub.review.retrieval 在综合前单独记录本批条数，管理员按租户、账号、项目和任务核对。模型仍用既有用量账本。
+
+POST /api/research-projects/agent-handoff 仅签发本人且限定用途的短时引用。POST /api/research-projects/agent-preview 重新读取来源。课题保存携带 sourceAgentResult，恢复读取和保存均重验版本。POST /api/research-plan-drafts/agent-evidence 按当前知识会话核对单篇文献，方案创建再次核对文档、片段、版本及审批。未变更数据库结构。
+
+[检索实施与验收记录](../testing/qiyan-research-search-implementation.md)
+
+
 ## 2026-11-12 · 完整原题智能搜索复验（整体部分通过）
 
 177字WHO＋Harvard、103字NCCIH两道原题均经真实页面完整发送，URL和尾部要求进入模型，PG/API及浏览器刷新一致。4次Provider调用共6350Token按原业务正常结算，无重试、充值、手工对账、重启或产品规则改动。WHO已交付事实有据，但Harvard实际HTTP202未读，核心双源比较未完成；列表短引的Markdown格式机械误拦另有据内容。NCCIH三段事实来源一致，设计建议明确为AI推论；实际四段超出“最多三段”，局限总结覆盖不足。仅本机专用合成环境与原两账号，不作完整专业或生产验收通过。[逐项证据](../testing/smart-search-full-question-2026-11-12.md)。

@@ -1,0 +1,85 @@
+import React,{useState} from 'react';
+import {Button} from './Components.jsx';
+import {openAgentProjectDraft} from '../../src/agent-project-origin.js';
+
+export function ReviewOffer({message,action,disabled}){
+ const offer=message.meta?.reviewOffer;
+ const [used,setUsed]=useState(false);
+ if(!offer||!action)return null;
+ const titles={europepmc:'Europe PMC',pubmed:'PubMed',trials:'临床试验登记'};
+ return <div className="research-review review-offer">
+  <p>{offer.expanded?'扩大“'+offer.topic+'”的检索范围至':'查询近期研究可用'} {offer.scope.map(key=>titles[key]).join('、')}，可能产生模型用量。</p>
+  <div className="review-actions">
+  <Button primary disabled={used||disabled} onClick={async()=>{
+   if(await action(offer.expanded||message.content))setUsed(true);
+  }}>{used?'已提交公开检索':'仅本次检索公开资料'}</Button>
+  <details><summary>查看检索词</summary>{offer.date&&<p>{offer.date.start} 至 {offer.date.end}</p>}{offer.terms.map((g,i)=><p key={i}>{g.join(' / ')}</p>)}</details>
+  </div>
+ </div>;
+}
+
+function SourceFields({row}){
+ const [open,setOpen]=useState(false);
+ const sentences=new Map();
+ for(const item of row.fields){
+  if(!sentences.has(item.offset))sentences.set(item.offset,{...item,labels:[]});
+  sentences.get(item.offset).labels.push(item.field);
+ }
+ return <details open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
+  <summary>核对原文与研究条件</summary>
+  {row.quote&&<blockquote>{row.quote}</blockquote>}
+  {[...sentences.values()].map(({labels,offset,quote,mentions})=><div key={offset}>
+   <b>{labels.join('、')}</b>
+   {mentions?.length>0&&<div>原句提及 {mentions.join('、')}</div>}
+   <p>{quote}</p>
+  </div>)}
+  <small>未列出的条件在本次选段中未能核实。请以原文分组和单位为准。</small>
+ </details>;
+}
+export function ResearchReview({message,context}){
+ const {webOutput:out,webEvidence}=message.meta?.provenance??{};
+ const review=out?.review;
+ const [error,setError]=useState(''),[busy,setBusy]=useState(false);
+ if(!review||message.meta?.sourceStatus!=='snapshot')return null;
+ const canTransfer=context?.sessionId&&review.rows.some(r=>r.summary);
+ const transfer=async plan=>{
+  if(busy)return;
+  setBusy(true);setError('');
+  try{
+   await openAgentProjectDraft({...context.scope,sessionId:context.sessionId,messageId:message.id,version:out.version},{plan});
+  }catch(e){setError(e.message||'暂时无法核对来源，原回答已保留。');}finally{setBusy(false);}
+ };
+ return <section className="research-review" aria-label="文献比较与来源">
+  <details open>
+   <summary>文献比较与依据（{review.rows.length} 条）</summary>
+   <div className="review-scroll" role="region" aria-label="文献比较表" tabIndex={0}>
+    <table><thead><tr><th>文献与阅读范围</th><th>研究方案与原文</th></tr></thead>
+     <tbody>{review.rows.map(row=>{
+      const s=webEvidence.sources.find(r=>r.id===row.id);
+      if(!s)return null;
+      return <tr key={s.id}><td>
+       <a href={s.url} target="_blank" rel="noopener noreferrer">〔{s.id}〕{s.title}</a>
+       <div>{s.sourceName} · {s.date||'日期待核对'}</div>
+       <div>{[row.design,row.population,row.preprint?'预印本':''].filter(Boolean).join(' · ')} · {s.coverage==='registry'?'仅登记':s.coverage==='metadata'?'仅题录':'摘要选段'}</div>
+      </td><td>{row.summary||'仅作候选，尚不能据此比较干预结果。'}
+       {s.coverage==='abstract'&&<SourceFields row={row}/>}
+      </td></tr>;
+     })}</tbody>
+    </table>
+   </div>
+  </details>
+  {review.counts.length>0&&<details open={review.partial}><summary>检索范围与未读记录</summary>
+   {review.counts.map((r,i)=><div key={i}><p>{r.source} {r.design==='rct'?'随机对照试验':r.design==='systematic-review'?'系统评价':''} · {r.status==='failed'?'暂时无法读取':('命中 '+(r.total??'待核对')+' 条，取回 '+r.returned+' 条')}{r.status==='partial'?'，部分记录未读':''}</p>
+    {r.queries?.length>0&&<details><summary>核对检索式和检索时间</summary>
+     <p>{r.retrievedAt}</p>{r.queries.map((q,j)=><p key={j}>{q}</p>)}
+    </details>}
+   </div>)}
+   <p>本批未列入 {review.excluded} 条。{Object.entries(review.exclusions??{}).map(([k,n])=>k+' '+n+' 条').join('，')} 数量按记录计算，同一试验可能有多篇论文。</p>
+  </details>}
+  {canTransfer&&<div className="review-actions">
+   <Button primary onClick={()=>transfer(false)} disabled={busy||context.disabled}>形成课题草稿</Button>
+   {message.meta.reviewPlanAllowed===true&&<Button onClick={()=>transfer(true)} disabled={busy||context.disabled}>核对方案依据</Button>}
+  </div>}
+  {error&&<p role="alert">{error}</p>}
+ </section>;
+}

@@ -1,2 +1,26 @@
 .workspace .composerTools button[aria-pressed="true"]{background:var(--brand-primary);color:#fff;border-color:var(--brand-primary)}
 .workspace .agent-network-label{display:inline-block;margin-left:8px;font-size:12px;line-height:18px;color:var(--text-secondary)}
+
+.workspace .research-review{min-width:0;max-width:100%;margin:12px 0;font-size:14px;line-height:22px;overflow-wrap:anywhere}
+.workspace .research-review summary{color:var(--brand-primary);cursor:pointer;padding-block:6px}
+.workspace .research-review .review-scroll{max-width:100%;overflow-x:auto}
+.workspace .research-review table{width:100%;table-layout:fixed;border-collapse:collapse}
+.workspace .research-review td,.workspace .research-review th{text-align:left;vertical-align:top;border-bottom:1px solid var(--border-default,#dee3ed);padding:10px 8px}
+.workspace .research-review td:first-child,.workspace .research-review th:first-child{width:43%}
+.workspace .research-review td a{text-decoration:underline;color:var(--brand-primary)}
+.workspace .research-review td p,.workspace .research-review blockquote{font-size:16px;line-height:28px;margin:6px 0 10px}
+.workspace .research-review small{font-size:14px;line-height:22px}
+.workspace .review-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+@media(max-width:640px){
+ .workspace .research-review tr,.workspace .research-review tbody,.workspace .research-review td{display:block}
+ .workspace .research-review td:first-child{width:auto;border-bottom:none}
+ .workspace .research-review thead{position:absolute;clip-path:inset(50%);height:1px;overflow:hidden}
+}
+.workspace .review-actions{align-items:center}
+.workspace .research-review .ui-button{font:inherit;font-weight:500;min-height:40px;padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--brand-primary);cursor:pointer}
+.workspace .research-review .ui-button.primary{background:var(--brand-primary);color:#fff;border-color:var(--brand-primary)}
+.workspace .research-review .ui-button:disabled{opacity:.55;cursor:not-allowed}
+.workspace .research-review .ui-button:focus-visible{outline:2px solid var(--brand-primary);outline-offset:3px}
+.workspace .review-offer,.workspace .review-offer p,.workspace .review-offer .review-actions{margin:6px 0}
+.workspace .review-offer details[open]{flex-basis:100%}
+.workspace .agent-user-message:has(.review-offer) p{margin-block:6px}

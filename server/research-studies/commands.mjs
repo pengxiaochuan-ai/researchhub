@@ -17,7 +17,7 @@ export function protocolPreparation(protocols){
  const approved=protocols.some(p=>p.status==='approved'&&scheduled(p));
  return {status:approved?'protocol_approved':'protocol_required',label:approved?'已批准，待启用':'研究准备中',canStartCollection:false,message:approved?'方案已批准，尚待启用；请核对研究启动条件。':'研究已建立，尚需准备并审批研究方案。'};
 }
-export function createResearchStudiesService({prisma,scope,lockAuthorization,createResearchProject,repository=pg}){
+export function createResearchStudiesService({prisma,scope,lockAuthorization,createResearchProject,agentOrigin,repository=pg}){
  const repo=repository;
  const transactionLane=new AsyncLocalStorage();
  if(scope?.product!=='researchhub'||!Array.isArray(scope.allowedTenantIds)||typeof prisma?.withTenantTransaction!=='function'||typeof lockAuthorization!=='function'||typeof createResearchProject!=='function')throw Error('RESEARCH_DEPENDENCIES_REQUIRED');
@@ -91,20 +91,26 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
  }
  async function result(tx,user,row,auth){const ctx=await contextIn(tx,user,row.hub_key);return{item:repo.present(row,auth.study),capabilities:{canEdit:auth.manage,canCreateStudy:auth.manage&&!auth.study&&ctx.creationGroups.length>0},creationGroups:ctx.creationGroups,hubs:ctx.hubs};}
  async function replay(tx,user,key,hash,action,target){const saved=await repo.getReceipt(tx,user,key);if(!saved)return null;if(saved.request_hash!==hash||saved.action!==action||saved.target_id!==target)throw researchError(409,'RESEARCH_REQUEST_KEY_CONFLICT','该保存请求已用于其他内容，请重新操作。');return saved.result;}
- async function receipt(tx,user,input,action,target,value,groupId){
+ async function receipt(tx,user,input,action,target,value,groupId,privateLocator){
   const auditId='rh-audit-'+randomUUID();
   await tx.auditLog.createMany({data:{id:auditId,tenantId:user.tenantId,accountId:user.accountId,studyGroupId:groupId??null,researchProjectId:value.item?.study?.executionProjectId??null,action:'researchhub.'+action,target,meta:{requestKey:input.requestKey,version:value.item?.version,authVersion:user.authVersion,requestHash:requestHash(input)}}});
   const id='rh-op-'+randomUUID(),out={...value,receipt:{id,requestKey:input.requestKey,action,targetId:target,requestHash:requestHash(input),authVersion:user.authVersion}};
-  await repo.saveReceipt(tx,user,{id,key:input.requestKey,hash:requestHash(input),action,target,result:out,auditId});return out;
+  await repo.saveReceipt(tx,user,{id,key:input.requestKey,hash:requestHash(input),action,target,result:out,auditId,privateLocator});return out;
  }
  const directory=createResearchDirectory({transact});
- const editableBody=body=>Object.fromEntries(Object.entries(body).filter(([k])=>!['requestKey','expectedVersion','sourceOpportunity'].includes(k)));
+ function originService(){
+  if(!agentOrigin)throw researchError(409,'RESEARCH_AGENT_DISABLED','当前环境暂不能从岐研 AI 创建课题，请保留输入。');
+  return agentOrigin;
+ }
+ const editableBody=body=>Object.fromEntries(Object.entries(body).filter(([k])=>!['requestKey','expectedVersion','sourceOpportunity','sourceAgentResult'].includes(k)));
  return Object.freeze({
   directory:directory.list,reviewDirectory:directory.listForReview,executionDetail:directory.execution,
   // Internal composition: caller holds current authorization and the transaction.
   resolveResearchStudyInTransaction:async(tx,user,studyId,operation='read')=>{await assertApprovedInTransaction(tx,user);return resolveIn(tx,user,studyId,operation);},
   resolveResearchStudy:(user,studyId,{operation='read',siteId}={})=>transact(user,async(tx,u)=>{if(siteId!==undefined)throw researchError(403,'RESEARCH_SITE_UNAVAILABLE','当前研究尚未开放中心范围操作。');return resolveIn(tx,u,studyId,operation);}),
   async withResearchStudyTransaction(user,studyId,operation,callback,options={}){only(options,['includeOfficial']);if(options.includeOfficial!==undefined&&typeof options.includeOfficial!=='boolean')throw researchError(400,'RESEARCH_INPUT_INVALID','事务选项无效。');return transact(user,async(tx,u)=>{const context=await resolveIn(tx,u,studyId,operation);return callback(tx,context);},options);},
+  agentHandoff:(user,body)=>transact(user,(tx,u)=>originService().issue(tx,u,body),{includeOfficial:true}),
+  agentPreview:(user,body)=>{only(body,['sourceAgentResult']);return transact(user,(tx,u)=>originService().project(tx,u,body.sourceAgentResult),{includeOfficial:true});},
   context:user=>transact(user,async(tx,u)=>{const {hubRoles,...ctx}=await contextIn(tx,u);return ctx;}),
   list:(user,query={})=>transact(user,async(tx,u)=>{
    const limit=query.limit===undefined?30:Number(query.limit);if(!Number.isInteger(limit)||limit<1||limit>100||query.cursor!==undefined&&(typeof query.cursor!=='string'||query.cursor.length>200))throw researchError(400,'RESEARCH_INPUT_INVALID','列表参数无效。');
@@ -112,7 +118,14 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
    const items=[];let nextCursor=null;for(const row of rows){try{const auth=await authorize(tx,u,row);if(items.length===limit){nextCursor=items.at(-1).id;break;}items.push(repo.present(row,auth.study));}catch(e){if(e.status!==404&&e.status!==403)throw e;}}
    if(!nextCursor&&rows.length===1001)nextCursor=rows.at(-1).id;return{items,nextCursor};
   }),
-  detail:(user,id)=>transact(user,async(tx,u)=>{const row=await repo.findIntent(tx,u,id);return result(tx,u,row,await authorize(tx,u,row));}),
+  detail:(user,id)=>transact(user,async(tx,u)=>{
+   const row=await repo.findIntent(tx,u,id),value=await result(tx,u,row,await authorize(tx,u,row));
+   if(row.owner_id===u.accountId&&agentOrigin&&repo.agentProof){
+    const saved=await repo.agentProof(tx,u,id);
+    if(saved)value.sourceAgentResult=await agentOrigin.savedProject(tx,u,saved);
+   }
+   return value;
+  },{includeOfficial:Boolean(agentOrigin)}),
   projectReceipt:(user,key,query={})=>{only(query,['action','targetId','requestHash']);validateMutation({requestKey:key});
    if(!['intent.create','intent.update','study.create'].includes(query.action)||!/^[a-f0-9]{64}$/.test(query.requestHash??'')||(query.action!=='intent.create'&&!/^[A-Za-z0-9_-]{1,160}$/.test(query.targetId??''))||(query.targetId!==undefined&&!/^[A-Za-z0-9_-]{1,160}$/.test(query.targetId)))throw researchError(400,'RESEARCH_INPUT_INVALID','无法核对这次课题操作，请从原课题继续。');
    return transact(user,async(tx,u)=>{
@@ -124,12 +137,21 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
     return {...saved.result,current:await result(tx,u,row,auth)};
    });
   },
-  create:(user,body)=>{only(body,['requestKey','title','question','pico','researchType','hubKey','sourceOpportunity']);validateMutation(body);const input=normalizeIntent(editableBody(body));return transact(user,async(tx,u)=>{
+  create:(user,body)=>{only(body,['requestKey','title','question','pico','researchType','hubKey','sourceOpportunity','sourceAgentResult']);validateMutation(body);
+   const fromAgent=Object.hasOwn(body,'sourceAgentResult');
+   if(fromAgent&&Object.hasOwn(body,'sourceOpportunity'))throw researchError(400,'RESEARCH_SOURCE_CONFLICT','请仅选择一个研究起点。');
+   const input=normalizeIntent(editableBody(body));return transact(user,async(tx,u)=>{
    const prior=await repo.getReceipt(tx,u,body.requestKey);if(prior){const row=await repo.findIntent(tx,u,prior.target_id);await authorize(tx,u,row,true);return replay(tx,u,body.requestKey,requestHash(body),'intent.create',prior.target_id);}
    if(input.hubKey&&!((await contextIn(tx,u)).hubs.some(h=>h.hubKey===input.hubKey)))throw researchError(400,'RESEARCH_HUB_UNAVAILABLE','请选择当前可用的领域。');
    if(Object.hasOwn(body,'sourceOpportunity'))input.opportunityOrigin=await captureOpportunityOrigin(tx,u,body.sourceOpportunity,input.hubKey);
-   const id='rh-project-'+randomUUID();await repo.insertIntent(tx,u,id,input);const row=await repo.findIntent(tx,u,id);return receipt(tx,u,body,'intent.create',id,await result(tx,u,row,{study:null,manage:true}));
-  });},
+   const agent=fromAgent?await originService().project(tx,u,body.sourceAgentResult,{save:true}):null;
+   if(agent&&agent.values.hubKey!==input.hubKey)throw researchError(409,'RESEARCH_AGENT_ORIGIN_CHANGED','所属领域与岐研 AI 来源不一致，已保留当前输入。');
+   const id='rh-project-'+randomUUID();await repo.insertIntent(tx,u,id,input);
+   const row=await repo.findIntent(tx,u,id),created=await result(tx,u,row,{study:null,manage:true});
+   // Keep the non-content origin proof with the immutable actor-only creation receipt.
+   if(agent)created.sourceAgentResult=agent.sourceAgentResult;
+   return receipt(tx,u,body,'intent.create',id,created,undefined,agent?.locator);
+  },{includeOfficial:fromAgent});},
   update:(user,id,body)=>{only(body,['requestKey','expectedVersion','title','question','pico','researchType','hubKey']);validateMutation(body,true);const patch=normalizeIntent(editableBody(body),{partial:true});return transact(user,async(tx,u)=>{
    const row=await repo.findIntent(tx,u,id,{lock:true}),auth=await authorize(tx,u,row,true);const prior=await replay(tx,u,body.requestKey,requestHash(body),'intent.update',id);if(prior)return prior;
    if(row.version!==body.expectedVersion)conflict();if(auth.study&&Object.hasOwn(patch,'hubKey')&&patch.hubKey!==row.hub_key)throw researchError(409,'RESEARCH_HUB_BOUND','研究建立后不能更换所属领域。');

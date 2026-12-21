@@ -1,3 +1,4 @@
+import {reviewRoute} from './research-review-route.mjs';
 import {createHash} from 'node:crypto';
 import {planLiteratureQuery} from './literature-query.mjs';
 import {planInterpretation} from './interpretation-plan.mjs';
@@ -15,7 +16,7 @@ const stable=value=>Array.isArray(value)?value.map(stable):value&&typeof value==
 export const routeDigest=value=>createHash('sha256').update(JSON.stringify(stable(value))).digest('hex');
 const fail=code=>{throw Object.assign(Error(code),{code,status:409});};
 
-export function routeSkillTask({text,context,previous,literatureEnabled=false,interpretationEnabled=false,naturalPlanningEnabled=false,retrieval,asOf,networkIntent,smartSearchEnabled=false,privateMaterialsEnabled=false,researchDataEnabled=false,videoContentEnabled=false,researchDesignEnabled=false,legacySingleCharacterRead=false}){
+export function routeSkillTask({text,context,previous,researchReviewEnabled=false,literatureEnabled=false,interpretationEnabled=false,naturalPlanningEnabled=false,retrieval,asOf,networkIntent,smartSearchEnabled=false,privateMaterialsEnabled=false,researchDataEnabled=false,videoContentEnabled=false,researchDesignEnabled=false,legacySingleCharacterRead=false}){
  // Old completed inputs used UTF-16 minimum length; only bound history may
  // retain a single non-BMP character. New commands still need two codepoints.
  const legacyShort=legacySingleCharacterRead&&typeof text==='string'&&[...text.trim()].length===1&&text.trim().length===2;
@@ -34,6 +35,10 @@ export function routeSkillTask({text,context,previous,literatureEnabled=false,in
   if(!privateMaterialsEnabled)fail('HUB_SKILL_RUNTIME_UNAVAILABLE');
   if(normalizeNetworkIntent(networkIntent).enabled)return{status:'clarify',question:'请关闭“智能搜索”后再分析本会话资料；本次不会把私有材料交给联网搜索。'};
   return{status:'selected',skillKey:keys.interpret,mode:'hub-private-materials',requiredTools:['private_material_read'],scope:'fixed-owner-private-materials',anchorQuestion:text.trim()};
+ }
+ if(researchReviewEnabled&&smartSearchEnabled&&context.kind==='hub'){
+  const route=reviewRoute({text,previous,asOf:asOf??new Date().toISOString().slice(0,10),networkIntent,skillKey:keys.search});
+  if(route)return route;
  }
  if(researchDesignEnabled&&context.kind==='hub'&&designRequest(text)&&!normalizeNetworkIntent(networkIntent).enabled)return{status:'selected',skillKey:DESIGN_SKILL,mode:DESIGN_MODE,requiredTools:['hub_source_search'],scope:'read-only-design-fit',anchorQuestion:text.trim()};
  const q=text.trim().replace(/(?:不要|无需|不需要|不做)(?:再)?(?:进行)?(?:检索|搜索|翻译|订阅)/g,'');

@@ -1,3 +1,4 @@
+import {validBoundPlanQuery} from '../server/research-studies/plan-origin.mjs';
 import assert from 'node:assert/strict';
 import {hashText} from './knowledge-ai-contract.mjs';
 
@@ -23,7 +24,7 @@ export function planRetrievalQuery(text,bound,sources=[]){
  const query=sources[0]?.planQuery;
  assert.ok(sources.every(source=>source.planQuery===query),'PLAN_SOURCE_SET_CHANGED');
  if(query===undefined)return '当前合成资料的研究人群、针灸干预、对照、结局与研究限制';
- assert.ok(planQueries.includes(query),'PLAN_SOURCE_SET_CHANGED');
+ assert.ok(planQueries.includes(query)||validBoundPlanQuery(sources),'PLAN_SOURCE_SET_CHANGED');
  return query;
 }
 export function editablePlanContent(text){

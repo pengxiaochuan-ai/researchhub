@@ -2,6 +2,11 @@ const id=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(value);
 const fields=['studyGroupId','researchProjectId','kbId','docId'];
 export function readMaterialKnowledgeTarget(search){
  const params=new URLSearchParams(search);
+ if(params.has('sourceAgentResult')){
+  const keys=['studyGroupId','researchProjectId','sourceAgentResult'];
+  if([...params.keys()].some(k=>k!=='mode'&&!keys.includes(k))||keys.some(k=>params.getAll(k).length!==1)||![params.get('studyGroupId'),params.get('researchProjectId')].every(id)||!/^[\w-]{64,2048}$/.test(params.get('sourceAgentResult')))return {kind:'invalid'};
+  return {kind:'valid',...Object.fromEntries(keys.map(k=>[k,params.get(k)]))};
+ }
  if(!params.has('kbId')&&!params.has('docId')&&!params.has('importTaskId'))return {kind:'none'};
  const selected=[...fields.slice(0,3),params.has('importTaskId')?'importTaskId':'docId'];
  const fixed=params.has('docVersion')||params.has('contentSha256'),version=Number(params.get('docVersion'));

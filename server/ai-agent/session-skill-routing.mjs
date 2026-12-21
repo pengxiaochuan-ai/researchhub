@@ -1,3 +1,4 @@
+import {REVIEW} from './research-review-route.mjs';
 import {privateMaterialLegacySession} from './private-material-context.mjs';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {routeSkillTask,bindSkillRoute,assertSkillRoute,routeDigest} from './skill-routing.mjs';
@@ -9,7 +10,7 @@ import {DESIGN_MODE} from './research-design.mjs';
 const failure=(code,message,status=409)=>{throw Object.assign(Error(code),{code,publicMessage:message,status});};
 export function routeReceipt(route){return{schema:route.schema,snapshotHash:route.snapshotHash,skill:route.skill,adapter:route.decision.mode,scope:route.decision.scope,runtime:[GENERAL_MODE,DESIGN_MODE,'hub-literature-search','hub-literature-interpretation','hub-smart-search','hub-private-materials','hub-research-data',VIDEO_MODE].includes(route.decision.mode)?'hub-opencode':'existing-hub-kb-adapter',...(route.decision.previousJobId?{previousJobId:route.decision.previousJobId}:{})};}
 
-export function createSessionSkillRouting({tenantId,agentId,catalog,contextOf,transaction,effectiveInTx,verifySource,literatureEnabled=false,interpretationEnabled=false,naturalPlanningEnabled=false,smartSearchEnabled=false,privateMaterialsEnabled=false,researchDataEnabled=false,videoContentEnabled=false,researchDesignEnabled=false}){
+export function createSessionSkillRouting({tenantId,agentId,catalog,contextOf,transaction,effectiveInTx,verifySource,researchReviewEnabled=false,literatureEnabled=false,interpretationEnabled=false,naturalPlanningEnabled=false,smartSearchEnabled=false,privateMaterialsEnabled=false,researchDataEnabled=false,videoContentEnabled=false,researchDesignEnabled=false}){
  const request=new AsyncLocalStorage();
  const owner=user=>({tenantId,accountId:user.accountId,studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId});
  const sourceBinding=(s,payload)=>routeDigest({contextKey:s.contextKey,packHash:payload?.articleEvidence?.packHash??null,...(payload?.hubMediaEvidence?{videoPackHash:payload.hubMediaEvidence.packHash}:{}),...(payload?.hubPrivateEvidence?{privatePackHash:payload.hubPrivateEvidence.packHash}:{}),...(payload?.hubResearchDataEvidence?{dataPackHash:payload.hubResearchDataEvidence.packHash}:{})});
@@ -32,7 +33,7 @@ export function createSessionSkillRouting({tenantId,agentId,catalog,contextOf,tr
   const networkIntent=smartSearchEnabled&&(!stored||stored.schema==='hub-medical-router.v2')?normalizeNetworkIntent(payload?.networkIntent):undefined;
   // Ordinary history is frozen in hubGeneralContext, not inherited as a
   // scientific Skill task. Later research must not reclassify an old “继续”.
-  const prior=stored?.decision.mode===GENERAL_MODE?undefined:await previous(tx,user,session.id,stored);
+  const prior=stored?.decision.mode===GENERAL_MODE||(stored?.decision.taskPlan?.schema===REVIEW&&!stored.decision.previousJobId)?undefined:await previous(tx,user,session.id,stored);
   let retrieval;
   if(interpretationEnabled){
    const parentId=stored?.decision?.taskPlan?.parentJobId??(/^(?:继续|再详细|展开|接着说)/.test(text)&&prior?.mode==='hub-literature-interpretation'?prior.taskPlan?.parentJobId:undefined);
@@ -46,7 +47,7 @@ export function createSessionSkillRouting({tenantId,agentId,catalog,contextOf,tr
   if(dataContext&&(!researchDataEnabled||contextOf(session).kind!=='hub'||payload.hubResearchDataEvidence.schema!=='hub-data-overview.v1'||!/^[a-f0-9]{64}$/.test(payload.hubResearchDataEvidence.packHash??'')||payload.hubPrivateEvidence))failure('HUB_SKILL_ROUTE_CHANGED','研究数据与会话无法核对。');
   const privateContext=payload?.hubPrivateEvidence?{kind:'private-materials'}:null;
   if(privateContext&&(contextOf(session).kind!=='hub'||payload.hubPrivateEvidence.schema!=='hub-private-material-pack.v1'||!/^[a-f0-9]{64}$/.test(payload.hubPrivateEvidence.packHash??'')))failure('HUB_SKILL_ROUTE_CHANGED','任务资料与会话无法核对。');
-  const decision=routeSkillTask({text,context:videoContext??dataContext??privateContext??contextOf(session),researchDesignEnabled:researchDesignEnabled&&(!stored||stored.decision.mode===DESIGN_MODE),videoContentEnabled,researchDataEnabled,privateMaterialsEnabled,previous:privateContext||dataContext||videoContext?undefined:prior,retrieval,networkIntent,smartSearchEnabled:smartSearchEnabled&&(!stored||stored.schema==='hub-medical-router.v2'),naturalPlanningEnabled:naturalPlanningEnabled&&(!stored||isLiteratureRequest(stored.decision.taskPlan)),interpretationEnabled:interpretationEnabled&&(!stored||stored.decision.mode==='hub-literature-interpretation'),literatureEnabled:literatureEnabled&&(!stored||stored.decision.mode==='hub-literature-search'),asOf:stored?.decision?.taskPlan?.asOf,legacySingleCharacterRead:read&&Boolean(stored)&&stored.decision.mode===GENERAL_MODE});
+  const decision=routeSkillTask({text,researchReviewEnabled:researchReviewEnabled&&(!stored||stored.decision.taskPlan?.schema===REVIEW),context:videoContext??dataContext??privateContext??contextOf(session),researchDesignEnabled:researchDesignEnabled&&(!stored||stored.decision.mode===DESIGN_MODE),videoContentEnabled,researchDataEnabled,privateMaterialsEnabled,previous:privateContext||dataContext||videoContext?undefined:prior,retrieval,networkIntent,smartSearchEnabled:smartSearchEnabled&&(!stored||stored.schema==='hub-medical-router.v2'),naturalPlanningEnabled:naturalPlanningEnabled&&(!stored||isLiteratureRequest(stored.decision.taskPlan)),interpretationEnabled:interpretationEnabled&&(!stored||stored.decision.mode==='hub-literature-interpretation'),literatureEnabled:literatureEnabled&&(!stored||stored.decision.mode==='hub-literature-search'),asOf:stored?.decision?.taskPlan?.asOf,legacySingleCharacterRead:read&&Boolean(stored)&&stored.decision.mode===GENERAL_MODE});
   if(decision.status==='clarify')failure('HUB_SKILL_CLARIFICATION',decision.question,422);
   if(decision.mode===GENERAL_MODE||decision.mode==='hub-research-data'||decision.mode===VIDEO_MODE){
    const args={user:read?{...user,authVersion:stored.principal.authVersion}:user,session,text,decision,skill:null,sourceBinding:sourceBinding(session,payload),availableTools:decision.mode===VIDEO_MODE?['media_content_read']:decision.mode==='hub-research-data'?['research_data_result_read']:[],networkIntent};
@@ -62,7 +63,7 @@ export function createSessionSkillRouting({tenantId,agentId,catalog,contextOf,tr
    decision.dependencySkills=[{...dependency,sourceHash:snapshot.snapshotHash}];
   }
   if(decision.mode==='unavailable')failure('HUB_SKILL_RUNTIME_UNAVAILABLE','这项任务目前还不能执行。问题已保留；不会自动调用其他能力替代。',422);
-  const args={user:read?{...user,authVersion:stored.principal.authVersion}:user,session,text,decision,skill:{...descriptor,sourceHash:source.snapshotHash},sourceBinding:sourceBinding(session,payload),networkIntent,availableTools:privateContext?['private_material_read']:[...(contextOf(session).kind==='article'?['hub_article_evidence']:['hub_source_search',...(literatureEnabled?['pubmed_search_articles','pubmed_fetch_articles']:[]),...(interpretationEnabled?['hub_fixed_interpretation_evidence']:[])]),...(smartSearchEnabled?['websearch','hub_public_webfetch','hub_web_snapshot']:[])]};
+  const args={user:read?{...user,authVersion:stored.principal.authVersion}:user,session,text,decision,skill:{...descriptor,sourceHash:source.snapshotHash},sourceBinding:sourceBinding(session,payload),networkIntent,availableTools:privateContext?['private_material_read']:[...(contextOf(session).kind==='article'?['hub_article_evidence']:['hub_source_search',...(literatureEnabled||researchReviewEnabled?['pubmed_search_articles','pubmed_fetch_articles']:[]),...(interpretationEnabled?['hub_fixed_interpretation_evidence']:[])]),...(smartSearchEnabled?['websearch','hub_public_webfetch','hub_web_snapshot']:[])]};
   return stored?assertSkillRoute(stored,args):bindSkillRoute(args);
  }
  async function validateInTx(tx,user,sid,jid,route,read=false){
@@ -73,6 +74,10 @@ export function createSessionSkillRouting({tenantId,agentId,catalog,contextOf,tr
   return current;
  }
  return{
+  async reviewSkills(tx,user){
+   const {items}=await effectiveInTx(tx,user);
+   return {search:items.some(s=>s.key==='doubao-medical-literature-search'),pubmed:items.some(s=>s.key==='pubmed-medical-literature')};
+  },
   async stagePendingInTx(tx,user,job){const session=await own(tx,user,job.sessionId);return{...job.payload,hubSkillRoute:await bind(tx,user,session,job.text,job.payload)};},
   withRequest:(user,session,input,next)=>request.run({user,session,input},next),
   async onJobCreate(tx,args,next){

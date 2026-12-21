@@ -1,3 +1,4 @@
+import {ReviewOffer,ResearchReview} from './ResearchReview.jsx';
 import {agentFailureMessage} from '../../src/agent-failure-message.js';
 import {researchDesignLinks} from '../../src/research-design-links.js';
 import{articleDeliveryStatus,articleReadingText}from'../../src/article-delivery.js';
@@ -18,12 +19,14 @@ export function useLatestAgentMessage(messages=[],paused=false){
 function completionLabel(job,messages){
  const answer=messages.find(m=>m.id===job.assistantMessageId);if(articleDeliveryStatus(answer)==='partial')return'本次仅交付部分解读，未交付内容及原因请核对下方说明。';
  const status=answer?.meta?.provenance?.webOutput?.status;
- return status==='candidate-only'?'本次仅提供检索候选，未完成正文解读。':status==='partial'?'已交付可读取部分，未读取范围请核对回答。':'本次回答已完成。';
+ return answer?.meta?.sourceStatus==='restricted'?'此回答的依据已无法核验。':status==='no-supported-claims'?'未找到足够的原文依据。':status==='candidate-only'?'本次仅提供检索候选，未完成正文解读。':status==='partial'?'已交付可读取部分，未读取范围请核对回答。':'本次回答已完成。';
 }
-export default function AgentMessages({messages=[],jobs=[],onEvidence,media}){
+export default function AgentMessages({reviewContext,messages=[],jobs=[],onEvidence,media}){
  return messages.filter(m=>['user','assistant'].includes(m.role)).map(m=><article key={m.id} className={'agent-message '+(m.role==='assistant'?'hub-agent-answer':'agent-user-message')} aria-label={m.role==='user'?'我的问题':'科研 Agent 回答'}>
   <b>{m.role==='user'?'我的问题':'科研 Agent'}</b>{m.role==='user'&&m.meta?.hubCommand?.networkIntent?.enabled&&<small className="agent-network-label">智能搜索</small>}{m.meta?.sourceStatus==='current'&&m.meta.provenance?.videoEvidence?<VideoChatAnswer message={m} media={media}/>:<Markdown allowImages={false} headingOffset={2} trustedLinks={m.role==='assistant'&&m.meta?.sourceStatus==='snapshot'?[...(m.meta.provenance?.webEvidence?.sources??[]).map(s=>s.url),...(m.meta.provenance?.webEvidence?.tools??[]).filter(t=>t.status==='failed').map(t=>t.requestedUrl)]:researchDesignLinks(m)}>{articleReadingText(m)}</Markdown>}
   {m.role==='user'&&jobs.filter(j=>j.userMessageId===m.id).map(j=><p role="status" key={j.id}>{j.status==='failed'?agentFailureMessage(j):j.status==='completed'?completionLabel(j,messages):'正在处理，完成后自动显示回答；可继续输入下一条指令。'}</p>)}
+  {m.role==='user'&&m.meta?.reviewOffer&&<ReviewOffer message={m} action={reviewContext?.search} disabled={reviewContext?.disabled}/>}
+  {m.role==='assistant'&&m.meta?.provenance?.webOutput?.review&&<ResearchReview message={m} context={reviewContext}/>}
   {m.role==='assistant'&&m.meta?.sourceStatus==='current'&&(m.meta.provenance?.videoEvidence?null:m.meta.provenance?.researchDataEvidence?<ResearchDataSources evidence={m.meta.provenance.researchDataEvidence}/>:m.meta.provenance?.privateMaterialEvidence?<PrivateMaterialSources evidence={m.meta.provenance.privateMaterialEvidence}/>:m.meta.provenance?.literatureEvidence?<LiteratureSources evidence={m.meta.provenance.literatureEvidence}/>:m.meta.provenance?.articleEvidence&&onEvidence?<button type="button" onClick={()=>onEvidence(m)}>查看引用依据</button>:m.meta.provenance?.hubSources?.map((s,i)=><p key={i}>{s.externalDocumentId?<span>{s.title} · {s.sourceName} · 仅元数据</span>:<a href={'/pages/e02/?recordId='+encodeURIComponent(s.pmcRecordId||s.sourceRecordId)}>[{s.index??i+1}] {s.title}</a>}</p>))}
  </article>);
 }

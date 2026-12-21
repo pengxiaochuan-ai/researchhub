@@ -18,3 +18,37 @@ test('overview tasks require every topic, preserve exact disease and leave catal
   assert.deepEqual(prepareAgentHubQuery(question).appliedTerms,[question]);
  }
 });
+
+test('R01 conversational variants retain the actual disease and intervention and avoid catalogue changes',async()=>{
+ const {prepareAgentHubQuery,prepareHubQuery,matchesHubQuery}=await import('./search-projection.mjs');
+ const q='最新的针灸 领域 关于治疗抑郁症有那些方案';
+ const queries=[q,q.replaceAll(' ',''),q.replace('那些','哪些'),'针灸治疗抑郁症有哪些方案','针灸 抑郁症','帮我看看'+q,'仅限本领域，'+q];
+ for(const query of queries){
+  const p=prepareAgentHubQuery(query);
+  assert.equal(p.mode,'mapped',query);
+  assert.equal(p.originalQuery,query);
+  assert.equal(p.agentTaskPlan.task,'research_topic_review');
+  assert.equal(p.conceptGroups.length,2);
+  assert.equal(prepareHubQuery(query).mode,'literal');
+  assert(matchesHubQuery(p,['针灸治疗抑郁症的随机对照研究']));
+  assert(matchesHubQuery(p,['Acupuncture for depression: a randomized trial']));
+  assert(matchesHubQuery(p,['电针干预抑郁症的观察']));
+  assert(!matchesHubQuery(p,['抑郁症患者情绪研究']));
+  assert(!matchesHubQuery(p,['针灸治疗失眠']));
+  assert(!matchesHubQuery(p,['针灸治疗抑郁情绪']));
+ }
+});
+
+test('V03 local scope identifies unsupported time checks, and never drops unknown conditions',async()=>{
+ const {prepareAgentHubQuery}=await import('./search-projection.mjs');
+ const dated=prepareAgentHubQuery('查询2025年针灸治疗抑郁症的随机对照试验');
+ assert.deepEqual(dated.agentTaskPlan.date,{start:'2025-01-01',end:'2025-12-31'});
+ assert.deepEqual(dated.agentTaskPlan.designs,['rct']);
+ assert.match(dated.warning,/日期/);
+ for(const text of ['只纳入成人','排除联合用药','仅儿童','不含针灸','不包括抑郁症','未知病','非抑郁症','停用词','狂越']){
+  const query='针灸治疗抑郁症有哪些方案，'+text;
+  assert.deepEqual(prepareAgentHubQuery(query).appliedTerms,[query],query);
+ }
+ const disabled={...dictionary,terms:dictionary.terms.map(t=>({...t,enabled:t.zh!=='抑郁'}))};
+ assert.equal(compileAgentQuestion('针灸治疗抑郁症有哪些方案',disabled).mode,'literal');
+});
