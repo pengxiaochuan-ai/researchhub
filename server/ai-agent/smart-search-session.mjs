@@ -1,6 +1,6 @@
 import {isHubConversation} from '../../scripts/hub-agent-contract.mjs';
 import {REVIEW} from './research-review-route.mjs';
-import {runResearchReview,assertReviewOutput} from './research-review.mjs';
+import {runResearchReview,assertReviewOutput,supportedComparison} from './research-review.mjs';
 import {routeDigest} from './skill-routing.mjs';
 import {SMART_POLICY_HASH,LEGACY_SMART_POLICY_HASH,webCandidateAnswer} from './smart-search-contract.mjs';
 import {assertGroundingReceipt} from './smart-search-grounding.mjs';
@@ -54,10 +54,12 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
    if(!message?.meta?.provenance?.webEvidence?.runtime?.reviewHash)fail();
    const evidence=await verifyMessage(tx,user,{id:sessionId},message);
    const review=message.meta.provenance.webOutput.review;
-   const included=new Set(review.rows.filter(r=>r.summary&&r.quote).map(r=>r.id));
+   // Keep history readable but recheck comparisons before using an older answer for a new draft.
+   const included=new Set(review.rows.filter(r=>supportedComparison(evidence.sources.find(s=>s.id===r.id),r.quote,r.summary)).map(r=>r.id));
    if(!included.size)fail();
    const [intervention,condition]=review.topic.split('干预');
-   const idea=review.hypothesis?.text;
+   const hypothesis=review.hypothesis;
+   const idea=hypothesis?.ids?.every(id=>included.has(id))&&/[？?]$/.test(hypothesis.text)?hypothesis.text:null;
    return {topic:review.topic,version:evidence.hash,
     question:idea?review.topic+'：'+idea:review.topic+'的研究方案与比较条件有哪些？',
     pico:{p:condition??'',i:condition?intervention:'',c:'',o:''},

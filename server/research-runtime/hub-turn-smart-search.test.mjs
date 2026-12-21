@@ -19,7 +19,7 @@ const text='请读取 https://example.org/source 的公开内容';
 const claim={taskId:'j',kind:'knowledge-chat',tenantId:'t',workerOwner:'worker',executionToken:'token'};
 const input={requestKey:'research-web',text,networkIntent:{schema:'hub-network-intent.v1',enabled:true}};
 const options={execution:{claim},kbIds:[],kbAgent:true,requestKey:input.requestKey,existingUserMessageId:'u'};
-const excerpt='Synthetic public evidence for transport testing only.';
+const excerpt='Synthetic participants were assigned to acupuncture or usual care.';
 const matches=(obj,where)=>Object.entries(where).every(([k,v])=>{
  if(k==='payload')return routeDigest(obj.payload)===routeDigest(v.equals);
  if(k==='session'||k==='leaseExpiresAt')return true;

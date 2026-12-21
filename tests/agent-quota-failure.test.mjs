@@ -46,3 +46,17 @@ test('design feedback follows each matching failed job and does not parse older 
  assert.doesNotMatch(await render({...designJob,designFailure,status:'completed'}),/123 Token/);
  assert.doesNotMatch(await render(designJob),/internal-secret|数量无法核实|\d Token/);
 });
+
+test('low model balance blocks paid search while a verified result can still open a project draft',async()=>{
+ const {default:Messages}=await server.ssrLoadModule('/pages/shared/AgentMessages.jsx');
+ const messages=[{...user,meta:{reviewOffer:{terms:[['acupuncture']],scope:['europepmc']}}},
+  {id:'answer',role:'assistant',content:'研究对照',meta:{sourceStatus:'snapshot',provenance:{
+   webEvidence:{sources:[{id:'W1',title:'Study',url:'https://example.org',coverage:'abstract'}]},
+   webOutput:{review:{rows:[{id:'W1',summary:'比较两组',fields:[]}],counts:[]}}}}}];
+ const show=disabled=>renderToStaticMarkup(React.createElement(Messages,{messages,reviewContext:{
+  sessionId:'s',search:()=>{},quotaBlocked:true,disabled}}));
+ const isDisabled=(html,text)=>html.match(/<button[^>]*>[^<]*<\/button>/g)?.find(s=>s.includes(text))?.includes('disabled');
+ assert.equal(isDisabled(show(false),'仅本次检索公开资料'),true);
+ assert.equal(isDisabled(show(false),'形成课题草稿'),false);
+ assert.equal(isDisabled(show(true),'形成课题草稿'),true);
+});

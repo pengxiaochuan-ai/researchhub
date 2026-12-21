@@ -67,7 +67,28 @@ test('an intent owner cannot enter an existing Study after Study access is revok
  const f=fixture({study,read:(path,_state,result)=>{if(path.startsWith('/research-studies/'))throw Object.assign(Error('Study forbidden'),{status:403});return result();}}),flow=f.make();await assert.rejects(flow.start({mode:'prepare',values,item:{...draft,study},dirty:false,groups:f.state.groups}),e=>e.status===403);assert.equal(f.calls.filter(x=>x.method).length,0);
 });
 test('an invalidated actor does not hold the next actor or clear its busy/write guard when the old write settles',async()=>{
- const releases=[];const f=fixture({write:()=>new Promise(r=>releases.push(r))}),flow=f.make();const old=flow.start({mode:'draft',values,groups:f.state.groups});await new Promise(r=>setTimeout(r,10));flow.invalidate();f.state.scope={actorId:'second',authVersion:1};const next=flow.start({mode:'draft',values,groups:f.state.groups});await new Promise(r=>setTimeout(r,10));assert.equal(releases.length,2);releases[0](f.result());await assert.rejects(old,e=>e.code==='RESEARCH_STALE');assert.equal(flow.inFlight(),true);await assert.rejects(flow.start({mode:'draft',values,groups:f.state.groups}),/正在/);releases[1](f.result());await next;assert.equal(flow.inFlight(),false);
+ const releases=[];
+ const entered=[Promise.withResolvers(),Promise.withResolvers()];
+ const f=fixture({write:()=>new Promise(resolve=>{
+  const signal=entered[releases.length];
+  releases.push(resolve);
+  signal.resolve();
+ })}),flow=f.make();
+ const start=()=>flow.start({mode:'draft',values,groups:f.state.groups});
+ const old=start();
+ await entered[0].promise;
+ flow.invalidate();
+ f.state.scope={actorId:'second',authVersion:1};
+ const next=start();
+ await entered[1].promise;
+ assert.equal(releases.length,2);
+ releases[0](f.result());
+ await assert.rejects(old,e=>e.code==='RESEARCH_STALE');
+ assert.equal(flow.inFlight(),true);
+ await assert.rejects(start(),/正在/);
+ releases[1](f.result());
+ await next;
+ assert.equal(flow.inFlight(),false);
 });
 test('definitively rejected original create retry removes its opaque marker so refresh permits correction',async()=>{
  let first=true;const f=fixture({write:()=>{if(first){first=false;throw Object.assign(Error('lost'),{unknown:true});}throw Object.assign(Error('Hub no longer available'),{status:400});}}),flow=f.make();await assert.rejects(flow.start({mode:'draft',values,groups:f.state.groups}));await assert.rejects(flow.retryOriginal(values),e=>e.status===400);assert.equal(f.storage.size,0);const fresh=f.make();assert.equal(fresh.pending(),null);

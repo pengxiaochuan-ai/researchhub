@@ -18,29 +18,44 @@ export function ReviewOffer({message,action,disabled}){
  </div>;
 }
 
-function SourceFields({row}){
- const [open,setOpen]=useState(false);
+function FieldSentences({items}){
  const sentences=new Map();
- for(const item of row.fields){
+ for(const item of items){
   if(!sentences.has(item.offset))sentences.set(item.offset,{...item,labels:[]});
   sentences.get(item.offset).labels.push(item.field);
  }
+ return [...sentences.values()].map(({labels,offset,quote,mentions})=><div key={offset}>
+  <b>{labels.join('、')}</b>
+  {mentions?.length>0&&<div>原句提及 {mentions.join('、')}</div>}
+  <p>{quote}</p>
+ </div>);
+}
+
+function RequestedConditions({row,fields}){
+ const matches=row.fields.filter(item=>fields.includes(item.field));
+ const missing=fields.filter(name=>!matches.some(item=>item.field===name));
+ return <>
+  {missing.length>0&&<div>{missing.join('、')} · 选段未核实</div>}
+  <FieldSentences items={matches}/>
+ </>;
+}
+
+function SourceFields({row}){
+ const [open,setOpen]=useState(false);
  return <details open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
   <summary>核对原文与研究条件</summary>
   {row.quote&&<blockquote>{row.quote}</blockquote>}
-  {[...sentences.values()].map(({labels,offset,quote,mentions})=><div key={offset}>
-   <b>{labels.join('、')}</b>
-   {mentions?.length>0&&<div>原句提及 {mentions.join('、')}</div>}
-   <p>{quote}</p>
-  </div>)}
+  <FieldSentences items={row.fields}/>
   <small>未列出的条件在本次选段中未能核实。请以原文分组和单位为准。</small>
  </details>;
 }
+
 export function ResearchReview({message,context}){
  const {webOutput:out,webEvidence}=message.meta?.provenance??{};
  const review=out?.review;
  const [error,setError]=useState(''),[busy,setBusy]=useState(false);
  if(!review||message.meta?.sourceStatus!=='snapshot')return null;
+ const fields=review.requestedFields??[];
  const canTransfer=context?.sessionId&&review.rows.some(r=>r.summary);
  const transfer=async plan=>{
   if(busy)return;
@@ -53,7 +68,7 @@ export function ResearchReview({message,context}){
   <details open>
    <summary>文献比较与依据（{review.rows.length} 条）</summary>
    <div className="review-scroll" role="region" aria-label="文献比较表" tabIndex={0}>
-    <table><thead><tr><th>文献与阅读范围</th><th>研究方案与原文</th></tr></thead>
+    <table><thead><tr><th>文献与阅读范围</th><th>{fields.length?'条件原句与分组':'研究方案与原文'}</th></tr></thead>
      <tbody>{review.rows.map(row=>{
       const s=webEvidence.sources.find(r=>r.id===row.id);
       if(!s)return null;
@@ -61,7 +76,9 @@ export function ResearchReview({message,context}){
        <a href={s.url} target="_blank" rel="noopener noreferrer">〔{s.id}〕{s.title}</a>
        <div>{s.sourceName} · {s.date||'日期待核对'}</div>
        <div>{[row.design,row.population,row.preprint?'预印本':''].filter(Boolean).join(' · ')} · {s.coverage==='registry'?'仅登记':s.coverage==='metadata'?'仅题录':'摘要选段'}</div>
-      </td><td>{row.summary||'仅作候选，尚不能据此比较干预结果。'}
+      </td><td>{fields.length>0&&s.coverage==='abstract'
+        ?<RequestedConditions row={row} fields={fields}/>
+        :row.summary||'仅作候选，尚不能据此比较干预结果。'}
        {s.coverage==='abstract'&&<SourceFields row={row}/>}
       </td></tr>;
      })}</tbody>

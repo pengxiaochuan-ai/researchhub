@@ -34,3 +34,52 @@ import{assertRuntimeEntrypoint}from'./backend-package.mjs';
 test('runtime packaging cannot exclude a dependency reached by the official entry',()=>{
  const root=mkdtempSync(join(tmpdir(),'hub-runtime-import-'));try{mkdirSync(join(root,'server/research-runtime'),{recursive:true});writeFileSync(join(root,'server/research-runtime/start.mjs'),"import './required.mjs';");assert.throws(()=>assertRuntimeEntrypoint(root),/BACKEND_RUNTIME_DEPENDENCY_MISSING/);writeFileSync(join(root,'server/research-runtime/required.mjs'),'export const ready=true;');assert.equal(assertRuntimeEntrypoint(root),2);}finally{rmSync(root,{recursive:true,force:true});}
 });
+
+import {symlinkSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+
+// Load an isolated fixture repository. The production module must never take a
+// caller-supplied policy path or accept a self-declared "already adapted" flag.
+test('only the pinned final core can bypass raw transformations; a copied core remains fully sealed',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'hub-approved-')),core=join(root,'source-core');
+ const save=(file,bytes)=>{const path=join(root,file);mkdirSync(join(path,'..'),{recursive:true});writeFileSync(path,bytes);};
+ try{
+  for(const name of ['backend-package.mjs','core-bundle.mjs','knowledge-admin-adaptation.mjs']){
+   save('deploy/'+name,readFileSync(new URL(name,import.meta.url)));
+  }
+  save('deploy/backend.Dockerfile','FROM fixture');
+  const pkg=JSON.stringify({dependencies:{nodemailer:'1.2.3'}});
+  save('package.json',pkg);save('source-core/package.json',pkg);
+  for(const name of ['tsconfig.json','package-lock.json','prisma/schema.prisma','prisma/runtime-adaptations/knowledge-admin.json',
+   'src/common/guards/study-group.guard.ts','src/common/hub-knowledge-admin.ts','vendor/approved.tgz']){
+   save('source-core/'+name,'approved:'+name);
+  }
+  const approved=sealCoreBundle(core);
+  save('deploy/release-policy.json',JSON.stringify({schema:'researchhub-release-policy.v1',coreDigest:approved.digest}));
+  save('source-core/node_modules/development-only.js','exclude');
+  for(const name of ['pages/h01/src/china.json','docs/reference/china-administrative-divisions/mca-2024.html',
+   'docs/reference/city-map-2026-11-10/manifest.json',...['Q74881-2548806680','Q956-2565775546','Q8686-2554225580'].map(id=>'docs/reference/city-map-2026-11-10/wikidata/'+id+'.json')])save(name,'fixture');
+  const {prepareBackendPackage,verifyBackendPackage}=await import(pathToFileURL(join(root,'deploy/backend-package.mjs')));
+  const build=(name,expectedDigest=approved.digest,source=core)=>prepareBackendPackage({core:source,expectedDigest,output:join(root,name)});
+  const release=build('package');
+  assert.equal(release.coreDigest,approved.digest);
+  assert.deepEqual(release.adaptations,[]);
+  assert.deepEqual(verifyBackendPackage(join(root,'package')),release);
+  for(const name of ['core-manifest.json',...approved.files.map(item=>item.path)]){
+   assert.deepEqual(readFileSync(join(root,'package/core',name)),readFileSync(join(core,name)));
+  }
+  assert(!existsSync(join(root,'package/core/node_modules')));
+  assert(!existsSync(join(root,'package/build.npmrc')));
+  assert.throws(()=>build('package'),/BACKEND_OUTPUT_REJECTED/);
+  assert.throws(()=>build('wrong-digest','a'.repeat(64)),/CORE_MANIFEST_MISMATCH/);
+  symlinkSync(core,join(root,'linked'),'dir');
+  assert.throws(()=>build('wrong-root',approved.digest,join(root,'linked')),/CORE_SYMLINK_REJECTED/);
+  save('package.json','{"dependencies":{"nodemailer":"other"}}');
+  assert.throws(()=>build('changed-dependency'),/BACKEND_CORE_DEPENDENCY_REAPPROVAL_REQUIRED/);
+  save('package.json',pkg);
+  save('source-core/src/common/guards/study-group.guard.ts','unexpected change');
+  assert.throws(()=>build('modified'),/CORE_CONTENT_MISMATCH/);
+  const other=sealCoreBundle(core);
+  assert.throws(()=>build('re-sealed',other.digest),/CORE_KNOWLEDGE_ADAPTATION_DRIFT/);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});

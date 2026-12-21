@@ -98,3 +98,47 @@ test('preserve units and group mentions in separate source sentences, including 
  assert.deepEqual(f.map(v=>v.mentions),[['电针'],['对照组']]);
  assert.equal(f[0].quote,'Electroacupuncture used 5Hz.');assert.equal(f[1].quote,'The control group received 2 Hz.');
 });
+
+test('a missing direct comparison is explained even when synthesis returns no supported arm',async()=>{
+ const out=await runResearchReview(settings({query:'比较电针和普通针刺的研究差异',synthesize:async()=>({text:'{"items":[]}',runtimeEvidence:{}})}));
+ assert.match(out.text,/无法确认直接比较/);
+ assert.match(out.text,/假针不能当作手针/);
+ assert.equal(out.validation.status,'candidate-only');
+});
+test('requested treatment fields stay in their source sentence and do not relabel follow-up or generic treatment',async()=>{
+ const text='Symptoms complicate treatment. Outcomes were assessed at week 4. Follow-up lasted 8 weeks. Both interventions were administered once daily for 6 weeks. The control group received acupuncture at ST36.';
+ const out=await runResearchReview(settings({query:'把相关研究的穴位和疗程整理成表格',search:async()=>({sources:[{...sources[0],text}],receipts:[receipt]})}));
+ const review=assertReviewOutput(out.validation,{sources:out.sources,runtime:out.runtimeEvidence});
+ assert.deepEqual(review.requestedFields,['穴位','治疗频次与疗程']);
+ const fields=review.rows[0].fields;
+ assert.deepEqual(fields.filter(f=>f.field==='治疗频次与疗程').map(f=>f.quote),['Both interventions were administered once daily for 6 weeks.']);
+ assert.deepEqual(fields.filter(f=>f.field==='穴位').map(f=>f.mentions),[['对照组']]);
+ assert.match(out.text,/条件原句/);
+});
+test('do not transfer ungrounded generalizations as research ideas',async()=>{
+ const out=await runResearchReview(settings({synthesize:async()=>({text:JSON.stringify({...proposal,hypothesis:{text:'多数研究缺乏假针对照，样本量小。',ids:['W1']}}),runtimeEvidence:{}})}));
+ assert.equal(out.validation.review.hypothesis,null);
+ assert.doesNotMatch(out.text,/多数研究/);
+});
+
+test('do not infer a comparison from background or drop an adjunct from an arm',async()=>{
+ const background='Acupuncture has been used for depression.';
+ const arms='Patients were randomly assigned to medication or medication plus acupuncture.';
+ const text=background+' '+arms;
+ const run=(summary,quote)=>runResearchReview(settings({search:async()=>({sources:[{...sources[0],text}],receipts:[receipt]}),synthesize:async()=>({text:JSON.stringify({items:[{id:'W1',summary,quote}]}),runtimeEvidence:{}})}));
+ for(const [summary,quote] of [['比较针刺与药物',background],['比较针刺与药物',arms],['比较针刺和假针',arms],['比较针刺联合药物与药物',arms.slice(0,38)]]){
+  assert.equal((await run(summary,quote)).validation.status,'candidate-only');
+ }
+ const result=await run('比较针刺联合药物与药物',arms);
+ assert.equal(result.validation.review.rows[0].quote,arms);
+});
+test('a bounded prompt retains the arm sentence instead of an unrelated prefix',async()=>{
+ const quote=proposal.items[0].quote;
+ const source={...sources[0],text:'Long introduction. '.repeat(200)+quote};
+ const out=await runResearchReview(settings({search:async()=>({sources:[source],receipts:[receipt]}),synthesize:async({text})=>{
+  const [{text:excerpt}]=JSON.parse(text).sources;
+  assert(excerpt.includes(quote)&&source.text.includes(excerpt));
+  return {text:JSON.stringify(proposal),runtimeEvidence:{}};
+ }}));
+ assert.equal(out.validation.review.rows[0].quote,quote);
+});

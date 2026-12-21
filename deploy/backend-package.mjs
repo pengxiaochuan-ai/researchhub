@@ -97,11 +97,19 @@ export function refreshBackendHub({context,source=repository,sourceGit}){
  save(join(context,'release.json'),JSON.stringify(release,null,2)+'\n');verifyBackendPackage(context);return release;
 }
 
-export function prepareBackendPackage({core,expectedDigest,output}){
- core=resolve(core);output=resolve(output);
- if(existsSync(output)||output===repository||output.startsWith(core+'/'))throw new Error('BACKEND_OUTPUT_REJECTED');
- const verified=verifyCoreBundle(core,expectedDigest);mkdirSync(output,{recursive:true,mode:0o700});
- for(const item of verified.files)save(join(output,'core',item.path),readFileSync(join(core,item.path)));
+function prepareRuntimeCore(core,expectedDigest,output){
+ // Only the pinned, verified final core has already undergone every adaptation.
+ // Never infer approval from the presence of a runtime marker in a source bundle.
+ const policy=JSON.parse(readFileSync(new URL('./release-policy.json',import.meta.url),'utf8'));
+ if(policy.schema==='researchhub-release-policy.v1'&&policy.coreDigest===expectedDigest){
+  const target=join(output,'core');
+  save(join(target,'core-manifest.json'),readFileSync(join(core,'core-manifest.json')));
+  verifyCoreBundle(target,expectedDigest);
+  const hub=JSON.parse(readFileSync(join(repository,'package.json')));
+  const sealed=JSON.parse(readFileSync(join(target,'package.json')));
+  if(!hub.dependencies?.nodemailer||hub.dependencies.nodemailer!==sealed.dependencies?.nodemailer)throw Error('BACKEND_CORE_DEPENDENCY_REAPPROVAL_REQUIRED');
+  return {digest:expectedDigest,adaptations:[]};
+ }
  const knowledgeAdaptation=applyKnowledgeAdminAdaptation({source:core,output:join(output,'core')});
  const schemaFile=join(output,'core/prisma/schema.prisma'),schema=readFileSync(schemaFile,'utf8');
  save(schemaFile,nativePrismaSchema(schema));
@@ -113,6 +121,15 @@ export function prepareBackendPackage({core,expectedDigest,output}){
  const npmrc=join(output,'build.npmrc');save(npmrc,'registry=https://registry.npmjs.org\nignore-scripts=true\naudit=false\nfund=false\nfetch-timeout=15000\nfetch-retries=1\n');
  execFileSync('npm',['install','--package-lock-only','--ignore-scripts','--no-audit','--no-fund','--userconfig='+npmrc],{cwd:join(output,'core'),stdio:['ignore','pipe','pipe'],timeout:180000});
  const result=sealCoreBundle(join(output,'core'));
+ return {digest:result.digest,adaptations:[knowledgeAdaptation.kind]};
+}
+
+export function prepareBackendPackage({core,expectedDigest,output}){
+ core=resolve(core);output=resolve(output);
+ if(existsSync(output)||output===repository||output.startsWith(core+'/'))throw new Error('BACKEND_OUTPUT_REJECTED');
+ const verified=verifyCoreBundle(core,expectedDigest);mkdirSync(output,{recursive:true,mode:0o700});
+ for(const item of verified.files)save(join(output,'core',item.path),readFileSync(join(core,item.path)));
+ const result=prepareRuntimeCore(core,expectedDigest,output);
  for(const dir of ['server','src','scripts','integrations','skill','deploy'])if(existsSync(join(repository,dir)))copyCode(join(repository,dir),join(output,'hub',dir));
  const resources=['pages/h01/src/china.json','docs/reference/china-administrative-divisions/mca-2024.html','docs/reference/city-map-2026-11-10/manifest.json',...['Q74881-2548806680','Q956-2565775546','Q8686-2554225580'].map(id=>'docs/reference/city-map-2026-11-10/wikidata/'+id+'.json')];
  copyKnowledgeServices(repository,join(output,'hub'));
@@ -122,7 +139,7 @@ export function prepareBackendPackage({core,expectedDigest,output}){
  save(join(output,'Dockerfile'),readFileSync(new URL('./backend.Dockerfile',import.meta.url)));
  save(join(output,'.dockerignore'),'build.npmrc\n*.env\n.env*\n**/node_modules\n');
  const hubFiles=codeInventory(join(output,'hub'));
- const release={schemaVersion:1,kind:'researchhub-private-backend',sourceCoreDigest:expectedDigest,coreDigest:result.digest,adaptations:[knowledgeAdaptation.kind],hubFiles,hubDigest:createHash('sha256').update(JSON.stringify(hubFiles)).digest('hex'),createdAt:new Date().toISOString(),productionMigrationPerformed:false};
+ const release={schemaVersion:1,kind:'researchhub-private-backend',sourceCoreDigest:expectedDigest,coreDigest:result.digest,adaptations:result.adaptations,hubFiles,hubDigest:createHash('sha256').update(JSON.stringify(hubFiles)).digest('hex'),createdAt:new Date().toISOString(),productionMigrationPerformed:false};
  save(join(output,'release.json'),JSON.stringify(release,null,2)+'\n');return release;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){

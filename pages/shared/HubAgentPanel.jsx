@@ -133,7 +133,7 @@ export default function HubAgentPanel({user,layout,paused=false,sessionId,onSess
       {nextCursor&&<button type="button" disabled={paused||busy} onClick={()=>load(session.id,active.current,nextCursor).catch(reason=>setError(displayError(reason)))}>加载更早消息</button>}
       {!paused&&state.kind==='ready'&&<AgentMessages messages={messages} jobs={jobs} media={media}
        reviewContext={{sessionId:session?.id,scope,
-        disabled:busy||running||state.quota?.blocked||materials.hasMaterials||researchData.hasData,
+        disabled:busy||running||materials.hasMaterials||researchData.hasData,quotaBlocked:state.quota?.blocked,
         search:text=>reviewRef.current?.(text)}}/>}{!paused&&!busy&&state.kind==='ready'&&<AgentPendingMessage command={pendingCommand} messages={messages}/>}{running&&!jobs.some(j=>['queued','processing'].includes(j.status)&&messages.some(m=>m.id===j.userMessageId))&&<p role="status">正在处理，可继续输入下一条指令。</p>}
       {error&&<p role="alert">{error} {session&&<button type="button" onClick={()=>load(session.id).then(()=>setError('')).catch(reason=>setError(displayError(reason)))}>重新获取状态</button>}</p>}
       {!paused&&state.kind==='ready'&&<ResearchDataPreview data={researchData}/>}</div>
