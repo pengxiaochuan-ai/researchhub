@@ -34,3 +34,37 @@ test('only scoped preparation read/save/history/preview transport is allowed, no
  await client.get(base);await client.post(base+'/versions',{});await client.get(base+'/versions/12');await client.post(base+'/previews',{});await client.post(base+'/jobs',{});await client.post(base+'/decisions',{});await client.post(base+'/rebindings',{});assert.equal(calls.length,7);
  for(const path of [base+'/approve',base+'/export',base+'/versions/0','/study-forms/templates'])await assert.rejects(client.post(path,{}));assert.equal(calls.length,7);
 });
+
+test('execution candidates are editable copies, and refresh never replaces edits with generated defaults',()=>{
+ const generated={label:'按方案生成',collection:{instrument:''}};
+ const first={version:5,sourceStatus:'current',preparationStatus:'empty',config:null,candidate:{config:generated}};
+ const read=preparation.mergePreparationRead({},first);
+ assert.equal(read.dirty,false);assert.deepEqual(read.draft,generated);
+ read.draft.collection.instrument='手工核对';read.dirty=true;
+ assert.equal(generated.collection.instrument,'');
+ const saved={...first,version:6,config:{label:'已保存'},preparationStatus:'current'};
+ const held=preparation.mergePreparationRead(read,saved);
+ assert.equal(held.view.version,5);assert.equal(held.draft.collection.instrument,'手工核对');
+ const stale=preparation.mergePreparationRead(held,{...saved,sourceStatus:'stale'});
+ assert.equal(stale.view.sourceStatus,'stale');assert.equal(stale.view.version,5);
+ assert.deepEqual(preparation.mergePreparationRead(stale,saved,true).draft,saved.config);
+ assert.equal(preparation.mergePreparationRead(stale,{sourceStatus:'restricted'}).draft,null);
+});
+
+test('lost save response reconciles exactly one matching authorized revision only',()=>{
+ const previous={id:'saved-proposal',version:5,revisionNo:0};
+ const config={collection:{quality:'人工编辑'}};
+ const current={...previous,version:6,revisionNo:1,sourceStatus:'current',preparationStatus:'current',basis:{versionNo:5},config:structuredClone(config)};
+ assert(preparation.matchesPreparationSave(current,previous,config));
+ for(const changes of [{id:'other'},{version:7},{revisionNo:2},{basis:{versionNo:3}},{sourceStatus:'restricted'},{preparationStatus:'stale'},{config:{}}]){
+  assert(!preparation.matchesPreparationSave({...current,...changes},previous,config));
+ }
+});
+
+test('revision summary shows edited requirements without unchanged form fields',()=>{
+ const old={statistics:{missing:'列出原因'},collection:{quality:'核对重复'},visits:[{name:'基线'}]};
+ const changed=structuredClone(old);changed.statistics.missing='分组核对缺失';
+ assert.deepEqual(preparation.preparationChanges(old,changed),[{label:'缺失处理',from:'列出原因',to:'分组核对缺失'}]);
+ const added=preparation.preparationChanges(null,old);
+ assert.equal(added.length,3);assert.equal(added[0].label,'访视计划');
+});

@@ -5,12 +5,15 @@ import {createKnowledgeClient,resolveKnowledgeScope,canUseResearchPlans} from '.
 import {validateResearchPico,isResearchPlanDirty,keepResearchPlanEditBase,canGenerateResearchPlan} from '../../src/research-plan-form.js';
 import Markdown from '../../src/knowledge-reuse/components/Markdown';
 import './research-plan-flow.css';
+import ConfirmDialog from './ConfirmDialog.jsx';
+import {makePreparationUrl} from '../../src/research-execution-preparation-session.js';
 import SyntheticQualityPanel from './SyntheticQualityPanel.jsx';
 import {makeDesignWorkspaceUrl} from '../../src/research-design-session.js';
 
 const empty={question:'',p:'',i:'',c:'',o:''},labels={question:'核心研究问题',p:'P 人群',i:'I 干预',c:'C 对照',o:'O 结局'};
 export default function ResearchPlanFlow(){
  const [params]=useState(()=>new URLSearchParams(location.search)),planId=params.get('researchPlanId'),client=useRef(null),alive=useRef(true),dirty=useRef(false),requests=useRef(new Map()),seen=useRef(''),refs=useRef({});
+ const [discard,setDiscard]=useState(false);
  const [profile,setProfile]=useState(null),[plan,setPlan]=useState(null),[pico,setPico]=useState(empty),[editor,setEditor]=useState(''),[error,setError]=useState(''),[errors,setErrors]=useState({}),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[feedback,setFeedback]=useState('');
  const baseline=useRef({pico:empty,editor:'',version:null}),trialActivity=useRef({dirty:false,busy:false});
  function apply(data){
@@ -57,13 +60,18 @@ export default function ResearchPlanFlow(){
  return <Shell active="领域研究" hero={{title:'研究课题',breadcrumb:'知识资料 › 研究课题',subtitle:'从已审核资料形成PICO与可追溯方案候选。'}}>
   <div className="content stack q01-project research-plan-flow">
    <p className="notice">{profile?.displayName||'正在核对身份'} · {plan?.sources?.some(s=>s.planExcerpt)?'公开文献摘录 · 研究方案候选':!plan||noAccess?'研究方案候选':'合成研究草稿'}，尚未经方法学确认、立项或伦理批准。</p>
+   {plan?.executionCandidates&&plan.stage==='protocol_draft'&&!restricted&&<div className="plan-actions">
+    {dirty.current||busy||running?<span>{running?'当前任务完成后可进入执行准备。':'保存当前修改后可继续执行准备。'}</span>:<a className="rp-prepare-link" href={makePreparationUrl({studyGroupId:params.get('studyGroupId'),researchProjectId:params.get('researchProjectId')},plan.id)}>{plan.preparation?.status==='empty'?'进入研究执行准备':plan.preparation?.status==='stale'?'核对执行准备变更':'继续执行准备'}</a>}
+    <span>访视计划、CRF、采集要求与统计计划</span>
+   </div>}
    {profile&&plan&&<p><a href={makeDesignWorkspaceUrl('q02',{studyGroupId:params.get('studyGroupId'),researchProjectId:params.get('researchProjectId')})}>返回我的研究设计草稿</a>{plan.stage==='protocol_draft'&&<> · <a href={makeDesignWorkspaceUrl('s07',{studyGroupId:params.get('studyGroupId'),researchProjectId:params.get('researchProjectId')},plan.id)}>完善研究设计与证据核对</a></>}</p>}
+   {discard&&<ConfirmDialog title="放弃未保存的修改？" confirmLabel="放弃修改" onCancel={()=>setDiscard(false)} onConfirm={()=>{setDiscard(false);dirty.current=false;seen.current='';void refresh();}}>将重新读取已保存的方案。</ConfirmDialog>}
    {loading&&<p role="status">正在确认当前研究授权并读取草稿…</p>}
    {error&&<p role="alert" className="q01-error-summary">{error}</p>}
    {feedback&&<p role="status" className="q01-save-state">{feedback}</p>}
    {plan&&<>
     <Stepper steps={['审核资料就绪','PICO候选','研究者确认','研究方案草稿']} active={step}/>
-    <div className="plan-toolbar"><span>草稿版本 v{plan.version} · {running?'AI'+(plan.job.status==='queued'?'排队中':'执行中'):restricted?'请重新核对来源':plan.stage==='protocol_draft'?'已保存候选草稿':plan.proposal?.stage==='protocol'?'待保存方案草稿':plan.confirmation?'PICO已确认':picoReady?'待研究者确认':'待生成PICO'}</span><Button onClick={()=>void refresh()} disabled={busy}>刷新草稿</Button>{dirty.current&&<Button disabled={busy||running} onClick={()=>{if(window.confirm('放弃当前尚未保存的修改，并读取服务器版本？')){dirty.current=false;seen.current='';void refresh();}}}>放弃未保存修改</Button>}<a href="/pages/k01/">返回知识资料</a></div>
+    <div className="plan-toolbar"><span>草稿版本 v{plan.version} · {running?'AI'+(plan.job.status==='queued'?'排队中':'执行中'):restricted?'请重新核对来源':plan.stage==='protocol_draft'?'已保存候选草稿':plan.proposal?.stage==='protocol'?'待保存方案草稿':plan.confirmation?'PICO已确认':picoReady?'待研究者确认':'待生成PICO'}</span><Button onClick={()=>void refresh()} disabled={busy}>刷新草稿</Button>{dirty.current&&<Button disabled={busy||running} onClick={()=>{setDiscard(true);}}>放弃未保存修改</Button>}<a href="/pages/k01/">返回知识资料</a></div>
     {restricted&&<p role="alert" className="q01-error-summary">{plan.message||'来源版本已变化，当前草稿已过期；请返回资料核对后建立新候选。'}</p>}
     {plan.job?.status==='failed'&&<p role="alert" className="q01-error-summary">本次AI结果未交付：{plan.job.errorMessage||plan.job.errorCode}。已产生的实际模型用量仍按 Token 规则记账；不自动重试。</p>}
     {!noAccess&&<div className="main-grid">

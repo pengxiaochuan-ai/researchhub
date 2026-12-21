@@ -47,7 +47,7 @@ export function rebindPreparation({block,basis,rootVersion}){check(block&&basis.
 export async function assertPreparationIdle(plan,readJob){
  for(const ref of [plan.block.pending,plan.block.design?.pending,readPreparationBlock(plan.block)?.pending]){if(!ref)continue;const j=await readJob(ref.jobId);check(j&&j.id===ref.jobId&&j.accountId===plan.a.ownerAccountId&&j.sessionId===plan.block.sessionId,'PREPARATION_CONTEXT_INVALID');preparationTaskBinding(j.payload);const parent=j.payload?.researchPlan?.artifactId??j.payload?.researchDesign?.binding?.artifactId??j.payload?.researchExecutionPreparation?.binding?.artifactId;check(parent===plan.a.id&&['queued','processing','completed','failed'].includes(j.status),'PREPARATION_CONTEXT_INVALID');check(!['queued','processing'].includes(j.status),'PREPARATION_JOB_PENDING');}
 }
-export function preparationPaths(config){const c=normalizePreparationConfig(config);return['basis','outcomes','visits','form.fields',...c.outcomes.flatMap(o=>['outcomes.'+o.key+'.definition','outcomes.'+o.key+'.unit']),...c.visits.map(v=>'visits.'+v.key+'.timing'),...c.form.schema.fields.map(f=>'form.fields.'+f.key+'.required'),...c.mappings.flatMap(m=>['mappings.'+m.outcomeKey+'.'+m.fieldKey+'.visitKeys','mappings.'+m.outcomeKey+'.'+m.fieldKey+'.unit'])];}
+export function preparationPaths(config){const c=normalizePreparationConfig(config);return['basis','outcomes','visits','form.fields',...(c.collection?['collection','statistics']:[]),...c.outcomes.flatMap(o=>['outcomes.'+o.key+'.definition','outcomes.'+o.key+'.unit']),...c.visits.map(v=>'visits.'+v.key+'.timing'),...c.form.schema.fields.map(f=>'form.fields.'+f.key+'.required'),...c.mappings.flatMap(m=>['mappings.'+m.outcomeKey+'.'+m.fieldKey+'.visitKeys','mappings.'+m.outcomeKey+'.'+m.fieldKey+'.unit'])];}
 export function preparationModelConfig(config){
  const technical=new Set(['key','outcomeKey','fieldKey','visitKeys','schemaVersion']);function mask(value,name){if(typeof value==='number')return'NUMERIC_PARAMETER_REDACTED';if(typeof value==='string')return technical.has(name)?value:value.replace(/[0-9０-９]+(?:[.．][0-9０-９]+)?/g,'NUMERIC_PARAMETER_REDACTED').replace(scientificNumbers(),'NUMERIC_PARAMETER_REDACTED');if(Array.isArray(value))return value.map(v=>mask(v,name));if(plain(value))return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,mask(v,k)]));return value;}return mask(normalizePreparationConfig(config));
 }
@@ -74,7 +74,17 @@ export function assertPreparationRequestSize(kind,value,rawBytes){
 }
 export function preparationRequestRoute(kind){check(['versions','small'].includes(kind));return new RegExp('^/api/research-plan-drafts/[^/]+/execution-preparation/'+(kind==='versions'?'versions':'(?:previews|jobs|decisions|rebindings)')+'/?$','i');}
 export function normalizePreparationConfig(input){
- fields(input,['label','outcomes','visits','form','mappings','missingStates','notes']);
+ fields(input,['label','outcomes','visits','form','mappings','missingStates','notes'],['collection','statistics']);
+ const details={};
+ if(Object.hasOwn(input,'collection')||Object.hasOwn(input,'statistics')){
+  for(const [section,keys] of Object.entries({
+   collection:['population','procedure','quality','instrument'],
+   statistics:['objective','population','summary','comparison','missing','method']
+  })){
+   fields(input[section],keys);
+   details[section]=Object.fromEntries(keys.map(k=>[k,text(input[section][k],1000,true)]));
+  }
+ }
  const outcomes=array(input.outcomes,8).map(o=>{fields(o,['key','label','definition','unit']);return{key:key(o.key),label:text(o.label,120),definition:text(o.definition,1000,true),unit:text(o.unit,40,true)};});unique(outcomes.map(o=>o.key));
  const visits=array(input.visits,4).map(v=>{fields(v,['key','name','order','targetDayOffset','windowBeforeDays','windowAfterDays']);check(Number.isInteger(v.order)&&v.order>=1&&v.order<=4);for(const [k,min,max]of [['targetDayOffset',-3650,3650],['windowBeforeDays',0,365],['windowAfterDays',0,365]])check(v[k]===null||Number.isInteger(v[k])&&v[k]>=min&&v[k]<=max);return{...v,key:key(v.key),name:text(v.name,120)};});unique(visits.map(v=>v.key));unique(visits.map(v=>v.order));
  fields(input.form,['key','name','schema']);fields(input.form.schema,['schemaVersion','fields']);check(input.form.schema.schemaVersion==='form-schema.v1');
@@ -88,7 +98,7 @@ export function normalizePreparationConfig(input){
  const form={key:key(input.form.key),name:text(input.form.name,120),schema:{schemaVersion:'form-schema.v1',fields:formFields}};
  const mappings=array(input.mappings,24).map(m=>{fields(m,['outcomeKey','fieldKey','visitKeys','unit']);key(m.outcomeKey);key(m.fieldKey);check(outcomes.some(o=>o.key===m.outcomeKey)&&formFields.some(f=>f.key===m.fieldKey));array(m.visitKeys,4);unique(m.visitKeys);check(m.visitKeys.every(k=>visits.some(v=>v.key===k)));return{outcomeKey:m.outcomeKey,fieldKey:m.fieldKey,visitKeys:[...m.visitKeys],unit:text(m.unit,40,true)};});unique(mappings.map(m=>m.outcomeKey+'.'+m.fieldKey));
  check(JSON.stringify(input.missingStates)===JSON.stringify(['missing','not_measured','not_applicable']));
- return{label:text(input.label,120),outcomes,visits,form,mappings,missingStates:[...input.missingStates],notes:text(input.notes,1000,true)};
+ return{label:text(input.label,120),outcomes,visits,form,mappings,missingStates:[...input.missingStates],notes:text(input.notes,1000,true),...details};
 }
 
 /** Deterministic configuration findings; never a methodological approval. */
@@ -103,6 +113,10 @@ export function preparationRules(config,basisState){
  if(!c.form.schema.fields.length)add('R05','form.fields','尚未登记采集字段。');
  for(const f of c.form.schema.fields)if(c.mappings.some(m=>m.fieldKey===f.key)&&f.required!==true)add('R05','form.fields.'+f.key+'.required','该结局字段采集必需性待核对。');
  for(const m of c.mappings){const o=c.outcomes.find(o=>o.key===m.outcomeKey);if(!m.unit||!o.unit)add('R06','mappings.'+m.outcomeKey+'.'+m.fieldKey+'.unit','单位声明尚未明确。');else if(m.unit!==o.unit)add('R06','mappings.'+m.outcomeKey+'.'+m.fieldKey+'.unit','人工单位声明不同，未作单位换算。','conflict');}
+ if(c.collection){
+  if(Object.values(c.collection).some(v=>!v))add('R08','collection','请核对评估工具、版本及采集要求。');
+  if(Object.values(c.statistics).some(v=>!v))add('R09','statistics','请核对主要时点、统计方法及分析参数。');
+ }
  if(basisState==='stale')add('R07','basis','方案基准已变化，须显式核对后重绑。','stale');
  findings.sort((a,b)=>a.ruleKey.localeCompare(b.ruleKey)||a.targetPaths[0].localeCompare(b.targetPaths[0]));
  return{version:'execution-preparation.rules.v1',findings,capacityExceeded:findings.length>24};

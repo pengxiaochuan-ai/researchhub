@@ -1,3 +1,4 @@
+import {createLocalResearchExecutionPreparation} from '../../scripts/local-research-execution-preparation.mjs';
 import {createResearchPlans} from '../../scripts/research-plan-service.mjs';
 import {createLocalResearchDesign} from '../../scripts/local-research-design.mjs';
 import {planRetrievalQuery} from '../../scripts/research-plan-contract.mjs';
@@ -55,7 +56,7 @@ export async function createPlanDrafts({ids,prisma,load,require,storage,getChat,
   return s;
  };
  const shared={ids,prisma,load,require,storage,quota,own};
- const plans=await createResearchPlans({...shared,agentOrigin,
+ const plans=await createResearchPlans({...shared,agentOrigin,executionCandidates:true,
   literature:{
    authorize:(user,kbId,tx)=>getChat().knowledge.evidence.authorize(user,kbId,tx),
    assess:text=>load('knowledge/knowledge-content-boundary','assessKnowledgeContent')(text),
@@ -63,8 +64,9 @@ export async function createPlanDrafts({ids,prisma,load,require,storage,getChat,
   },
   validateAgentSources:(user,kbId,sources,tx)=>getChat().knowledge.evidence.validate(user,kbId,sources,tx),knowledge:{search:(u,input)=>getChat().draftSearch(u,input)}});
  const design=await createLocalResearchDesign({...shared,plans});
+ const preparation=await createLocalResearchExecutionPreparation({...shared,plans,candidateMode:true});
  return {
-  Controllers:[plans.Controller,design.Controller],
+  Controllers:[plans.Controller,design.Controller,preparation.Controller],
   async enabled(user){try{return await plans.canUse(user);}catch(e){if(e.getStatus?.()===403||e.status===403)return false;throw e;}},
   bind(queue){plans.setQueue(queue);design.setQueue(queue);},
   transaction:tx=>draftTransaction(tx,plans,design),

@@ -34,3 +34,17 @@
 .execution-preparation .ep-template-picker li{margin:8px 0;overflow-wrap:anywhere}
 .execution-preparation .ep-template-review{margin:16px 0;padding:16px;border:1px solid var(--border);border-radius:8px}
 .execution-preparation .ep-template-origin{margin:8px 0;overflow-wrap:anywhere}
+
+.execution-preparation .ep-candidates button.ui-button{justify-content:flex-start;align-self:flex-start;color:var(--brand-primary);background:none;border:0;padding:8px 0;text-align:left}
+.execution-preparation .ep-candidates button:hover{text-decoration:underline}
+.execution-preparation .ep-candidates .ui-card{display:flex;flex-direction:column;align-items:stretch}
+.execution-preparation .ep-candidates p{margin:5px 0;white-space:pre-line}
+.execution-preparation .ep-candidates button,.execution-preparation .ep-candidates details{margin-top:auto}
+.execution-preparation .ep-advanced>.ui-card{margin-top:16px}
+.execution-preparation .ep-summary{overflow-wrap:anywhere;min-width:0}
+.execution-preparation .ep-content,.execution-preparation .ep-form,.execution-preparation .ep-controls{grid-template-columns:minmax(0,1fr)}
+@media (max-width:1000px){.execution-preparation .ep-candidates{grid-template-columns:minmax(0,1fr)}}
+.execution-preparation .ep-saved{font-weight:600;color:var(--text-primary)}
+.execution-preparation .ep-findings li{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:8px 16px}
+.execution-preparation .ep-findings li a{margin-left:auto}
+.execution-preparation .ep-findings li strong{overflow-wrap:anywhere}

@@ -1,12 +1,23 @@
-import React,{useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {Button,Card} from './Components.jsx';
 import {nullableNumber,preparationRelationErrors} from '../../src/research-execution-preparation-session.js';
+import ExecutionCandidates,{focusPreparationField} from './ExecutionCandidates.jsx';
 const keyPattern='[A-Za-z][A-Za-z0-9_]{0,63}';
 const nextKey=(prefix,rows)=>{let n=1;while(rows.some(r=>r.key===prefix+n))n++;return prefix+n;};
-export default function PreparationForm({config,onChange,onSave,disabled,busy,dirty}){
- const [errors,setErrors]=useState([]),form=useRef(null);
+export default function PreparationForm({config,view,feedback,onChange,onSave,disabled,busy,dirty}){
+ const [errors,setErrors]=useState([]),form=useRef(null),result=useRef(null);
+ useEffect(()=>{
+  if(feedback){
+   result.current?.focus({preventScroll:true});
+   result.current?.scrollIntoView({block:'center'});
+  }
+ },[feedback]);
  const change=fn=>{const next=structuredClone(config);fn(next);onChange(next);setErrors([]);};
- const update=(group,index,key,value)=>change(c=>{c[group][index][key]=value;});
+ const update=(group,index,key,value)=>change(c=>{const row=c[group][index];
+  if(group==='outcomes'&&key==='unit')for(const m of c.mappings){
+   if(m.outcomeKey===row.key&&(!m.unit||m.unit===row.unit))m.unit=value;
+  }
+  row[key]=value;});
  const fieldUpdate=(index,key,value)=>change(c=>{const f=c.form.schema.fields[index];if(value===undefined)delete f[key];else f[key]=value;});
  const mapped=(kind,key)=>config.mappings.some(m=>m[kind]===key);
  const field=(id,label,value,set,props={})=><label htmlFor={id} className="ep-label"><span id={id+'-label'}>{label}</span><input id={id} value={value??''} onChange={e=>set(e.target.value)} aria-labelledby={id+'-label'} aria-invalid={errors.some(x=>x.id===id)||undefined} aria-describedby={errors.some(x=>x.id===id)?id+'-error':undefined} {...props}/>{errors.some(x=>x.id===id)&&<span className="ep-field-error" id={id+'-error'}>{errors.find(x=>x.id===id).message}</span>}</label>;
@@ -18,12 +29,19 @@ export default function PreparationForm({config,onChange,onSave,disabled,busy,di
    if(prefix==='field'&&row.min!==undefined&&row.max!==undefined&&row.min>row.max)form.current.querySelector('#field-'+i+'-min')?.setCustomValidity('最小值不能大于最大值。');
   }
   for(const error of preparationRelationErrors(config))form.current.querySelector('#'+error.id)?.setCustomValidity(error.message);
-  const invalid=inputs.filter(el=>!el.disabled&&!el.checkValidity()).map(el=>({id:el.id,message:el.validationMessage}));setErrors(invalid);if(invalid.length){form.current.querySelector('#'+invalid[0].id)?.focus();return;}void onSave();
+  const invalid=inputs.filter(el=>!el.disabled&&!el.checkValidity()).map(el=>({id:el.id,message:el.validationMessage}));setErrors(invalid);if(invalid.length){focusPreparationField(invalid[0].id);return;}void onSave();
  }
  return <form ref={form} noValidate onSubmit={submit} className="ep-form">
-  {errors.length>0&&<div role="alert" className="ep-error"><h3>请先修正以下字段</h3><ul>{errors.map(x=><li key={x.id}><a href={'#'+x.id} onClick={e=>{e.preventDefault();document.getElementById(x.id)?.focus();}}>{x.message}</a></li>)}</ul></div>}
+  {errors.length>0&&<div role="alert" className="ep-error"><h3>请先修正以下字段</h3><ul>{errors.map(x=><li key={x.id}><a href={'#'+x.id} onClick={e=>{e.preventDefault();focusPreparationField(x.id);}}>{x.message}</a></li>)}</ul></div>}
   <fieldset disabled={disabled||busy} className="ep-controls"><legend className="ep-sr-only">执行准备配置</legend>
-   <Card title="执行准备配置"><p>先明确研究结局，再安排访视和字段。空白时间表示待确认，不等于第0天；所有数值由研究者填写。</p>{field('ep-label','配置名称',config.label,v=>change(c=>{c.label=v;}),{required:true,maxLength:120})}
+   {view.supplement&&!config.collection&&<Card title="补充执行准备">
+    <p>沿用已有访视和 CRF。请核对新候选与原配置是否一致。</p>
+    <Button onClick={()=>change(c=>Object.assign(c,structuredClone(view.supplement)))}>从方案补充采集要求与统计计划</Button>
+   </Card>}
+   {config.collection&&<ExecutionCandidates config={config} view={view} change={change}/>}
+   <details className="ep-advanced" open={config.collection?undefined:true}>
+   <summary>编辑访视、CRF、结局与映射</summary>
+   <Card title="执行准备配置"><p>先明确研究结局，再安排访视和字段。空白时间表示待确认，不等于第0天。时点和字段类型请对照方案核实。</p>{field('ep-label','配置名称',config.label,v=>change(c=>{c.label=v;}),{required:true,maxLength:120})}
     <label className="ep-label" htmlFor="ep-notes">准备说明<textarea id="ep-notes" aria-label="准备说明" maxLength={1000} rows={3} value={config.notes} onChange={e=>change(c=>{c.notes=e.target.value;})}/></label>
    </Card>
    <Card title="1. 结局定义" className="ep-outcomes"><p className="ep-helper">最多8项。定义和单位可暂留空，保存后会列为待确认；量表分数不由AI填写或计算。</p>
@@ -65,6 +83,7 @@ export default function PreparationForm({config,onChange,onSave,disabled,busy,di
     </div><fieldset><legend>适用访视</legend>{config.visits.map(v=><label key={v.key} className="ep-checkbox"><input type="checkbox" checked={m.visitKeys.includes(v.key)} onChange={e=>update('mappings',i,'visitKeys',e.target.checked?[...m.visitKeys,v.key]:m.visitKeys.filter(k=>k!==v.key))}/>{v.name}</label>)}</fieldset><Button onClick={()=>change(c=>{c.mappings.splice(i,1);})}>移除映射 {i+1}</Button></fieldset>)}
     <Button disabled={config.mappings.length>=24||!config.outcomes.length||!config.form.schema.fields.length||config.outcomes.every(o=>config.form.schema.fields.every(f=>config.mappings.some(m=>m.outcomeKey===o.key&&m.fieldKey===f.key)))} onClick={()=>change(c=>{for(const o of c.outcomes)for(const f of c.form.schema.fields)if(!c.mappings.some(m=>m.outcomeKey===o.key&&m.fieldKey===f.key)){c.mappings.push({outcomeKey:o.key,fieldKey:f.key,visitKeys:[],unit:''});return;}})}>添加映射</Button>{(!config.outcomes.length||!config.form.schema.fields.length)&&<p className="ep-helper">先添加至少一项结局和一个CRF字段，再建立映射。</p>}
    </Card>
-  </fieldset><div className="ep-actions"><Button primary type="submit" disabled={disabled||busy||!dirty} loading={busy}>保存执行准备草稿</Button><span role="status">{dirty?'有未保存修改；预览和AI核对不会使用这些输入。':'当前无未保存修改。'}</span></div>
+   </details>
+  </fieldset><div className="ep-actions"><Button primary type="submit" disabled={disabled||busy||!dirty} loading={busy}>保存执行准备草稿</Button><span ref={result} tabIndex={-1} role="status" className={feedback?'ep-saved':''}>{feedback||(disabled?'当前只读':dirty?'可先保存，待确认项稍后补充。':'已保存执行准备草稿 v'+view.version+'。')}</span></div>
  </form>;
 }

@@ -1,5 +1,15 @@
 # 岐研AI智能搜索 · 2026-11-12
 
+## 2026-12-21 · 从已保存的研究方案进入执行准备
+
+标准后端在 createPlanDrafts 中装配准备控制器。Q01、Q02、S07 共用受研究组、研究项目、原草稿 ID 约束的 S11 入口。读取 GET /api/research-plan-drafts/:id/execution-preparation，保存 POST /versions，试填 POST /previews，历史 GET /versions/:version，人工更新基准 POST /rebindings。后四项均相对上述准备路径。此路径未注册旧实验性 jobs 和 decisions 操作。
+
+在草稿所有权、会话、知识库、资料版本与审核有效的前提下，按已确认 PICO 和保存正文生成建议。无准备配置时提供 candidate，已有完整配置优先，旧配置仅返回缺失部分的 supplement。采集要求与统计计划以成对文本段写入现有版本的 executionPreparation.config，缺项规则 R08、R09 可定位。严格拒绝额外属性、未配对的段落、错误映射和越界字段。历史版本始终按当时的配置读取。
+
+保存沿用授权锁、在途任务检查、请求键、方案基准与父版本比对、原子版本和审计写入。连接中断或服务错误仅补读一次，须同一对象、当前来源、准备有效、紧邻的根版本及配置修订、相同方案基准和完整内容匹配才恢复成功。未匹配时保留错误，不自动提交。没有新表、模型推理、分析作业或正式表单写入。
+
+[本机验证记录与范围](../testing/plan-execution-candidates-2026-12-21.md)
+
 ## 2026-12-21 · T13 公开文献摘录到研究方案（本机复验）
 
 K01 使用 POST /api/research-plan-drafts/agent-evidence 核对选中论文，返回已审快照或收录状态。新增 POST /api/research-plan-drafts/agent-literature，仅接受 sessionId、sourceAgentResult、sourceIndex。服务端重新验证本人会话、研究、资料权限和签名回答，仅取有连续原文支持的比较行，不接受浏览器正文。共享库和标识构成幂等键，索引准备后重新授权，在原事务写入未审核资料、索引及审计。审核沿用原知识资料接口，在同一事务阻止自审并记录资料版本与正文摘要。审核撤回立即阻断后续使用。
