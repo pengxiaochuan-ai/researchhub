@@ -48,3 +48,10 @@
 .execution-preparation .ep-findings li{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:8px 16px}
 .execution-preparation .ep-findings li a{margin-left:auto}
 .execution-preparation .ep-findings li strong{overflow-wrap:anywhere}
+
+.execution-preparation .ep-handoff .ep-actions{margin:8px 0;align-items:end}
+.execution-preparation .ep-handoff .ep-actions .ep-label{margin:0}
+.execution-preparation .ep-handoff .ui-button{white-space:normal;height:auto;min-height:44px;overflow-wrap:anywhere;max-width:100%;text-align:left}
+.execution-preparation .ep-handoff legend{max-width:100%;overflow-wrap:anywhere}
+.execution-preparation .ep-handoff .ep-actions .ep-checkbox{box-sizing:border-box;padding:0}
+.execution-preparation .ep-handoff h3{margin-top:16px}

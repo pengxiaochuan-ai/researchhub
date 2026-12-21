@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {transformWithEsbuild} from 'vite';
 import * as capture from '../src/formal-capture-session.js';
-import {visitReviewAwaitingIndependent} from '../src/visit-workflow-session.js';
+import {visitReviewAwaitingIndependent,nextVisitCapture,pendingOnsiteForms} from '../src/visit-workflow-session.js';
 
 const later=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve};};
 const operation={actor:'actor',authVersion:2,studyId:'study',visitId:'visit',assignmentId:null,domain:'visit',action:'complete'};
@@ -22,7 +22,7 @@ async function mount(name,initialProps,extra={}){
  const useState=value=>{const i=cursor++;if(!(i in slots))slots[i]=typeof value==='function'?value():value;return[slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next;}];};
  const useEffect=(fn,deps)=>{const i=cursor++,old=slots[i];if(!old||deps?.some((x,n)=>!Object.is(x,old.deps?.[n]))){effects.push(()=>{old?.cleanup?.();slots[i]={deps,cleanup:fn()};});}};
  const React={Fragment:'Fragment',createElement:(type,props,...children)=>({type,props:{...props,children}})};
- const dependencies={React,useState,useRef,useEffect,useCallback:fn=>fn,Button:'Button',ConfirmDialog:'ConfirmDialog',CaptureConfirmation:'CaptureConfirmation',CaptureFiles:'CaptureFiles',CaptureAssignment:'CaptureAssignment',CaptureEmailInvitation:'CaptureEmailInvitation',CaptureFields:'CaptureFields',ReadAnswers:'ReadAnswers',FormPresentation:'FormPresentation',CaptureHistory:'CaptureHistory',CaptureQueries:'CaptureQueries',...capture,VisitReviewPanel:'VisitReviewPanel',useVisitWorkflow:()=>({blocked:false}),nextVisitCapture:()=>({kind:'review'}),getPlatformUser:()=>({id:'actor',authVersion:2}),captureUrl:()=>'/visit',formalTasksUrl:()=>'/tasks',subjectUrl:()=>'/subject',captureModes:()=>[],location:{hash:'',search:'?formalCapture=1&studyId=study&visitId=visit&assignmentId=assignment'},document:{activeElement:null},...extra};
+ const dependencies={React,useState,useRef,useEffect,useCallback:fn=>fn,Button:'Button',ConfirmDialog:'ConfirmDialog',CaptureConfirmation:'CaptureConfirmation',CaptureFiles:'CaptureFiles',CaptureAssignment:'CaptureAssignment',CaptureEmailInvitation:'CaptureEmailInvitation',CaptureFields:'CaptureFields',ReadAnswers:'ReadAnswers',FormPresentation:'FormPresentation',CaptureHistory:'CaptureHistory',CaptureQueries:'CaptureQueries',...capture,VisitReviewPanel:'VisitReviewPanel',useVisitWorkflow:()=>({blocked:false}),pendingOnsiteForms,nextVisitCapture:()=>({kind:'review'}),getPlatformUser:()=>({id:'actor',authVersion:2}),captureUrl:()=>'/visit',formalTasksUrl:()=>'/tasks',subjectUrl:()=>'/subject',captureModes:()=>[],location:{hash:'',search:'?formalCapture=1&studyId=study&visitId=visit&assignmentId=assignment'},document:{activeElement:null},...extra};
  dependencies.visitReviewAwaitingIndependent=visitReviewAwaitingIndependent;
  const body=code.replace(/^export const /gm,'const ').replace('export default function '+name,'return function '+name);
  const Component=new Function(...Object.keys(dependencies),body)(...Object.values(dependencies));
@@ -121,4 +121,60 @@ test('a valid assignment-only route still completes under its unchanged entry co
 test('current identity changed before click cannot send even before a React rerender',async()=>{
  let calls=0;const user={id:'actor',authVersion:2},h=await mount('CaptureConfirmation',{session:session(),operation,onConfirm:()=>calls++,onCompleted:()=>calls++,onCancel:()=>{}},{getPlatformUser:()=>user});
  const tree=h.render();user.authVersion=3;await tree.props.onConfirm();assert.equal(calls,0);assert.match(text(h.render()),/身份或访视已变化/);h.cleanup();
+});
+
+async function onsiteHarness({status='planned',beforeAssign,afterAssign,initial,extra}={}){
+ const requirement=(id,modes=['researcher'])=>({id,kind:'form_response',name:id,required:true,config:{formVersionId:'form-'+id,allowedCaptureModes:modes}});
+ const requirements=[requirement('one'),requirement('two'),requirement('three'),requirement('h5',['patient_h5']),requirement('dual',['researcher','patient_h5']),{...requirement('optional'),required:false}];
+ const current={...visit,status,version:0,scheduleState:'scheduled',enrollmentId:'enrolled',protocolVersionId:'fixed',visitPlan:{id:'baseline',requirements},assignments:[],fulfillments:requirements.map(r=>({visitRequirementId:r.id,status:'missing'})),capabilities:{canStart:status==='planned',canAssign:true}};
+ const record=formVersionId=>{const a={id:'assignment-'+formVersionId,mode:'researcher',formVersionId,response:{status:'draft'}};current.assignments.push(a);return a;};
+ initial?.(current,record);
+ const calls=[],links=[],notices=[],errors=[],focused=[],actor={id:'actor',authVersion:2};let holds=0;
+ const s=session({view:{visit:structuredClone(current)},request:async path=>{assert.equal(path,'/research-studies/study/visits/visit');return{studyId:'study',visit:structuredClone(current)};},
+  send:async(domain,action,body,target)=>{
+   assert.equal(domain,'visit');assert.deepEqual(target,{visitId:'visit',assignmentId:null});
+   if(action==='start'){assert.equal(body.expectedVersion,0);calls.push('start');current.status='in_progress';current.version++;current.capabilities.canStart=false;return true;}
+   assert.equal(action,'assign');assert.equal(current.status,'in_progress');
+   const {formVersionId}=body;calls.push(formVersionId);
+   if(beforeAssign?.(formVersionId,current,actor)===false)return false;
+   const result=record(formVersionId);afterAssign?.(formVersionId,current,actor,record);
+   return {studyId:'study',visitId:'visit',result};
+  },
+  holdConfirmation(){holds++;return()=>holds--;},go:url=>links.push(url),setError:e=>errors.push(e),setNotice:n=>notices.push(n)});
+ const h=await mount('CaptureVisit',{route,session:s,onDirty:()=>{}},{nextVisitCapture,getPlatformUser:()=>actor,captureUrl:capture.captureUrl,requestAnimationFrame:callback=>callback(),document:{getElementById:id=>({scrollIntoView:()=>{},focus:()=>focused.push(id)})},...extra});
+ const click=async(label='开始采集',double=false)=>{
+  const b=button(h.render({route,session:{...s,view:{visit:structuredClone(current)}},onDirty:()=>{}}),label);
+  assert(b);b.props.onClick();if(double)b.props.onClick();
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(holds,0);
+ };
+ return {click,calls,current,links,notices,errors,focused,cleanup:h.cleanup};
+}
+
+test('explicit capture start assigns required on-site forms once and returns to the existing first answer',async()=>{
+ const h=await onsiteHarness({initial:(_v,record)=>record('form-one')});
+ await h.click('开始采集',true);assert.deepEqual(h.calls,['start','form-two','form-three']);assert.deepEqual(h.errors,[]);
+ assert.equal(h.links.length,1);assert.match(h.links[0],/assignmentId=assignment-form-one/);
+ await h.click('继续采集');assert.deepEqual(h.calls,['start','form-two','form-three']);assert.equal(h.links[1],h.links[0]);h.cleanup();
+});
+test('a failed assignment stops the batch and continue picks up only the remaining forms',async()=>{
+ let interrupt=true;
+ const h=await onsiteHarness({beforeAssign:id=>{if(id==='form-two'&&interrupt){interrupt=false;return false;}}});
+ await h.click();assert.deepEqual(h.calls,['start','form-one','form-two']);assert.equal(h.links.length,0);
+ assert.match(h.notices[0],/已分配 1 张/);
+ await h.click('继续采集');assert.deepEqual(h.calls,['start','form-one','form-two','form-two','form-three']);assert.equal(h.links.length,1);
+ assert.deepEqual(h.current.assignments.map(row=>row.formVersionId),['form-one','form-two','form-three']);h.cleanup();
+});
+test('a parallel assignment is reused and a leading H5 requirement retains focus without an invitation',async()=>{
+ const h=await onsiteHarness({initial:v=>{const rows=v.visitPlan.requirements;rows.unshift(rows.splice(3,1)[0]);},afterAssign:(id,_v,_actor,record)=>{if(id==='form-one')record('form-two');}});
+ await h.click();assert.deepEqual(h.calls,['start','form-one','form-three']);assert.deepEqual(h.focused,['capture-requirement-h5']);assert.deepEqual(h.links,[]);assert.deepEqual(h.errors,[]);h.cleanup();
+});
+test('stop before another write when authority, fixed plan, participation or channel changes',async()=>{
+ for(const change of [(v,actor)=>actor.authVersion++,(v,actor)=>actor.id='other',v=>v.protocolVersionId='changed',v=>v.enrollmentId='changed',v=>v.capabilities.canAssign=false,v=>v.scheduleState='pending_anchor',v=>v.visitPlan.requirements[1].config.allowedCaptureModes.push('patient_h5')]){
+  const h=await onsiteHarness({afterAssign:(_id,v,actor)=>change(v,actor)});
+  await h.click();assert.deepEqual(h.calls,['start','form-one']);assert.deepEqual(h.links,[]);h.cleanup();
+ }
+});
+test('a single required on-site form still opens through the original assignment and receipt',async()=>{
+ const h=await onsiteHarness({initial:v=>v.visitPlan.requirements.splice(1)});
+ await h.click();assert.deepEqual(h.calls,['start','form-one']);assert.equal(h.links.length,1);assert.match(h.links[0],/assignmentId=assignment-form-one/);h.cleanup();
 });

@@ -12,6 +12,9 @@ export async function subjectPermissionsInTx(tx,user,ctx){
   tx.researchProjectMembership.findFirst({where:{...scope(ctx),accountId:user.accountId,status:'active'}}),
   tx.studyGroupMembership.findFirst({where:{tenantId:ctx.tenantId,studyGroupId:ctx.studyGroupId,accountId:user.accountId,status:'active'},include:{role:true}}),
  ]);
+ return subjectPermissions(ctx,account,projectMember,groupMember);
+}
+export function subjectPermissions(ctx,account,projectMember,groupMember){
  const admin=account?.role==='tenant_admin'&&account.isTenantAdmin===true, role=groupMember?.role;
  const member=Boolean(account?.role==='researcher'&&account.isTenantAdmin===false&&projectMember&&role?.tenantId===ctx.tenantId&&role.status==='active');
  const has=(kind,value)=>Array.isArray(role?.[kind])&&role[kind].includes(value);

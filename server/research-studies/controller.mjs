@@ -1,3 +1,4 @@
+import {createPreparationHandoff} from '../research-execution/preparation-handoff.mjs';
 import {migrationPolicyOperations} from '../research-execution/policy-input.mjs';
 import {revisionReader} from '../research-capture/revision-time.mjs';
 import {assertSessionOrigin} from '../auth/session.mjs';
@@ -35,7 +36,7 @@ import {createVisitFileUploadService} from '../research-capture/file-upload.mjs'
 import {createResearchFormAdapter} from '../research-capture/form-core-adapter.mjs';
 import {readAnalysisMode} from './analysis-mode.mjs';
 import {withAnalysisListLifetime} from '../http/analysis-list-lifetime.mjs';
-export function createResearchStudiesController({require,load,prisma,scope,origin,agentOrigin,studyMailer,storage,ingestService,createAnalysisServices,createSimulation,createVisitProjection,formAdapter,limitedImportRead,limitedMediaRead,cursorSecret=randomBytes(32).toString('hex')}){
+export function createResearchStudiesController({require,load,prisma,scope,origin,agentOrigin,readPreparationDraft,studyMailer,storage,ingestService,createAnalysisServices,createSimulation,createVisitProjection,formAdapter,limitedImportRead,limitedMediaRead,cursorSecret=randomBytes(32).toString('hex')}){
  const forms=formAdapter??createResearchFormAdapter({require,load}),formLoad=forms.load;
  const {Controller,Get,Post,Patch,Put,Param,Query,Req,Res,Body,HttpException,HttpCode}=require('@nestjs/common');
  const core=new(load('study-groups/study-groups.service','StudyGroupsService'))(prisma);
@@ -52,6 +53,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
  const protocolTemplates=createProtocolTemplateService({studies:service,core:operations,cursorSecret});
  const reviews=createProtocolReviewQueue({studies:service});
  const decisions=createProtocolDecisionHistory({studies:service});
+ const handoff=readPreparationDraft&&createPreparationHandoff({studies:service,core:operations,templates:protocolTemplates,inDraft:readPreparationDraft});
  const policies=createPolicyDraftService({studies:service});
  const release=createProtocolReleaseService({studies:service,core:operations});
  const migrationCandidates=createMigrationCandidates({studies:service});
@@ -140,6 +142,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
  const routes=[['agentHandoff',Post,'research-projects/agent-handoff',true],['agentPreview',Post,'research-projects/agent-preview',true],['directory',Get,'research-directory',false],['executionDetail',Get,'research-directory/execution/:id',false],['context',Get,'research-projects/context',false],['list',Get,'research-projects',false],['projectReceipt',Get,'research-projects/receipts/:requestKey',false],['detail',Get,'research-projects/:id',false],['create',Post,'research-projects',true],['update',Patch,'research-projects/:id',true],['createStudy',Post,'research-projects/:id/studies',true],['protocolReviews',Get,'research-studies/protocol-reviews',false],['configuration',Get,'research-studies/:id/configuration',false],['createProtocol',Post,'research-studies/:id/protocols',true],['updateConfiguration',Put,'research-studies/:id/protocols/:protocolId/configuration',true],['overview',Get,'research-studies/:id',false],['setHubRole',Put,'research-hub-roles/:hubKey/:accountId',true]];
  const releaseCommands={releaseCheck:'check',releaseSubmit:'submit',releaseReturn:'returnToDraft',releaseApprove:'approve',releaseActivate:'activate'};
  routes.unshift(['protocolDecisions',Get,'research-studies/protocol-decisions',false]);
+ if(handoff)routes.push(['preparationTargets',Get,'research-plan-drafts/:planId/formal-targets',false],['transferPreparation',Post,'research-studies/:id/preparation-imports',true]);
  routes.push(['protocolTemplates',Get,'research-studies/:id/protocol-templates',false],['protocolTemplatePreview',Get,'research-studies/:id/protocol-templates/:sourceStudyId/:sourceProtocolId',false],['protocolTemplateImport',Post,'research-studies/:id/protocol-template-imports',true],['protocolTemplateReceipt',Get,'research-studies/:id/protocol-template-imports/receipts/:requestKey',false]);
  routes.push(['protocolReleaseReceipt',Get,'research-studies/:id/protocols/:protocolId/release-receipts/:requestKey',false]);
  routes.push(['protocolRelease',Get,'research-studies/:id/protocols/:protocolId/release',false],['savePolicy',Put,'research-studies/:id/protocols/:protocolId/policy',true]);
@@ -334,6 +337,8 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
     if(name==='visitReceipt')return await visits.receipt(req.user,params.id,params.visitId,params.requestKey,query);
     if(visitCommands[name])return await visits.command(req.user,params.id,params.visitId,visitCommands[name],body);
     if(releaseCommands[name])return await release[releaseCommands[name]](req.user,params.id,params.protocolId,body);
+    if(name==='preparationTargets')return await handoff.targets(req.user,params.planId,query);
+    if(name==='transferPreparation')return await handoff.create(req.user,params.id,body);
     if(name==='protocolTemplates')return await protocolTemplates.list(req.user,params.id,query);
     if(name==='protocolTemplatePreview'){only(query,[]);return await protocolTemplates.preview(req.user,params.id,params.sourceStudyId,params.sourceProtocolId);}
     if(name==='protocolTemplateImport')return await protocolTemplates.import(req.user,params.id,body);

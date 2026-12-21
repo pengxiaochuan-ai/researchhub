@@ -66,7 +66,12 @@ export default function useFormalCapture(route){
   else await client.current.request(base+'/visits/'+p.visitId);
  }
  async function recover(retry=false){
-  const p=marker.current;if(!p||writer.current||reader.current||!verified||!validCaptureMarker(p,scope()))return false;
+  const p=marker.current;
+  if(!p||writer.current||reader.current||!validCaptureMarker(p,scope()))return false;
+  if(!verified){
+   if(retry||p.domain!=='visit'||p.action!=='assign'||!await load())return false;
+   if(marker.current!==p||writer.current||reader.current||!validCaptureMarker(p,scope()))return false;
+  }
   if(retry&&!['email','import','file'].includes(p.domain)&&memory.current&&Date.now()-memory.current.createdAt<900000)return execute(p,memory.current.body);
   const token=++epoch.current,w=Symbol();writer.current=w;setBusy(true);setError('');
   try{const result=await client.current.request(captureReceiptPath(p));if(token!==epoch.current)return false;if(!validCaptureResult(result,p))throw Error('上次操作暂时无法确认，请稍后核对。');const checked=await readAcknowledged(p,result);if(token!==epoch.current)return false;writer.current=null;if(!await load({resetDraft:true})){setError('已查到结果，但当前状态暂时无法核对。');return false;}finishAcknowledged(p,checked);return checked??result;

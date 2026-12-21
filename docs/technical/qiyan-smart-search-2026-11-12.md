@@ -1,5 +1,17 @@
 # 岐研AI智能搜索 · 2026-11-12
 
+## 2026-12-21 · 执行准备转正式配置与按访视分配量表
+
+**接口**　GET `/api/research-plan-drafts/:planId/formal-targets` 带原 studyGroupId、researchProjectId、version 和 revisionNo，可带 search、offset。校验当前账号、本人的原方案及有效来源。若该版已转入，读取目标正式版本当前状态。已有绑定只返回原研究，未绑定时在当前课题组分页查找有权配置的研究。
+
+POST `/api/research-studies/:id/preparation-imports` 接受上述来源与 planId、anchor、forms、outcomeIds 以及可选 template。forms 每项为固定 formVersionId、visitKeys、required 和 modes。template 绑定源研究、已审方案和源、目标两份指纹。复用原正式配置接口，按需复制或复用选中的固定材料。拒绝模拟专用表。主要结局需已发布，来源为 data_field，时间点匹配转大写的访视编号，且该次所选表单中只出现一个对应字段。时点未定保留空值，0 日保留 0。统计说明带入方案，不生成已批准的分析任务。
+
+**一致性与授权**　在现有租户事务内复查账号、准入、原草稿、资料、并发任务、组范围、目标配置权限和固定引用。按作者、原研究范围、方案及准备版本取唯一操作键。新方案、所选材料、审计和回执同事务写入。重复同请求取原结果，更改内容或目标返回冲突，过期源需重新核对。正式配置展示来源版本和时间，不返回个人会话、摘录或操作凭证。原启用接口增加 canOpenSubjects，复用受试者访问判定，不沿用较宽的访视概览权限。
+
+**采集**　沿用单项分配与回执接口。S09 从最新访视读取固定 form_response 要求，显式开始或继续时序贯分配未办理的必采现场专用项。每项核对主体、访视、方案、权限和实际分配。失联先以只读请求核实身份、原回执和答卷，确认后从缺项继续。无新增表、迁移、环境开关或外部服务。
+
+[本机复验与适用范围](../testing/preparation-release-2026-12-21.md)
+
 ## 2026-12-21 · 从已保存的研究方案进入执行准备
 
 标准后端在 createPlanDrafts 中装配准备控制器。Q01、Q02、S07 共用受研究组、研究项目、原草稿 ID 约束的 S11 入口。读取 GET /api/research-plan-drafts/:id/execution-preparation，保存 POST /versions，试填 POST /previews，历史 GET /versions/:version，人工更新基准 POST /rebindings。后四项均相对上述准备路径。此路径未注册旧实验性 jobs 和 decisions 操作。

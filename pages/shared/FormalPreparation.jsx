@@ -100,7 +100,10 @@ export default function FormalPreparation({pageId}){
   }catch(e){if(current()){setTemplateView(old=>({...old,...([401,403,404].includes(e.status)?{items:null,preview:null,nextCursor:null}:{}),error:e.message,pending:Boolean(templates.current.pending())}));if(e.status===401)window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));}}
   finally{if(templateRequest.current===requestToken){templateRequest.current=null;templateOperation.current=null;setTemplateView(old=>({...old,busy:false,pending:Boolean(templates.current.pending())}));}if(write.current===requestToken){write.current=null;setBusy(false);}}
  }
- const originSummary=p=>p?.origin&&<div className="ep-template-origin"><p>由已审核方案 v{p.origin.sourceVersionNumber} 带入。</p>{p.status==='draft'&&<p>源研究的执行政策未带入；人群分组与访视分支、同意与独立审阅须在当前研究确认。</p>}<details><summary>查看固定来源</summary><p>源研究：{p.origin.sourceStudyId}</p><p>源方案：{p.origin.sourceProtocolId} · v{p.origin.sourceVersionNumber}</p>{p.origin.importedAt&&<p>带入时间：{p.origin.importedAt}</p>}<p>固定来源标识：{p.origin.sourceFingerprint}</p></details></div>;
+ const originSummary=p=>p?.origin?.kind==='preparation'?<div className="ep-template-origin">
+  <p>来自方案 v{p.origin.basis} · 执行准备第 {p.origin.revisionNo} 版{p.origin.templateVersion?' · 已审模板 v'+p.origin.templateVersion:''}</p>
+  {p.status==='draft'&&<p>请核对结局和访视安排，填写本研究的执行政策后提交审核。</p>}
+ </div>:p?.origin&&<div className="ep-template-origin"><p>由已审核方案 v{p.origin.sourceVersionNumber} 带入。</p>{p.status==='draft'&&<p>源研究的执行政策未带入；人群分组与访视分支、同意与独立审阅须在当前研究确认。</p>}<details><summary>查看固定来源</summary><p>源研究：{p.origin.sourceStudyId}</p><p>源方案：{p.origin.sourceProtocolId} · v{p.origin.sourceVersionNumber}</p>{p.origin.importedAt&&<p>带入时间：{p.origin.importedAt}</p>}<p>固定来源标识：{p.origin.sourceFingerprint}</p></details></div>;
  const templatePicker=pageId==='s11'&&data?.capabilities?.canConfigure===true&&<details className="ep-template-picker" open={templateView.pending||undefined}>
   <summary>从已审核方案带入</summary><p>选择可复用的已审核方案，核对差异后创建新草稿；原方案保留。</p>
   <div className="ep-template-search"><label className="ep-label">搜索已审核方案<input type="search" value={templateView.search} onChange={e=>setTemplateView(old=>({...old,search:e.target.value}))} maxLength={120}/></label><Button disabled={busy||templateView.busy||templateView.pending||!verified} onClick={()=>void templateAction('search')}>搜索</Button></div>

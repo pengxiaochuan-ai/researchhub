@@ -104,6 +104,7 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
  }
  const editableBody=body=>Object.fromEntries(Object.entries(body).filter(([k])=>!['requestKey','expectedVersion','sourceOpportunity','sourceAgentResult'].includes(k)));
  return Object.freeze({
+  withPreparationTransaction:(user,callback)=>transact(user,callback,{includeOfficial:true}),
   directory:directory.list,reviewDirectory:directory.listForReview,executionDetail:directory.execution,
   // Internal composition: caller holds current authorization and the transaction.
   resolveResearchStudyInTransaction:async(tx,user,studyId,operation='read')=>{await assertApprovedInTransaction(tx,user);return resolveIn(tx,user,studyId,operation);},

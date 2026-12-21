@@ -1,17 +1,22 @@
 import {randomUUID} from 'node:crypto';
 import {invalid,only,researchError,requestHash,validateMutation} from '../research-studies/contract.mjs';
 import * as repository from '../research-studies/repository.mjs';
+import {subjectPermissions} from './subjects.mjs';
 import {canManageRelease,normalizePolicySections} from './policy-input.mjs';
 const fail=(status,code,message)=>{throw researchError(status,code,message);};
 const missing=()=>fail(404,'RESEARCH_NOT_FOUND','研究方案不存在或当前账号无权查看。');
 export async function authorizeReleaseContext(tx,user,ctx){
+ return (await releaseAccess(tx,user,ctx)).canManage;
+}
+export async function releaseAccess(tx,user,ctx){
  if(!await tx.tenantFeatureEntitlement.findFirst({where:{tenantId:ctx.tenantId,featureKey:'study_operations',enabled:true}}))fail(403,'FEATURE_NOT_ENABLED','该功能尚未向当前租户开放，请联系平台管理员。');
  const [account,projectMember,groupMember]=await Promise.all([
   tx.account.findFirst({where:{id:user.accountId,tenantId:ctx.tenantId},select:{tenantId:true,role:true,isTenantAdmin:true}}),
   tx.researchProjectMembership.findFirst({where:{tenantId:ctx.tenantId,studyGroupId:ctx.studyGroupId,researchProjectId:ctx.executionProjectId,accountId:user.accountId,status:'active'}}),
   tx.studyGroupMembership.findFirst({where:{tenantId:ctx.tenantId,studyGroupId:ctx.studyGroupId,accountId:user.accountId,status:'active'},include:{role:true}}),
  ]);
- return canManageRelease({account,projectMember,groupMember});
+ return {canManage:canManageRelease({account,projectMember,groupMember}),
+  canOpenSubjects:subjectPermissions(ctx,account,projectMember,groupMember).canRead};
 }
 const scope=(ctx)=>({tenantId:ctx.tenantId,studyGroupId:ctx.studyGroupId,researchProjectId:ctx.executionProjectId});
 async function protocol(tx,ctx,id,lock=false){

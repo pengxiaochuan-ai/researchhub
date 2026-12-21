@@ -66,8 +66,12 @@ export async function authorizeProtocolConfiguration(tx,user,ctx,required=false)
 }
 // Caller has already authorized this exact target protocol. Never expose private operation receipts.
 export async function protocolTemplateOrigin(tx,ctx,protocolId){
- const row=(await tx.$queryRaw`SELECT result->'origin' AS origin FROM rh_research.operation WHERE tenant_id=${ctx.tenantId} AND action='protocol.template.import' AND target_id=${protocolId} AND result->'receipt'->>'studyId'=${ctx.studyId} LIMIT 1`)[0];
+ const row=(await tx.$queryRaw`SELECT result->'origin' AS origin FROM rh_research.operation WHERE tenant_id=${ctx.tenantId} AND action IN ('protocol.template.import','protocol.preparation.import') AND target_id=${protocolId} AND COALESCE(result->'receipt'->>'studyId',result->>'studyId')=${ctx.studyId} LIMIT 1`)[0];
  if(!row?.origin)return undefined;
+ if(row.origin.kind==='preparation'){
+  const {kind,version,revisionNo,basis,importedAt,templateVersion}=row.origin;
+  return {kind,version,revisionNo,basis,importedAt,templateVersion};
+ }
  const {sourceStudyId,sourceProtocolId,sourceVersionNumber,sourceRevision,sourceFingerprint,importedAt,forms,outcomes}=row.origin;
  return {sourceStudyId,sourceProtocolId,sourceVersionNumber,sourceRevision,sourceFingerprint,importedAt,forms,outcomes};
 }

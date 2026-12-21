@@ -27,3 +27,22 @@ test('policy save appends a version, replays a request, and rejects stale update
  await assert.rejects(svc.save(user,'study','protocol',{...body,requestKey:'savekey02'}),e=>e.code==='RESEARCH_VERSION_CONFLICT');
  assert.equal(policies.length,1);
 });
+
+test('release navigation respects subject permissions independently from configuration',async()=>{
+ const {releaseAccess}=await import('./policy-drafts.mjs');
+ const role={tenantId:'t',status:'active',menuPermissions:['workbench'],buttonPermissions:['study.configure']};
+ const tx={
+  tenantFeatureEntitlement:{findFirst:async()=>({enabled:true})},
+  account:{findFirst:async()=>({tenantId:'t',role:'researcher',isTenantAdmin:false})},
+  researchProjectMembership:{findFirst:async()=>({status:'active',roleKey:'project_manager'})},
+  studyGroupMembership:{findFirst:async()=>({role,status:'active'})}
+ };
+ const get=()=>releaseAccess(tx,user,{tenantId:'t',studyGroupId:'g',executionProjectId:'p'});
+ assert.deepEqual(await get(),{canManage:true,canOpenSubjects:false});
+ role.menuPermissions.push('subjects');
+ assert.deepEqual(await get(),{canManage:true,canOpenSubjects:true});
+ role.buttonPermissions=[];
+ assert.deepEqual(await get(),{canManage:false,canOpenSubjects:true});
+ role.tenantId='other';
+ assert.deepEqual(await get(),{canManage:false,canOpenSubjects:false});
+});

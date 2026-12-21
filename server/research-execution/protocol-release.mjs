@@ -3,7 +3,7 @@ import {invalid,only,researchError,requestHash,validateMutation} from '../resear
 import * as repository from '../research-studies/repository.mjs';
 import {unsupportedScreening} from './policy-input.mjs';
 import {presentProtocol} from './protocols.mjs';
-import {authorizeReleaseContext,latestPolicy} from './policy-drafts.mjs';
+import {releaseAccess,latestPolicy} from './policy-drafts.mjs';
 const fail=(status,code,message)=>{throw researchError(status,code,message);};
 const include={visitPlans:{include:{requirements:true},orderBy:{sequence:'asc'}}};
 const scope=ctx=>({tenantId:ctx.tenantId,studyGroupId:ctx.studyGroupId,researchProjectId:ctx.executionProjectId});
@@ -24,7 +24,8 @@ export function createProtocolReleaseService({studies,core}){
   const account=await tx.account.findFirst({where:{id:principal.accountId,tenantId:ctx.tenantId},select:{id:true,role:true,isTenantAdmin:true,authVersion:true}});
   if(!account||account.authVersion!==principal.authVersion)fail(401,'AUTH_SESSION_EXPIRED','登录会话已变化，请重新登录。');
   const current={accountId:account.id,tenantId:ctx.tenantId,role:account.role,isTenantAdmin:account.isTenantAdmin,authVersion:account.authVersion};
-  return fn(tx,ctx,await authorizeReleaseContext(tx,current,ctx),current);
+  const access=await releaseAccess(tx,current,ctx);
+  return fn(tx,ctx,access.canManage,current,access.canOpenSubjects);
  });
  const actor=(user,ctx)=>({...user,tenantId:ctx.tenantId,studyGroupId:ctx.studyGroupId,researchProjectId:ctx.executionProjectId});
  const command=(action,principal,studyId,protocolId,body)=>{
@@ -81,12 +82,12 @@ export function createProtocolReleaseService({studies,core}){
     return{found:true,result:saved.result};
    });
   },
-  get:(principal,studyId,protocolId)=>run(principal,studyId,async(tx,ctx,canManage,user)=>{
+  get:(principal,studyId,protocolId)=>run(principal,studyId,async(tx,ctx,canManage,user,canOpenSubjects)=>{
    const p=await find(tx,ctx,protocolId),policy=await latestPolicy(tx,ctx,protocolId),release=await core.protocolReleaseStatusInTransaction(tx,ctx.studyGroupId,ctx.executionProjectId,protocolId),fixedReferences=await core.fixedReferenceStatusInTransaction(tx,ctx.tenantId,ctx.studyGroupId,ctx.executionProjectId,protocolId);
    const screeningIssues=unsupportedScreening(policy)?['screening_method_unsupported']:[];
    const policyIssues=policy?[...core.previewExecutionPolicy(policy,user.accountId),...screeningIssues]:['policy_missing'];
    const submissionPolicyIssues=policy?[...core.previewSubmissionPolicy(policy),...screeningIssues]:['policy_missing'];
-   return{approvedPolicy:p.approvedPolicyVersionId?{id:p.approvedPolicyVersionId,contentHash:p.approvedPolicyHash}:null,protocol:presentProtocol(p),policy:await releasePolicyPeople(tx,ctx,policy),release,fixedReferences,policyIssues,submissionPolicyIssues,capabilities:releaseCapabilities(canManage,p,policyIssues,release,fixedReferences,submissionPolicyIssues)};
+   return{canOpenSubjects:p.status==='executing'&&canOpenSubjects,approvedPolicy:p.approvedPolicyVersionId?{id:p.approvedPolicyVersionId,contentHash:p.approvedPolicyHash}:null,protocol:presentProtocol(p),policy:await releasePolicyPeople(tx,ctx,policy),release,fixedReferences,policyIssues,submissionPolicyIssues,capabilities:releaseCapabilities(canManage,p,policyIssues,release,fixedReferences,submissionPolicyIssues)};
   }),
   check:(user,studyId,protocolId,body)=>command('check',user,studyId,protocolId,body),
   submit:(user,studyId,protocolId,body)=>command('submit',user,studyId,protocolId,body),

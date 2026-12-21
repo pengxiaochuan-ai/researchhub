@@ -109,3 +109,20 @@ test('returned responses are highlighted, never pending independent review',()=>
  assert.deepEqual(ui.visitReviewAttention(item),['已退回']);
  item.response.review=null;assert.equal(ui.visitReviewAwaitingIndependent(item),true);
 });
+
+test('only eligible missing on-site requirements are candidates for automatic assignment',()=>{
+ const row=(key,allowedCaptureModes=['researcher'])=>({id:key,kind:'form_response',required:true,config:{formVersionId:'fixed-'+key,allowedCaptureModes}});
+ const requirements=[row('onsite'),row('patient',['patient_h5']),row('choice',['researcher','patient_h5']),{...row('optional'),required:false},row('waived'),row('excluded'),row('fulfilled'),row('started'),row('legacy'),row('unknown',['invalid']),{...row('scale'),kind:'scale'}];
+ delete requirements[8].config.allowedCaptureModes;
+ const v={status:'in_progress',capabilities:{canAssign:true},scheduleState:'scheduled',visitPlan:{requirements},assignments:[{formVersionId:'fixed-started',mode:'researcher',response:{status:'draft'}}],fulfillments:[{visitRequirementId:'waived',status:'waived'},{visitRequirementId:'excluded',status:'not_applicable'},{visitRequirementId:'fulfilled',status:'satisfied'}]};
+ assert.deepEqual(ui.pendingOnsiteForms(v),['onsite','legacy'].map(requirementId=>({requirementId,formVersionId:'fixed-'+requirementId})));
+ for(const patch of [{status:'planned'},{status:'cancelled'},{status:'completed'},{scheduleState:'pending_anchor'},{capabilities:{canAssign:false}},{simulation:{inCurrentStage:false}},{assignments:null}]){
+  assert.deepEqual(ui.pendingOnsiteForms({...v,...patch}),[]);
+  assert.notEqual(ui.nextVisitCapture({...v,...patch}).kind,'assign');
+ }
+});
+test('conflicting channels for the same version require explicit review, never duplicate an assignment',()=>{
+ const requirements=['first','second'].map((id,i)=>({id,kind:'form_response',required:true,config:{formVersionId:'fixed',allowedCaptureModes:[i?'patient_h5':'researcher']}}));
+ const v={status:'in_progress',capabilities:{canAssign:true},assignments:[],fulfillments:[],visitPlan:{requirements}};
+ assert.deepEqual(ui.pendingOnsiteForms(v),[]);assert.equal(ui.nextVisitCapture(v).kind,'requirement');
+});

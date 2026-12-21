@@ -40,7 +40,7 @@ function mount(){
   const call={path,method:init.method,...(init.body?{body:JSON.parse(init.body)}:{})};calls.push(call);
   if(init.method!=='GET'){assert.equal(init.method,'POST');return postFetch?postFetch(call):save(call.body);}
   if(path==='/api/auth/me')return authFetch?authFetch(call):response(me);
-  if(path.includes('/receipts/'))return receiptFetch?receiptFetch(call):receipt?response(receipt):response({code:'FORM_RECEIPT_NOT_FOUND',message:'未找到回执'},404);
+  if(path.includes('/receipts/')||path.includes('/assignment-receipts/'))return receiptFetch?receiptFetch(call):receipt?response(receipt):response({code:'FORM_RECEIPT_NOT_FOUND',message:'未找到回执'},404);
   if(path.endsWith('/assignments/assignment'))return assignmentFetch?assignmentFetch(call):response(currentCapture);
   if(path.includes('/data-queries?'))return response({items:[],nextCursor:null});
   if(path.includes('/files?'))return response({studyId:'study',visitId:'visit',capabilities:{canUploadPreprocessed:false},preprocessedUploadStatus:'available',items:[]});
@@ -133,4 +133,36 @@ test('missing original receipt remains unknown instead of claiming no execution 
  const h=mount();
  try{await ready(h);h.post(()=>{throw Error('synthetic disconnected before response');});assert.equal(await h.render().send('assignment','submit',command),false);const key=h.render().pending.requestKey;assert.equal(await h.render().load(),true);assert.equal(await h.render().recover(),false);assert.equal(h.render().pending.requestKey,key);assert.match(h.render().error,/暂未查到上次结果/);assert(!h.render().notice.startsWith('本次尚未执行'));assert.equal(h.posts().length,1);assert.equal(h.store.size,1);}
  finally{h.cleanup();}
+});
+
+test('lost visit assignment confirms identity and the original receipt in one read-only action',async()=>{
+ const h=mount();
+ try{
+  await ready(h);
+  h.post(()=>{throw Error('lost acknowledgement');});
+  assert.equal(await h.render().send('visit','assign',{formVersionId:'version'},{visitId:'visit',assignmentId:null}),false);
+  const key=h.render().pending.requestKey;
+  h.receipt(()=>response({studyId:'study',receipt:{action:'form.assign',targetId:'visit',requestKey:key},result:{id:'assignment'}}));
+  assert.equal(h.render().verified,false);
+  const count=h.calls.length;
+  await h.render().recover();
+  assert.equal(h.calls[count]?.path,'/api/auth/me');
+  assert.equal(h.render().pending,null);
+  assert.equal(h.posts().length,1);
+ }finally{h.cleanup();}
+});
+test('assignment recovery stops before receipt or retry when identity cannot be confirmed',async()=>{
+ const h=mount();
+ try{
+  await ready(h);
+  h.post(()=>{throw Error('disconnected');});
+  await h.render().send('visit','assign',{formVersionId:'version'},{visitId:'visit',assignmentId:null});
+  h.auth(()=>response({},503));
+  const count=h.calls.length;
+  assert.equal(await h.render().recover(true),false);
+  assert.equal(await h.render().recover(),false);
+  assert.deepEqual(h.calls.slice(count).map(c=>c.path),['/api/auth/me']);
+  assert.equal(h.render().pending.action,'assign');
+  assert.equal(h.posts().length,1);
+ }finally{h.cleanup();}
 });

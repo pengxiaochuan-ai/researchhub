@@ -2,6 +2,8 @@ import {createHash,createCipheriv,createDecipheriv,randomBytes,randomUUID} from 
 import {invalid,only,researchError,requestHash,validateMutation} from '../research-studies/contract.mjs';
 import * as repository from '../research-studies/repository.mjs';
 import {authorizeProtocolConfiguration,normalizeConfiguration,presentProtocol,validateProtocolReferences} from './protocols.mjs';
+import {allowedModes} from '../research-capture/forms.mjs';
+import {HAMD17_SIMULATION_ALGORITHM} from '../research-capture/hamd17-simulation-policy.mjs';
 const action='protocol.template.import';
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
 const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -17,9 +19,13 @@ const pick=(v,keys)=>Object.fromEntries(keys.map(k=>[k,v[k]??null]));
 const outcomeKeys=['key','versionNumber','name','role','sourceType','scaleVersionId','scoreKey','dataFieldKey','unit','direction','timepointCode'];
 const formKey=v=>'wf02-'+requestHash({sourceTemplateId:v.templateId,sourceVersionId:v.id}).slice(0,32);
 export const templateFingerprint=value=>requestHash(json(value));
+function validateSourceRef(body){
+ if(!id(body.sourceStudyId)||!id(body.sourceProtocolId)||!digest(body.sourceFingerprint)||!digest(body.targetFingerprint))invalid();
+}
+const simulationOnly=form=>form.scoring?.algorithm===HAMD17_SIMULATION_ALGORITHM;
 export function normalizeTemplateImport(body){
  only(body,['requestKey','sourceStudyId','sourceProtocolId','sourceFingerprint','targetFingerprint']);validateMutation(body);
- if(!id(body.sourceStudyId)||!id(body.sourceProtocolId)||!digest(body.sourceFingerprint)||!digest(body.targetFingerprint))invalid();
+ validateSourceRef(body);
  return body;
 }
 export function templateConfiguration(protocol,mapping={forms:{},outcomes:{}}){
@@ -75,10 +81,16 @@ function unsupportedRequirements(protocol){
 export function createProtocolTemplateService({studies,core,cursorSecret=randomBytes(32)}){
  if(typeof studies?.withResearchStudyTransaction!=='function'||typeof studies.resolveResearchStudyInTransaction!=='function'||typeof core?.fixedReferenceStatusInTransaction!=='function'||typeof core.createProtocolVersionInTransaction!=='function')throw Error('PROTOCOL_TEMPLATE_DEPENDENCIES_REQUIRED');
  const cursor=cursorCodec(cursorSecret);
- const run=(principal,studyId,fn)=>studies.withResearchStudyTransaction(principal,studyId,'read',async(tx,raw)=>{
-  const actor=await tx.account.findFirst({where:{id:principal.accountId,tenantId:raw.tenantId},select:{id:true,role:true,isTenantAdmin:true,authVersion:true}});
+ async function currentActor(tx,principal,tenantId){
+  const actor=await tx.account.findFirst({
+   where:{id:principal.accountId,tenantId,status:'active',tenant:{status:'active'}},
+   select:{id:true,role:true,isTenantAdmin:true,authVersion:true}
+  });
   if(!actor||actor.authVersion!==principal.authVersion)fail(401,'AUTH_SESSION_EXPIRED','登录会话已变化，请重新登录。');
-  const current={accountId:actor.id,tenantId:raw.tenantId,role:actor.role,isTenantAdmin:actor.isTenantAdmin,authVersion:actor.authVersion};
+  return {accountId:actor.id,tenantId,role:actor.role,isTenantAdmin:actor.isTenantAdmin,authVersion:actor.authVersion};
+ }
+ const run=(principal,studyId,fn)=>studies.withResearchStudyTransaction(principal,studyId,'read',async(tx,raw)=>{
+  const current=await currentActor(tx,principal,raw.tenantId);
   return fn(tx,await authorizeProtocolConfiguration(tx,current,raw,true),current);
  });
  async function sourceContext(tx,user,studyId){try{return await authorizeProtocolConfiguration(tx,user,await studies.resolveResearchStudyInTransaction(tx,user,studyId,'read'),true);}catch(e){if([403,404].includes(e.status))missing();throw e;}}
@@ -111,8 +123,77 @@ export function createProtocolTemplateService({studies,core,cursorSecret=randomB
   if(scales.some(s=>applicability.some(a=>a.scaleDefinitionId===s.scaleDefinitionId&&a.scaleVersionId!==s.id)))blockers.push({code:'SCALE_APPLICABILITY_CONFLICT',message:'当前研究已适用另一量表版本，请先核对版本。'});
   const configuration=templateConfiguration(p),current=protocols.find(x=>x.status==='draft')??protocols[0];
   const comparison=templateConfiguration(p,{forms:Object.fromEntries(plan.forms.filter(f=>f.existing).map(f=>[f.source.id,f.existing.id])),outcomes:Object.fromEntries(plan.outcomes.filter(o=>o.existing).map(o=>[o.source.id,o.existing.id]))});
-  const preview={targetBaseline:current?{id:current.id,versionNumber:current.versionNumber,status:current.status}:null,source:{sourceStudyId,sourceProtocolId,title:p.title,studyTitle:sourceStudy?.name??'',versionNumber:p.versionNumber,status:p.status,revision:source.protocol.revision},sourceFingerprint:templateFingerprint(source),targetFingerprint:templateFingerprint({protocols:protocols.map(presentProtocol),...targetDefs,applicability}),configuration,forms:forms.map(f=>({id:f.id,name:f.template.name,versionNumber:f.versionNumber,schema:f.schema,scoring:f.scoring})),outcomes:outcomes.map(o=>pick(o,['id',...outcomeKeys])),scales:scales.map(s=>({id:s.id,name:s.definitionName,versionNumber:s.versionNumber,versionLabel:s.versionLabel,contentHash:s.contentHash})),differences:templateDifferences(comparison,current?templateConfiguration(current):null),blockers,canImport:blockers.length===0};
+  const preview={targetBaseline:current?{id:current.id,versionNumber:current.versionNumber,status:current.status}:null,source:{sourceStudyId,sourceProtocolId,title:p.title,studyTitle:sourceStudy?.name??'',versionNumber:p.versionNumber,status:p.status,revision:source.protocol.revision},sourceFingerprint:templateFingerprint(source),targetFingerprint:templateFingerprint({protocols:protocols.map(presentProtocol),...targetDefs,applicability}),configuration,forms:forms.map(f=>({id:f.id,name:f.template.name,versionNumber:f.versionNumber,schema:f.schema,scoring:f.scoring,allowedCaptureModes:allowedModes(f.scoring),simulationOnly:simulationOnly(f)})),outcomes:outcomes.map(o=>pick(o,['id',...outcomeKeys])),scales:scales.map(s=>({id:s.id,name:s.definitionName,versionNumber:s.versionNumber,versionLabel:s.versionLabel,contentHash:s.contentHash})),differences:templateDifferences(comparison,current?templateConfiguration(current):null),blockers,canImport:blockers.length===0};
   return {preview,plan,sourceContext:src};
+ }
+ async function lockedSnapshot(tx,user,target,body){
+  // Stable order avoids cross-import project lock inversion. Both scopes have been authorized.
+  const src=await sourceContext(tx,user,body.sourceStudyId);
+  for(const ctx of [target,src].sort((a,b)=>a.executionProjectId.localeCompare(b.executionProjectId))){
+   await repository.setContext(tx,user,ctx.studyGroupId,ctx.executionProjectId);
+   await lockProject(tx,ctx);
+  }
+  await repository.setContext(tx,user,target.studyGroupId,target.executionProjectId);
+  const {preview,plan}=await snapshot(tx,user,target,body.sourceStudyId,body.sourceProtocolId);
+  if(preview.sourceFingerprint!==body.sourceFingerprint||preview.targetFingerprint!==body.targetFingerprint)stale();
+  if(!preview.canImport){
+   if(preview.blockers.some(b=>b.code==='PROTOCOL_TEMPLATE_COPY_CONFLICT'))conflict();
+   blocked();
+  }
+  return {preview,plan,src};
+ }
+ async function copyDefinitions(tx,user,target,plan){
+  const formOrigin=[],outcomeOrigin=[];
+  for(const {source,existing,key} of plan.forms){
+   let version=existing;
+   if(!version){
+    const template=await tx.formTemplate.create({data:{
+     ...scope(target),key,name:source.template.name,description:source.template.description,
+     sourceKind:'tenant_published',sourceTemplateId:source.templateId,sourceVersionId:source.id,status:'active',createdBy:user.accountId
+    }});
+    const data={...scope(target),templateId:template.id,versionNumber:source.versionNumber,status:'locked',schema:json(source.schema),lockedAt:new Date(),createdBy:user.accountId};
+    if(source.scoring!=null)data.scoring=json(source.scoring);
+    version=await tx.formVersion.create({data});
+   }
+   formOrigin.push({sourceVersionId:source.id,targetVersionId:version.id,reused:Boolean(existing)});
+  }
+  for(const {source,existing} of plan.outcomes){
+   const version=existing??await tx.outcomeDefinition.create({data:{
+    ...scope(target),...pick(source,outcomeKeys),status:'published',publishedAt:new Date(),publishedBy:user.accountId,createdBy:user.accountId
+   }});
+   outcomeOrigin.push({sourceOutcomeId:source.id,targetOutcomeId:version.id,reused:Boolean(existing)});
+  }
+  const mapping={
+   forms:Object.fromEntries(formOrigin.map(o=>[o.sourceVersionId,o.targetVersionId])),
+   outcomes:Object.fromEntries(outcomeOrigin.map(o=>[o.sourceOutcomeId,o.targetOutcomeId]))
+  };
+  return {mapping,formOrigin,outcomeOrigin};
+ }
+ // Caller owns the authorization transaction and the final protocol, audit and receipt.
+ // Check definitions before any insert. A failed caller rolls back the whole transfer.
+ async function prepareMaterials(tx,principal,target,ref,selection){
+  only(ref,['sourceStudyId','sourceProtocolId','sourceFingerprint','targetFingerprint']);
+  validateSourceRef(ref);
+  only(selection,['formIds','outcomeIds']);
+  for(const ids of [selection.formIds,selection.outcomeIds]){
+   if(!Array.isArray(ids)||!ids.every(id)||new Set(ids).size!==ids.length)invalid();
+  }
+  if(!id(target?.studyId)||principal.tenantId!==target.tenantId)missing();
+  const user=await currentActor(tx,principal,target.tenantId);
+  const raw=await studies.resolveResearchStudyInTransaction(tx,user,target.studyId,'read');
+  if(raw.studyId!==target.studyId||raw.tenantId!==target.tenantId||raw.studyGroupId!==target.studyGroupId||raw.executionProjectId!==target.executionProjectId)missing();
+  const current=await authorizeProtocolConfiguration(tx,user,raw,true);
+  const {preview,plan,src}=await lockedSnapshot(tx,user,current,ref);
+  const select=(rows,ids)=>{
+   const byId=new Map(rows.map(row=>[row.source.id,row]));
+   return ids.map(key=>{
+    const row=byId.get(key);if(!row)invalid();
+    return src.executionProjectId===current.executionProjectId?{...row,existing:row.source}:row;
+   });
+  };
+  const forms=select(plan.forms,selection.formIds),outcomes=select(plan.outcomes,selection.outcomeIds);
+  if(forms.some(f=>simulationOnly(f.source)))fail(409,'PROTOCOL_TEMPLATE_SIMULATION_ONLY','所选表单仅限模拟使用，请改选可用于正式采集的版本。');
+  return {...await copyDefinitions(tx,user,current,{forms,outcomes}),preview};
  }
  async function authorizeSaved(tx,user,target,saved,bodyOrHash,key){
   const hash=typeof bodyOrHash==='string'?bodyOrHash:requestHash(bodyOrHash),r=saved.result?.receipt;
@@ -122,6 +203,7 @@ export function createProtocolTemplateService({studies,core,cursorSecret=randomB
   return saved.result;
  }
  return {
+  prepareMaterials,
   list:(principal,studyId,query={})=>{only(query,['search','cursor','limit']);const search=query.search??'',limit=query.limit===undefined?10:Number(query.limit);if(typeof search!=='string'||search.length>120||search.includes('\0')||!Number.isInteger(limit)||limit<1||limit>20)invalid();return run(principal,studyId,async(tx,target,user)=>{
    const binding={tenant:user.tenantId,actor:user.accountId,authVersion:user.authVersion,studyId,search},after=query.cursor===undefined?null:cursor.decode(query.cursor,binding);
    // Read only tenant-owned opaque bindings before source authorization. Public definition RLS
@@ -146,15 +228,9 @@ export function createProtocolTemplateService({studies,core,cursorSecret=randomB
   import:(principal,studyId,input)=>{const body=normalizeTemplateImport(input);return run(principal,studyId,async(tx,target,user)=>{
    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${user.tenantId+':'+user.accountId+':'+body.requestKey},0))::text AS locked`;
    const saved=await repository.getReceipt(tx,user,body.requestKey);if(saved)return authorizeSaved(tx,user,target,saved,body,body.requestKey);
-   // Stable order avoids cross-import project lock inversion. Both scopes have been authorized.
-   const src=await sourceContext(tx,user,body.sourceStudyId);
-   for(const ctx of [target,src].sort((a,b)=>a.executionProjectId.localeCompare(b.executionProjectId))){await repository.setContext(tx,user,ctx.studyGroupId,ctx.executionProjectId);await lockProject(tx,ctx);}
-   await repository.setContext(tx,user,target.studyGroupId,target.executionProjectId);
-   const {preview,plan}=await snapshot(tx,user,target,body.sourceStudyId,body.sourceProtocolId);
-   if(preview.sourceFingerprint!==body.sourceFingerprint||preview.targetFingerprint!==body.targetFingerprint)stale();if(!preview.canImport){if(preview.blockers.some(b=>b.code==='PROTOCOL_TEMPLATE_COPY_CONFLICT'))conflict();blocked();}
-   const mapping={forms:{},outcomes:{}},formOrigin=[],outcomeOrigin=[],actor={...user,...scope(target)};
-   for(const f of plan.forms){let version=f.existing;if(!version){const template=await tx.formTemplate.create({data:{...scope(target),key:f.key,name:f.source.template.name,description:f.source.template.description,sourceKind:'tenant_published',sourceTemplateId:f.source.templateId,sourceVersionId:f.source.id,status:'active',createdBy:user.accountId}});const data={...scope(target),templateId:template.id,versionNumber:f.source.versionNumber,status:'locked',schema:json(f.source.schema),lockedAt:new Date(),createdBy:user.accountId};if(f.source.scoring!==null&&f.source.scoring!==undefined)data.scoring=json(f.source.scoring);version=await tx.formVersion.create({data});}mapping.forms[f.source.id]=version.id;formOrigin.push({sourceVersionId:f.source.id,targetVersionId:version.id,reused:Boolean(f.existing)});}
-   for(const o of plan.outcomes){const version=o.existing??await tx.outcomeDefinition.create({data:{...scope(target),...pick(o.source,outcomeKeys),status:'published',publishedAt:new Date(),publishedBy:user.accountId,createdBy:user.accountId}});mapping.outcomes[o.source.id]=version.id;outcomeOrigin.push({sourceOutcomeId:o.source.id,targetOutcomeId:version.id,reused:Boolean(o.existing)});}
+   const {preview,plan}=await lockedSnapshot(tx,user,target,body);
+   const {mapping,formOrigin,outcomeOrigin}=await copyDefinitions(tx,user,target,plan);
+   const actor={...user,...scope(target)};
    const configuration=templateConfiguration(preview.configuration,mapping);
    await validateProtocolReferences(tx,target,configuration);
    const created=await core.createProtocolVersionInTransaction(actor,configuration,tx,target.studyGroupId,target.executionProjectId);

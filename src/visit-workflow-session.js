@@ -93,13 +93,32 @@ export async function processVisitReviewBatch(batch,advance,onUpdate=()=>{},isCu
  }
  return value;
 }
+// Only a mandatory, unambiguous on-site requirement can reserve a response.
+// A shared form version must never occupy a second channel (especially H5).
+export function pendingOnsiteForms(visit){
+ if(visit?.capabilities?.canAssign!==true||!['in_progress','deviation'].includes(visit.status)||visit.scheduleState==='pending_anchor'||visit.simulation?.inCurrentStage===false)return [];
+ const rows=visit.visitPlan?.requirements;
+ if(!Array.isArray(rows)||!Array.isArray(visit.assignments)||!Array.isArray(visit.fulfillments))return [];
+ const assigned=new Set(visit.assignments.map(a=>a.formVersionId));
+ const states=new Map(visit.fulfillments.map(f=>[f.visitRequirementId,f.status]));
+ const forms=rows.filter(r=>r.kind==='form_response'),pending=[];
+ for(const r of forms){
+  const formVersionId=r.config?.formVersionId;
+  if(!id(r.id)||!id(formVersionId)||r.required!==true||assigned.has(formVersionId))continue;
+  if(states.has(r.id)&&!['missing','pending'].includes(states.get(r.id)))continue;
+  const modes=captureModes(r.config);
+  if(modes.length!==1||modes[0]!=='researcher'||forms.some(other=>other!==r&&other.config?.formVersionId===formVersionId))continue;
+  pending.push({requirementId:r.id,formVersionId});
+ }
+ return pending;
+}
 export function nextVisitCapture(visit){
  if(!visit||visit.status==='completed'||visit.status==='cancelled')return{kind:'review'};
  for(const r of visit.visitPlan?.requirements??[]){if(!r.required)continue;const fulfillment=visit.fulfillments?.find(f=>f.visitRequirementId===r.id);if(['waived','not_applicable'].includes(fulfillment?.status))continue;
   if(r.kind!=='form_response'){if(fulfillment?.status!=='satisfied')return{kind:'requirement',requirementId:r.id};continue;}
   const assignment=visit.assignments?.find(a=>a.formVersionId===r.config?.formVersionId);
   if(assignment){if(assignment.response?.status==='submitted')continue;return assignment.mode==='researcher'?{kind:'open',assignmentId:assignment.id,requirementId:r.id}:{kind:'requirement',requirementId:r.id};}
-  const modes=captureModes(r.config);if(visit.capabilities?.canAssign&&modes.length===1&&modes[0]==='researcher'&&id(r.config?.formVersionId))return{kind:'assign',requirementId:r.id,formVersionId:r.config.formVersionId};
+  const pending=pendingOnsiteForms(visit).find(row=>row.requirementId===r.id);if(pending)return{kind:'assign',...pending};
   return{kind:'requirement',requirementId:r.id};
  }
  return{kind:'review'};
