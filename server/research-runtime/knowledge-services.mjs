@@ -1,3 +1,4 @@
+import {protectExcerptReview} from '../research-studies/plan-literature.mjs';
 import {createKnowledgeImportProgress} from './knowledge-import-progress.mjs';
 import {createRuntimeDocExtractor} from './knowledge-parser.mjs';
 import {disabledEmbeddings} from './worker-lifecycle.mjs';
@@ -16,6 +17,7 @@ export function createKnowledgeServices({load,require,prisma,storage,scope,embed
  const queue=new(Native('knowledge-import.service','KnowledgeImportService'))(prisma,storage,extract,ingestion,scope);
  progress.attach(queue);
  const knowledge=new(Native('knowledge.service','KnowledgeService'))(prisma,ingestion,grounding,extract,queue,storage);
+ protectExcerptReview(knowledge,require('@nestjs/common').ForbiddenException);
  const tools=new(Native('kb-tools.service','KbToolsService'))(knowledge,storage);
  return{embedding,ingestion,retrieval,grounding,extract,queue,knowledge,tools};
 }

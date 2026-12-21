@@ -83,7 +83,7 @@ interface KbBase {
   canManage?: boolean; // 后端契约：仅租户管理员（官方库为平台超管）可治理库本身
   unreviewedCount?: number; // 后端契约：库内待审文档数
 }
-interface DocDetail { metadataSource?: string | null; id: string; kbId: string; title: string; contentMd: string; reviewed: boolean; status: string; version: number; canEdit: boolean; scope?: string; safetyLevel?: 'allow' | 'warning' | 'blocked'; safetyCodes?: string[]; sourceFile?: KnowledgeSourceFileMeta | null }
+interface DocDetail { createdBy?: string | null; metadataSource?: string | null; id: string; kbId: string; title: string; contentMd: string; reviewed: boolean; status: string; version: number; canEdit: boolean; scope?: string; safetyLevel?: 'allow' | 'warning' | 'blocked'; safetyCodes?: string[]; sourceFile?: KnowledgeSourceFileMeta | null }
 interface SearchHit { chunkId: string; docId: string; kbId: string; docTitle: string; kbName: string; snippet: string; score: number; via?: string; page?: number | null; section?: string | null; kind?: string }
 /* 批量导入契约（K10 后端）：POST /knowledge/docs/import multipart，字段 files[] + kbId → 逐文件结果 */
 interface ImportResult { filename: string; ok: boolean; taskId?: string; status?: string; error?: string }
@@ -253,7 +253,8 @@ export default function KnowledgeBasePage({
   const [deleteDocError, setDeleteDocError] = useState('');
   const [trashOpen, setTrashOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const [tab, setTab] = useState<MobileTab>('tree');
+  const planEntry = typeof window!=='undefined' && new URLSearchParams(window.location.search).has('sourceAgentResult');
+  const [tab, setTab] = useState<MobileTab>(planEntry?'agent':'tree');
   // 全文/语义检索
   const [searchQ, setSearchQ] = useState('');
   const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
@@ -351,9 +352,10 @@ export default function KnowledgeBasePage({
     try {
       const list = await api.get<KbBase[]>('/knowledge/bases');
       setBases(list.map(base => ({ ...base, canWrite: base.canWrite === true && scopeEditable, canManage: base.canManage === true && scopeEditable })));
-      setKbId((prev) => list.some((base) => base.id === prev) ? prev : list[0]?.id || '');
+      const suggested = planEntry ? list.find(base=>base.scope==='tenant'&&base.visibility==='tenant') : null;
+      setKbId((prev) => list.some((base) => base.id === prev) ? prev : suggested?.id || list[0]?.id || '');
     } catch (e) { setBanner(e instanceof ApiError ? e.message : '加载知识库失败'); }
-  }, [scopeEditable]);
+  }, [scopeEditable,planEntry]);
   useEffect(() => { void loadBases(); }, [loadBases]);
   useEffect(() => {
     if (!initialKbId || !bases.some((base) => base.id === initialKbId)) return;
@@ -1175,7 +1177,9 @@ export default function KnowledgeBasePage({
                 </span>
               )}
               <button onClick={() => setShowVersions(true)} className="btn-outline px-2 py-1 text-xs">历史版本</button>
-              {((admin && canWrite) || (doc.scope === 'personal' && doc.canEdit && canWrite)) && <button onClick={toggleReview} disabled={dirty || saving || importing || reviewing} aria-busy={reviewing} className="btn-outline px-2 py-1 text-xs">{reviewing ? '审核提交中…' : doc.reviewed ? '撤销审核' : '审核通过'}</button>}
+              {!doc.reviewed&&doc.metadataSource==='rh-plan-excerpt-v1'&&doc.createdBy===user?.accountId
+                ? <span className="text-xs text-amber-700">已提交，待其他管理员审核</span>
+                : ((admin && canWrite) || (doc.scope === 'personal' && doc.canEdit && canWrite)) && <button onClick={toggleReview} disabled={dirty || saving || importing || reviewing} aria-busy={reviewing} className="btn-outline px-2 py-1 text-xs">{reviewing ? '审核提交中…' : doc.reviewed ? '撤销审核' : '审核通过'}</button>}
               {doc.canEdit && <button onClick={save} disabled={!dirty || saving} className="btn-primary px-3 py-1 text-xs">{saving ? '保存中…' : dirty ? '保存' : '已保存'}</button>}
               {doc.canEdit && <button onClick={delDoc} className="text-xs text-ink-400 hover:text-red-500">删除</button>}
             </div>

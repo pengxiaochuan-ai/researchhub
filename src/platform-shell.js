@@ -361,7 +361,7 @@ function createContextHeader(config, pageId) {
   config=researchAssetHeader(config,pageId,location.search);
   config=catalogAssetHeader(config,pageId,location.search);
   if(pageId==='a01'&&!document.querySelector('#root > main.real-workspace-entry')&&!isAssetApplicabilityRoute(pageId,location.search)&&!isAssetDraftRoute(pageId,location.search)&&!isCrfMethodAssetsRoute(pageId,location.search)&&import.meta.env.VITE_AUTH_TENANT_SLUG)config={...config,actions:[...config.actions,['我的资产候选']]};
-  if(pageId==='q01'&&new URLSearchParams(location.search).has('researchPlanId'))config={...config,crumbs:[['科研资产','a01'],['知识资料','k01'],['研究课题']],description:'从已审核合成材料确认PICO，形成可追溯的研究方案候选草稿。',meta:"来源：当前授权知识资料 · 合成研究",nav:undefined};
+  if(pageId==='q01'&&new URLSearchParams(location.search).has('researchPlanId'))config={...config,crumbs:[['科研资产','a01'],['知识资料','k01'],['研究课题']],description:'从已审核资料确认PICO，形成可追溯的研究方案候选草稿。',meta:"来源：当前授权知识资料 · 方案候选",nav:undefined};
   const section = document.createElement('section');
   section.className = 'qiyan-page-context';
   section.dataset.pageContext = pageId;

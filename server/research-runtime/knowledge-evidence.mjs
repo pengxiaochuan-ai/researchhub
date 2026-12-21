@@ -39,7 +39,7 @@ export function createKnowledgeEvidence({readCurrent,authorizeInTransaction,auth
   for(const source of sources){
    const {doc,chunk}=await records(tx,kb,source);
    const state=sourceState(source,doc,chunk);
-   values.push(state==='current'&&(!['vector','keyword'].includes(source.via)||source.quote!==chunk.text.slice(0,500).replace(/\s+/g,' ').slice(0,200)||
+   values.push(state==='current'&&(!['vector','keyword'].includes(source.via)||source.quote!==chunk.text.slice(0,500).replace(/\s+/g,' ').slice(0,source.planExcerpt&&source.agentBinding&&doc.metadataSource==='rh-plan-excerpt-v1'?500:200)||
     source.page!==(chunk.page??null)||source.section!==(chunk.section??null)||source.docTitle!==doc.title||source.kbName!==kb.name)?'restricted':state);
   }
   return values;

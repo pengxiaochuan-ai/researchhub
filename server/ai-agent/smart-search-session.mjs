@@ -55,7 +55,7 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
    const evidence=await verifyMessage(tx,user,{id:sessionId},message);
    const review=message.meta.provenance.webOutput.review;
    // Keep history readable but recheck comparisons before using an older answer for a new draft.
-   const included=new Set(review.rows.filter(r=>supportedComparison(evidence.sources.find(s=>s.id===r.id),r.quote,r.summary)).map(r=>r.id));
+   const included=new Map(review.rows.filter(r=>supportedComparison(evidence.sources.find(s=>s.id===r.id),r.quote,r.summary)).map(r=>[r.id,r.quote]));
    if(!included.size)fail();
    const [intervention,condition]=review.topic.split('干预');
    const hypothesis=review.hypothesis;
@@ -63,7 +63,7 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
    return {topic:review.topic,version:evidence.hash,
     question:idea?review.topic+'：'+idea:review.topic+'的研究方案与比较条件有哪些？',
     pico:{p:condition??'',i:condition?intervention:'',c:'',o:''},
-    sources:evidence.sources.filter(s=>included.has(s.id)).map(({id,title,url,doi,pmid})=>({id,title,url,doi,pmid}))};
+    sources:evidence.sources.filter(s=>included.has(s.id)).map(({id,title,url,doi,pmid})=>({id,title,url,doi,pmid,quote:included.get(id)}))};
   },
   async prepare(turn){return transaction(async tx=>{
    const job=await jobInTx(tx,turn);if(job.payload.hubWebContext){const saved=checked(job.payload.hubWebContext,'hub-web-context.v1');await validateInTx(tx,{...turn,web:saved});return saved;}

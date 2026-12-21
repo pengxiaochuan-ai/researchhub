@@ -16,7 +16,10 @@ export default function ResearchPlanFlow(){
  function apply(data){
   if(keepResearchPlanEditBase(dirty.current,baseline.current.version,data)){setError('已有新版本，当前输入和编辑基准保留；保存将校验原版本，不自动覆盖。请复制修改后核对，或放弃未保存修改读取新版本。');return;}
   setPlan(data);const signature=[data.version,data.proposal?.sourceMessageId].join(':');
-  if(data.stage==='restricted'){setPico(empty);setEditor('');dirty.current=false;return;}
+  if(data.stage==='restricted'){
+   seen.current='';baseline.current={pico:empty,editor:'',version:null};
+   setPico(empty);setEditor('');setFeedback('');setErrors({});dirty.current=false;return;
+  }
   if(!dirty.current&&signature!==seen.current){
    const values=data.pico||(data.proposal?.stage==='pico'?data.proposal.candidate:null),nextPico=values?Object.fromEntries(Object.keys(empty).map(k=>[k,values[k]??''])):empty,nextEditor=data.contentMd||data.proposal?.contentMd||'';
    setPico(nextPico);setEditor(nextEditor);baseline.current={pico:nextPico,editor:nextEditor,version:data.version};seen.current=signature;
@@ -51,22 +54,23 @@ export default function ResearchPlanFlow(){
  useEffect(()=>{const action=e=>{if(e.detail?.pageId!=='q01')return;if(e.detail.label==='保存草稿')save();if(e.detail.label==='生成研究方案')generate('protocol');};window.addEventListener('qiyan:page-action',action);return()=>window.removeEventListener('qiyan:page-action',action);},[plan,pico,editor,busy,hasCandidate]);
  function change(key,value){const next={...pico,[key]:value};dirty.current=isResearchPlanDirty(next,editor,baseline.current);setPico(next);setFeedback('');}
  const step=plan?.stage==='protocol_draft'?3:plan?.confirmation?2:plan?.stage==='pico_pending'?1:0;
- return <Shell active="领域研究" hero={{title:'研究课题',breadcrumb:'知识资料 › 研究课题',subtitle:'从已审核合成材料形成PICO与可追溯方案候选。'}}>
+ return <Shell active="领域研究" hero={{title:'研究课题',breadcrumb:'知识资料 › 研究课题',subtitle:'从已审核资料形成PICO与可追溯方案候选。'}}>
   <div className="content stack q01-project research-plan-flow">
-   <p className="notice">合成研究 · {profile?.displayName||'正在核对身份'} · 已保存的合成草稿，不代表正式立项、方法学确认或伦理批准。</p>
+   <p className="notice">{profile?.displayName||'正在核对身份'} · {plan?.sources?.some(s=>s.planExcerpt)?'公开文献摘录 · 研究方案候选':!plan||noAccess?'研究方案候选':'合成研究草稿'}，尚未经方法学确认、立项或伦理批准。</p>
    {profile&&plan&&<p><a href={makeDesignWorkspaceUrl('q02',{studyGroupId:params.get('studyGroupId'),researchProjectId:params.get('researchProjectId')})}>返回我的研究设计草稿</a>{plan.stage==='protocol_draft'&&<> · <a href={makeDesignWorkspaceUrl('s07',{studyGroupId:params.get('studyGroupId'),researchProjectId:params.get('researchProjectId')},plan.id)}>完善研究设计与证据核对</a></>}</p>}
    {loading&&<p role="status">正在确认当前研究授权并读取草稿…</p>}
    {error&&<p role="alert" className="q01-error-summary">{error}</p>}
    {feedback&&<p role="status" className="q01-save-state">{feedback}</p>}
    {plan&&<>
     <Stepper steps={['审核资料就绪','PICO候选','研究者确认','研究方案草稿']} active={step}/>
-    <div className="plan-toolbar"><span>草稿版本 v{plan.version} · {running?'AI'+(plan.job.status==='queued'?'排队中':'执行中'):plan.stage==='protocol_draft'?'已保存候选草稿':plan.confirmation?'PICO已确认':'待研究者确认'}</span><Button onClick={()=>void refresh()} disabled={busy}>刷新草稿</Button>{dirty.current&&<Button disabled={busy||running} onClick={()=>{if(window.confirm('放弃当前尚未保存的修改，并读取服务器版本？')){dirty.current=false;seen.current='';void refresh();}}}>放弃未保存修改</Button>}<a href="/pages/k01/">返回知识资料</a></div>
+    <div className="plan-toolbar"><span>草稿版本 v{plan.version} · {running?'AI'+(plan.job.status==='queued'?'排队中':'执行中'):restricted?'请重新核对来源':plan.stage==='protocol_draft'?'已保存候选草稿':plan.proposal?.stage==='protocol'?'待保存方案草稿':plan.confirmation?'PICO已确认':picoReady?'待研究者确认':'待生成PICO'}</span><Button onClick={()=>void refresh()} disabled={busy}>刷新草稿</Button>{dirty.current&&<Button disabled={busy||running} onClick={()=>{if(window.confirm('放弃当前尚未保存的修改，并读取服务器版本？')){dirty.current=false;seen.current='';void refresh();}}}>放弃未保存修改</Button>}<a href="/pages/k01/">返回知识资料</a></div>
     {restricted&&<p role="alert" className="q01-error-summary">{plan.message||'来源版本已变化，当前草稿已过期；请返回资料核对后建立新候选。'}</p>}
     {plan.job?.status==='failed'&&<p role="alert" className="q01-error-summary">本次AI结果未交付：{plan.job.errorMessage||plan.job.errorCode}。已产生的实际模型用量仍按 Token 规则记账；不自动重试。</p>}
     {!noAccess&&<div className="main-grid">
      <div className="stack">
       <Card title="核心研究问题与PICO" className="form-block">
        <p>AI缺少依据的字段留空。请明确研究意图后逐项确认；未定方法参数保留在后续方案中。</p>
+       {plan.quota?.blocked&&!hasCandidate&&<p role="status">{plan.quota.message} 草稿已保留，可稍后继续。</p>}
        <Button onClick={()=>generate('pico')} disabled={restricted||busy||running||!!plan.confirmation||!canGenerateResearchPlan(plan)} loading={busy&&!picoReady}>生成PICO候选</Button>
        {plan.proposal?.stage==='pico'&&<div className="plan-reading"><p>{plan.proposal.candidate.rationale}</p><p>仍需明确：{plan.proposal.candidate.unknowns.join('；')||'请研究者核对全部字段'}</p></div>}
        <form onSubmit={confirm} noValidate>
@@ -84,8 +88,8 @@ export default function ResearchPlanFlow(){
       {plan.extensions===true&&<SyntheticQualityPanel key={plan.id} plan={plan} client={client.current} parentDirty={dirty.current} parentBusy={busy||running} onActivity={activity=>{trialActivity.current=activity;}}/>}
      </div>
      <div className="stack">
-      <Card title="本次输入与可追溯来源" className="form-block"><p>使用当前库检索命中的 {plan.sources?.length||0} 个已审核片段，并不表示覆盖全部材料。资料变化会阻断后续操作。</p>{plan.sources?.map((s,i)=><details className="plan-source" key={s.chunkId+'-'+i}><summary>来源 [{i+1}]《{s.docTitle}》· v{s.version}</summary><blockquote className="plan-reading">{s.quote}</blockquote><p className="plan-meta">{s.page?`第${s.page}页 · `:''}{s.section||'未提供章节定位'}</p><p className="plan-meta">正文SHA256：{s.contentHash}</p><p className="plan-meta">分块：{s.chunkId} · {s.retrievedAt}</p></details>)}</Card>
-      <Card title="费用与能力边界" className="form-block"><p>模型用量统一计入租户及账号 Token 额度，调用前预留、完成后按实际用量结算。</p>{plan.quota?.blocked&&<p role="status">{plan.quota.message}</p>}<p>AI仅提出候选。样本量、效应量与统计值未计算；没有审批、发布、导出入口。</p></Card>
+      <Card title="本次输入与可追溯来源" className="form-block"><p>本次绑定 {plan.sources?.length||0} 个已审核片段。资料变化后需重新核对。</p>{plan.sources?.map((s,i)=><details className="plan-source" key={s.chunkId+'-'+i}><summary>来源 [{i+1}]《{s.docTitle}》· v{s.version}</summary><blockquote className="plan-reading">{s.quote}</blockquote>{s.planExcerpt&&s.publicUrl?.startsWith('https://')&&<p><a href={s.publicUrl} target="_blank" rel="noopener noreferrer">核对公开原文 · {s.planQuery}</a></p>}<p className="plan-meta">{s.page?`第${s.page}页 · `:''}{s.section||'未提供章节定位'}</p><p className="plan-meta">正文SHA256：{s.contentHash}</p><p className="plan-meta">分块：{s.chunkId} · {s.retrievedAt}</p></details>)}</Card>
+      <Card title="费用与能力边界" className="form-block"><p>模型用量统一计入租户及账号 Token 额度，调用前预留、完成后按实际用量结算。</p><p>AI仅提出候选。样本量、效应量与统计值未计算；没有审批、发布、导出入口。</p></Card>
       <Card title="修订记录" className="form-block"><ol>{plan.versions?.map(v=><li key={v.versionNo}>v{v.versionNo} · {v.changeSummary} · <span className="plan-meta">{v.createdAt}</span></li>)}</ol>{plan.confirmation&&<p className="plan-meta">PICO确认人：{plan.confirmation.accountId}<br/>确认时间：{plan.confirmation.at}<br/>确认SHA256：{plan.confirmation.hash}</p>}</Card>
      </div>
     </div>}

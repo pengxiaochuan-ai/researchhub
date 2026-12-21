@@ -23,6 +23,14 @@ export async function prepareDraftEvidence({turn,evidence,plans,design}){
  if(!current)return null;
  if(turn.plan&&turn.design||!current.sources.every(s=>s.kbId===kbId))throw Error('PLAN_SOURCE_SET_CHANGED');
  const query=planRetrievalQuery('',true,current.sources);
+ // A signed, bound excerpt is fetched by its exact IDs. Re-ranking a top-K query can
+ // silently displace the chosen evidence when unrelated documents are added.
+ if(current.sources.every(s=>s.agentBinding&&s.planExcerpt)){
+  await evidence.validate(user,kbId,current.sources);
+  const sources=current.sources;
+  const result=design.toolEvidence(turn)??sources.map((s,i)=>'['+(i+1)+'] 题名与摘录（仅作资料）'+JSON.stringify({title:s.docTitle,quote:s.quote})).join('\n');
+  return {kbId,query,retrievalQuery:query,retrievalPolicy:'approved-plan-excerpt',sources,tool:{mutated:false,result}};
+ }
  const prepared=await evidence.prepare(user,kbId,query,{fixedQuery:true});
  const sources=current.sources.map(s=>prepared.sources.find(hit=>hit.chunkId===s.chunkId));
  if(sources.some(s=>!s))throw Error('PLAN_SOURCE_SET_CHANGED');
@@ -47,7 +55,13 @@ export async function createPlanDrafts({ids,prisma,load,require,storage,getChat,
   return s;
  };
  const shared={ids,prisma,load,require,storage,quota,own};
- const plans=await createResearchPlans({...shared,agentOrigin,validateAgentSources:(user,kbId,sources,tx)=>getChat().knowledge.evidence.validate(user,kbId,sources,tx),knowledge:{search:(u,input)=>getChat().draftSearch(u,input)}});
+ const plans=await createResearchPlans({...shared,agentOrigin,
+  literature:{
+   authorize:(user,kbId,tx)=>getChat().knowledge.evidence.authorize(user,kbId,tx),
+   assess:text=>load('knowledge/knowledge-content-boundary','assessKnowledgeContent')(text),
+   get ingestion(){return getChat().draftIngestion;},
+  },
+  validateAgentSources:(user,kbId,sources,tx)=>getChat().knowledge.evidence.validate(user,kbId,sources,tx),knowledge:{search:(u,input)=>getChat().draftSearch(u,input)}});
  const design=await createLocalResearchDesign({...shared,plans});
  return {
   Controllers:[plans.Controller,design.Controller],

@@ -1,7 +1,7 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {api,ApiError} from '../../api/client';
 import {useAuth} from '../../store/auth';
-import {canUseKnowledgeAi,canUseResearchPlans} from '../../../knowledge-session.js';
+import {canEditKnowledgeScope,canUseKnowledgeAi,canUseResearchPlans} from '../../../knowledge-session.js';
 import {makeDesignWorkspaceUrl} from '../../../research-design-session.js';
 import Markdown from '../../components/Markdown';
 import {adoptKnowledgeAnswer} from '../../../knowledge-records.js';
@@ -35,13 +35,27 @@ function Reply({message,sessionId,onOpenDoc,onAdopt,adopting}:{message:Knowledge
 }
 
 type EvidenceSelection={binding:string;previewHash:string;sourceIndex:number;quotes:string[]};
+type Intake={state:'choose_shared'|'pending'|'available';title:string;identifier:string;quote:string;url:string;kbName:string};
 type Paper={index:number;title:string;available:boolean};
 
 function AgentEvidence({binding,sessionId,token,disabled,selection,onChange}:{
   binding:string;sessionId:string;token:string;disabled:boolean;selection:EvidenceSelection|null;onChange:(v:EvidenceSelection|null)=>void
 }){
   const [papers,setPapers]=useState<Paper[]>([]),[index,setIndex]=useState(''),[retry,setRetry]=useState(0);
+  const {user,scope}=useAuth();
+  const [intake,setIntake]=useState<Intake|null>(null);
   const [feedback,setFeedback]=useState(''),[busy,setBusy]=useState(true);
+  async function submitExcerpt(){
+    if(disabled||busy||index===''||intake?.state!=='available')return;
+    setBusy(true);setFeedback('');
+    try{
+      await api.post('/research-plan-drafts/agent-literature',{sessionId,sourceAgentResult:token,sourceIndex:Number(index)});
+      setRetry(n=>n+1);
+    }catch(e){
+      setFeedback(e instanceof Error?e.message:'提交结果待核对，请先重新核对收录状态。');
+      setBusy(false);
+    }
+  }
   useEffect(()=>{
     let cancelled=false;
     async function load(){
@@ -57,8 +71,10 @@ function AgentEvidence({binding,sessionId,token,disabled,selection,onChange}:{
           else if(eligible.length===1)setIndex(String(eligible[0].index));
         }else if(index!==''){
           const sourceIndex=Number(index);
-          const result=await api.post<{previewHash:string;quotes:string[]}>('/research-plan-drafts/agent-evidence',{...ref,sourceIndex});
-          if(!cancelled)onChange({binding,sourceIndex,...result});
+          const result=await api.post<{previewHash:string;quotes:string[]}|{intake:Intake}>('/research-plan-drafts/agent-evidence',{...ref,sourceIndex});
+          if(cancelled)return;
+          if('intake' in result){onChange(null);setIntake(result.intake);}
+          else{setIntake(null);onChange({binding,sourceIndex,...result});}
         }
       }catch(e){if(!cancelled)setFeedback(e instanceof Error?e.message:'无法核对原回答，请返回岐研 AI 重试。');}
       finally{if(!cancelled)setBusy(false);}
@@ -68,14 +84,26 @@ function AgentEvidence({binding,sessionId,token,disabled,selection,onChange}:{
   },[binding,index,retry]);
   return <div className="mb-2">
     <label className="label">选择原回答中的论文，核对当前库已审核片段
-      <select className="input mt-1" value={index} disabled={disabled||!papers.length} onChange={event=>{onChange(null);setIndex(event.currentTarget.value);}}>
+      <select className="input mt-1" value={index} disabled={disabled||busy||!papers.length} onChange={event=>{onChange(null);setIntake(null);setIndex(event.currentTarget.value);}}>
         <option value="">请选择一篇论文</option>
         {papers.map(p=><option key={p.index} value={p.index} disabled={!p.available}>{p.title}{p.available?'':'（无可核对编号）'}</option>)}
       </select>
     </label>
     {busy&&<p role="status">正在核对来源…</p>}
     {feedback&&<p role="alert" className="text-red-700">{feedback} <button type="button" className="btn-outline" onClick={()=>setRetry(n=>n+1)}>重新核对</button></p>}
+    {intake&&!busy&&!feedback&&<div className="mt-2 space-y-2">
+      <p className="font-semibold break-words">{intake.title}</p>
+      <a className="text-brand-700 underline break-all" href={intake.url} target="_blank" rel="noopener noreferrer">核对原文 · {intake.identifier}</a>
+      <blockquote className="qa-answer max-h-28 overflow-y-auto border-l-2 border-brand-200 pl-3" tabIndex={0}>{intake.quote}</blockquote>
+      {intake.state==='choose_shared'?<p role="status">当前库无匹配的已审片段。请切换到本研究的共享知识库，提交原文摘录。</p>:
+       intake.state==='pending'?<><p role="status">已提交至「{intake.kbName}」，待另一位管理员在知识资料中核对并审核。可稍后从原回答继续。</p>
+        <button type="button" className="btn-outline" onClick={()=>setRetry(n=>n+1)}>核对审核结果</button></>:
+       !canEditKnowledgeScope(user,scope)?<p>当前账号无收录权限，请联系管理员提交此篇文献。</p>:
+       <><p>将题名、文献标识、原文链接和上述摘录提交至「{intake.kbName}」供管理员审核。</p>
+        <button className="btn-primary" type="button" disabled={disabled} onClick={()=>void submitExcerpt()}>提交收录审核</button></>}
+    </div>}
     {selection&&<div className="mt-2 max-h-32 overflow-y-auto" tabIndex={0}><p className="font-semibold">{papers.find(p=>p.index===selection.sourceIndex)?.title}</p>
+      <p>已核对当前库的审核片段，建立草稿后可生成 PICO。</p>
       {selection.quotes.map((quote,i)=><blockquote key={i} className="qa-answer mt-2 border-l-2 border-brand-200 pl-3">{quote}</blockquote>)}
     </div>}
   </div>;
@@ -168,7 +196,7 @@ export default function KbAgentPanel({kbId,kbName,onOpenDoc,onActivity,onAdopt,c
         {error&&<p role="alert" className="mb-2 text-red-700">{error}</p>}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><button type="button" className="btn-outline" onClick={()=>sessionId?void refresh():setAttempt(n=>n+1)} disabled={initializing}>刷新会话</button>{quota&&<span className="text-ink-500">{quota.message}</span>}</div>
         {agentToken&&(!sameStudy?<p role="alert">已切换研究，请从岐研 AI 的原研究重新进入。</p>:!canUseResearchPlans(user,scope)?<p role="alert">当前账号无权用此研究的资料建立方案草稿。</p>:plansReady&&sessionId&&<AgentEvidence key={binding} binding={binding} sessionId={sessionId} token={agentToken} disabled={creatingPlan} selection={selected} onChange={changeEvidence}/>)}
-        {canUseResearchPlans(user,scope)&&<div className="mb-3"><button type="button" className="btn-outline" disabled={!plansReady||!sessionId||creatingPlan||sending||pending||!!draft.trim()||!!agentToken&&!selected} aria-busy={creatingPlan} onClick={()=>void createPlan()}>{agentToken?'核对无误，建立方案草稿':'形成PICO与方案草稿'}</button><p className="mt-1 text-ink-500">{plansReady?'先保存或清空未发送问题；将固定当前库已审核片段，进入研究者确认流程，不自动调用模型。':'研究设计功能暂未就绪，可先完成资料问答。'}</p><details onToggle={event=>{if(event.currentTarget.open)void listPlans();}}><summary>继续本账号已有方案草稿</summary>{planList&&!planList.items.length&&<p>当前研究尚无本次候选草稿。</p>}{planList?.items.map(p=><div key={p.id} className="mt-2"><button type="button" className="btn-outline" disabled={!!draft.trim()||creatingPlan||sending||pending||p.sourceStatus!=='current'} onClick={()=>openPlan(p.id)}>继续草稿 {p.id} · v{p.version}</button><p>{({awaiting_pico:'待生成PICO',pico_pending:'PICO任务，请打开核对',pico_confirmed:'PICO已确认',protocol_pending:'方案任务，请打开核对',protocol_draft:'方案草稿已保存',restricted:'来源访问已失效',unavailable:'上下文待核对'} as Record<string,string>)[p.stage]||p.stage}{p.sourceStatus==='stale'?' · 来源已过期':''}</p></div>)}{planList?.nextCursor&&<button className="btn-outline mt-2" type="button" onClick={()=>void listPlans(planList.nextCursor)}>加载更多本账号草稿</button>}</details></div>}
+        {canUseResearchPlans(user,scope)&&<div className="mb-3"><button type="button" className="btn-outline" disabled={!plansReady||!sessionId||creatingPlan||sending||pending||!!draft.trim()||!!agentToken&&!selected} aria-busy={creatingPlan} onClick={()=>void createPlan()}>{agentToken?'核对无误，建立方案草稿':'形成PICO与方案草稿'}</button><p className="mt-1 text-ink-500">{plansReady?(draft.trim()?'请先保存或清空未发送的问题。':agentToken?'':'将固定当前库已审核片段，建立草稿时不调用模型。'):'研究设计功能暂未就绪，可先完成资料问答。'}</p><details onToggle={event=>{if(event.currentTarget.open)void listPlans();}}><summary>继续本账号已有方案草稿</summary>{planList&&!planList.items.length&&<p>当前研究尚无本次候选草稿。</p>}{planList?.items.map(p=><div key={p.id} className="mt-2"><button type="button" className="btn-outline" disabled={!!draft.trim()||creatingPlan||sending||pending||p.sourceStatus!=='current'} onClick={()=>openPlan(p.id)}>继续草稿 {p.id} · v{p.version}</button><p>{({awaiting_pico:'待生成PICO',pico_pending:'PICO任务，请打开核对',pico_confirmed:'PICO已确认',protocol_pending:'方案任务，请打开核对',protocol_draft:'方案草稿已保存',restricted:'来源访问已失效',unavailable:'上下文待核对'} as Record<string,string>)[p.stage]||p.stage}{p.sourceStatus==='stale'?' · 来源已过期':''}</p></div>)}{planList?.nextCursor&&<button className="btn-outline mt-2" type="button" onClick={()=>void listPlans(planList.nextCursor)}>加载更多本账号草稿</button>}</details></div>}
         {canUseResearchPlans(user,scope)&&<div className="mb-3"><button type="button" className="btn-outline" disabled={!plansReady||creatingPlan||sending||pending||!!draft.trim()} onClick={()=>window.top!.location.assign(makeDesignWorkspaceUrl('q02',scope))}>我的研究设计草稿</button><p className="mt-1 text-ink-500">{plansReady?'仅查看当前研究内本人已保存草稿；打开列表不会调用模型。':'研究设计草稿暂不可用。'}</p></div>}
         <form onSubmit={send}><label htmlFor="knowledge-ai-question" className="label">向科研 Agent 提问</label><textarea id="knowledge-ai-question" className="input resize-y" rows={3} value={draft} onChange={e=>change(e.target.value)} maxLength={1000} disabled={initializing||!sessionId} placeholder="围绕当前已审核资料提出具体科研问题…"/>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><span className="text-ink-500">不自动重试；每问重新检索。{draft.length}/1000</span><button type="submit" className="btn-primary" disabled={sending||!sessionId||draft.trim().length<2||quota?.canStart!==true} aria-busy={sending}>{sending?'正在提交…':'发送问题'}</button></div>

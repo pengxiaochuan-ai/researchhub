@@ -19,7 +19,8 @@ test('candidate UI needs actual scope and all approved permissions, not admin di
 });
 test('client exposes only bounded candidate routes, never review/export or generic artifacts',async()=>{
  const calls=[],client=createKnowledgeClient({scope:()=>scope,fetchImpl:async(path,init)=>{calls.push({path,method:init.method});return{ok:true,headers:new Headers({'Content-Type':'application/json'}),json:async()=>({ok:true})};}});
+ await client.post('/research-plan-drafts/agent-evidence',{});await client.post('/research-plan-drafts/agent-literature',{});
  await client.post('/research-plan-drafts',{});await client.get('/research-plan-drafts/plan');await client.get('/research-plan-drafts?limit=20');for(const sub of ['jobs','pico-confirmations','versions'])await client.post('/research-plan-drafts/plan/'+sub,{});
- for(const path of ['/research-artifacts','/research-plan-drafts/plan/review','/research-plan-drafts/plan/export','/research-plan-drafts/../foreign'])await assert.rejects(client.post(path,{}));
- await assert.rejects(client.del('/research-plan-drafts/plan'));assert.equal(calls.length,6);
+ for(const path of ['/research-artifacts','/research-plan-drafts/agent-literature/approve','/research-plan-drafts/plan/review','/research-plan-drafts/plan/export','/research-plan-drafts/../foreign'])await assert.rejects(client.post(path,{}));
+ await assert.rejects(client.del('/research-plan-drafts/plan'));assert.equal(calls.length,8);
 });

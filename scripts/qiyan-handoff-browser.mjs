@@ -5,7 +5,7 @@ const pw=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root='http://127.0.0.1:19501',out='.tmp/research-review/handoff';
 mkdirSync(out,{recursive:true});
 const user={accountId:'actor',username:'synthetic',displayName:'合成核对',authVersion:1,tenantId:'t',role:'researcher',
- studyGroups:[{id:'g',name:'合成课题组',role:{menuPermissions:['knowledge','artifacts','workbench'],buttonPermissions:['chat.use','artifact.read','artifact.create','artifact.edit']},researchProjects:[{id:'p',name:'合成研究'}]}]};
+ studyGroups:[{id:'g',name:'合成课题组',role:{menuPermissions:['knowledge','artifacts','workbench'],buttonPermissions:['chat.use','knowledge.edit','artifact.read','artifact.create','artifact.edit']},researchProjects:[{id:'p',name:'合成研究'}]}]};
 const values={title:'合成研究起点',question:'合成问题',pico:{p:'模拟人群',i:'模拟干预',c:'',o:''},hubKey:'lingshu-xinyu',researchType:''};
 const context={capabilities:{canCreateProject:true,canEdit:true,canCreateStudy:false},creationGroups:[],hubs:[{hubKey:values.hubKey,name:'灵枢心域'}]};
 const token='r'.repeat(100),previewHash='c'.repeat(64),quote='合成审核片段，已按题名及 DOI 核对。';
@@ -23,7 +23,8 @@ const responses={
 };
 const browser=await (pw.chromium??pw.default.chromium).launch({headless:true,channel:'chrome'});
 const ctx=await browser.newContext({viewport:{width:1500,height:1030},recordVideo:{dir:out,size:{width:1500,height:1030}},serviceWorkers:'block'});
-const page=await ctx.newPage(),errors=[],projects=[],plans=[];
+const page=await ctx.newPage(),errors=[],projects=[],plans=[],submissions=[];
+let state='available';
 page.setDefaultTimeout(7500);
 page.on('pageerror',e=>errors.push(e.message));
 await ctx.route('**/*',route=>{
@@ -38,7 +39,10 @@ await ctx.route('**/*',route=>{
  }else if(path==='/api/research-plan-drafts/agent-evidence'){
   const body=request.postDataJSON();
   if(body.sessionId!=='kbsession'||body.sourceAgentResult!==token)errors.push('bad selection');
-  json=Object.hasOwn(body,'sourceIndex')?{previewHash,quotes:[quote]}:{papers:[{index:0,title:source.docTitle,available:true}]};
+  const intake={state,title:source.docTitle,identifier:'12345678',quote,url:'https://pubmed.ncbi.nlm.nih.gov/12345678/',kbName:source.kbName};
+  json=Object.hasOwn(body,'sourceIndex')?(state==='approved'?{previewHash,quotes:[quote]}:{intake}):{papers:[{index:0,title:source.docTitle,available:true}]};
+ }else if(path==='/api/research-plan-drafts/agent-literature'&&request.method()==='POST'){
+  submissions.push(request.postDataJSON());state='pending';json={state};
  }else if(path==='/api/research-plan-drafts'&&request.method()==='POST'){
   plans.push(request.postDataJSON());json={id:'plan'};
  }
@@ -65,8 +69,17 @@ try{
  await page.screenshot({path:out+'/q01-saved.png',fullPage:true});
  await page.goto(root+'/pages/k01/?studyGroupId=g&researchProjectId=p&sourceAgentResult='+token);
  const frame=page.frameLocator('iframe[title="知识资料操作区"]');
- await frame.getByText('科研 Agent',{exact:true}).first().click();
+ const tab=frame.getByText('科研 Agent',{exact:true}).first();
+ if(await tab.isVisible())await tab.click();
  await frame.getByText(quote).waitFor();assert.equal(plans.length,0);
+ const create=frame.getByRole('button',{name:'核对无误，建立方案草稿'});
+ assert(await create.isDisabled());
+ await frame.getByRole('button',{name:'提交收录审核'}).click();
+ await frame.getByRole('button',{name:'核对审核结果'}).waitFor();
+ assert(await create.isDisabled());assert.deepEqual(submissions,[{sessionId:'kbsession',sourceAgentResult:token,sourceIndex:0}]);
+ state='approved';
+ await frame.getByRole('button',{name:'核对审核结果'}).click();
+ await frame.getByText(/已核对当前库的审核片段/).waitFor();
  await page.screenshot({path:out+'/k01.png',fullPage:true});
  await frame.getByRole('button',{name:'核对无误，建立方案草稿'}).click();
  await page.waitForURL('**/q01/?researchPlanId=plan&studyGroupId=g&researchProjectId=p');

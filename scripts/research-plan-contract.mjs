@@ -84,10 +84,11 @@ export function parsePlanCandidate(text,sources,pico,build){
  outline.analysisPlan.objective='围绕研究者确认的研究问题，先明确估计目标；正式数值仅由已确认的确定性方法运行产生。';
  return{outline,limitations:model.limitations};
 }
-export function stageRequestText(stage){
+export function stageRequestText(stage,excerpt=false){
  check(['pico','protocol'].includes(stage),'PLAN_STAGE_INVALID');
  // “已审核”会命中旧内核的写操作关键词；审核状态由服务端来源快照强制校验，不依赖请求措辞。
- return stage==='pico'?'请依据当前合成资料，提出可由研究者确认的研究问题与PICO候选，标明依据和缺失信息。':'请依据当前合成资料及本轮研究者已确认的PICO，形成非数值研究方案候选纲要，标明依据与待定参数。';
+ const material=excerpt?'当前公开文献摘录':'当前合成资料';
+ return stage==='pico'?'请依据'+material+'，提出可由研究者确认的研究问题与PICO候选，标明依据和缺失信息。':'请依据'+material+'及本轮研究者已确认的PICO，形成非数值研究方案候选纲要，标明依据与待定参数。';
 }
 export function stagePrompt(stage,pico){
  stageRequestText(stage);
@@ -98,7 +99,7 @@ export function assertDraftBinding(binding,current){
  check(binding&&current&&binding.artifactId===current.id&&binding.version===current.currentVersionNo,'PLAN_BINDING_CHANGED');
  check(binding.stage==='pico'?['awaiting_pico','pico_pending'].includes(current.stage):binding.stage==='protocol'&&['pico_confirmed','protocol_pending'].includes(current.stage)&&current.confirmation?.hash===binding.confirmationHash,'PLAN_BINDING_CHANGED');
 }
-export function renderCandidate(pico,candidate){
+export function renderCandidate(pico,candidate,sources=[]){
  const o=candidate.outline;
- return['# '+o.title,'合成材料形成的候选草稿；未完成方法学确认、伦理批准或正式发布。','## 已确认研究问题与PICO','以下是研究者确认的设计意图，不代表资料已证实、方法已冻结；材料未报告不等于研究者尚未确认。',pico.question,...['p','i','c','o'].map(k=>`- ${k.toUpperCase()}：${pico[k]}`),'## 科学问题与候选假设',o.hypothesis,'## 候选研究设计',o.design.summary,'## 已确认意图与方法学边界',o.design.populationFrame,o.design.comparatorFrame,o.design.outcomeFrame,'## 偏倚控制',o.design.biasControlFrame,'## 分析与数据计划（未计算）',...Object.values(o.analysisPlan),'## 原资料证据局限（不撤销已确认PICO意图）',...candidate.limitations,'## 未定方法参数',...o.unresolvedMethodParameters.map(x=>'- 待确认：'+x),'## 使用边界',o.releaseBoundary].join('\n\n');
+ return['# '+o.title,(sources.some(s=>s.planExcerpt)?'依据已审核公开文献摘录形成的候选草稿':'合成材料形成的候选草稿')+'；未完成方法学确认、伦理批准或正式发布。','## 已确认研究问题与PICO','以下是研究者确认的设计意图，不代表资料已证实、方法已冻结；材料未报告不等于研究者尚未确认。',pico.question,...['p','i','c','o'].map(k=>`- ${k.toUpperCase()}：${pico[k]}`),'## 科学问题与候选假设',o.hypothesis,'## 候选研究设计',o.design.summary,'## 已确认意图与方法学边界',o.design.populationFrame,o.design.comparatorFrame,o.design.outcomeFrame,'## 偏倚控制',o.design.biasControlFrame,'## 分析与数据计划（未计算）',...Object.values(o.analysisPlan),'## 原资料证据局限（不撤销已确认PICO意图）',...candidate.limitations,'## 未定方法参数',...o.unresolvedMethodParameters.map(x=>'- 待确认：'+x),'## 使用边界',o.releaseBoundary].join('\n\n');
 }
