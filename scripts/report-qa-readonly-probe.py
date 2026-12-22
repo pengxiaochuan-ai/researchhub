@@ -156,7 +156,12 @@ def main():
             continue
         logs=subprocess.run(['docker','logs','--since','2026-12-22T10:53:40Z','--until','2026-12-22T11:37:00Z','--tail','5000',item],
                             timeout=20,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
-        result['services'].append(dict(current=target==item,summary=backend(logs.stdout.decode('utf8','ignore'))))
+        item_summary=dict(current=target==item,summary=backend(logs.stdout.decode('utf8','ignore')))
+        if item==target:
+            after=subprocess.run(['docker','logs','--since','2026-12-22T12:24:00Z','--until','2026-12-22T12:30:00Z','--tail','5000',item],
+                                 timeout=20,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+            item_summary['afterRelease']=backend(after.stdout.decode('utf8','ignore')) if after.returncode==0 else 'unavailable'
+        result['services'].append(item_summary)
     if api()!=target:
         raise ValueError()
     print(json.dumps(result,sort_keys=True,ensure_ascii=False))

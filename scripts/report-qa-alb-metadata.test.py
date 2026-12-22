@@ -10,6 +10,13 @@ class Check(unittest.TestCase):
     def test_no_fallback_for_other_host(self):
         with patch.object(probe['subprocess'],'check_output',return_value=b'unexpected'):
             self.assertEqual(function('test'),{'domain':'unavailable'})
+    def test_no_raw_error_text(self):
+        e=probe['subprocess'].CalledProcessError(1,'restricted',stderr=b'Forbidden PRIVATE')
+        with patch.object(probe['subprocess'],'check_output',return_value=b'alb-demo.cn-hangzhou.alb.aliyuncsslb.com.'),patch.dict(function.__globals__,read=lambda *a: (_ for _ in ()).throw(e)):
+            result=function('test')
+            self.assertEqual(result['listenerCheck'],'denied')
+            self.assertEqual(result['accessLogCheck'],'denied')
+            self.assertNotIn('PRIVATE',json.dumps(result))
     def test_metadata_only(self):
         def get(cli,task,*args):
             return {'GetLoadBalancerAttribute':dict(LoadBalancerId='alb-demo',AccessLogConfig={'LogProject':'PRIVATE','LogStore':'PRIVATE'}),
