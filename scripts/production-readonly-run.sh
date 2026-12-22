@@ -10,6 +10,9 @@ trap 'rm -rf -- "${task_dir}"' EXIT
 curl -fsSL --connect-timeout 15 --max-time 90 https://github.com/aliyun/aliyun-cli/releases/download/v3.3.18/aliyun-cli-linux-3.3.18-amd64.tgz -o "${task_dir}/cli.tgz"
 printf '%s  %s\n' 0823286604dbd8beb8d65dd0694d23c913e7c5d5a02b20a3593a4f8a6517f1d4 "${task_dir}/cli.tgz" | sha256sum -c -
 tar -xzf "${task_dir}/cli.tgz" -C "${task_dir}" aliyun
+if [[ "${HUB_READONLY_PROFILE:-catalog}" = report-qa ]]; then
+  python3 scripts/report-qa-alb-metadata.py "${task_dir}/aliyun"
+fi
 node --input-type=module > "${task_dir}/payload" <<'JS'
 import{readFileSync}from'node:fs';import{catalogFingerprintSql}from'./deploy/migration-plan.mjs';
 const m=JSON.parse(readFileSync('deploy/migrations/researchhub-production-equivalence-v1/manifest.json'));

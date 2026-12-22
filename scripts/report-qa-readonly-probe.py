@@ -40,6 +40,19 @@ try{
  const pool=await tx.$queryRawUnsafe("SELECT count(*)::int AS connections, count(*) FILTER (WHERE state='active')::int AS active,count(*) FILTER (WHERE wait_event_type='Lock')::int AS blocked, current_setting('max_connections')::int AS max FROM pg_stat_activity WHERE datname=current_database()");
  return {attempts,reportUsageRows:usage.length,pool:pool[0]};
  },{readOnly:true});
+ for(const role of ['DATABASE_URL','DIRECT_URL']){
+  const params=new URL(process.env[role]).searchParams;
+  data[role==='DATABASE_URL'?'appLimits':'directLimits']={};
+  for(const k of ['connection_limit','pool_timeout']){
+   const v=params.get(k);
+   data[role==='DATABASE_URL'?'appLimits':'directLimits'][k]=/^\d{1,5}$/.test(v||'')?Number(v):null;
+  }
+ }
+ const before=Date.now();
+ try{
+   const res=await fetch('https://api.deepseek.com/models',{redirect:'error',signal:AbortSignal.timeout(10000)});
+   data.providerReachability={status:res.status,ms:Date.now()-before};await res.body?.cancel();
+ }catch(e){data.providerReachability={response:false,ms:Date.now()-before,timeout:e.name==='TimeoutError'}}
  console.log(JSON.stringify(data));
 }finally{await p.app.$disconnect();await p.elevated.$disconnect()}
 """
@@ -107,7 +120,10 @@ def backend(lines):
                 kinds[word]+=1
         for v in re.findall(r'DeepSeek 返回 (\d{3})',line):
             kinds['provider_'+v]+=1
-    return dict(lines=len(lines.splitlines()),kinds=kinds)
+    timings=re.findall(r'timeout for this transaction was (\d{1,7}) ms, however (\d{1,7}) ms',lines,re.I)
+    labels=['Transaction already closed','Unable to start a transaction','expired transaction','Interactive transaction','expired','commit','begin transaction','rollback','query cannot be executed','findFirst','findMany','queryRaw','executeRaw','auditLog','account.find','tokenQuotaReservation','pool timeout']
+    return dict(lines=len(lines.splitlines()),kinds=kinds,transactions=timings[:16],
+                symptoms={k:lines.lower().count(k.lower()) for k in labels if k.lower() in lines.lower()})
 
 def main():
     scope=['--filter','label=com.docker.compose.project=researchhub-backend',
