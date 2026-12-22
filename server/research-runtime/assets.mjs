@@ -72,11 +72,12 @@ export function createRuntimeAssets({config,foundation,load,require,readReport})
   assertVerifiedReportSource(value,p,target);return{value,target};
  };
  const uploads=createBusinessAssetUploads({withAccess,storage:foundation.storage,inspectFile:load('knowledge/knowledge-file-policy','assertKnowledgeImportFile')});
- const assetSources=createBusinessAssetSources({readReport,otherSources:(tx,p,policy)=>uploads.assertSources(tx,p,policy)}),assertSources=(tx,p,policy)=>policy.sourceKind==='upload'?uploads.assertSources(tx,p,policy):assetSources(tx,p,policy);
- const loadRecords=async(tx,p,sources)=>{
-  const records=await loadCatalogRecords(tx,p,sources,{family:'business'});
+ const assetSources=createBusinessAssetSources({readReport,otherSources:(tx,p,policy)=>uploads.assertSources(tx,p,policy)}),assertSources=(tx,p,policy,verified)=>policy.sourceKind==='upload'?uploads.assertSources(tx,p,policy):assetSources(tx,p,policy,verified);
+ const loadRecords=async(tx,p,sources,{detailId}={})=>{
+  const assetId=typeof detailId==='string'&&detailId.startsWith('rhab-')?detailId:undefined;
+  const records=await loadCatalogRecords(tx,p,sources,{family:'business',assetId});
   for(const record of records){record.aiAvailability='unavailable';const policy=record.policies.find(v=>v.version===record.registry.workingVersionNo),ref=policy?.sourceKind==='artifact'&&policy.sourceBindings[0];if(ref&&ref.id.startsWith('rh-formal-report-')){const[b]=await tx.$queryRawUnsafe('SELECT id FROM rh_research.study_binding WHERE tenant_id=$1 AND study_group_id=$2 AND execution_project_id=$3',p.tenantId,p.studyGroupId,p.researchProjectId);if(b)record.sourceOrigin={studyId:b.id,reportId:ref.id,reportVersion:ref.version};}}
-  return legacy?[...records,...await legacy.read(tx,p)]:records;
+  return legacy&&!assetId?[...records,...await legacy.read(tx,p)]:records;
  };
  const artifacts=(tx,p)=>{
   const same=(t,g,r)=>{if(t!==p.tenantId||g!==undefined&&g!==p.studyGroupId||r!==undefined&&r!==p.researchProjectId)fail();};

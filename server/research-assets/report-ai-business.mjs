@@ -1,6 +1,7 @@
 import {reportChargeReceipt} from './report-ai-receipt.mjs';
 import{reportProfile}from'./report-ai-scope.mjs';
-import{generateReportInterpretation,selectReportEvidence,isSyntheticReport,reportGenerationStatus,selectInterpretationEvidence}from'./report-ai-generation.mjs';
+import {createReportJobs} from './report-ai-jobs.mjs';
+import{selectReportEvidence,isSyntheticReport,reportGenerationStatus,selectInterpretationEvidence}from'./report-ai-generation.mjs';
 import{randomUUID}from'node:crypto';
 import{assetDigest}from'../../scripts/research-assets-registration-contract.mjs';
 import{catalogError}from'../../scripts/research-assets-catalog-contract.mjs';
@@ -8,6 +9,7 @@ import{loadCatalogRecords}from'../../scripts/local-research-assets-catalog-read.
 import{createReportAiReader,readLatestReportAiConsent}from'./report-ai-reader.mjs';
 import{assertReportAiAccess,reportAiBinding}from'./report-ai-access.mjs';
 import{deriveMaterialBasis,lockMaterialBasis,revalidateMaterialBasis}from'./material-ai-basis.mjs';
+import {assertVerifiedReportSource} from './report-source.mjs';
 import{assertCurrentReportAsset}from'./report-source-service.mjs';
 const fail=(code='REPORT_AI_FORBIDDEN',status=403)=>{throw catalogError(code,status,'当前报告、来源或AI用途许可不可用，请重新核对。');};
 const valid=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(x);
@@ -15,11 +17,19 @@ const receipt=c=>({id:c.id,assetId:c.assetId,version:c.assetVersion,revision:c.r
 export function createBusinessReportAiService({withAccess,assertSources,readSource,generateReport,now=Date.now,loadRecords=loadCatalogRecords}){
  async function metadata(tx,p,id,version){
   if(!valid(id)||!Number.isSafeInteger(version)||version<1)fail('INPUT_INVALID',400);
-  const [record]=await loadRecords(tx,p,assertSources,{family:'business',assetId:id}),r=record?.registry,v=record?.policies.find(v=>v.version===version);
+  // A native verification result is usable only inside this metadata check.
+  // The next pre-dispatch or post-response check always reads T17 again.
+  let verified;
+  const verify=(t,actor,policy)=>assertSources(t,actor,policy,source=>{
+   if(t===tx&&actor===p&&policy.assetId===id&&policy.version===version)verified=source;
+  });
+  const [record]=await loadRecords(tx,p,verify,{family:'business',assetId:id}),r=record?.registry,v=record?.policies.find(v=>v.version===version);
   if(!r||!v||r.ownerAccountId!==p.accountId||r.kind!=='publication'||r.workingVersionNo!==version||r.approvedVersionNo!==version||r.workingState!=='approved'||r.deletedAt)fail();
   const ref=v.sourceBindings?.[0];if(v.sourceKind!=='artifact'||v.sourceBindings.length!==1||ref?.kind!=='artifact')fail();
   const [binding]=await tx.$queryRawUnsafe('SELECT id FROM rh_research.study_binding WHERE tenant_id=$1 AND study_group_id=$2 AND execution_project_id=$3',p.tenantId,p.studyGroupId,p.researchProjectId);if(!binding)fail();
-  const source=await readSource(tx,p,{studyId:binding.id,reportId:ref.id});await assertCurrentReportAsset(tx,p,id,r,v,source.target);
+  const source=verified??await readSource(tx,p,{studyId:binding.id,reportId:ref.id});
+  if(verified)assertVerifiedReportSource(source.value,p,{studyId:binding.id,reportId:ref.id,version:ref.version,contentHash:ref.contentHash});
+  await assertCurrentReportAsset(tx,p,id,r,v,source.target);
   const materialBasisKey=deriveMaterialBasis(p,{studyId:binding.id,reportId:ref.id,version:ref.version},source.value).basisKey;
   return{tenantId:p.tenantId,studyGroupId:p.studyGroupId,researchProjectId:p.researchProjectId,id,version,studyId:binding.id,ownerAccountId:r.ownerAccountId,kind:r.kind,state:'approved',deletedAt:null,bodyAllowed:true,sourceValid:true,artifactVersionId:v.artifactVersionId,contentHash:v.contentHash,policyHash:v.policyHash,sourceReportId:ref.id,sourceReportVersion:ref.version,title:v.metadata.title,syntheticReport:isSyntheticReport(source.value),reportProfile:reportProfile(source.value),materialBasisKey};
  }
@@ -93,7 +103,7 @@ export function createBusinessReportAiService({withAccess,assertSources,readSour
    assertReportAiAccess(p,a,c,{now:now(),providerScope:'deepseek'});
    return value;
   }),
-  generate:(user,id,v,input)=>generateReportInterpretation(generationReader,generateReport,user,id,Number(v),input),
+  ...createReportJobs(generationReader,generateReport),
   async search(user,id,v,input){if(!input||Object.keys(input).join(',')!=='question')fail('INPUT_INVALID',400);const pack=await reader.search(user,{assetId:id,version:Number(v),question:input.question});await reader.revalidate(user,pack);return{schema:'rh-report-qa-search.v1',status:pack.status,query:pack.query,assetId:id,version:Number(v),studyId:pack.binding.studyId,providerStatus:reportGenerationStatus(pack.binding,generateReport),generated:false,evidence:pack.evidence};}
  };
 }

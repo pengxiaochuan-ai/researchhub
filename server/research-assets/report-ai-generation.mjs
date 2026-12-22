@@ -139,10 +139,15 @@ export function parseReportInterpretation(text,refs){
  return unanswered.size?null:paragraphs;
 }
 
-export async function generateReportInterpretation(reader,generateReport,user,id,version,input){
+export function assertReportQuestion(input){
  if(!input||Object.keys(input).sort().join()!=='question,requestKey'||typeof input.requestKey!=='string'||!/^[A-Za-z0-9_-]{8,128}$/.test(input.requestKey)||agentQuestionError(input.question))
   throw catalogError('INPUT_INVALID',400,'请核对报告问题并重试。');
+}
+
+export async function generateReportInterpretation(reader,generateReport,user,id,version,input,onPack){
+ assertReportQuestion(input);
  const pack=await reader.search(user,{assetId:id,version,question:input.question});
+ onPack?.(pack.packHash);
  const result=(providerStatus,paragraphs=[])=>({schema:'rh-report-qa-generation.v1',status:pack.status,assetId:id,version,studyId:pack.binding.studyId,
   ...(pack.plan.reportRole?{scope:reportScopeCaption(pack.plan.reportRole)}:{}),providerStatus,generated:paragraphs.length>0,paragraphs,evidence:pack.evidence});
  const available=reportGenerationStatus(pack.binding,generateReport);

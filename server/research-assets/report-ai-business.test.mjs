@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {rawMetrics,rawVersions} from '../../src/raw-technical-analysis.js';
 import {pairColumns,pairedLabel,pairedVersions} from '../../src/paired-analysis.js';
 import {basis,run,presentation} from '../research-analysis/t17-presentation-fixture.mjs';
@@ -5,6 +6,7 @@ import {buildT17Report,rawReportVariable} from '../research-analysis/t17-report-
 import test from'node:test';import assert from'node:assert/strict';
 import{assetDigest}from'../../scripts/research-assets-registration-contract.mjs';
 import{deriveMaterialBasis}from'./material-ai-basis.mjs';
+import {createReportJobs} from './report-ai-jobs.mjs';
 import{createBusinessReportAiService}from'./report-ai-business.mjs';
 const p={tenantId:'tenant',studyGroupId:'group',researchProjectId:'project',accountId:'actor',authVersion:0,identityRevision:'a'.repeat(64)};
 function fixture({reviewer=false,missing=false,materialRow,generateReport,synthetic=false,canUseChat=true,content,native}={}){
@@ -249,11 +251,11 @@ test('reject clinical claims and wrong table roles even without numbers, allow e
   [paired,'配对变化的均值','结果证明治疗有效。'],[raw,'样本标准差','该指标显示个体健康状态正常。'],
   [raw,'均值','采样点代表受试者人数。'],[raw,'样本标准差','未估计表示没有变化。']]){
   text=claim;
-  const r=await f.service.generate({},f.id,2,{...input,question});
+  const r=await f.service.generate({},f.id,2,{...input,requestKey:randomUUID(),question});
   assert.equal(r.providerStatus,'output_rejected',claim);assert.deepEqual(r.paragraphs,[]);
  }
  text='样本标准差不可估计，不能据此判断疗效。';
- assert.equal((await raw.service.generate({},raw.id,2,{...input,question:'样本标准差'})).generated,true);
+ assert.equal((await raw.service.generate({},raw.id,2,{...input,requestKey:randomUUID(),question:'样本标准差'})).generated,true);
 });
 test('incomplete or incompatible typed metadata leaves free original lookup available without generation',async()=>{
  for(const corrupt of [v=>delete v.contentBlocks[0].presentation,v=>v.basis.variableMapVersion=rawVersions.variableMapVersion,
@@ -262,12 +264,12 @@ test('incomplete or incompatible typed metadata leaves free original lookup avai
   const f=await ready({...report,generateReport:async()=>assert.fail('unexpected generation')});
   const status=await f.service.status({},f.id,2);
   assert.equal(status.canGenerate,false);assert.equal(status.canSearch,true);
-  assert.equal((await f.service.generate({},f.id,2,{...input,question:'样本标准差'})).providerStatus,'unsupported');
+  assert.equal((await f.service.generate({},f.id,2,{...input,requestKey:randomUUID(),question:'样本标准差'})).providerStatus,'unsupported');
  }
 });
 test('revoking personal permission while a paired interpretation runs discards the entire response',async()=>{
  const f=await ready({...formal(),generateReport:async()=>{await f.service.consent({},f.id,2,revoke);return modelText();}});
- await assert.rejects(f.service.generate({},f.id,2,{...input,question:'配对变化的均值'}),e=>e.status===403);
+ await assert.rejects(f.service.generate({},f.id,2,{...input,requestKey:randomUUID(),question:'配对变化的均值'}),e=>e.status===403);
  const status=await f.service.status({},f.id,2);
  assert.equal(status.canSearch,false);assert.equal(status.validForMs,0);assert.equal(status.reportKind,undefined);
 });
@@ -293,21 +295,21 @@ test('paired questions support natural wording and a citation request without dr
   assert.equal(search.status,'ready',question);
   assert.equal(search.evidence.length,1);
   assert.match(search.evidence[0].headingPath[0],/复查减基线/);
-  const r=await f.service.generate({},f.id,2,{...input,question});
+  const r=await f.service.generate({},f.id,2,{...input,requestKey:randomUUID(),question});
   assert.equal(r.providerStatus,'completed',question);
   assert.deepEqual(r.evidence,search.evidence);
   assert.match(r.scope,/复查减基线/);
  }
  for(const question of ['基线减复查的标准差','基线与复查标准差','排除配对变化的标准差','请解释配对变化的总体标准差',
   '请解释配对变化的标准差是否代表疗效','请解释配对变化的标准差，并引用其他报告原文。','配对变化的标准差及置信区间']){
-  assert.equal((await f.service.generate({},f.id,2,{...input,question})).providerStatus,'no_evidence',question);
+  assert.equal((await f.service.generate({},f.id,2,{...input,requestKey:randomUUID(),question})).providerStatus,'no_evidence',question);
  }
  assert.equal(calls,cases.length);
 });
 test('paired output must explain every focused statistic at its table and cannot state magnitude or reverse the difference',async()=>{
  let prose;
  const f=await ready({...formal(),generateReport:async()=>modelText(prose)});
- const generate=question=>f.service.generate({},f.id,2,{...input,question});
+ const generate=question=>f.service.generate({},f.id,2,{...input,requestKey:randomUUID(),question});
  const target='请解释配对变化的样本标准差';
  for(const claim of [
   '本表均值反映总体平均水平。','请在原文中核对，不能推断疗效。','样本标准差表示样本间的差异巨大。',
@@ -343,11 +345,11 @@ test('paired multi-source answers cannot hide a reversed direction or a missing 
   [mean,spread,{source:'B',text:'本次研究表明效果较强。'}]
  ]){
   paragraphs=invalid;
-  const r=await f.service.generate({},f.id,2,{...input,question});
+  const r=await f.service.generate({},f.id,2,{...input,requestKey:randomUUID(),question});
   assert.equal(r.providerStatus,'output_rejected');assert.deepEqual(r.paragraphs,[]);
  }
  paragraphs=[mean,spread,limit];
- const r=await f.service.generate({},f.id,2,{...input,question});
+ const r=await f.service.generate({},f.id,2,{...input,requestKey:randomUUID(),question});
  assert.equal(r.providerStatus,'completed');assert.equal(r.evidence.length,2);
  assert.deepEqual(r.paragraphs.map(p=>p.sourceId),[r.evidence[0].id,r.evidence[0].id,r.evidence[1].id]);
 });
@@ -385,4 +387,45 @@ test('charge is receipt-only, scoped to current account, report, consent and req
  await assert.rejects(charge(),e=>e.status===403);
  await f.service.consent({},f.id,2,grant(2));assert.deepEqual(await charge(),{state:'unknown'});
  f.setAllowed(false);await assert.rejects(charge(),e=>e.status===403);
+});
+
+test('one charged call across long polls and gateway duplicates, fresh permission and body required for retrieval',async()=>{
+ let finish,started=0;
+ const f=await ready({generateReport:async()=>{
+  started++;
+  return new Promise(resolve=>{finish=()=>resolve(modelText());});
+ }});
+ const {service:s,id}=f;
+ const first=s.generate(p,id,2,input);
+ while(!finish)await new Promise(resolve=>setImmediate(resolve));
+ const duplicate=s.generate(p,id,2,{...input});
+ for(const k of ['tenantId','accountId','studyGroupId','researchProjectId','authVersion'])
+  await assert.rejects(s.result({...p,[k]:'other'},id,2,input),e=>e.status===503);
+ await assert.rejects(s.result(p,id,2,{...input,question:'解读均值'}),e=>e.status===503);
+ await assert.rejects(s.result(p,id,1,input),e=>e.status===503);
+ finish();
+ const response=await first;
+ assert(response.generated);assert.deepEqual(await duplicate,response);
+ assert.deepEqual(await s.result(p,id,2,input),response);
+ await s.consent({},id,2,revoke);
+ await assert.rejects(s.result(p,id,2,input),e=>e.status===403);
+ assert.equal(started,1);
+});
+
+test('slow reads stay bounded, no content in pending, no regeneration for changed or missing result',async()=>{
+ let release,calls=0;
+ const pack={binding:{canUseChat:false},plan:{},status:'ready',packHash:'original',evidence:['private']};
+ const gate=new Promise(resolve=>{release=resolve;});
+ const jobs=createReportJobs({search:async()=>{calls++;await gate;return pack;}},()=>assert.fail(),{waitMs:4,retainMs:80});
+ const args=[p,'rhab-test',2,input];
+ const wait={schema:'rh-report-qa-wait.v1',state:'pending'};
+ assert.deepEqual(await jobs.generate(...args),wait);
+ assert.deepEqual(await jobs.result(...args),wait);
+ assert.equal(calls,1);
+ release();assert.equal((await jobs.result(...args)).providerStatus,'permission_required');
+ pack.packHash='changed';
+ await assert.rejects(jobs.result(...args),e=>e.status===409);
+ await new Promise(resolve=>setTimeout(resolve,95));
+ await assert.rejects(jobs.result(...args),e=>e.status===503);
+ assert.equal(calls,3);
 });

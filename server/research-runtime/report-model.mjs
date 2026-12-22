@@ -47,7 +47,20 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
   const audit=(tx,action,extra={})=>tx.auditLog.create({data:{tenantId,accountId,studyGroupId,researchProjectId,target:b.assetId,
    action:'hub.report.interpretation.'+action,meta:{version:b.assetVersion,requestProof:reportRequestProof(b,requestKey),bindingHash:hash(b),inputHash:proof.inputHash,reservationId:reservation.id,model:modelName,...extra}}});
   let started=false,settled=false,finish,observed;
-  const signal=AbortSignal.timeout(95000);
+  // OpenCode startup and the last consent/source check must not consume the
+  // provider's entire response window. The total deadline still bounds a run.
+  const signal=AbortSignal.timeout(180000),providerLimit=new AbortController();
+  const providerSignal=AbortSignal.any([signal,providerLimit.signal]);
+  const reservedAt=performance.now();
+  let providerTimer,sentAt,headerAt,bodyAt,httpStatus,normalized;
+  function timing(){
+   const elapsed=performance.now();
+   return {preflightMs:Math.round((sentAt??elapsed)-reservedAt),
+    ...(sentAt==null?{}:{providerMs:Math.round((bodyAt??elapsed)-sentAt)}),
+    ...(headerAt==null?{}:{firstResponseMs:Math.round(headerAt-sentAt)}),
+    ...(Number.isInteger(httpStatus)?{httpStatus}:{}),
+    stage:bodyAt!=null?'body':headerAt!=null?'headers':sentAt!=null?'dispatch':'preflight'};
+  }
   async function settle(u){
    if(!validUsage(u))reject('REPORT_AI_OUTCOME_UNKNOWN');
    const cost=services.knownUsageSample(u).cost;
@@ -56,12 +69,12 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
     const usage=await tx.usageRecord.create({data:{tenantId,accountId,agentId,model:modelName,provider:'deepseek',usedMock:false,
      runtime:'opencode',mode:'report-qa',callCount:1,promptTokens:u.promptTokens,completionTokens:u.completionTokens,totalTokens:u.totalTokens,
      costEstimate:cost,byModel:{[modelName]:{prompt:u.promptTokens,completion:u.completionTokens,total:u.totalTokens,cost}}}});
-    await audit(tx,'settled',{usageId:usage.id,totalTokens:u.totalTokens});
+    await audit(tx,'settled',{usageId:usage.id,totalTokens:u.totalTokens,...timing()});
    });
    settled=true;
   }
   try{
-   const result=await executeModel({root,tenantId,complete,signal,authorize:async()=>{signal.throwIfAborted();return true;},
+   const result=await executeModel({root,tenantId,complete,signal,timeoutMs:180000,authorize:async()=>{signal.throwIfAborted();return true;},
     modelCall:messages=>modelExecution({
      assertExecution:async()=>signal.throwIfAborted(),
      async validateRequest(url,body){
@@ -71,10 +84,22 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
       await revalidate();
       await transact(tx=>audit(tx,'started'));
       signal.throwIfAborted();started=true;
+      sentAt=performance.now();
+      providerTimer=setTimeout(()=>providerLimit.abort(),135000);
+      providerTimer.unref();
      },
-     async observeResponse(response){try{finish=(await response.clone().json()).choices?.[0]?.finish_reason;}catch{}},
+     async observeResponse(response){
+      headerAt=performance.now();httpStatus=response.status;
+      if(response.ok===false)return;
+      try{
+       const data=await response.clone().json();
+       bodyAt=performance.now();finish=data.choices?.[0]?.finish_reason;
+       // Keep a validated receipt even if finalization is interrupted later.
+       if(response.ok===true&&data.usage)normalized=load('orchestrator/deepseek.provider','normalizeProviderUsage')(data.usage,modelName);
+      }catch{/* The native provider still validates the original response. */}
+     },
     },async()=>{
-     const response=await provider.chat(messages,route,{signal,jsonMode:true});
+     const response=await provider.chat(messages,route,{signal:providerSignal,jsonMode:true});
      if(!started||response.usedMock!==false)reject();
      observed=response.usage;
      return response;
@@ -87,14 +112,16 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
   }catch(error){
    if(!started){await billing.releaseTokenQuota(user,reservation.id);throw error;}
    if(!settled){
-    const usage=observed??error.knownUsage;
+    const usage=[observed,normalized,error.knownUsage,error.knownProviderResult?.usage].find(validUsage);
     if(validUsage(usage))try{await settle(usage);}catch{}
     if(!settled){
-     await billing.holdTokenQuotaForReconciliation(user,reservation.id,{source:'report-qa',target:b.assetId,reason:'报告解读用量待核对',requestKey:key,model:modelName});
+     const reason='报告解读用量待核对 '+JSON.stringify(timing());
+     const partialUsage=usage?[{model:modelName,promptTokens:usage.promptTokens,completionTokens:usage.completionTokens,totalTokens:usage.totalTokens}]:[];
+     await billing.holdTokenQuotaForReconciliation(user,reservation.id,{source:'report-qa',target:b.assetId,reason,requestKey:key,model:modelName,partialUsage});
      reject('REPORT_AI_OUTCOME_UNKNOWN');
     }
    }
    throw error;
-  }
+  }finally{clearTimeout(providerTimer);}
  };
 }

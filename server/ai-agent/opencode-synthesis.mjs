@@ -21,7 +21,7 @@ async function persistedFinal(client,sessionId,options,knownResult,authorize){
 }
 // One fixed-evidence synthesis, not an autonomous tool loop. Real BYOK remains
 // in the Hub provider; the child receives only a per-run loopback capability.
-export async function runOpenCodeSynthesis({root,tenantId,instruction,text,authorize,providerCall,signal,completionMode='request'}){
+export async function runOpenCodeSynthesis({root,tenantId,instruction,text,authorize,providerCall,signal,timeoutMs=100000,completionMode='request'}){
  if(typeof authorize!=='function'||await authorize()!==true)throw Error('HUB_OPENCODE_ACCESS_DENIED');
  signal?.throwIfAborted();
  const binary=await hubOpenCodeBinary();
@@ -54,7 +54,7 @@ export async function runOpenCodeSynthesis({root,tenantId,instruction,text,autho
   paths=await prepareHubWorkspace({root:workspaceRoot,tenantId,deploymentId:'hub-literature',mode:'literature',instruction,provider:{baseURL:`http://127.0.0.1:${proxy.address().port}/v1`,apiKey:token,model:'deepseek-v4-pro'}});
   runtime=await startHubPreflightRuntime({bin:binary,paths});
   const session=await runtime.client.createSession('Hub fixed public literature synthesis');
-  const options={agent:'qiyan',providerID:'deepseek',modelID:'deepseek-v4-pro',text,timeoutMs:100000,signal,tools:{}};
+  const options={agent:'qiyan',providerID:'deepseek',modelID:'deepseek-v4-pro',text,timeoutMs,signal,tools:{}};
   const response=completionMode==='persisted-final'
    ?await persistedFinal(runtime.client,session.id,options,()=>known,authorize)
    :await runtime.client.sendMessage(session.id,options);

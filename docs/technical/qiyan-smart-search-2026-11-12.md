@@ -1,5 +1,9 @@
 # 岐研AI智能搜索 · 2026-11-12
 
+## 2026-12-22 · 报告解读长等待与用量追踪
+
+报告问答的 generate 和 result 均要求同源、当前身份及作用域。一次付费提交后仅允许 result 读取原任务。限定作用域、身份版本、请求键和问题，短期仅保留已校验段落与证据摘要。返回前重建授权证据。缺失任务不发起生成。未知结果仍用 charge 核单。
+
 ## 2026-12-22 · 多研究证据分级与配对报告解读
 
 同项目同库的 GET/POST `/research-plan-drafts/evidence-appraisal/:docId/certainty` 实时核对原摘录、单篇评价和版本，记录独立复核及撤销。五方面确定性降级，不调用模型。POST `/research-assets/:id/versions/:version/report-qa/charge` 只接收 requestKey，按本人、固定来源与两项现行许可核对计量审计摘要，按请求证明和唯一的预留编号、租户、账号及幂等键读取现行预留。返回 unknown、started、reconciliation_required 或 settled，待对账时 reservedTokens 为十进制字符串，只有结算后附 totalTokens。无答案回放、无自动重新生成、无库表迁移。

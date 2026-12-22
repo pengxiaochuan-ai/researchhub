@@ -85,7 +85,7 @@ export async function loadCatalogRecords(tx,principal,assertSources,{family='leg
 
 export function createAssetCatalogReader({withAccess,assertSources=async()=>false,previewProjection=()=>({}),now=()=>Date.now(),loadRecords=loadCatalogRecords}){
  if(typeof withAccess!=='function')throw new TypeError('Current asset authorization required');
- const read=(user,run)=>withAccess(user,'artifact.read',async(tx,p)=>run(tx,p,await loadRecords(tx,p,assertSources)));
+ const read=(user,run,detailId)=>withAccess(user,'artifact.read',async(tx,p)=>run(tx,p,await loadRecords(tx,p,assertSources,{detailId})));
  const detail=(user,id,version,includeBody,tab='basic')=>read(user,async(tx,p,records)=>{
    if(!validId(id)||version!==undefined&&(!/^[1-9][0-9]*$/.test(String(version))||!Number.isSafeInteger(Number(version))))throw catalogError('INPUT_INVALID',400,'资产标识或版本无效。');
    const r=records.find(r=>r.registry.assetId===id),selected=r&&visible(r,p,now(),version===undefined?undefined:Number(version),records);
@@ -98,7 +98,7 @@ export function createAssetCatalogReader({withAccess,assertSources=async()=>fals
    }
    const final=visible(r,p,now(),view.version,records);if(!final)throw catalogError('NOT_FOUND',404,'当前固定版本已不可访问。');view=final.view;if(!view.bodyAllowed)contentMd=undefined;
    return{schemaVersion:includeBody?'rh-research-asset-detail.v2':'rh-research-asset-preview.v1',id,kind:r.registry.kind,tenantId:p.tenantId,studyGroupId:p.studyGroupId,researchProjectId:p.researchProjectId,ownerAccountId:r.registry.ownerAccountId,owner:selected.row.owner,sourceStudy:selected.row.sourceStudy,version:view.version,currentVersion:current?.view.version??view.version,isHistorical:view.version!==current?.view.version,state:selected.row.state,readOnly:true,bodyAccess:view.bodyAllowed?'allowed':'restricted',bodyExpiresAt:view.bodyExpiresAt??null,...(contentMd!==undefined?{contentMd}:{}),metadata:policy.metadata,sourceKind:policy.sourceKind,createdAt:policy.createdAt,assetCreatedAt:r.registry.createdAt,canActions:selected.row.canActions,revision:r.registry.revision,...(r.aiAvailability?{aiAvailability:r.aiAvailability}:{}),canEditTags:r.family.family==='detail'&&selected.row.canActions.includes('edit')&&view.bodyAllowed,family:r.family.family,...(r.family.family==='report_context'?{sourceOrigin:{studyId:REPORT_CONTEXT.studyId,reportId:REPORT_CONTEXT.reportId,reportVersion:1}}:r.sourceOrigin?{sourceOrigin:r.sourceOrigin}:{}),versions:r.policies.filter(v=>visible(r,p,now(),v.version)).map(v=>({version:v.version,createdAt:v.createdAt})).sort((a,b)=>b.version-a.version),identityRevision:p.identityRevision,...(!includeBody?await previewProjection({tx,records,principal:p,id,version:view.version,tab,now:now()}):{})};
-  });
+  },includeBody?id:undefined);
  return{
   catalog:(user,query)=>read(user,(_tx,p,records)=>presentAssetCatalog({records,principal:p,query,now:now()})),
   detail:(user,id,version)=>detail(user,id,version,true),

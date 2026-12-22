@@ -112,7 +112,7 @@ function ReportSession({storageKey,user,route,paused}){
  },[api,route.assetId,route.version,paused,tick]);
  async function run(operation){
   const generate=operation==='generate',check=operation==='charge';
-  if(check&&!receipt||generate&&receipt&&!receipt.state)return;
+  if(check&&!receipt||generate&&receipt&&(!receipt.state||receipt.state==='started'))return;
   if(pending.current||paused||!status?.canSearch||generate&&!status.canGenerate)return;
   const validation=!check&&agentQuestionError(question);if(validation){setError(validation);return;}
   const marker=Symbol(operation),body=check?{requestKey:receipt.requestKey}:{question};
@@ -122,7 +122,24 @@ function ReportSession({storageKey,user,route,paused}){
   }
   pending.current=marker;setBusy(operation);setError('');if(!check)setResult(null);
   try{
-   const response=await api.post(reportQaPath(route.assetId,route.version,'/'+operation),body);
+   const post=name=>api.post(reportQaPath(route.assetId,route.version,'/'+name),body);
+   let response;
+   try{response=await post(operation);}
+   catch(e){
+    // A dropped response is not permission to repeat a chargeable POST.
+    if(!generate||e.status&&![502,503,504].includes(e.status))throw e;
+    response={schema:'rh-report-qa-wait.v1',state:'pending'};
+   }
+   const deadline=performance.now()+240000;
+   while(generate&&response?.schema==='rh-report-qa-wait.v1'&&response.state==='pending'){
+    if(pending.current!==marker)return;
+    if(performance.now()>=deadline)throw Error('REPORT_WAIT_TIMEOUT');
+    try{response=await post('result');}
+    catch(e){
+     if([401,403,409].includes(e.status))throw e;
+     throw Error('REPORT_RESULT_UNKNOWN');
+    }
+   }
    if(pending.current!==marker)return;
    if(check){setAttempt({...receipt,state:response.state,totalTokens:response.totalTokens,reservedTokens:response.reservedTokens});return;}
    if(generate&&!['outcome_unknown','failed','request_conflict','output_rejected'].includes(response.providerStatus))remember(null);
@@ -159,7 +176,7 @@ function ReportSession({storageKey,user,route,paused}){
    <label htmlFor="report-qa-question">研究问题</label>
    <textarea id="report-qa-question" rows={3} maxLength={8000} value={question} onChange={e=>{setQuestion(e.target.value);setResult(null);setError('');}} placeholder={status?.reportKind==='paired'?'例如：请解释配对变化的样本标准差':status?.reportKind==='technical'?'例如：请解释采集指标的均值':'例如：请解释样本标准差'} disabled={paused||Boolean(busy)}/>
    <div className="composerTools">
-    {status?.canGenerate&&(!receipt||receipt.state||busy==='generate')&&<Button primary disabled={disabled} onClick={()=>void run('generate')}>{busy==='generate'?'正在生成…':again?'重新生成（另计费）':'生成解读'}</Button>}
+    {status?.canGenerate&&(!receipt||receipt.state&&receipt.state!=='started'||busy==='generate')&&<Button primary disabled={disabled} onClick={()=>void run('generate')}>{busy==='generate'?'正在生成…':again?'重新生成（另计费）':'生成解读'}</Button>}
     <Button type="submit" primary={!status?.canGenerate} disabled={disabled}>{busy==='search'?'正在检索…':'检索报告依据'}</Button>
     <Button disabled={paused||Boolean(busy)} onClick={()=>setTick(x=>x+1)}>重新核对</Button>
    </div></form></div></section>

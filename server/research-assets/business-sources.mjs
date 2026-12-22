@@ -3,7 +3,7 @@ import{assetDigest}from'../../scripts/research-assets-registration-contract.mjs'
 import{assertVerifiedReportSource}from'./report-source.mjs';
 const valid=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(x);
 export function createBusinessAssetSources({readReport,loadRecords=loadCatalogRecords,now=Date.now,otherSources=async()=>false}){
- async function verify(tx,p,policy,visited=new Set()){
+ async function verify(tx,p,policy,visited=new Set(),verified){
   if(policy?.sourceKind==='upload')return otherSources(tx,p,policy);
   if(policy?.sourceKind==='author')return Array.isArray(policy.sourceBindings)&&policy.sourceBindings.length===0;
   if(policy?.sourceKind!=='artifact'||!Array.isArray(policy.sourceBindings)||policy.sourceBindings.length!==1)return false;
@@ -18,7 +18,9 @@ export function createBusinessAssetSources({readReport,loadRecords=loadCatalogRe
    }catch(e){if([401,403,404,409].includes(e.status??e.getStatus?.()))return false;throw e;}
   }
   const[binding]=await tx.$queryRawUnsafe('SELECT id FROM rh_research.study_binding WHERE tenant_id=$1 AND study_group_id=$2 AND execution_project_id=$3',p.tenantId,p.studyGroupId,p.researchProjectId);if(!binding||typeof readReport!=='function')return false;
-  try{const value=await readReport(tx,p,{tenantId:p.tenantId,studyGroupId:p.studyGroupId,researchProjectId:p.researchProjectId},binding.id,ref.id);assertVerifiedReportSource(value,{...p,accountId:value.artifact.ownerAccountId},{studyId:binding.id,reportId:ref.id,version:ref.version,contentHash:ref.contentHash});return true;}catch(e){if([401,403,404,409].includes(e.status??e.getStatus?.()))return false;throw e;}
+  try{const value=await readReport(tx,p,{tenantId:p.tenantId,studyGroupId:p.studyGroupId,researchProjectId:p.researchProjectId},binding.id,ref.id);assertVerifiedReportSource(value,{...p,accountId:value.artifact.ownerAccountId},{studyId:binding.id,reportId:ref.id,version:ref.version,contentHash:ref.contentHash});
+   if(typeof verified==='function')verified({value,target:{studyId:binding.id,reportId:ref.id,version:ref.version,contentHash:ref.contentHash}});
+   return true;}catch(e){if([401,403,404,409].includes(e.status??e.getStatus?.()))return false;throw e;}
  }
- return(tx,p,policy)=>verify(tx,p,policy);
+ return(tx,p,policy,verified)=>verify(tx,p,policy,new Set(),verified);
 }

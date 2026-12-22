@@ -62,12 +62,20 @@ def serve(route):
                                                  updatedAt='2026-12-22T12:00:00Z')], 'page': 1})
     if request.method == 'GET' and u.path.endswith('/report-qa'):
         return route.fulfill(json=status)
-    if request.method == 'POST' and u.path.endswith('/generate'):
+    if request.method == 'POST' and u.path.endswith(('/generate', '/result')):
         assert request.post_data_json['question'] == question
         assert set(request.post_data_json) == {'question', 'requestKey'}
         if calls.count('generate') == 4:
-            lost.append(request.post_data_json['requestKey'])
+            if u.path.endswith('/generate'):
+                lost.append(request.post_data_json['requestKey'])
+            else:
+                assert request.post_data_json['requestKey'] == lost[0]
             return route.abort()
+        if calls.count('generate') == 1:
+            if u.path.endswith('/generate'):
+                lost.append(request.post_data_json['requestKey'])
+                return route.fulfill(json={'schema':'rh-report-qa-wait.v1','state':'pending'})
+            assert request.post_data_json['requestKey'] == lost.pop()
         return route.fulfill(json=dict(schema='rh-report-qa-generation.v1', status='ready', generated=True,
                                        scope='配对变化按受试者逐人计算复查减基线，再汇总差值。',
                                        paragraphs=[dict(sourceId=part['id'], text='样本标准差描述差值的离散程度。')],
@@ -109,7 +117,7 @@ with sync_playwright() as pw:
         expect(button).to_be_enabled()
         expect(q).to_have_value(question)
         expect(result).to_have_count(0)
-        assert calls.count('generate') == 1
+        assert calls.count('generate') == 1 and calls.count('result') == 1
         button.click()
         expect(result).to_be_visible()
         status.update(canSearch=False, canGenerate=False, validForMs=0, accessRevision=None)
@@ -141,7 +149,7 @@ with sync_playwright() as pw:
         receipt.click()
         expect(page.get_by_text(re.compile('已结算 321 Token'))).to_be_visible()
         expect(page.get_by_role('button', name='重新生成（另计费）')).to_be_enabled()
-        assert calls.count('generate') == 4 and calls.count('charge') == 2
+        assert calls.count('generate') == 4 and calls.count('charge') == 2 and calls.count('result') == 2
         page.screenshot(path=out / 'charge-only.png', full_page=True)
         assert not errors, errors
         print(json.dumps(dict(browser=browser.version, calls=calls, output=str(out))))

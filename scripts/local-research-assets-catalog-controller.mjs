@@ -13,6 +13,7 @@ export function createAssetCatalogController({root,require,reader,views,details,
   reportQaStatus(req,id,v){return this.run(req,()=>{if(Object.keys(req.query??{}).length)throw catalogError('INPUT_INVALID',400);return reportQa.status(req.user,id,v);});}
   reportQaConsent(req,id,v,b){return this.reportQaWrite(req,id,v,b,'consent');}
   reportQaCharge(req,id,v,b){return this.reportQaWrite(req,id,v,b,'charge');}
+  reportQaResult(req,id,v,b){return this.reportQaWrite(req,id,v,b,'result');}
   reportQaGenerate(req,id,v,b){return this.reportQaWrite(req,id,v,b,'generate');}
   reportQaSearch(req,id,v,b){return this.reportQaWrite(req,id,v,b,'search');}
   reportQaFragment(req,id,v,b){return this.reportQaWrite(req,id,v,b,'fragment');}
@@ -70,7 +71,7 @@ export function createAssetCatalogController({root,require,reader,views,details,
   });}
  }
  Controller('research-assets')(AssetCatalogController);RequireStudyGroup()(AssetCatalogController);RequireResearchProject()(AssetCatalogController);RequireStudyGroupMenu('artifacts')(AssetCatalogController);RequireStudyGroupPermission('artifact.read')(AssetCatalogController);
- if(reportQa)for(const[method,path,write]of[['reportQaStatus','report-qa',false],['reportQaConsent','ai-consents',true],['reportQaSearch','report-qa/search',true],...(typeof reportQa.charge==='function'?[['reportQaCharge','report-qa/charge',true]]:[]),...(typeof reportQa.generate==='function'?[['reportQaGenerate','report-qa/generate',true]]:[]),['reportQaFragment','report-qa/fragment',true]]){
+ if(reportQa)for(const[method,path,write]of[['reportQaStatus','report-qa',false],['reportQaConsent','ai-consents',true],['reportQaSearch','report-qa/search',true],...(typeof reportQa.charge==='function'?[['reportQaCharge','report-qa/charge',true]]:[]),...(typeof reportQa.result==='function'?[['reportQaResult','report-qa/result',true]]:[]),...(typeof reportQa.generate==='function'?[['reportQaGenerate','report-qa/generate',true]]:[]),['reportQaFragment','report-qa/fragment',true]]){
   const d=Object.getOwnPropertyDescriptor(AssetCatalogController.prototype,method);(write?Post:Get)(':id/versions/:version/'+path)(AssetCatalogController.prototype,method,d);Req()(AssetCatalogController.prototype,method,0);Param('id')(AssetCatalogController.prototype,method,1);Param('version')(AssetCatalogController.prototype,method,2);if(write)Body()(AssetCatalogController.prototype,method,3);if(scopedUser)SetMetadata('requireStudyGroup',false)(AssetCatalogController.prototype,method,d);
  }
  if(scopedUser)for(const method of ['catalog','detail','history','preview','compare','activity'])SetMetadata('requireStudyGroup',false)(AssetCatalogController.prototype,method,Object.getOwnPropertyDescriptor(AssetCatalogController.prototype,method));
