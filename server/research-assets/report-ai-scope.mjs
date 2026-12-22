@@ -34,10 +34,12 @@ export function reportProfile({basis,version}){
 }
 
 const normalize=text=>text.normalize('NFKC').replace(/\s+/gu,'');
-const roleWords=/复查(?:值)?(?:减去?|-)基线(?:值)?|配对变化(?:值)?|(?:配对)?差值|变化值|基线|复查/gu;
+const roleWords=/复查(?:值)?(?:减去?|[-−])基线(?:值)?|配对变化(?:值|量)?|(?:配对)?差值|变化值|基线|复查/gu;
 const roleOf=word=>word==='基线'?'baseline':word==='复查'?'followup':'change';
-const intro=/^(?:请)?(?:帮我)?(?:解读|解释|说明|概括|总结)?(?:这份报告|本报告|报告)?(?:中的|的|中)?/u;
-const suffix=/并说明|的含义|是什么意思|是什么|如何理解|以及|分别|的|和|与|及|、|,|。|\?/gu;
+const intro=/^(?:请问,?)?(?:请)?(?:帮我)?(?:解读|解释|说明|概括|总结|如何理解|怎么理解)?(?:一下)?(?:这份报告|本报告|报告|这里)?(?:中的|的|中)?/u;
+const citation=/(?:并|并请|请)?(?:引用|附上|给出|提供|标注)(?:对应|报告)?(?:原文|原文出处|出处|原文位置)[。?]?$/u;
+const pairedMetric=text=>text.replaceAll('平均值','均值').replace(/(?<!样本)标准差/gu,'样本标准差');
+const suffix=/并说明|的含义|的意义|是什么意思|代表什么|表示什么|意味着什么|有什么含义|有什么意义|是什么|如何理解|怎么理解|以及|分别|的|和|与|及|、|,|。|\?/gu;
 const scopeQuery=/(?:基线|复查|变化|差值|总数|有记录数|缺失数|最小值|最大值|均值|平均值|中位数|标准差)/u;
 const isMain=p=>!['可复核附录','可复核来源'].includes(p.headingPath[0]);
 const asQuery=(selected,query)=>({...selected,query});
@@ -53,7 +55,7 @@ export function scopedReportEvidence(question,parts,profile,metrics,{free=false}
  const empty=()=>({...miss,status:'no_evidence',evidence:[]});
  const typed=profile.kind==='paired';
  if(tables.length!==(typed?profile.tableCount:1))return empty();
- let rest=normalize(question).replace(intro,'');
+ let rest=normalize(question).replace(intro,'').replace(citation,'');
  const overview=/^(?:请)?(?:解读|解释|概括|说明|总结)?(?:这份报告|本报告)[。?]?$/u.test(normalize(question));
  if(typed&&!scopeQuery.test(rest)&&!overview){
   if(!/^(?:分析范围|使用限制)[。?]?$/u.test(rest))return empty();
@@ -61,10 +63,14 @@ export function scopedReportEvidence(question,parts,profile,metrics,{free=false}
  }
  let role='technical',candidates=tables;
  if(typed){
+  // Only discard a fixed, non-numeric description of the pairing unit.
+  // Unknown eligibility conditions, other time points and negation must remain.
+  rest=rest.replace(/^同一(?:名|位|个)?(?:受试者|被试者?)(?:的)?/u,'');
   const found=new Set([...rest.matchAll(roleWords)].map(([word])=>roleOf(word)));
   if(found.size!==1){
    // Free search may show every named table, but never pick one to interpret.
-   if(free&&found.size===0&&metrics.includes(rest))return asQuery(searchReportFragments(rest,tables,{seedAsset:true}),question);
+   const term=pairedMetric(rest).replace(/[。?,]+$/u,'');
+   if(free&&found.size===0&&metrics.includes(term))return asQuery(searchReportFragments(term,tables,{seedAsset:true}),question);
    return empty();
   }
   [role]=found;
@@ -88,13 +94,15 @@ export function scopedReportEvidence(question,parts,profile,metrics,{free=false}
   rest=rest.replace(normalize(metric.label),'').replace('技术采集指标','').replace('采集指标','');
  }
  if(candidates.length!==1)return empty();
- rest=rest.replaceAll('平均值','均值');
+ rest=typed?pairedMetric(rest):rest.replaceAll('平均值','均值');
  const requested=metrics.filter(term=>rest.includes(term));
  for(const term of requested)rest=rest.replaceAll(term,'');
  const limits=rest.includes('使用限制');
  rest=rest.replace('使用限制','').replace(suffix,'');
  const [table]=candidates;
- if(rest||requested.some(metric=>!table.text.includes('| '+metric+' |')))return empty();
+ // Free retrieval can show the whole named table. For a paid paired
+ // interpretation, require at least one explicit, verifiable statistic.
+ if(rest||typed&&!free&&!requested.length||requested.some(metric=>!table.text.includes('| '+metric+' |')))return empty();
  const evidence=[table];
  if(limits||overview){
   const restriction=main.find(p=>p.text.startsWith('> 通用合成研究数据，仅用于科研流程软件验证。'));

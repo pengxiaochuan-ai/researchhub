@@ -20,7 +20,12 @@ function fixture({reviewer=false,missing=false,materialRow,generateReport,synthe
   value.source=native.source;value.basis=native.basis;
  }
  const {basisKey}=deriveMaterialBasis(p,{studyId:'study',reportId:'report',version:1},value);
- const tx={auditLog:{create:async({data})=>{audits.push(data);return{id:'audit-'+audits.length};}},researchArtifactVersion:{findFirst:async()=>({contentMd:body,contentHash:hash})},$queryRawUnsafe:async(sql,...args)=>{
+ const tx={auditLog:{findMany:async({where})=>{
+  assert.equal(where.tenantId,p.tenantId);assert.equal(where.accountId,p.accountId);
+  assert.equal(where.target,id);assert.equal(where.researchProjectId,p.researchProjectId);
+  assert.equal(where.studyGroupId,p.studyGroupId);assert.deepEqual(where.meta.path,['requestProof']);
+  return audits.filter(e=>where.action.in.includes(e.action)&&e.meta.requestProof===where.meta.equals);
+ },create:async({data})=>{audits.push(data);return{id:'audit-'+audits.length};}},researchArtifactVersion:{findFirst:async()=>({contentMd:body,contentHash:hash})},$queryRawUnsafe:async(sql,...args)=>{
   if(sql.startsWith('SELECT id FROM rh_research'))return[{id:'study'}];
   if(sql.includes('pg_advisory_xact_lock'))return[];
   if(sql.startsWith('SELECT id,basis_hash')&&missing)throw Object.assign(new Error('relation missing'),{code:'P2010',meta:{code:'42P01'}});
@@ -201,7 +206,7 @@ test('paired table identity, change direction and fixed lines survive generation
   assert.equal(answer.paragraphs[0].sourceId,part.id);
   assert.deepEqual(await f.service.fragment({},f.id,2,{fragmentId:part.id,quoteHash:part.quoteHash,startLine:part.startLine,endLine:part.endLine}),part);
   assert.deepEqual((await f.service.search({},f.id,2,{question})).evidence,[part]);
-  assert(calls.at(-1).includes(direction));assert.doesNotMatch(calls.at(-1),/观察值|RECHECK|\d|请解释|columns|rhab-|_baseline/);
+  assert(calls.at(-1).includes(dev===3?'配对差值':direction));assert.doesNotMatch(calls.at(-1),/观察值|RECHECK|复查减基线|\d|请解释|columns|rhab-|_baseline/);
  }
  assert.equal(calls.length,5);
 });
@@ -260,4 +265,104 @@ test('revoking personal permission while a paired interpretation runs discards t
  await assert.rejects(f.service.generate({},f.id,2,{...input,question:'配对变化的均值'}),e=>e.status===403);
  const status=await f.service.status({},f.id,2);
  assert.equal(status.canSearch,false);assert.equal(status.validForMs,0);assert.equal(status.reportKind,undefined);
+});
+test('paired questions support natural wording and a citation request without dropping other constraints',async()=>{
+ let calls=0;
+ const f=await ready({...formal(),generateReport:async({prompt})=>{
+  calls++;
+  const sent=JSON.parse(prompt);
+  assert.deepEqual(sent.focus,['样本标准差']);
+  assert.deepEqual(sent.sources[0].facts,[['样本标准差','有汇总结果']]);
+  assert.equal(sent.sources[0].scope,'受试者配对差值');
+  assert.doesNotMatch(prompt,/均值|中位数|复查减基线|原文|观察值|RECHECK|\d/u);
+  return modelText('样本标准差描述同一受试者配对观测所得差值在受试者间的离散程度。');
+ }});
+ const cases=[
+  '请解释配对变化的样本标准差，并引用原文。','请解释配对变化的标准差','请解释配对变化样本标准差的意义',
+  '这里的配对变化的标准差如何理解？','请问，配对差值的标准差代表什么？',
+  '请帮我解释一下本报告中同一受试者复查减去基线的样本标准差，附上原文。',
+  '如何理解复查−基线的标准差？','配对变化的标准差是什么意思？请引用原文。'
+ ];
+ for(const question of cases){
+  const search=await f.service.search({},f.id,2,{question});
+  assert.equal(search.status,'ready',question);
+  assert.equal(search.evidence.length,1);
+  assert.match(search.evidence[0].headingPath[0],/复查减基线/);
+  const r=await f.service.generate({},f.id,2,{...input,question});
+  assert.equal(r.providerStatus,'completed',question);
+  assert.deepEqual(r.evidence,search.evidence);
+  assert.match(r.scope,/复查减基线/);
+ }
+ for(const question of ['基线减复查的标准差','基线与复查标准差','排除配对变化的标准差','请解释配对变化的总体标准差',
+  '请解释配对变化的标准差是否代表疗效','请解释配对变化的标准差，并引用其他报告原文。','配对变化的标准差及置信区间']){
+  assert.equal((await f.service.generate({},f.id,2,{...input,question})).providerStatus,'no_evidence',question);
+ }
+ assert.equal(calls,cases.length);
+});
+test('paired output must explain every focused statistic at its table and cannot state magnitude or reverse the difference',async()=>{
+ let prose;
+ const f=await ready({...formal(),generateReport:async()=>modelText(prose)});
+ const generate=question=>f.service.generate({},f.id,2,{...input,question});
+ const target='请解释配对变化的样本标准差';
+ for(const claim of [
+  '本表均值反映总体平均水平。','请在原文中核对，不能推断疗效。','样本标准差表示样本间的差异巨大。',
+  '样本标准差说明受试者之间差异很小。','样本标准差表明治疗效果较强。','样本标准差显示波动较大。',
+  '样本标准差描述从基线中扣去复查值的离散程度。','样本标准差反映基线值减去复查值的离散程度。',
+  '样本标准差反映基线和复查相减后的离散程度。','样本标准差基于复查加上基线所得结果。',
+  '样本标准差是同一位受试者的差值，结果约为一。','样本标准差大约有两个单位。'
+ ]){
+  prose=claim;
+  const r=await generate(target);
+  assert.equal(r.providerStatus,'output_rejected',claim);assert.deepEqual(r.paragraphs,[]);
+ }
+ for(const claim of ['样本标准差描述同一受试者复查减基线后差值的离散程度。','样本标准差反映同一名受试者的配对差值在样本中的离散程度。',
+ '样本标准差说明差值围绕均值的离散程度，不能据此判断疗效。']){
+  prose=claim;
+  assert.equal((await generate(target)).providerStatus,'completed',claim);
+ }
+ prose='样本标准差描述配对差值的离散程度。';
+ assert.equal((await generate('配对变化的均值和样本标准差')).providerStatus,'output_rejected');
+ prose='均值表示配对差值的平均水平，样本标准差描述差值的离散程度。';
+ assert.equal((await generate('配对变化的均值和样本标准差')).providerStatus,'completed');
+});
+test('paired multi-source answers cannot hide a reversed direction or a missing metric in a limitations citation',async()=>{
+ let paragraphs;
+ const f=await ready({...formal(),generateReport:async()=>({text:JSON.stringify({paragraphs})})});
+ const question='请解释配对变化的均值和标准差，并说明使用限制，引用原文。';
+ const mean={source:'A',text:'均值描述受试者配对差值的平均水平。'};
+ const spread={source:'A',text:'样本标准差反映差值围绕均值的离散程度，计量单位与差值相同。'};
+ const limit={source:'B',text:'材料仅用于合成科研流程核对。'};
+ for(const invalid of [
+  [spread,limit],[mean,{...spread,source:'B'}],
+  [mean,spread,{source:'B',text:'配对变化是用基线扣除复查结果。'}],
+  [mean,spread,{source:'B',text:'本次研究表明效果较强。'}]
+ ]){
+  paragraphs=invalid;
+  const r=await f.service.generate({},f.id,2,{...input,question});
+  assert.equal(r.providerStatus,'output_rejected');assert.deepEqual(r.paragraphs,[]);
+ }
+ paragraphs=[mean,spread,limit];
+ const r=await f.service.generate({},f.id,2,{...input,question});
+ assert.equal(r.providerStatus,'completed');assert.equal(r.evidence.length,2);
+ assert.deepEqual(r.paragraphs.map(p=>p.sourceId),[r.evidence[0].id,r.evidence[0].id,r.evidence[1].id]);
+});
+
+test('charge is receipt-only, scoped to current account, report, consent and request',async()=>{
+ const f=fixture({synthetic:true}),requestKey='synthetic-request';
+ f.setAllowed(true);await f.service.consent({},f.id,2,grant(0));
+ const charge=(k=requestKey)=>f.service.charge({},f.id,2,{requestKey:k});
+ await assert.rejects(f.service.charge({},f.id,2,{requestKey,question:'free text'}),e=>e.status===400);
+ const {reportRequestProof}=await import('./report-ai-receipt.mjs');
+ const {binding}=await f.service.reader.search({},{assetId:f.id,version:2,question:'Source provenance'});
+ const requestProof=reportRequestProof(binding,requestKey);
+ assert.deepEqual(await charge(),{state:'unknown'});
+ f.audits.push({action:'hub.report.interpretation.started',meta:{requestProof}});
+ assert.deepEqual(await charge(),{state:'started'});
+ f.audits.push({action:'hub.report.interpretation.settled',meta:{requestProof,totalTokens:100,inputHash:'hidden'}});
+ assert.deepEqual(await charge(),{state:'settled',totalTokens:100});
+ assert.deepEqual(await charge('another-key'),{state:'unknown'});
+ await f.service.consent({},f.id,2,revoke);
+ await assert.rejects(charge(),e=>e.status===403);
+ await f.service.consent({},f.id,2,grant(2));assert.deepEqual(await charge(),{state:'unknown'});
+ f.setAllowed(false);await assert.rejects(charge(),e=>e.status===403);
 });

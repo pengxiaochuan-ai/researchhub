@@ -1,16 +1,8 @@
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {api, ApiError} from '../../api/client';
 
-const domains = [
-  ['randomization', '随机过程', '核对分组序列、分配隐藏和基线差异。'],
-  ['deviations', '偏离预定干预', '核对实际接受的干预、方案偏离及分析方法。'],
-  ['missing', '缺失数据', '核对失访、退出或缺失结局的原因和处理。'],
-  ['measurement', '结局测量', '核对测量方法、评估者及其是否知晓分组。'],
-  ['reporting', '选择性报告', '核对预先指定的结局、时点和分析方法。'],
-] as const;
-const risks = {unknown:'无法判断', low:'低风险', concerns:'存在疑虑', high:'高风险'};
-const states = {pending:'待独立复核', approved:'复核通过', returned:'已退回', withdrawn:'复核已撤销'};
-type Item = {domain:string, risk:keyof typeof risks, reason:string, start:number, end:number};
+import {EvidenceCertainty, appraisalDomains as domains, risks, reviewStates as states, type AppraisalItem as Item} from './EvidenceCertainty';
+
 type Entry = {state:keyof typeof states, outcomeLabel:string, items:Item[], located:number, revision:number,
   mine:boolean, canReview:boolean, canWithdraw:boolean, reviewNote?:string};
 type Result = {source:{stamp:string, version:number, title:string, quote:string, label:string, url:string}, entries:Entry[]};
@@ -82,6 +74,8 @@ function Assessment({entry,quote,busy,onAction}:{entry?:Entry,quote:string,busy:
 
 function ReviewDialog({id,onClose}:{id:string,onClose:()=>void}) {
   const modal=useRef<HTMLDialogElement>(null);
+  const [multi,setMulti]=useState(false);
+  const [grading,setGrading]=useState(false);
   const [result,setResult]=useState<Result|null>(null);
   const [selected,setSelected]=useState<string|null>(null);
   const [message,setMessage]=useState('');
@@ -142,15 +136,29 @@ function ReviewDialog({id,onClose}:{id:string,onClose:()=>void}) {
     }
   }
   const entry=result?.entries.find(e=>e.outcomeLabel===selected);
-  return <dialog ref={modal} aria-label="证据质量评价" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}
+  const locked=busy||grading;
+  function switchView(next:boolean){
+    if(locked||multi===next)return;
+    setMulti(next);
+    modal.current?.scrollTo(0,0);
+  }
+  return <dialog ref={modal} aria-label="证据质量评价" onCancel={e=>{e.preventDefault();if(!locked)onClose();}}
     className="m-auto max-h-[90vh] w-[94vw] max-w-2xl overflow-y-auto rounded-xl bg-white p-0 text-base leading-6 text-ink-900 shadow-xl backdrop:bg-ink-900/40">
     <header className="sticky top-0 z-10 border-b border-ink-200 bg-white px-2 py-3 sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">证据质量评价</h2>
-        <button type="button" className="btn-outline shrink-0" onClick={onClose} disabled={busy}>关闭</button>
+        <button type="button" className="btn-outline shrink-0" onClick={onClose} disabled={locked}>关闭</button>
       </div>
-      {message&&<p role="status" className="mt-1 text-sm text-ink-700">{message}</p>}
+      <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="选择评价方式">
+        <button type="button" className={multi?'btn-outline':'btn-primary'} aria-pressed={!multi} disabled={locked} onClick={()=>switchView(false)}>单篇评价</button>
+        <button type="button" className={multi?'btn-primary':'btn-outline'} aria-pressed={multi} disabled={locked} onClick={()=>switchView(true)}>多研究分级</button>
+      </div>
+      {!multi&&message&&<p role="status" className="mt-1 text-sm text-ink-700">{message}</p>}
     </header>
+    <div hidden={!multi}>
+      <EvidenceCertainty id={id} active={multi} onBusy={setGrading} onTop={()=>modal.current?.scrollTo(0,0)}/>
+    </div>
+    <div hidden={multi}>
     {result?<div className="grid min-w-0 grid-cols-1 gap-4 p-2 sm:p-5">
       <section className="grid min-w-0 grid-cols-1 gap-2 break-words">
         <strong>{result.source.title}</strong>
@@ -167,6 +175,7 @@ function ReviewDialog({id,onClose}:{id:string,onClose:()=>void}) {
       </label>}
       <Assessment key={JSON.stringify([result.source.stamp,selected,entry?.revision])} entry={entry} quote={result.source.quote} busy={busy} onAction={decide}/>
     </div>:!message&&<p className="p-5" role="status">正在核对已审核摘录…</p>}
+    </div>
   </dialog>;
 }
 

@@ -1,3 +1,4 @@
+import {reportRequestProof} from '../research-assets/report-ai-receipt.mjs';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
@@ -44,7 +45,7 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
   });
   const {accountId,studyGroupId,researchProjectId}=user;
   const audit=(tx,action,extra={})=>tx.auditLog.create({data:{tenantId,accountId,studyGroupId,researchProjectId,target:b.assetId,
-   action:'hub.report.interpretation.'+action,meta:{version:b.assetVersion,bindingHash:hash(b),inputHash:proof.inputHash,reservationId:reservation.id,model:modelName,...extra}}});
+   action:'hub.report.interpretation.'+action,meta:{version:b.assetVersion,requestProof:reportRequestProof(b,requestKey),bindingHash:hash(b),inputHash:proof.inputHash,reservationId:reservation.id,model:modelName,...extra}}});
   let started=false,settled=false,finish,observed;
   const signal=AbortSignal.timeout(95000);
   async function settle(u){

@@ -45,6 +45,7 @@ export function selectInterpretationEvidence(question,parts,{reportProfile}={}){
  if(!matches.length||limits&&!restriction)return {...result,query:question};
  return {...searchReportFragments('本报告',limits?[...matches,restriction]:matches,{seedAsset:true}),query:question};
 }
+const pairedConcepts=new Map([['baseline','配对受试者的基线观测值'],['followup','配对受试者的复查观测值'],['change','受试者配对差值']]);
 const system=[
  '你是科研报告解读助手。只根据提供的合成研究描述统计概念，用中文解释读者关心的指标含义、如何对照原表及其使用限制。',
  '材料仅供软件验证，未提供实际数值。不得推测数值大小、比例、趋势、组间差异、疗效或因果，不给出诊断、治疗建议或统计推断。',
@@ -57,12 +58,16 @@ const system=[
 // questions, variable names, units, identifiers, source paths or result values.
 export function reportInterpretationPrompt(pack){
  const sources=[],refs=new Map();
+ const paired=pairedConcepts.get(pack.plan?.reportRole);
+ const required=paired?pack.plan.requested:[];
+ if(paired&&(!Array.isArray(required)||!required.length||required.some(term=>!metrics.slice(0,-2).includes(term))))return null;
  for(const part of pack.evidence){
   if(part.headingPath.some(h=>['可复核附录','可复核来源','运行与依据'].includes(h)))continue;
   let facts;
   if(part.kind==='table'){
    const rows=part.text.split('\n').map(line=>line.split('|').map(s=>s.trim()))
-    .filter(row=>metrics.includes(row[1])&&(row[2]==='不可估计'||/^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(row[2])));
+    .filter(row=>(paired?required:metrics).includes(row[1])&&(row[2]==='不可估计'||/^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(row[2])));
+   if(paired&&required.some(name=>rows.filter(row=>row[1]===name).length!==1))return null;
    if(rows.length)facts=rows.map(([,name,result])=>[name,result==='不可估计'?'不可估计':'有汇总结果']);
   }else if(part.kind==='paragraph'){
    if(part.text.startsWith('> 通用合成研究数据，仅用于科研流程软件验证。'))facts=['仅用于科研流程软件验证'];
@@ -71,15 +76,19 @@ export function reportInterpretationPrompt(pack){
   if(facts){
    const source=String.fromCharCode(65+sources.length);
    const role=part.kind==='table'?pack.plan?.reportRole:undefined;
-   sources.push({source,facts,...(role?{scope:reportScopeCaption(role)}:{})});
-   refs.set(source,{id:part.id,role,terms:facts.map(f=>Array.isArray(f)?f[0]:f),
+   sources.push({source,facts,...(role?{scope:paired??reportScopeCaption(role)}:{})});
+   // The paired scope also applies to any paragraph citing use limits.
+   refs.set(source,{id:part.id,role:paired?pack.plan.reportRole:role,required:role?required:[],terms:facts.map(f=>Array.isArray(f)?f[0]:f),
     unavailable:facts.filter(f=>Array.isArray(f)&&f[1]==='不可估计').map(f=>f[0])});
   }
  }
  if(!sources.length)return null;
  const focus=pack.plan?.reportRole?[...pack.plan.requested,...(pack.query.includes('使用限制')?['使用限制']:[])]:focusOf(pack.query);
  const prompt=JSON.stringify({task:'解读合成研究固定报告',focus:focus.length?focus:['指标含义与使用限制'],sources});
- return {system,prompt,refs};
+ // The application, not the model, supplies the verified subtraction order,
+ // measured results, fixed quote ranges and use restrictions.
+ const instructions=paired?system+'\n逐项使用给定的完整指标名解释其统计含义。只说指标描述什么。勿评价大小、效果或趋势，勿引用其他统计指标或具体时点。相减方向、引用位置和适用限制由系统按原表展示。':system;
+ return {system:instructions,prompt,refs};
 }
 // Clinical claims, observations of magnitude or direction and incompatible
 // table roles are never supported by a concept-only prompt. Permit explicit
@@ -89,7 +98,17 @@ function unsupportedInterpretation(prose,reference){
  const claims=prose.replace(/(?:无法|不得|不能|不可|不宜|不足以|并非|不代表|不表示|不说明|不反映|不用于|不涉及|不提供|不支持|不构成)(?:据此|由此|直接|单独|进行|得出|判断|推断|说明|评估|用于|确定|反映|解释为|作为|证明|评价|代表)*(?:(?:个体|临床|患者|治疗|统计学|健康|疾病){0,3}(?:效应|效果|疗效|诊断|治疗|健康状态|状况|风险|因果关系|因果|差异|显著性|结论|建议|趋势|判断|推断)(?:、|或|和)?){1,3}/gu,'');
  if(/疗效|有效|无效|治疗|临床|疾病|病情|健康|患病|症状|诊断|证候|抑郁|用药|改善|恶化|异常|正常|因果|显著|上升|下降|升高|降低|变大|变小|较高|较低|偏高|偏低|无变化|没有变化|没有差异|无差异|呈现.+趋势/u.test(claims))return true;
  if(role==='baseline'&&/复查|变化|差值/u.test(prose)||role==='followup'&&/基线|变化|差值/u.test(prose))return true;
- if(role==='change'&&/基线[^，。；,;]*?(?:减|扣除|减去|差为|相减)[^，。；,;]*?复查|从复查.*?加|从基线.*?减/u.test(prose))return true;
+ if(pairedConcepts.has(role)){
+  // A fixed report may use its canonical phrase, but free-form direction or
+  // arithmetic cannot replace the program's description of the paired values.
+  const scope=role==='change'?prose.replace(/复查(?:值)?减(?:去)?基线(?:值)?/gu,'配对差值'):prose;
+  if(role==='change'&&/基线|复查|随访|初值|终值|前测|后测/u.test(scope))return true;
+  if(/减|扣|相加|加上|相除|相乘|倒转|反向|绝对值|总体标准差|标准误/u.test(scope))return true;
+  if(/巨大|微小|显然|明显|强烈|可忽略|好转|变差|越[高低大小]|效应量|不变|为正|为负|大于|小于|增大|增加|降低|缩小|差异悬殊|接近于/u.test(claims)
+    ||/(?:较|很|更|偏|过|相当|非常|特别|极其|尤其|格外)[大小高低强弱多少]/u.test(claims)
+    ||/(?:差异|波动|离散程度|变异|效应|效果|幅度|变化|标准差|均值|中位数|差值)(?:相同|大(?!小)|[小高低强弱])/u.test(claims.replace(/单位与(?:原始)?(?:配对)?差值相同/gu,'同单位')))return true;
+  if(unavailable.some(name=>prose.includes(name))&&!/不可估计|无法估计/u.test(prose))return true;
+ }
  if(role==='technical'&&/复查|配对|随访|(?:采样点|像素|帧)(?:数)?(?:就是|为|代表|作为|等于)(?:受试者|人数|样本量)/u.test(prose))return true;
  if(unavailable.some(metric=>prose.includes(metric))&&/(?:可以|可据此|可用于|可判断|能够|等于|表示没有|表明没有)/u.test(prose)&&!/(?:不可估计|无法估计)/u.test(prose))return true;
  return false;
@@ -98,17 +117,26 @@ export function parseReportInterpretation(text,refs){
  if(typeof text!=='string'||text.length>6000)return null;
  let value;try{value=JSON.parse(text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i,'$1'));}catch{return null;}
  if(!value||Object.keys(value).join()!=='paragraphs'||!Array.isArray(value.paragraphs)||!value.paragraphs.length||value.paragraphs.length>4)return null;
- const paragraphs=[];
+ const paragraphs=[],unanswered=new Set([...refs.values()].flatMap(r=>r.required??[]));
  for(const item of value.paragraphs){
   if(!item||Object.keys(item).sort().join()!=='source,text'||!refs.has(item.source)||typeof item.text!=='string')return null;
   const prose=item.text.trim().normalize('NFKC');
-  if(prose.length<6||prose.length>600||!/^([\p{Script=Han} ，。,、；;：（）()“”‘’《》！？:!?])+$/u.test(prose)
-   ||/[零〇一二三四五六七八九十百千万亿两壹贰叁肆伍陆柒捌玖拾佰仟半倍]/u.test(prose))return null;
   const reference=refs.get(item.source);
-  if(unsupportedInterpretation(prose,reference)||focusOf(prose).some(metric=>metrics.includes(metric)&&!reference.terms.includes(metric)))return null;
+  const paired=pairedConcepts.has(reference.role);
+  // “同一受试者” denotes the pairing unit, never a result or a count.
+  const check=paired?prose.replace(/\s+/gu,'').replace(/同一(?:名|位|个)?(?:受试者|被试者?|人|个体)/gu,'受试者'):prose;
+  if(prose.length<6||prose.length>600||!/^([\p{Script=Han} ，。,、；;：（）()“”‘’《》！？:!?])+$/u.test(prose)
+   ||/[零〇一二三四五六七八九十百千万亿两壹贰叁肆伍陆柒捌玖拾佰仟半倍]/u.test(check))return null;
+  if(unsupportedInterpretation(check,reference))return null;
+  // A reference to the centre of dispersion is not an explanation of the mean.
+  const described=paired&&check.includes('标准差')?check.replace(/(?:围绕|相对于|偏离|相对)(?:其|样本|差值|各自的)?(?:平均值|均值)/gu,''):check;
+  for(const term of focusOf(described)){
+   if(metrics.includes(term)&&!reference.terms.includes(term))return null;
+   if(reference.required?.includes(term))unanswered.delete(term);
+  }
   paragraphs.push({sourceId:reference.id,text:item.text.trim()});
  }
- return paragraphs;
+ return unanswered.size?null:paragraphs;
 }
 
 export async function generateReportInterpretation(reader,generateReport,user,id,version,input){

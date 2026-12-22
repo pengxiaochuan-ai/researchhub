@@ -1,5 +1,9 @@
 # 岐研AI智能搜索 · 2026-11-12
 
+## 2026-12-22 · 多研究证据分级与配对报告解读
+
+同项目同库的 GET/POST `/research-plan-drafts/evidence-appraisal/:docId/certainty` 实时核对原摘录、单篇评价和版本，记录独立复核及撤销。五方面确定性降级，不调用模型。POST `/research-assets/:id/versions/:version/report-qa/charge` 只接收 requestKey，按本人、固定来源与两项现行许可核对计量审计摘要，返回 unknown、started 或 settled，结算后附总 Token 数。无答案回放、无自动重新生成、无库表迁移。
+
 ## 2026-12-22 · 年度命中数与查新分组核对
 
 沿用检索接口与原始回执。年度比较只在两库每年都有有效回执且匹配汇总时显示计数齐全。题录排除原因取自 omissions。新增的通用名匹配只读本次公开摘要，不扩展联网词表或重算历史记录。检索由本人再次确认后执行。

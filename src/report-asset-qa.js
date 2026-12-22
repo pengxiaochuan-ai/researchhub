@@ -13,7 +13,7 @@ export const materialRevocationPath=eventId=>'/research-assets/material-ai-basis
 export function reportQaRequestAllowed(method,path){
  if(method==='GET')return /^\/research-assets\/[A-Za-z0-9_-]{1,160}\/versions\/[1-9][0-9]{0,5}\/report-qa$/.test(path);
  if(method!=='POST')return false;
- return /^\/research-assets\/[A-Za-z0-9_-]{1,160}\/versions\/[1-9][0-9]{0,5}\/(?:ai-consents|report-qa\/(?:search|fragment|generate))$/.test(path)
+ return /^\/research-assets\/[A-Za-z0-9_-]{1,160}\/versions\/[1-9][0-9]{0,5}\/(?:ai-consents|report-qa\/(?:search|fragment|generate|charge))$/.test(path)
   ||/^\/research-assets\/report-sources\/[A-Za-z0-9_-]{1,160}\/material-ai-approvals\?studyId=[A-Za-z0-9_-]{1,160}$/.test(path)
   ||/^\/research-assets\/material-ai-basis\/rhmabe-[A-Za-z0-9_-]{1,153}\/revocations$/.test(path);
 }
@@ -39,12 +39,21 @@ export function notifyReportAccess(){
 export function watchReportAccess(refresh){
  const channel=reportAccessChannel();
  if(channel)channel.onmessage=event=>{if(event.data==='recheck')refresh();};
- const visible=()=>{if(!document.hidden)refresh();};
+ let lastVisible=-Infinity;
+ const visible=()=>{
+  if(document.hidden)return;
+  const now=performance.now();
+  if(now-lastVisible<150)return;
+  lastVisible=now;
+  refresh();
+ };
  document.addEventListener('visibilitychange',visible);
  window.addEventListener('pageshow',visible);
+ window.addEventListener('focus',visible);
  return()=>{
   channel?.close();
   document.removeEventListener('visibilitychange',visible);
   window.removeEventListener('pageshow',visible);
+  window.removeEventListener('focus',visible);
  };
 }

@@ -40,6 +40,9 @@ question = '请解释配对变化的样本标准差'
 calls, errors = [], []
 
 
+lost = []
+
+
 def serve(route):
     request = route.request
     u = urlsplit(request.url)
@@ -62,10 +65,16 @@ def serve(route):
     if request.method == 'POST' and u.path.endswith('/generate'):
         assert request.post_data_json['question'] == question
         assert set(request.post_data_json) == {'question', 'requestKey'}
+        if calls.count('generate') == 4:
+            lost.append(request.post_data_json['requestKey'])
+            return route.abort()
         return route.fulfill(json=dict(schema='rh-report-qa-generation.v1', status='ready', generated=True,
                                        scope='配对变化按受试者逐人计算复查减基线，再汇总差值。',
                                        paragraphs=[dict(sourceId=part['id'], text='样本标准差描述差值的离散程度。')],
                                        evidence=[part]))
+    if request.method == 'POST' and u.path.endswith('/charge'):
+        assert request.post_data_json == {'requestKey': lost[0]}
+        return route.fulfill(json=dict(state='settled', totalTokens=321))
     raise AssertionError(u.path)
 
 
@@ -116,6 +125,17 @@ with sync_playwright() as pw:
         expect(result).to_have_count(0)
         expect(button).to_be_enabled()
         assert calls.count('generate') == 3
+        button.click()
+        receipt = page.get_by_role('button', name='核对上次用量')
+        expect(receipt).to_be_visible()
+        page.reload()
+        expect(receipt).to_be_visible()
+        expect(button).to_have_count(0)
+        receipt.click()
+        expect(page.get_by_text(re.compile('已结算 321 Token'))).to_be_visible()
+        expect(page.get_by_role('button', name='重新生成（另计费）')).to_be_enabled()
+        assert calls.count('generate') == 4 and calls.count('charge') == 1
+        page.screenshot(path=out / 'charge-only.png', full_page=True)
         assert not errors, errors
         print(json.dumps(dict(browser=browser.version, calls=calls, output=str(out))))
     finally:

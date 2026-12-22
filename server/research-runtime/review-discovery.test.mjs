@@ -79,9 +79,9 @@ test('scope headers cover only the designated study routes',async()=>{
  }});
  const root='/sessions/sid/review-discovery/mid/'+ref.version+'/';
  const doc='/research-plan-drafts/evidence-appraisal/rh-excerpt-'+ref.version;
- for(const path of [root+'trend',root+'novelty',doc]){
+ for(const path of [root+'trend',root+'novelty',doc,doc+'/certainty']){
   await api.get(path);await api.post(path,{});
  }
- for(const path of [doc+'/approve',root+'custom',root+'trend?user=x',root+'novelty/publish'])await assert.rejects(api.get(path));
- assert.equal(calls.length,6);assert(calls.every(([_,id])=>id==='p'));
+ for(const path of [doc+'/approve',doc+'/certainty?user=x',doc+'/certainty/approve',doc+'/certainty/../',root+'custom',root+'trend?user=x',root+'novelty/publish'])await assert.rejects(api.get(path));
+ assert.equal(calls.length,8);assert(calls.every(([_,id])=>id==='p'));
 });

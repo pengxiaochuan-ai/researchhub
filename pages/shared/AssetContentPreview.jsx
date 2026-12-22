@@ -1,6 +1,6 @@
 import './report-asset-qa.css';
 import React,{useEffect,useRef,useState} from 'react';
-import {readReportQaCitation,reportQaPath,reportQaHref} from '../../src/report-asset-qa.js';
+import {watchReportAccess,readReportQaCitation,reportQaPath,reportQaHref} from '../../src/report-asset-qa.js';
 import {Card} from './Components.jsx';
 import Markdown from '../../src/knowledge-reuse/components/Markdown';
 import {RESEARCH_ASSET_LABELS} from '../../src/research-assets-session.js';
@@ -11,7 +11,44 @@ export default function AssetContentPreview({asset,api,scope}){
  const host=useRef(null),allowed=asset.bodyAccess==='allowed';
  const[quote,setQuote]=useState(null),[quoteError,setQuoteError]=useState(''),[hash,setHash]=useState(()=>globalThis.location?.hash??''),apiRef=useRef(api);apiRef.current=api;
  useEffect(()=>{const update=()=>setHash(location.hash);window.addEventListener('hashchange',update);return()=>window.removeEventListener('hashchange',update);},[]);
- useEffect(()=>{let active=true;setQuote(null);setQuoteError('');const c=readReportQaCitation(hash);if(!c)return;if(c.invalid||!asset.reportQaEligible||!allowed){setQuoteError('引用位置无法核对，请重新检索报告。');return;}apiRef.current.post(reportQaPath(asset.id,asset.version,'/fragment'),{fragmentId:c.id,quoteHash:c.quoteHash,startLine:c.startLine,endLine:c.endLine}).then(f=>{if(!active)return;if(f.text!==asset.contentMd.split('\n').slice(f.startLine-1,f.endLine).join('\n'))throw Error('报告引用与当前固定版不一致。');setQuote(f);}).catch(e=>{if(active)setQuoteError(e.message);});return()=>{active=false;};},[asset.id,asset.version,asset.contentMd,asset.reportQaEligible,allowed,hash]);
+ useEffect(()=>{
+  const c=readReportQaCitation(hash);
+  setQuote(null);setQuoteError('');
+  if(!c)return;
+  if(c.invalid||!asset.reportQaEligible||!allowed){setQuoteError('引用位置无法核对，请重新检索报告。');return;}
+  let turn=0,expiry,next,verified=null;
+  const path=reportQaPath(asset.id,asset.version);
+  function reset(message=''){
+   ++turn;clearTimeout(expiry);clearTimeout(next);
+   verified=null;setQuote(null);setQuoteError(message);
+  }
+  async function check(invalidate){
+   if(invalidate)reset();
+   if(document.hidden)return;
+   const token=++turn;
+   clearTimeout(next);
+   try{
+    const value=await apiRef.current.get(path);
+    if(token!==turn)return;
+    clearTimeout(expiry);
+    if(!value.canSearch||!value.accessRevision||!(value.validForMs>0)){
+     reset('报告问答许可不可用，已取消引用标记。');return;
+    }
+    expiry=setTimeout(()=>reset('报告问答许可已到期，已取消引用标记。'),Math.min(2147483647,value.validForMs));
+    if(verified!==value.accessRevision){
+     setQuote(null);
+     const f=await apiRef.current.post(path+'/fragment',{fragmentId:c.id,quoteHash:c.quoteHash,startLine:c.startLine,endLine:c.endLine});
+     if(token!==turn)return;
+     if(f.text!==asset.contentMd.split('\n').slice(f.startLine-1,f.endLine).join('\n'))throw Error('报告引用与当前固定版不一致。');
+     verified=value.accessRevision;setQuoteError('');setQuote(f);
+    }
+    next=setTimeout(()=>void check(false),30000);
+   }catch(e){if(token===turn)reset(e.message||'暂时无法核对报告引用。');}
+  }
+  const unwatch=watchReportAccess(()=>void check(true));
+  void check(true);
+  return()=>{turn++;clearTimeout(expiry);clearTimeout(next);unwatch();};
+ },[asset.id,asset.version,asset.contentMd,asset.reportQaEligible,allowed,hash,scope.studyGroupId,scope.researchProjectId]);
  useEffect(()=>{if(quote){const node=host.current?.querySelector('.report-qa-quote');node?.focus();node?.scrollIntoView({block:'center'});}},[quote]);
  useEffect(()=>{
   // The shared Markdown already owns each table's scroll wrapper; add local keyboard access without changing that renderer.

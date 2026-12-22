@@ -1,3 +1,4 @@
+import {reportChargeReceipt} from './report-ai-receipt.mjs';
 import{reportProfile}from'./report-ai-scope.mjs';
 import{generateReportInterpretation,selectReportEvidence,isSyntheticReport,reportGenerationStatus,selectInterpretationEvidence}from'./report-ai-generation.mjs';
 import{randomUUID}from'node:crypto';
@@ -83,6 +84,15 @@ export function createBusinessReportAiService({withAccess,assertSources,readSour
    });
   },
   fragment:(user,id,v,input)=>{if(!input||Object.keys(input).sort().join(',')!=='endLine,fragmentId,quoteHash,startLine')fail('INPUT_INVALID',400);return reader.fragment(user,{...input,assetId:id,version:Number(v)});},
+  charge:(user,id,v,input)=>withAccess(user,'artifact.read',async(tx,p)=>{
+   if(!input||Object.keys(input).join(',')!=='requestKey'||typeof input.requestKey!=='string'||!/^[A-Za-z0-9_-]{8,128}$/.test(input.requestKey))fail('INPUT_INVALID',400);
+   const a=await metadata(tx,p,id,Number(v)),c=await readConsent(tx,p,a);
+   assertReportAiAccess(p,a,c,{now:now(),providerScope:'deepseek'});
+   if(!p.canUseChat)fail();
+   const value=await reportChargeReceipt(tx,reportAiBinding(p,a,c),input.requestKey);
+   assertReportAiAccess(p,a,c,{now:now(),providerScope:'deepseek'});
+   return value;
+  }),
   generate:(user,id,v,input)=>generateReportInterpretation(generationReader,generateReport,user,id,Number(v),input),
   async search(user,id,v,input){if(!input||Object.keys(input).join(',')!=='question')fail('INPUT_INVALID',400);const pack=await reader.search(user,{assetId:id,version:Number(v),question:input.question});await reader.revalidate(user,pack);return{schema:'rh-report-qa-search.v1',status:pack.status,query:pack.query,assetId:id,version:Number(v),studyId:pack.binding.studyId,providerStatus:reportGenerationStatus(pack.binding,generateReport),generated:false,evidence:pack.evidence};}
  };
