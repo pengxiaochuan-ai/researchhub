@@ -192,3 +192,22 @@ test('a deadline preserves earlier verified receipts while cancellation still pr
  assert.equal(result.receipts[3].requests.length,0);
  assert.equal(result.trends[0].change,null);
 });
+
+test('same named drug in two assigned arms can identify a candidate without assuming drug-only for ambiguous controls',async()=>{
+ const named='Participants were randomly assigned to the control group (venlafaxine hydrochloride extended-release tablets, 75 mg once daily for 6 weeks) or the intervention group (venlafaxine plus manual acupuncture, 2 sessions per week for 6 weeks).';
+ const reversed='Patients were randomized to the treatment group (sertraline combined with acupuncture) versus the control arm (sertraline alone).';
+ const rows=[named,reversed,named.replace('venlafaxine plus','fluoxetine plus'),
+  named.replace('tablets,','tablets and counseling,'),named.replace('manual','sham'),
+  named.replaceAll('venlafaxine','unknown'),reversed.replace('alone','plus acupuncture'),
+  named.replace('assigned','not assigned'),reversed.replace('alone','alone) and CBT (weekly'),
+  named.replace('manual','manual and sham')];
+ const input=project('novelty');
+ const check=async()=>run(input,{authorize,fetchImpl:async href=>href.includes('ebi.ac.uk')
+   ?page(rows.map((text,i)=>article(1500+i,text))):esearch([])});
+ const result=await check();
+ assert.deepEqual(result.papers.filter(p=>p.candidate).map(p=>p.quote),[named,reversed]);
+ assert.ok(result.papers.slice(2).every(p=>!p.quote&&p.match==='unclear'));
+ input.hypothesis.text=input.hypothesis.text.replace('针刺联合','电针联合');
+ const narrower=await check();
+ assert.ok(narrower.papers.every(p=>!p.candidate));
+});

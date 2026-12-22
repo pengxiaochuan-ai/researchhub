@@ -78,6 +78,20 @@ const combination=/(?:\b(?:electro[- ]?)?acupuncture\b|电针|针刺|针灸)\s*(
 const single=/(?:\bantidepressants?(?:\s+(?:drugs?|medications?|treatment|therapy))?\s+(?:alone|only|monotherapy)\b|\bonly\s+antidepressants?\b|(?:单用|单独使用|仅用)抗抑郁药|抗抑郁药物?(?:单用|单独治疗|单药治疗))/iu;
 const different=/\b(?:placebo|sham acupuncture|waiting list|waitlist|no treatment)\b|安慰剂|等待组|假针|不治疗/iu;
 const arms=/\s+(?:versus|vs\.?|or|whereas|while|compared (?:with|to))\s+|(?:与|相比于|对比|而|[，,](?=对照组|控制组))/iu;
+// Match only explicit two-arm assignments. A general mention of a drug, or
+// two loosely related phrases in one abstract, cannot establish monotherapy.
+const namedDrug=/^(venlafaxine|fluoxetine|sertraline)\b/iu;
+const dosage=/^(?: hydrochloride)?(?: (?:extended|sustained)[ -]release)?(?: (?:capsules?|tablets?))?(?: (?:alone|only|monotherapy))?(?:,? \d+(?:\.\d+)? (?:mg|mcg)(?: (?:once |twice )?daily)?)?(?: for \d+ (?:days?|weeks?|months?))?$/iu;
+const addedNeedling=/^ (?:plus|combined with|and|\+) (?:(?:[a-z]+-regulating|traditional|manual|scalp|body|conventional) )?(?:electro[- ]?)?acupuncture(?:, \d+ sessions? per week(?: for \d+ weeks?)?)?$/iu;
+function namedComparison(joint,control,needle){
+ const both=[joint,control].map(part=>part.match(/\b(?:group|arm) \(([^()]+)\)[.]?$/iu)?.[1]);
+ if(both.some(body=>!body))return false;
+ const [combined,alone]=both;
+ if(!needle.test(combined)||/\b(?:sham|placebo|psychotherapy|acupuncture|counseling|CBT|plus)\b|\+/iu.test(control))return false;
+ const drug=combined.match(namedDrug)?.[1];
+ if(!drug||drug.toLowerCase()!==alone.match(namedDrug)?.[1]?.toLowerCase())return false;
+ return dosage.test(alone.slice(drug.length))&&addedNeedling.test(combined.slice(drug.length));
+}
 function comparisonEvidence(row,comparison){
  if(row.coverage!=='abstract'||!/(?:\bdepression\b|\bdepressive disorder\b|\bMDD\b|抑郁症)/iu.test(row.title+' '+row.text)||
   /\b(?:protocol|review|meta[- ]analysis|mice|rats?|animal)\b|综述|方案|动物/iu.test([row.title,...row.types].join(' ')))return null;
@@ -90,7 +104,11 @@ function comparisonEvidence(row,comparison){
   const parts=quote.split(arms);
   if(parts.length!==2)continue;
   for(const [joint,control] of [parts,[...parts].reverse()]){
-   if(!needle.test(joint)||!combination.test(joint)||different.test(joint))continue;
+   if(!needle.test(joint)||different.test(joint))continue;
+   if(/\b(?:assigned|allocated|randomi[zs]ed)\b/iu.test(quote)&&!different.test(control)&&
+      (quote.match(/\b(?:group|arm) \(/giu)??[]).length===2&&namedComparison(joint,control,needle))
+    return {match:'candidate',quote};
+   if(!combination.test(joint))continue;
    if(single.test(control)&&!different.test(control)&&!/\b(?:plus|combined|(?:electro[- ]?)?acupuncture|and|alone with)\b|联合|配合|针刺|电针|针灸|\+/iu.test(control))
     return {match:'candidate',quote};
    if(different.test(control)&&!single.test(control))alternative={match:'different',quote};
