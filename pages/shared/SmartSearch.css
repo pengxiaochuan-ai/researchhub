@@ -32,3 +32,14 @@
 .workspace .study-conditions p{margin:8px 0;line-height:1.6}
 .workspace .study-lookup{flex-shrink:0}
 @media(max-width:540px){.workspace .study-conditions dl{display:block}.workspace .study-conditions dt{font-weight:600;margin-top:8px}}
+.workspace .review-discovery{padding:4px 0;border-top:1px solid var(--border-default,#dee3ed)}
+.workspace .review-discovery p{font-size:14px;line-height:22px;overflow-wrap:anywhere}
+.workspace .review-discovery>summary{font-weight:600}
+.workspace .review-discovery details{padding-left:12px}
+.workspace .review-discovery table td:first-child,.workspace .review-discovery table th:first-child{width:29%}
+.workspace .review-discovery .review-scroll table{display:table;min-width:340px}
+.workspace .review-discovery .review-scroll tr{display:table-row}
+.workspace .review-discovery .review-scroll tbody{display:table-row-group}
+.workspace .review-discovery .review-scroll td{display:table-cell}
+.workspace .review-discovery .review-scroll thead{position:static;clip-path:none;width:auto;height:auto}
+.workspace .review-discovery blockquote{padding-inline-start:12px;border-left:3px solid var(--border-default,#dee3ed)}

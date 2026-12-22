@@ -30,7 +30,7 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
   if(turn.webEvidence&&assertWebEvidence(job.payload.hubWebEvidence).hash!==turn.webEvidence.hash)fail();return job;
  }
  const validate=turn=>transaction(tx=>validateInTx(tx,turn),turn.user);
- async function verifyMessage(tx,user,session,message){
+ async function verifyMessage(tx,user,session,message,withPlan=false){
     const p=message.meta?.provenance;
     const job=await tx.knowledgeChatJob.findFirst({where:{...owned(user,session.id),assistantMessageId:message.id,status:'completed'}});if(!job)fail();
     await routing.validateInTx(tx,user,session.id,job.id,job.payload.hubSkillRoute,true);
@@ -42,9 +42,23 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
      else assertGroundingReceipt(p.webOutput,e.sources);
     }
     if(context.parentJobId){const parent=await parentInTx(tx,{user,sessionId:session.id},context.parentJobId);if(parent.hash!==context.parentHash)fail();}
+    if(withPlan){
+     const task=job.payload.hubSkillRoute?.decision?.taskPlan;
+     if(task?.schema!==REVIEW||!e.runtime.reviewHash||context.policyHash!==SMART_POLICY_HASH||!task.plan)fail();
+     return {plan:task.plan,sources:e.sources,review:p.webOutput.review,version:e.hash};
+    }
     return e;
  }
  return{
+  async readDiscovery(tx,user,{sessionId,messageId,version}){
+   if(user.tenantId!==tenantId)fail();
+   const {sessionId:id,...owner}=owned(user,sessionId);
+   const session=await tx.session.findFirst({where:{...owner,id,status:'active',deletedAt:null}});
+   if(!isHubConversation(session?.contextKey))fail();
+   const message=await tx.message.findFirst({where:{id:messageId,sessionId,tenantId,role:'assistant'}});
+   if(!message||message.meta?.provenance?.webEvidence?.hash!==version)fail();
+   return verifyMessage(tx,user,session,message,true);
+  },
   async readReview(tx,user,{sessionId,messageId}){
    if(user.tenantId!==tenantId)fail();
    const {sessionId:_,...owner}=owned(user,sessionId);

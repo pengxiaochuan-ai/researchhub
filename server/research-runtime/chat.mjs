@@ -1,3 +1,4 @@
+import {createDiscoveryService} from './review-discovery.mjs';
 import {createStudyLookup,projectStudyConditions,stageLocalConditions,asksForConditions} from './study-conditions.mjs';
 import {reviewOffers} from '../ai-agent/research-review-route.mjs';
 import {projectDesignFailures} from './design-failure-feedback.mjs';
@@ -84,6 +85,19 @@ export async function createRuntimeChat({drafts,config,env,transactionEnv,prisma
  const generateReport=config.executionProfile==='standard'&&env.HUB_PAID_AI_ENABLED==='true'
   ?createReportModel({services,agentId,prisma,load,read,status,tenantId}):undefined;
  const studyLookup=!chatBudget&&config.executionProfile==='standard'?createStudyLookup({prisma,config,lock,load,authorize,agentId}):null;
+ const discovery=studyLookup?createDiscoveryService({
+  transaction:(u,fn)=>load('common/worker-publication','withAuthorizationMutation')(prisma,u.tenantId,fn,
+   {studyGroupId:u.studyGroupId,researchProjectId:u.researchProjectId,includeOfficial:true}),
+  async snapshot(tx,u,ref){
+   await bindHubTransactionScope(tx,u);
+   await authorize(u,tx);
+   if(!(await status(u,{tx})).enabled)unavailable();
+   const skills=await (await researchDesign.ready).reviewSkills(tx,u);
+   if(!skills.search||!skills.pubmed)throw Object.assign(Error('REVIEW_DISCOVERY_SKILL'),{status:403,code:'REVIEW_DISCOVERY_SKILL'});
+   try{return await smartSearch.readDiscovery(tx,u,ref);}
+   catch(e){if(e.message==='HUB_WEB_CONTEXT_CHANGED')throw Object.assign(Error('REVIEW_DISCOVERY_CHANGED'),{status:409,code:'REVIEW_DISCOVERY_CHANGED'});throw e;}
+  }
+ }):null;
  const queueFence=fenceHubQueue(prisma,async(tx,user,sessionId,input)=>{
   await lock(tx,user.tenantId,{includeOfficial:true});
   const session=await tx.session.findFirst({where:{id:sessionId,tenantId:user.tenantId,studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId,accountId:user.accountId,agentId,channel:'knowledge',deletedAt:null}});
@@ -166,7 +180,7 @@ export async function createRuntimeChat({drafts,config,env,transactionEnv,prisma
    return {...m,meta:{...m.meta,reviewOffer:{topic:plan.topic,terms:plan.terms,scope:plan.indexes,date:plan.date,...plan.expanded&&{expanded:plan.expanded}}}};
   });
  }
- return{...runtime,studyLookup,readResearchResult,draftIngestion:services.ingestion,draftStatus:status,draftSearch:(u,i)=>services.knowledge.search(u,i),generateReport,sessions,knowledge,article,privateMaterials,projectHub,status:entryStatus,requireReady,agentId,current,read,queueFence:{prisma:withQueueBranches(queueFence.prisma,[article?.queueFence,privateMaterials?.queueFence]),bind:queue=>{queueFence.bind(queue);drafts?.bind(queue);privateMaterials?.bindQueue(queue);return queue;}},chatBudget,withSessionAdmission,historyAction,researchDesign};
+ return{...runtime,studyLookup,discovery,readResearchResult,draftIngestion:services.ingestion,draftStatus:status,draftSearch:(u,i)=>services.knowledge.search(u,i),generateReport,sessions,knowledge,article,privateMaterials,projectHub,status:entryStatus,requireReady,agentId,current,read,queueFence:{prisma:withQueueBranches(queueFence.prisma,[article?.queueFence,privateMaterials?.queueFence]),bind:queue=>{queueFence.bind(queue);drafts?.bind(queue);privateMaterials?.bindQueue(queue);return queue;}},chatBudget,withSessionAdmission,historyAction,researchDesign};
 }
 
 // Only fixed routing guidance can cross the controller boundary. Never expose
@@ -214,6 +228,18 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
   async ensureKnowledge(req,input){const chat=getChat();body(input,['agentId','kbId','kbName']);await chat.requireReady(req.user);if(input.agentId!==chat.agentId||typeof input.kbId!=='string')invalid();if(!chat.knowledge)unavailable();return chat.knowledge.ensure(req.user,input.kbId);}
    async ensureHub(req,input){const chat=getChat();body(input,['agentId','hubKey','conversationKey','articleBinding']);await chat.requireReady(req.user);if(input.agentId!==chat.agentId||input.hubKey!=='lingshu-xinyu')invalid();if(Object.hasOwn(input,'articleBinding')){if(Object.hasOwn(input,'conversationKey'))invalid();if(!chat.article)unavailable();return chat.article.ensure(req.user,input.articleBinding);}return chat.withSessionAdmission(req.user,input.conversationKey,()=>ensureHubConversation({sessions:chat.sessions,authorize:chat.requireReady,user:req.user,agentId:chat.agentId,conversationKey:input.conversationKey}));}
   async history(req,q){const chat=getChat();await chat.requireReady(req.user);const args=hubHistoryQuery(req.user,chat.agentId,q);return chat.read(req.user,async db=>{const rows=await db.session.findMany(args);return{items:await projectHubHistoryPage(rows,req.user,db,Number(q.limit??20)),hasMore:rows.length>Number(q.limit??20),page:Number(q.page??1)};});}
+  async inspectDiscovery(req,id,messageId,version,kind,q={}){
+   if(Object.keys(q).length)invalid();
+   const chat=getChat();if(!chat.discovery)unavailable();
+   req.res?.setHeader('Cache-Control','no-store');
+   return chat.discovery.inspect(req.user,{sessionId:id,messageId,version,kind});
+  }
+  async runDiscovery(req,id,messageId,version,kind,q,input){
+   if(Object.keys(q??{}).length)invalid();
+   const chat=getChat();if(!chat.discovery)unavailable();
+   req.res?.setHeader('Cache-Control','no-store');
+   return chat.discovery.execute(req.user,{sessionId:id,messageId,version,kind},input);
+  }
   async studyConditions(req,id,q={}){
    const chat=getChat();if(!chat.studyLookup)unavailable();if(Object.keys(q).length)invalid();
    await chat.requireReady(req.user);await own(chat,req.user,id);
@@ -262,6 +288,10 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
  }
  Controller()(HubChatController);
  const routes=[['agents',Get,'agents',[]],['status',Get,'knowledge/ai-status',[Query()]],['ensureHub',Post,'sessions/hub-source',[Body()]],['ensureKnowledge',Post,'sessions/knowledge',[Body()]],['history',Get,'sessions/hub-source/history',[Query()]],['state',Get,'sessions/:id/knowledge-state',[Param('id'),Query()]],['send',Post,'sessions/:id/knowledge-messages',[Param('id'),Body()]],['commands',Get,'sessions/:id/commands',[Param('id')]],['command',Post,'sessions/:id/commands',[Param('id'),Body()]],['source',Get,'sessions/:id/knowledge-sources/:messageId/:index',[Param('id'),Param('messageId'),Param('index')]]];
+ for(const [method,verb]of [['inspectDiscovery',Get],['runDiscovery',Post]]){
+  routes.push([method,verb,'sessions/:id/review-discovery/:messageId/:version/:kind',
+   [Param('id'),Param('messageId'),Param('version'),Param('kind'),Query(),...verb===Post?[Body()]:[]]]);
+ }
  routes.push(['studyConditions',Get,'sessions/:id/study-conditions',[Param('id'),Query()]]);
  routes.push(['privateCommandEdit',Patch,'sessions/:id/commands/:commandId',[Param('id'),Param('commandId'),Body()]],['privateCommandCancel',Post,'sessions/:id/commands/:commandId/cancellation',[Param('id'),Param('commandId'),Body()]],['privateCommandResume',Post,'sessions/:id/commands/resumption',[Param('id'),Body()]]);
  // Separate contexts must never silently execute as a different evidence scope.

@@ -10,6 +10,7 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import {EvidenceAppraisal} from './EvidenceAppraisal';
 import {EquipmentReadback,EquipmentRegistration,equipmentState,type Equipment} from './EquipmentRegistration';
 import { api, ApiError } from '../../api/client';
 import type { UploadProgress } from '../../api/client';
@@ -1186,6 +1187,8 @@ export default function KnowledgeBasePage({
                   需重点复核
                 </span>
               )}
+              {doc.metadataSource==='rh-plan-excerpt-v1'&&doc.reviewed&&currentBase?.scope==='tenant'&&scopeEditable&&
+                <EvidenceAppraisal key={doc.id} id={doc.id} disabled={dirty||saving||importing||reviewing}/>}
               {doc.metadataSource!=='rh-equipment-v1'&&<button onClick={() => setShowVersions(true)} className="btn-outline px-2 py-1 text-xs">历史版本</button>}
               {!doc.reviewed&&(doc.metadataSource==='rh-plan-excerpt-v1'||doc.equipment?.state==='pending')&&doc.createdBy===user?.accountId
                 ? <span className="text-xs text-amber-700">已提交，待其他管理员审核</span>

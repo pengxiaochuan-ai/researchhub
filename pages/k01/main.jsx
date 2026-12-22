@@ -11,6 +11,16 @@ function KnowledgeHost() {
   const frame = useRef(null), dialog = useRef(null), returnFocus = useRef(null);
   const [busy, setBusy] = useState(false), [management, setManagement] = useState(() => new URLSearchParams(location.search).get('mode') === 'manage'), [admin, setAdmin] = useState(false);
   const inFlight = useRef(false);
+  const navButton = useRef(null);
+  const [navigation, setNavigation] = useState(false);
+  useEffect(() => {
+    if (!navigation) return;
+    const close = event => {
+      if (event.key === 'Escape') { setNavigation(false); navButton.current?.focus(); }
+    };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [navigation]);
   function updateVisibleFrame() {
     const element = frame.current;
     if (!element) return;
@@ -41,6 +51,8 @@ function KnowledgeHost() {
   if(management)frameQuery.set('mode','manage');
   return <Shell stableSlots active="科研资产" hero={{ breadcrumb: '科研资产 › 知识资料', title: '知识资料', en: 'Knowledge', subtitle: '整理研究材料，经审核后检索与复用。数据范围以当前登录会话和研究项目授权为准。' }}>
     <div className="content knowledge-host">
+      <button className="knowledge-nav" type="button" ref={navButton} aria-expanded={navigation}
+        onClick={() => setNavigation(value => !value)}>{navigation ? '收起导航' : '工作区导航'}</button>
       <div className="knowledge-host-toolbar"><span>{target.sourceAgentResult&&!management?'选择知识库，在「科研 Agent」中核对论文并建立方案草稿。':'研究资料与知识检索'}</span><div><a href="/pages/a01/">返回科研资产</a>{admin && <button type="button" onClick={switchMode}>{management ? '返回资料模式' : '知识库治理'}</button>}</div></div>
       {target.kind==='invalid'?<p role="alert">资料链接无效，请从原会话重新进入。</p>:<iframe key={management ? 'manage' : 'read'} ref={frame} title="知识资料操作区" onLoad={()=>{updateVisibleFrame();attachSessionActivityDocument(frame.current?.contentDocument);}} src={'/pages/k01/frame.html'+(frameQuery.size?'?'+frameQuery:'')}/>}
       <p className="knowledge-host-note">仅上传合成材料。AI问答使用已审核、已授权资料，按实际用量计费。</p>

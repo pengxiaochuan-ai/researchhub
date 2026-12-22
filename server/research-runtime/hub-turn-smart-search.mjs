@@ -78,6 +78,7 @@ export function createSmartSearchAdapter({config,prisma,load,researchDesign,run,
   },
   verify:(turn,tx)=>tx?service.validateInTx(tx,turn):service.validate(turn),
   readReview:service.readReview,
+  readDiscovery:service.readDiscovery,
   execute:service.execute,
   provenance:service.provenance,
   async project(user,session,messages){

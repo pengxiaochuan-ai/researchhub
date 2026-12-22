@@ -14,3 +14,18 @@ html[data-page="k01"] body { margin:0; }
 html[data-page="k01"] .platform-main { padding-top:var(--layout-topbar); min-width:0; }
 .knowledge-host, .knowledge-host * { box-sizing:border-box; }
 @media(max-width:1000px) { body:has(.knowledge-host) header.global-platform-header .qiyan-header-search { display:none !important; } }
+.knowledge-host .knowledge-nav { display:none; }
+@media(max-width:760px) {
+  html:has(.knowledge-host),body:has(.knowledge-host),body:has(.knowledge-host) #root,
+  body:has(.knowledge-host) .platform-app,body:has(.knowledge-host) main.platform-main {
+    margin-left:0!important; width:100%!important; min-width:0!important;
+  }
+  body:has(.knowledge-host) .qiyan-platform-sidebar { display:none!important; }
+  body:has(.knowledge-nav[aria-expanded=true]) .qiyan-platform-sidebar { display:flex!important; }
+  .knowledge-host .knowledge-nav { display:block; align-self:flex-end; }
+  .knowledge-host-toolbar div { flex-wrap:wrap; }
+  body:has(.knowledge-host) .qiyan-context-nav { overflow-x:auto; flex-wrap:nowrap; }
+  body:has(.knowledge-host) .qiyan-header-notification,
+  body:has(.knowledge-host) .qiyan-header-separator { display:none!important; }
+  body:has(.knowledge-host) .qiyan-header-brand { width:calc(100% - 158px)!important; padding-left:12px!important; }
+}

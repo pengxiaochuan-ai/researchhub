@@ -67,7 +67,7 @@ export async function createPlanDrafts({ids,prisma,load,require,storage,getChat,
  const preparation=await createLocalResearchExecutionPreparation({...shared,plans,candidateMode:true});
  return {
   inDraft:plans.inDraft,
-  Controllers:[plans.Controller,design.Controller,preparation.Controller],
+  Controllers:[plans.Controller,design.Controller,preparation.Controller,plans.AppraisalController],
   async enabled(user){try{return await plans.canUse(user);}catch(e){if(e.getStatus?.()===403||e.status===403)return false;throw e;}},
   bind(queue){plans.setQueue(queue);design.setQueue(queue);},
   transaction:tx=>draftTransaction(tx,plans,design),

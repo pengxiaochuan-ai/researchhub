@@ -1,5 +1,9 @@
 # 岐研AI智能搜索 · 2026-11-12
 
+## 2026-12-22 · 文献评价、年度比较与选题查新
+
+K01 在 `GET/POST /api/research-plan-drafts/evidence-appraisal/:docId` 核对当前已审摘录，按结局和修订号提交、复核、退回或撤销。AI01 在 `GET/POST /api/sessions/:id/review-discovery/:messageId/:version/:kind` 核验当前账号、研究、会话、已完成任务、来源摘要和检索技能。GET 仅预览与读回。POST 须带一次性公开查询选择、预览摘要和请求编号。限定 trend 或 novelty，按同一目标串行登记请求，网络期间释放数据库连接，派发与完成前重核来源。已过期的运行状态可查，重新检索须明确选择。公开检索回执复用原审计存储，不做结构迁移，不触发新模型生成。
+
 ## 2026-12-22 · 岐研 AI 核对课题研究条件
 
 GET `/api/sessions/:id/study-conditions` 在当前登录、课题组、项目与会话四重绑定下核对研究权限，再读取获批的执行政策、量表与表单版本、访视和参与情况。只返回获准汇总，响应禁止缓存。POST `/api/research-plan-drafts/agent-equipment` 限研究共享库，按型号、内容、模式、有效期和用途提交。独立审核沿用 K01 文档审核，按登记版本和指纹核对，撤销后须重新提交。设备专用记录不产生检索片段。

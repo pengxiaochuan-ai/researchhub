@@ -119,13 +119,14 @@ async function page(plan,request,size,cursor){
   return {total:Number(r.count),rows,next:ids.length?offset+ids.length:null};
 }
 
-async function collect(plan,{index,design},budget,{signal,authorize,fetchImpl}){
-  const titleOnly=index==='europepmc'&&plan.terms.length>1;
+async function collect(plan,{index,design},budget,{signal,authorize,fetchImpl},comparablePage=false){
+  const titleOnly=!comparablePage&&index==='europepmc'&&plan.terms.length>1;
   const query=compileQuery(plan,index,design,titleOnly);
   const scope=titleOnly?'title':index==='trials'?'registration':'title-abstract';
   const receipt={index,source:index,sourceName:names[index],design,query,queries:[query],scope,duplicates:0,
     status:'complete',reason:null,pages:0,total:null,returned:0,omitted:0,omissions:{},requests:[],retrievedAt:new Date().toISOString()};
   let accessError;
+  const timedOut=()=>comparablePage&&signal?.aborted&&signal.reason?.name==='TimeoutError';
   const check=async()=>{
     signal?.throwIfAborted();
     try{if(await authorize({index,operation:'read'})!==true)invalid('HUB_NETWORK_DISABLED');}
@@ -151,6 +152,12 @@ async function collect(plan,{index,design},budget,{signal,authorize,fetchImpl}){
         seen.add(row.id);sources.push(row);
       }
       read+=rows.length;
+      // Discovery always uses a single bounded title/abstract page, including
+      // indexes which do not return a cursor for the last page.
+      if(comparablePage){
+        if(total&&!read)invalid('RESEARCH_INDEX_RESPONSE');
+        break;
+      }
       if(read>=total){
         // Use an otherwise unused page only if the title search was exhausted.
         // The second call changes the field, not the topic, dates or study type.
@@ -167,11 +174,15 @@ async function collect(plan,{index,design},budget,{signal,authorize,fetchImpl}){
     if(receipt.omitted){receipt.status='partial';receipt.reason='RESEARCH_INDEX_RECORD_OMITTED';}
   }catch(e){
     if(accessError)throw accessError;
-    signal?.throwIfAborted();
+    if(!timedOut())signal?.throwIfAborted();
     receipt.status=sources.length?'partial':'failed';
-    receipt.reason=/^RESEARCH_INDEX_[A-Z_]+$/.test(e?.code)?e.code:'RESEARCH_INDEX_UNAVAILABLE';
+    receipt.reason=timedOut()?'RESEARCH_INDEX_TIMEOUT':/^RESEARCH_INDEX_[A-Z_]+$/.test(e?.code)?e.code:'RESEARCH_INDEX_UNAVAILABLE';
   }
-  await check();
+  // Preserve completed comparison pages on a caller deadline. Cancellation and
+  // revoked access still reject the whole run, including any earlier results.
+  if(timedOut()){
+    if(await authorize({index,operation:'read'})!==true)invalid('HUB_NETWORK_DISABLED');
+  }else await check();
   receipt.returned=sources.length;
   receipt.matchedButUnread=receipt.total===null?null:Math.max(0,receipt.total-read+receipt.duplicates);
   if(index==='pubmed')sources.sort((a,b)=>b.date.localeCompare(a.date));
@@ -196,4 +207,18 @@ export async function searchResearchIndexes(plan,{authorize,signal,fetchImpl}={}
     sources.push(...result.sources);receipts.push(result.receipt);
   }
   return {sources,receipts};
+}
+
+// Explicitly separate the comparison policy from the normal title-first review.
+export function comparableIndexQuery({terms,index,date}){
+  if(!['europepmc','pubmed'].includes(index))invalid('RESEARCH_INDEX_PLAN');
+  const plan={terms,date,designs:[],indexes:[index],limit:10};
+  validate(plan);
+  return compileQuery(plan,index,null);
+}
+export async function readComparableIndex({terms,index,date},options){
+  if(typeof options?.authorize!=='function')invalid('HUB_NETWORK_DISABLED');
+  const plan=structuredClone({terms,date,designs:[],indexes:[index],limit:10});
+  comparableIndexQuery({...plan,index});
+  return collect(plan,{index,design:null},plan.limit,options,true);
 }

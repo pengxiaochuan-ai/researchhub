@@ -1,3 +1,4 @@
+import {ReviewDiscovery} from './ReviewDiscovery.jsx';
 import React,{useState} from 'react';
 import {Button} from './Components.jsx';
 import {openAgentProjectDraft} from '../../src/agent-project-origin.js';
@@ -107,6 +108,7 @@ export function ResearchReview({message,context}){
    </div>)}
    <p>本批未列入 {review.excluded} 条。{Object.entries(review.exclusions??{}).map(([k,n])=>k+' '+n+' 条').join('，')} 数量按记录计算，同一试验可能有多篇论文。</p>
   </details>}
+  <ReviewDiscovery context={context} message={message}/>
   {canTransfer&&<div className="review-actions">
    <Button primary onClick={()=>transfer(false)} disabled={busy||context.disabled}>形成课题草稿</Button>
    {message.meta.reviewPlanAllowed===true&&<Button onClick={()=>transfer(true)} disabled={busy||context.disabled}>核对方案依据</Button>}
