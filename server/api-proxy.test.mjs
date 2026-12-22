@@ -38,3 +38,6 @@ test('a stalled upstream is bounded and returns 502 without a second request',as
  let calls=0;const upstream=createServer((_req,res)=>{calls++;res.on('close',()=>{});});const up=await listen(upstream);const proxy=createApiProxy({upstream:`http://127.0.0.1:${up}`,authority:'hub.pengxc.com',timeoutMs:20});const front=createServer(proxy);const port=await listen(front);
  try{const out=await call(port,'/api/slow',{method:'POST',body:Buffer.from('{}')});assert.equal(out.status,502);assert.equal(calls,1);}finally{await close(front);await close(upstream);}
 });
+
+// Both proxy layers must preserve request and response semantics during releases.
+import '../scripts/hub-entry.test.mjs';

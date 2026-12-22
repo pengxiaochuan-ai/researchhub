@@ -1,3 +1,4 @@
+import {enrollmentRequestHash} from './enrollment-check-session.js';
 const valid=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(x);
 const digest=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 export const isSubjectRoute=(page,search='')=>['s03','s04'].includes(page)&&new URLSearchParams(search).has('formalSubjects');
@@ -20,3 +21,37 @@ export function participationIssueLabel(code){const names={screening:'筛选',re
 export function makeSubjectTombstone(p){return {actor:p.actor,authVersion:p.authVersion,studyId:p.studyId,subjectId:p.subjectId,kind:p.path.endsWith('/events')?'events':p.path.endsWith('/enroll')?'enroll':'create',requestKey:p.body.requestKey,...(p.url!==undefined?{url:p.url}:{}),...(p.requestHash?{requestHash:p.requestHash,...(p.subjectId?{protocolId:p.protocolId,policyVersionId:p.body.expectedPolicyVersionId,policyHash:p.body.expectedPolicyHash,...(p.body.event?{eventKind:p.body.event.kind}:{})}:{})}:{})};}
 export function validSubjectTombstone(p,scope){return !!p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).every(k=>['actor','authVersion','studyId','subjectId','kind','requestKey','requestHash','protocolId','policyVersionId','policyHash','eventKind','url'].includes(k))&&p.actor===scope.actor&&p.authVersion===scope.authVersion&&p.studyId===scope.studyId&&p.subjectId===scope.subjectId&&(p.url===undefined||p.url===scope.url)&&Number.isSafeInteger(p.authVersion)&&p.authVersion>=0&&valid(p.requestKey)&&(scope.subjectId?['events','enroll'].includes(p.kind):p.kind==='create')&&(p.requestHash===undefined||digest(p.requestHash)&&(!scope.subjectId||valid(p.protocolId)&&valid(p.policyVersionId)&&digest(p.policyHash)&&(p.kind!=='events'||['screening','research_consent','data_use_consent','exit'].includes(p.eventKind))));}
 export function validSubjectReceipt(value,t){const p=value?.receipt,base=value?.studyId===t.studyId&&p?.requestKey===t.requestKey&&p.action===({create:'subject.create',events:'participation.record',enroll:'participation.enroll'})[t.kind]&&p.targetId===(t.kind==='create'?t.studyId:t.subjectId)&&(t.kind!=='create'||valid(value.subject?.id));if(!base||!t.requestHash||t.kind==='create')return base;if(p.proofVersion!==1||p.requestHash!==t.requestHash||p.actorId!==t.actor||p.authVersion!==t.authVersion||p.studyId!==t.studyId||p.subjectId!==t.subjectId||p.protocolId!==t.protocolId||p.policyVersionId!==t.policyVersionId||p.policyHash!==t.policyHash||value.subject?.id!==t.subjectId||value.protocol?.id!==t.protocolId||value.policy?.id!==t.policyVersionId||value.policy.contentHash!==t.policyHash)return false;return t.kind==='events'?p.eventKind===t.eventKind&&value.event?.id===p.eventId&&value.event?.sequence===p.eventSequence:value.enrollment?.subjectId===t.subjectId&&value.enrollment?.protocolVersionId===t.protocolId&&value.enrollment?.status==='enrolled'&&valid(value.enrollment.id);}
+
+// S03 has one canonical POST body. Match it even when only the receipt marker
+// remains. A code in the subject list is not proof that this request committed.
+export async function matchesSubjectCreation(result,marker,body){
+ if(marker.kind!=='create'||!validSubjectReceipt(result,marker))return false;
+ const subjectId=result.subject?.subjectId;
+ if(!valid(subjectId)||subjectId.length>64||body&&body.subjectId!==subjectId)return false;
+ return !marker.requestHash||marker.requestHash===await enrollmentRequestHash({requestKey:marker.requestKey,subjectId});
+}
+
+// Only an explicit missing-receipt response can allow an operator to retry.
+// Network errors, unrelated 404s, and stale/mismatched results never do.
+export async function readSubjectCreation(p,scope,isCurrent,{fetchImpl=globalThis.fetch,pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+ const marker=p.kind?p:makeSubjectTombstone(p);
+ if(marker.kind!=='create'||!validSubjectTombstone(marker,scope))return {status:'mismatch'};
+ const path='/api/research-studies/'+encodeURIComponent(scope.studyId)+'/subjects/receipts/'+encodeURIComponent(marker.requestKey);
+ let status='unavailable';
+ for(const delay of [0,750,1750]){
+  if(delay)await pause(delay);
+  if(!isCurrent())return {status:'stale'};
+  try{
+   const response=await fetchImpl(path,{method:'GET',credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000),headers:{Accept:'application/json'}});
+   if(!isCurrent())return {status:'stale'};
+   if([401,403].includes(response.status))return {status:'denied',httpStatus:response.status};
+   if(response.status>=500||response.status===408){status='unavailable';continue;}
+   const result=await response.json();
+   if(response.status===404&&result?.code==='RESEARCH_RECEIPT_NOT_FOUND'){status='missing';continue;}
+   if(!response.ok)return {status:'unavailable'};
+   if(!await matchesSubjectCreation(result,marker,p.body))return {status:'mismatch'};
+   return isCurrent()?{status:'confirmed',subject:result.subject}:{status:'stale'};
+  }catch{status='unavailable';}
+ }
+ return {status};
+}

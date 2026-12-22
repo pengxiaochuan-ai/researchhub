@@ -14,9 +14,10 @@ export function createReleaseWorkflowSession({request,storage=globalThis.session
  function persist(){try{if(record)storage.setItem(storageKey(context),JSON.stringify(record));else storage.removeItem(storageKey(context));}catch{if(record)throw Error('无法保留本次操作记录，请检查浏览器存储后重试。');}}
  function guard(){if(!context||!valid(context.accountId)||!Number.isSafeInteger(context.authVersion)||context.authVersion<0||!valid(context.studyId)||!valid(context.protocolId)||typeof context.url!=='string')throw stale();if(scope){const actual=scope();if(!actual||['accountId','authVersion','studyId','protocolId','url'].some(k=>actual[k]!==context[k]))throw stale();}}
  function validStep(p){return p&&Object.keys(p).sort().join(',')==='action,requestHash,requestKey'&&valid(p.requestKey)&&p.requestKey.length>=8&&digest(p.requestHash)&&Object.hasOwn(phaseOf,p.action);}
- function validBase(r){return r?.schema===1&&r.actorId===context.accountId&&r.authVersion===context.authVersion&&r.studyId===context.studyId&&r.protocolId===context.protocolId&&['submit','approveActivate'].includes(r.kind)&&digest(r.revision)&&valid(r.policyId)&&digest(r.policyHash)&&Number.isSafeInteger(r.policyVersionNumber)&&r.policyVersionNumber>0;}
+ function validBase(r){return r?.schema===1&&r.actorId===context.accountId&&r.authVersion===context.authVersion&&r.studyId===context.studyId&&r.protocolId===context.protocolId&&['submit','approveActivate','activate'].includes(r.kind)&&digest(r.revision)&&valid(r.policyId)&&digest(r.policyHash)&&Number.isSafeInteger(r.policyVersionNumber)&&r.policyVersionNumber>0;}
  function validRecord(r){
   if(!validBase(r)||Object.keys(r).some(k=>!['schema','kind','actorId','authVersion','studyId','protocolId','revision','policyId','policyHash','policyVersionNumber','phase','pending','completed'].includes(k)))return false;
+  if(r.kind==='activate')return r.completed===null&&validStep(r.pending)&&r.pending.action==='activate'&&r.phase==='activating';
   if(r.completed&&(!validStep(r.completed)||r.completed.action!==(r.kind==='submit'?'check':'approve')))return false;
   if(r.pending)return validStep(r.pending)&&r.phase===phaseOf[r.pending.action]&&(r.kind==='submit'?['check','submit']:['approve','activate']).includes(r.pending.action)&&(r.pending.action!=='activate'||r.completed?.action==='approve');
   return r.completed&&r.phase===(r.kind==='submit'?'checked':'approved');
@@ -44,11 +45,49 @@ export function createReleaseWorkflowSession({request,storage=globalThis.session
  }
  async function prepare(action,check){const p={action,requestKey:key()};p.requestHash=await hash(body(record,p));check();const previous=record;record={...record,phase:phaseOf[action],pending:p};try{persist();}catch(e){record=previous;throw e;}checkedMissing=false;}
  function matches(view,r,status){return view?.protocol?.id===r.protocolId&&view.protocol.revision===r.revision&&view.protocol.status===status&&view.policy?.id===r.policyId&&view.policy.contentHash===r.policyHash&&view.policy.versionNumber===r.policyVersionNumber&&view.capabilities?.canManageRelease===true;}
- async function proofRead(check,p){
-  const r=record;if(await hash(body(r,p))!==p.requestHash)throw stale();check();let value;
-  try{value=await request(root()+'/release-receipts/'+encodeURIComponent(p.requestKey)+'?'+new URLSearchParams({action:p.action,requestHash:p.requestHash}));check();}catch(e){check();throw Object.assign(Error('原操作结果仍未确认，请继续核对。'),{status:e.status,code:e.code,unknown:true});}
+ async function proofRead(check,p,signal){
+  checkedMissing=false;const r=record;if(await hash(body(r,p))!==p.requestHash)throw stale();check();let value;
+  try{value=await request(root()+'/release-receipts/'+encodeURIComponent(p.requestKey)+'?'+new URLSearchParams({action:p.action,requestHash:p.requestHash}),signal?{signal}:undefined);check();}catch(e){check();throw Object.assign(Error(e.status===401||e.status===403?e.message:'原操作结果仍未确认，请继续核对。'),{status:e.status,code:e.code,unknown:true,transient:(!e.status||e.status>=500)&&e.code!=='RESEARCH_STALE'});}
   if(value?.found===false){if(record.pending)checkedMissing=true;notify('unknown');return {found:false};}
   if(value?.found!==true)throw Object.assign(Error('原操作结果尚不能确认。'),{unknown:true});verifyProof(value.result,r,p);return value;
+ }
+ function canRun(view,r,action){
+  if(view?.release?.gate?.ready!==true||view.fixedReferences?.ready!==true)return false;
+  if(action==='approve')return matches(view,r,'pending_review')&&view.policy.status==='draft'&&view.capabilities.canApprove===true&&view.capabilities.canApproveAndActivate===true;
+  return action==='activate'&&matches(view,r,'approved')&&view.capabilities.canActivate===true&&view.policy.status==='approved'&&view.approvedPolicy?.id===r.policyId&&view.approvedPolicy.contentHash===r.policyHash;
+ }
+ // A missed response is not permission to advance to another write. Only read
+ // the original proof here, including when the tab restored a stored request.
+ async function recover(check,automatic){
+  if(!record)return null;
+  const r=record,p=r.pending??r.completed,probe=automatic&&r.pending&&r.kind!=='submit';
+  const delays=probe?[0,600,1500]:[0],signal=probe?AbortSignal.timeout(8000):null;
+  for(const [attempt,delay] of delays.entries()){
+   if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+   check();if(probe)notify('recovering');
+   let value;
+   const again=()=>attempt<delays.length-1&&!signal?.aborted;
+   try{value=await proofRead(check,p,signal);}
+   catch(e){if(e.transient&&again())continue;throw e;}
+   check();
+   if(value.found===false){if(again())continue;return value;}
+   return r.pending?accept(value.result,r,p):{phase:r.phase,result:value.result};
+  }
+ }
+ async function retryOriginal(check,token){
+  if(!record?.pending||!checkedMissing)throw Error('请先核对上次结果，再明确重试原操作。');
+  checkedMissing=false;
+  if(record.kind!=='submit'){
+   if(!mayWrite())throw Object.assign(Error('请先保存当前修改，再继续方案操作。'),{blockedByEdits:true,unknown:true});
+   // A late receipt may have arrived since the previous negative check.
+   notify('recovering');
+   const r=record,p=r.pending,proof=await proofRead(check,p);check();
+   if(proof.found)return accept(proof.result,r,p);
+   checkedMissing=false;
+   const latest=await request(root()+'/release');check();
+   if(!canRun(latest,r,p.action))throw Object.assign(changed(),{latest});
+  }
+  return dispatch(check,token,true);
  }
  async function next(check,token,verifyCompleted=false){
   if(!record||record.pending||!record.completed)throw Error('请先核定上一步结果。');
@@ -61,22 +100,25 @@ export function createReleaseWorkflowSession({request,storage=globalThis.session
   if(submission&&(!same||!ready||latest.capabilities?.canSubmit!==true)){
    record=null;persist();notify('blocked');if(!same)throw Object.assign(changed(),{latest});return {phase:'blocked',view:latest};
   }
-  if(!submission&&(!same||!ready||latest.capabilities?.canActivate!==true||latest.policy.status!=='approved'||latest.approvedPolicy?.id!==r.policyId||latest.approvedPolicy.contentHash!==r.policyHash))throw changed();
+  if(!submission&&!canRun(latest,r,'activate'))throw Object.assign(changed(),{latest});
   if(!mayWrite())return {phase:r.phase,view:latest,blockedByEdits:true};
   await prepare(submission?'submit':'activate',check);return dispatch(check,token);
  }
  async function start(view,kind,check,token){
   if(record)throw Error('请先核对原操作或继续下一步。');const r={schema:1,kind,actorId:context.accountId,authVersion:context.authVersion,studyId:context.studyId,protocolId:context.protocolId,revision:view?.protocol?.revision,policyId:view?.policy?.id,policyHash:view?.policy?.contentHash,policyVersionNumber:view?.policy?.versionNumber,phase:kind==='submit'?'checking':'approving',pending:null,completed:null},submission=kind==='submit';
-  if(!validBase(r)||!matches(view,r,submission?'draft':'pending_review')||view.policy.status!=='draft'||(submission?view.capabilities.canSubmitWithCheck!==true:view.capabilities.canApprove!==true||view.capabilities.canApproveAndActivate!==true||view.release?.gate?.ready!==true||view.fixedReferences?.ready!==true))throw changed();
-  record=r;const action=submission?(view.capabilities.canSubmit===true?'submit':'check'):'approve';try{await prepare(action,check);}catch(e){record=null;throw e;}const result=await dispatch(check,token);check();return action==='submit'?result:next(check,token);
+  const action=submission?(view?.capabilities?.canSubmit===true?'submit':'check'):kind==='activate'?'activate':'approve';
+  if(!validBase(r)||(submission?!matches(view,r,'draft')||view.policy.status!=='draft'||view.capabilities.canSubmitWithCheck!==true:!canRun(view,r,action)))throw changed();
+  record=r;try{await prepare(action,check);}catch(e){record=null;throw e;}const result=await dispatch(check,token);check();return ['submit','activate'].includes(action)?result:next(check,token);
  }
  return {
   setContext(nextContext){const nextBinding=nextContext?JSON.stringify([nextContext.accountId,nextContext.authVersion,nextContext.studyId,nextContext.protocolId,nextContext.url]):null;if(nextBinding===binding)return;epoch++;running=null;writing=null;record=null;checkedMissing=false;context=nextContext?{...nextContext}:null;binding=nextBinding;if(!context)return;guard();let saved;try{saved=JSON.parse(storage.getItem(storageKey(context))??'null');}catch{}if(validRecord(saved))record=saved;notify();},
   invalidate(){epoch++;running=null;writing=null;},checkpoint:()=>record?structuredClone(record):null,pending:()=>record?.pending?structuredClone(record.pending):null,inFlight:()=>Boolean(writing),
+  activate:view=>run((check,token)=>start(view,'activate',check,token)),
   start:view=>run((check,token)=>start(view,'approveActivate',check,token)),startSubmission:view=>run((check,token)=>start(view,'submit',check,token)),
   continueActivation:()=>run((check,token)=>{if(record?.kind!=='approveActivate')throw changed();return next(check,token,true);}),
   continueSubmission:()=>run((check,token)=>{if(record?.kind!=='submit')throw changed();return next(check,token,true);}),
-  recover:()=>run(async check=>{if(!record)return null;const r=record,p=r.pending??r.completed;const value=await proofRead(check,p);if(value.found===false)return value;return r.pending?accept(value.result,r,p):{phase:r.phase,result:value.result};}),
-  retryOriginal:()=>run(async(check,token)=>{if(!record?.pending||!checkedMissing)throw Error('请先核对上次结果，再明确重试原操作。');checkedMissing=false;return dispatch(check,token,true);}),
+  canRetry:view=>checkedMissing&&Boolean(record?.pending)&&(record.kind==='submit'||canRun(view,record,record.pending.action)),
+  recover:({automatic=false}={})=>run(check=>recover(check,automatic)),
+  retryOriginal:()=>run(retryOriginal),
  };
 }

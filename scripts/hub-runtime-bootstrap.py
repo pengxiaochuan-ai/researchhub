@@ -54,6 +54,7 @@ def main():
  expected={'server.py','execution-profile.py','database-config.py','run-server.py','backend-compose.yml','runtime-release.json','ecs-release.sh'}
  if action.startswith('pair-'):
   need(control.get('paired') is True,'HUB_PAIR_CONTROL_REQUIRED');expected.update({'pair.py','frontend-compose.yml','previous-release.json','previous-frontend-compose.yml','previous-backend-compose.yml'})
+  if 'hub-entry.mjs' in control.get('files',{}):expected.add('hub-entry.mjs')
  need(control.get('schema')=='researchhub-runtime-controls.v1' and control.get('tag')==tag and set(control.get('files',{}))==expected,'HUB_RUNTIME_CONTROL_INVENTORY_REJECTED')
  for name,item in control['files'].items():
   need(re.fullmatch('[a-f0-9]{64}',item.get('sha256','')) and 0<item.get('bytes',0)<2*1024*1024,'HUB_RUNTIME_CONTROL_ENTRY_REJECTED')

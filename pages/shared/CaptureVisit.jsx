@@ -52,14 +52,13 @@ export default function CaptureVisit({route,session,onDirty}){
  function openReview(){setReviewOpen(true);focus('visit-review');}
  async function continueCapture(start=false,explicit=true){
   if(flowRunning.current||session.blocked||workflow.blocked)return;
-  if(session.checking){session.setNotice('正在核对访视，请稍后继续采集。');return;}
   const epoch=flowEpoch.current,release=session.holdConfirmation();
   const active=()=>{
    const user=getPlatformUser();
    return flowEpoch.current===epoch&&user.id===session.actor&&user.authVersion===session.authVersion;
   };
-  async function readVisit(){
-   const value=await session.request('/research-studies/'+route.studyId+'/visits/'+visit.id),current=value.visit;
+  async function readVisit(result){
+   const value=result?.checkedVisit?{studyId:result.studyId,visit:result.checkedVisit}:await session.request('/research-studies/'+route.studyId+'/visits/'+visit.id),current=value.visit;
    if(!active())return null;
    if(value.studyId!==route.studyId||current?.id!==visit.id||current.subject?.id!==visit.subject.id||current.enrollmentId!==visit.enrollmentId||current.protocolVersionId!==visit.protocolVersionId||current.visitPlan?.id!==visit.visitPlan.id)throw Error('访视或方案已变化，请重新核对。');
    return current;
@@ -69,9 +68,16 @@ export default function CaptureVisit({route,session,onDirty}){
   let prepared=0;
   try{
    if(!active())return;
-   if(start&&(!visit.capabilities.canStart||!await session.send('visit','start',{expectedVersion:visit.version},target)))return;
-   if(!active())return;
-   let current=await readVisit();if(!current)return;
+   setPreparing('正在核对本次访视…');
+   if((session.waitForCheck&&!await session.waitForCheck())||!active())return;
+   let started;
+   if(start){
+    if(!visit.capabilities.canStart)return;
+    setPreparing('');
+    started=await session.send('visit','start',{expectedVersion:visit.version},target);
+    if(!started||!active())return;
+   }
+   let current=await readVisit(started);if(!current)return;
    // Explicit start/continue prepares the fixed on-site list. A proven submit
    // still advances one item only, without opening a new batch in the background.
    const batch=explicit&&visit.capabilities.canAssign&&current.visitPlan.requirements.filter(r=>r.kind==='form_response').length>1;
@@ -81,23 +87,28 @@ export default function CaptureVisit({route,session,onDirty}){
      if(!active())return;
      if(current.assignments.some(a=>a.formVersionId===row.formVersionId))continue;
      if(!pendingOnsiteForms(current).some(r=>r.requirementId===row.requirementId&&r.formVersionId===row.formVersionId))throw Error('访视要求或采集条件已变化，请重新核对。');
-     setPreparing('正在分配现场必采表 '+(index+1)+' / '+pending.length);
+     setPreparing('现场必采表 '+(index+1)+' / '+pending.length);
      const result=await session.send('visit','assign',{formVersionId:row.formVersionId},target);
      if(!active())return;
      if(!result){
       if(prepared)session.setNotice('已分配 '+prepared+' 张现场表。请先核对本次操作，再继续采集。');
       return;
      }
-     current=await readVisit();if(!current)return;
+     current=await readVisit(result);if(!current)return;
      if(!current.assignments.some(a=>a.id===result.result.id&&a.formVersionId===row.formVersionId&&a.mode==='researcher'))throw Error('尚未核对到现场表单，请先刷新访视。');
      prepared++;
     }
    }
    const next=nextVisitCapture(current);
-   if(next.kind==='open'){session.go(captureUrl('s09',route.studyId,{visitId:visit.id,assignmentId:next.assignmentId}));return;}
+   if(next.kind==='open'){session.setNotice('正在打开已分配的表单…');session.go(captureUrl('s09',route.studyId,{visitId:visit.id,assignmentId:next.assignmentId}));return;}
    if(next.kind==='assign'&&!batch&&(!start||visit.capabilities.canAssign)){
+    setPreparing('');
     const result=await session.send('visit','assign',{formVersionId:next.formVersionId},target);
-    if(result&&active())session.go(captureUrl('s09',route.studyId,{visitId:visit.id,assignmentId:result.result.id}));return;
+    if(result&&active()){
+     session.setNotice('正在打开已分配的表单…');
+     session.go(captureUrl('s09',route.studyId,{visitId:visit.id,assignmentId:result.result.id}));
+    }
+    return;
    }
    if(next.kind==='requirement'||next.kind==='assign'){focus('capture-requirement-'+next.requirementId);return;}
    openReview();

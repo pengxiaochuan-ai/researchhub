@@ -194,11 +194,149 @@ def wait_knowledge(refs):
   time.sleep(2)
  raise m.Stop('HUB_KNOWLEDGE_DEPENDENCY_NOT_READY')
 
-def apply_images(helper,release,template=None,backend_template=None,keep_backend=False,restore_execution=None,restore_dependencies=None):
+ENTRY_SCRIPT=pathlib.Path(__file__).with_name('hub-entry.mjs')
+ENTRY_CLIENT="""
+const op=process.argv[1],http=require('node:http')
+const q=http.request({socketPath:'/tmp/hub-entry.sock',path:'/'+op,method:op==='status'?'GET':'POST'},r=>r.pipe(process.stdout))
+q.setTimeout(3000,()=>q.destroy());q.end()
+"""
+FRONT_PROBE="""
+const host=process.argv[1],full=process.argv[2]==='full'
+const checks=[['/health',200],['/',200]]
+if(full)checks.push(['/api/auth/me',401],['/api/hubs/lingshu-xinyu/overview',200])
+Promise.all(checks.map(async ([path,status])=>{
+ const r=await fetch('http://'+host+':3000'+path,{redirect:'manual',signal:AbortSignal.timeout(4500)})
+ await r.arrayBuffer();if(r.status!==status)throw Error('not ready')
+})).catch(()=>process.exit(1))
+"""
+
+class Handoff:
+ """Own only the Hub entry and one temporary, secret-free static server."""
+ network='researchhub_default'
+ name='researchhub-entry'
+ backup='researchhub-handoff'
+ public='8083:3000'
+ extra=[]
+ def __init__(self):
+  self.js=ENTRY_SCRIPT.read_text()+'\nawait startEntry();'
+  self.digest=hashlib.sha256(self.js.encode()).hexdigest()
+  self.entry=None
+  self.bridge=None
+  self.started=False
+ def args(self,role,image):
+  base=['docker','create','--name',self.name if role=='entry' else self.backup,'--network',self.network,
+   '--label','researchhub.entry='+role,'--label','researchhub.entry.digest='+self.digest,
+   '--user','node','--init','--read-only','--tmpfs','/tmp:size=16m,mode=1777','--cap-drop','ALL',
+   '--security-opt','no-new-privileges:true','--pids-limit','128','--memory','256m','--cpus','1',
+   '--log-opt','max-size=5m','--log-opt','max-file=2']+self.extra
+  if role=='entry':
+   return base+['--restart','unless-stopped','-p',self.public,'--entrypoint','node',image,'--input-type=module','-e',self.js]
+  return base+['--network-alias','researchhub-handoff','-e','HOST=0.0.0.0','-e','PORT=3000',
+    '-e','HUB_API_UPSTREAM=http://researchhub-api:19612','-e','HUB_API_AUTHORITY=hub.pengxc.com',image]
+ def owned(self,row,role):
+  cfg=row['Config'];labels=cfg.get('Labels') or {}
+  need(labels.get('researchhub.entry')==role and labels.get('researchhub.entry.digest')==self.digest
+       and self.network in row['NetworkSettings']['Networks'] and row['State']['Running'],'HUB_ENTRY_OWNER_MISMATCH')
+  m.assert_frontend_environment(row)
+  if role=='entry':
+   need(cfg.get('Cmd')==['--input-type=module','-e',self.js] and cfg.get('Entrypoint')==['node']
+     and row['HostConfig'].get('ReadonlyRootfs') is True,'HUB_ENTRY_PROGRAM_MISMATCH')
+   self.verify_port(row)
+  return row['Id']
+ def verify_port(self,row):
+  ports=row['NetworkSettings']['Ports'].get('3000/tcp') or []
+  target=self.public.split(':')[-2]
+  need(ports and all(x['HostPort']==target for x in ports),'HUB_ENTRY_PORT_MISMATCH')
+ def control(self,op):
+  return json.loads(m.command(['docker','exec',self.entry,'node','-e',ENTRY_CLIENT,op],8))
+ def wait_empty(self,name):
+  for _ in range(48):
+   if self.control('status')[name]==0:return
+   time.sleep(.4)
+  raise m.Stop('HUB_ENTRY_DRAIN_TIMEOUT')
+ def probe(self,container,host,full):
+  for _ in range(10):
+   try:
+    m.command(['docker','exec',container,'node','-e',FRONT_PROBE,host,'full' if full else 'static'],8)
+    return
+   except (m.Stop,subprocess.TimeoutExpired):time.sleep(.35)
+  raise m.Stop('HUB_ENTRY_TARGET_NOT_READY')
+ def create(self,role,image):
+  cid=m.command(self.args(role,image)).strip()
+  need(re.fullmatch('[a-f0-9]{64}',cid),'HUB_ENTRY_CREATE_FAILED')
+  return cid
+ def adopt(self,current,image):
+  # First installation only. Docker must relinquish the original host binding
+  # before it can start the already-created entry. Never change host NAT rules.
+  self.verify_port(current)
+  cid=self.create('entry',image)
+  try:
+   m.command(['docker','stop','--time','20',current['Id']],30)
+   m.command(['docker','start',cid],20)
+   self.entry=cid
+   self.probe(cid,'127.0.0.1',False)
+   need(self.control('status')['mode']=='drain','HUB_ENTRY_INITIAL_ROUTE_MISMATCH')
+   print(json.dumps({'status':'hub-entry-adopted','port':8083}))
+  except BaseException:
+   m.command(['docker','rm','-f',cid])
+   self.entry=None
+   m.command(['docker','start',current['Id']])
+   raise
+ def begin(self,current,image,keep_backend):
+  rows={r['Name']:r for r in m.containers()}
+  if self.started:
+   # A failure after switching live (e.g. draining a long static download)
+   # must re-establish the maintenance route before restoring the old pair.
+   backup=rows.get('/'+self.backup)
+   need(backup is not None and self.owned(backup,'standby')==self.bridge,'HUB_ENTRY_BACKUP_CHANGED')
+   self.control('bridge' if keep_backend else 'drain')
+   self.wait_empty('primary')
+   return
+  entry=rows.get('/'+self.name);backup=rows.get('/'+self.backup)
+  if entry:self.entry=self.owned(entry,'entry')
+  need(not backup,'HUB_ENTRY_PREVIOUS_TRANSITION_NEEDS_REVIEW')
+  # Never stop a good listener unless its replacement already serves real assets.
+  self.bridge=self.create('standby',image)
+  try:
+   m.command(['docker','start',self.bridge])
+   self.probe(self.bridge,'127.0.0.1',False)
+   if not self.entry:self.adopt(current,image)
+   self.control('bridge' if keep_backend else 'drain')
+   self.wait_empty('primary')
+   self.started=True
+  except BaseException:
+   if self.entry:
+    if not entry:
+     # Bootstrap succeeded. Preserve the only ready route for the restore.
+     self.started=True
+     raise
+    self.control('live');self.wait_empty('standby')
+   self.remove_bridge()
+   raise
+ def remove_bridge(self):
+  if self.bridge:
+   m.command(['docker','rm','-f',self.bridge])
+   self.bridge=None
+ def finish(self):
+  self.probe(self.entry,'researchhub',True)
+  self.control('live')
+  self.wait_empty('standby')
+  self.remove_bridge()
+  self.started=False
+  print(json.dumps({'status':'hub-entry-live','drained':True}))
+ def verify(self,items):
+  entry=next((r for r in items if r['Name']=='/'+self.name),None)
+  need(entry is not None and not any(r['Name']=='/'+self.backup for r in items),'HUB_ENTRY_NOT_STABLE')
+  self.entry=self.owned(entry,'entry')
+  need(self.control('status')['mode']=='live','HUB_ENTRY_NOT_LIVE')
+
+
+def apply_images(helper,release,template=None,backend_template=None,keep_backend=False,restore_execution=None,restore_dependencies=None,entry=None):
  global FRONT_TEMPLATE,BACK_TEMPLATE
  FRONT_TEMPLATE=template or HERE/'frontend-compose.yml';BACK_TEMPLATE=backend_template or HERE/'backend-compose.yml'
  standard=release.get('executionPolicy',{}).get('profile')==m.execution.STANDARD_PROFILE
  dependencies=prepare_knowledge_images(release) if standard and not keep_backend and restore_execution is None else {}
+ if entry:entry()
  m.command(front_args()+['stop','researchhub'],60)
  if not keep_backend:
   m.command(back_args()+['stop','researchhub-api'],60)
@@ -213,12 +351,13 @@ def apply_images(helper,release,template=None,backend_template=None,keep_backend
    helper.save_config(m.OPS/'.env.prod',updates,remove_keys=restore_execution.get('absent',[]) if restore_execution else ());m.EXECUTION_SAVED=dict(saved,**updates)
    for key in restore_execution.get('absent',[]) if restore_execution else ():m.EXECUTION_SAVED.pop(key,None)
   else:helper.save_config(m.OPS/'.env.prod',updates)
- helper.save_config(m.OPS/'current.env',{'RESEARCHHUB_IMAGE':release['frontendImage'],'RESEARCHHUB_PORT':'8083'})
+ helper.save_config(m.OPS/'current.env',{'RESEARCHHUB_IMAGE':release['frontendImage'],'RESEARCHHUB_PORT':'127.0.0.1:' if entry else '8083'})
  if not keep_backend:
   if restore_dependencies is not None:restore_knowledge(restore_dependencies)
   elif standard:m.command(back_args()+['up','-d','--no-deps','researchhub-doc-parser','researchhub-embed'],120);wait_knowledge(dependencies)
   m.command(back_args()+['up','-d','--no-deps','researchhub-api'],120);wait_api()
- m.command(front_args()+['up','-d','--no-deps','researchhub'],120);healthy()
+ m.command(front_args()+['up','-d','--no-deps','researchhub'],120)
+ if not entry:healthy()
 
 
 def release_storage():
@@ -286,15 +425,27 @@ def run(action,sha):
  preserved=backend_snapshot(items,release,target) if keep_backend else None
  def check_backend():
   if keep_backend:need(backend_snapshot(m.containers(),release,target)==preserved,'HUB_PAIR_REUSED_BACKEND_CHANGED')
+ gate=Handoff()
  def replace(replacement,template=None,backend_template=None):
-  if keep_backend:apply_images(helper,replacement,template,backend_template,keep_backend=True)
-  elif release.get('executionPolicy',{}).get('profile')==m.execution.STANDARD_PROFILE and replacement['tag']==previous['tag']:apply_images(helper,replacement,template,backend_template,restore_execution=prior_state,restore_dependencies=json.loads(prior_receipt.read_text()).get('previousDependencies',[]))
-  else:apply_images(helper,replacement,template,backend_template)
+  def prepare_entry():
+   if gate.started:
+    gate.begin(None,previous['frontendImage'],keep_backend)
+    return
+   rows=m.containers()
+   fronts=[r for r in rows if (r['Config'].get('Labels') or {}).get('com.docker.compose.project')=='researchhub']
+   need(len(fronts)==1 and fronts[0]['Image'] in (previous['images']['frontend']['id'],release['images']['frontend']['id']),'HUB_ENTRY_FRONTEND_CHANGED')
+   front=fronts[0]
+   gate.begin(front,previous['frontendImage'],keep_backend)
+  if keep_backend:apply_images(helper,replacement,template,backend_template,keep_backend=True,entry=prepare_entry)
+  elif release.get('executionPolicy',{}).get('profile')==m.execution.STANDARD_PROFILE and replacement['tag']==previous['tag']:apply_images(helper,replacement,template,backend_template,restore_execution=prior_state,restore_dependencies=json.loads(prior_receipt.read_text()).get('previousDependencies',[]),entry=prepare_entry)
+  else:apply_images(helper,replacement,template,backend_template,entry=prepare_entry)
+  pair_matches(m.containers(),replacement,target)
   check_backend()
+  gate.finish();gate.verify(m.containers());healthy()
  if keep_backend and baseline_file.exists():need(json.loads(baseline_file.read_text()).get('backendPreserved')==preserved,'HUB_PAIR_REUSED_BACKEND_BASELINE_CHANGED')
  if action=='pair-finalize':
-  pair_matches(items,release,target);healthy();need(baseline_file.is_file(),'HUB_PAIR_BASELINE_RECEIPT_REQUIRED');baseline=json.loads(baseline_file.read_text());need(m.baseline(m.containers())==baseline['services'],'HUB_OTHER_SERVICES_CHANGED');check_tasks(baseline['tasks'],m.task_snapshot(helper,saved));need(journal.is_file() and json.loads(journal.read_text()).get('status') in ('applied','promoted'),'HUB_PAIR_APPLIED_RECEIPT_REQUIRED');check_backend();publish_pointer(control,release,previous);save(journal,{'status':'promoted','tag':release['tag'],**({'backendPreserved':preserved} if keep_backend else {})});print(json.dumps({'status':'paired-release-complete','tag':release['tag'],'databaseMigrationExecuted':False}));return
- if action=='pair-verify':pair_matches(items,release,target);healthy();check_backend();print(json.dumps({'status':'paired-release-verified','tag':release['tag']}));return
+  gate.verify(items);pair_matches(items,release,target);healthy();need(baseline_file.is_file(),'HUB_PAIR_BASELINE_RECEIPT_REQUIRED');baseline=json.loads(baseline_file.read_text());need(m.baseline(m.containers())==baseline['services'],'HUB_OTHER_SERVICES_CHANGED');check_tasks(baseline['tasks'],m.task_snapshot(helper,saved));need(journal.is_file() and json.loads(journal.read_text()).get('status') in ('applied','promoted'),'HUB_PAIR_APPLIED_RECEIPT_REQUIRED');check_backend();publish_pointer(control,release,previous);save(journal,{'status':'promoted','tag':release['tag'],**({'backendPreserved':preserved} if keep_backend else {})});print(json.dumps({'status':'paired-release-complete','tag':release['tag'],'databaseMigrationExecuted':False}));return
+ if action=='pair-verify':gate.verify(items);pair_matches(items,release,target);healthy();check_backend();print(json.dumps({'status':'paired-release-verified','tag':release['tag']}));return
  need(previous_backend.is_file() and m.file_sha(previous_backend)==control['previousBackendComposeSha256'],'HUB_PAIR_PREVIOUS_BACKEND_TEMPLATE_MISMATCH')
  if action=='pair-rollback':
   try:pair_matches(items,previous,target);healthy();print(json.dumps({'status':'paired-rollback-complete','tag':previous['tag'],'alreadyRestored':True}));return
@@ -326,7 +477,14 @@ def run(action,sha):
  finally:
   if not accepted:
    try:
-    replace(previous,previous_template,previous_backend);compose.write_bytes(previous_template.read_bytes());pair_matches(m.containers(),previous,target);need(m.baseline(m.containers())==old_services,'HUB_OTHER_SERVICES_CHANGED');check_tasks(states,m.task_snapshot(helper,saved));save(journal,{'status':'rolled-back','tag':previous['tag'],**({'backendPreserved':preserved} if keep_backend else {})});print(json.dumps({'status':'paired-rollback-complete','tag':previous['tag']}))
+    # Preparation or drain can fail without any change to the running pair.
+    untouched=False
+    if not gate.started and not gate.bridge:
+     try:pair_matches(m.containers(),previous,target);untouched=True
+     except m.Stop:pass
+    if not untouched:replace(previous,previous_template,previous_backend)
+    else:healthy()
+    compose.write_bytes(previous_template.read_bytes());pair_matches(m.containers(),previous,target);need(m.baseline(m.containers())==old_services,'HUB_OTHER_SERVICES_CHANGED');check_tasks(states,m.task_snapshot(helper,saved));save(journal,{'status':'rolled-back','tag':previous['tag'],**({'backendPreserved':preserved} if keep_backend else {})});print(json.dumps({'status':'paired-rollback-complete','tag':previous['tag']}))
    except BaseException:save(journal,{'status':'unknown','tag':release['tag'],'previousTag':previous['tag']});raise m.Stop('HUB_PAIR_ROLLBACK_STATE_UNKNOWN_RECHECK_REQUIRED')
 
 def main():

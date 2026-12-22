@@ -57,8 +57,8 @@ with tempfile.TemporaryDirectory(prefix='release-fixture-',dir=str(output)) as d
    return json.loads(docker('exec',pg,'psql','-h','127.0.0.1','-U','postgres','-Atqc','SELECT json_build_object('+','.join(parts)+')'))
   policy=json.loads((ROOT/'deploy/release-policy.json').read_text());target=policy['target'];tag0='hub-runtime-'+key+'-1';tag1='hub-runtime-'+key+'-2'
   settings={'HUB_DATABASE_NAME':'researchhub','HUB_DATABASE_APP_ROLE':'researchhub_demo_app','HUB_DATABASE_OWNER_ROLE':'researchhub_demo_owner','HUB_DATABASE_MARKER_SHA256':target['markerSha256'],'HUB_SCHEMA_FINGERPRINT':target['schemaFingerprint'],'DEFAULT_TENANT_ID':m.TENANT,'ALLOWED_TENANT_IDS':m.TENANT,'DEPLOYMENT_PRODUCT':'researchhub','DEPLOYMENT_ID':'researchhub-demo-20261119','HUB_SOURCE_REVIEWER_ACCOUNT_ID':'rh-kb-local-b0e2af9d-admin','VITE_AUTH_TENANT_SLUG':m.TENANT,'HUB_CORE_MANIFEST_SHA256':policy['coreDigest'],'CONTROL_PLANE_ENABLED':'false','ENABLED_WORKER_KINDS':'','OFFICIAL_JOB_KINDS':'','HUB_PAID_AI_ENABLED':'false','HUB_EMBEDDING_MODE':'keyword-only','HUB_MAIL_MODE':'disabled','JWT_SECRET':'synthetic-only-'+'x'*40,'AUTH_COOKIE_NAME':'rh_fixture','S3_ENDPOINT':'https://oss-cn-hangzhou.aliyuncs.com','S3_BUCKET':'synthetic-only-bucket','S3_ACCESS_KEY':'synthetic','S3_SECRET_KEY':'synthetic'}
-  settings['HUB_BACKEND_IMAGE']=images[0];write(ops/'.env.prod',''.join(k+'='+v+'\n' for k,v in settings.items()));write(ops/'current.env','RESEARCHHUB_IMAGE='+images[2]+'\nRESEARCHHUB_PORT=8083\n')
-  front='services:\n  researchhub:\n    init: true\n    image: ${RESEARCHHUB_IMAGE}\n    labels: ["'+label+'"]\n    ports: ["127.0.0.1::3000"]\n    networks: [fixture]\nnetworks:\n  fixture:\n    external: true\n    name: '+network+'\n'
+  settings['HUB_BACKEND_IMAGE']=images[0];write(ops/'.env.prod',''.join(k+'='+v+'\n' for k,v in settings.items()));write(ops/'current.env','RESEARCHHUB_IMAGE='+images[2]+'\nRESEARCHHUB_PORT=127.0.0.1:\n')
+  front='services:\n  researchhub:\n    init: true\n    image: ${RESEARCHHUB_IMAGE}\n    labels: ["'+label+'"]\n    ports: ["${RESEARCHHUB_PORT:-8083}:3000"]\n    networks: [fixture]\nnetworks:\n  fixture:\n    external: true\n    name: '+network+'\n'
   back='services:\n  researchhub-api:\n    init: true\n    image: ${HUB_BACKEND_IMAGE}\n    labels: ["'+label+'"]\n    env_file: ["'+str(ops/'.env.prod')+'"]\n    ports: ["127.0.0.1::19612"]\n    networks:\n      fixture:\n        aliases: [researchhub-api]\nnetworks:\n  fixture:\n    external: true\n    name: '+network+'\n'
   for name,text in [('frontend-compose.yml',front),('backend-compose.yml',back),('previous-frontend-compose.yml',front),('previous-backend-compose.yml',back)]:write(package/name,text)
   write(ops/'docker-compose.ecs.yml',front)
@@ -99,7 +99,9 @@ with tempfile.TemporaryDirectory(prefix='release-fixture-',dir=str(output)) as d
   docker('image','rm',images[1],images[3])
   control={'paired':True,'target':target,'previousManifestSha256':hashlib.sha256(raw).hexdigest(),'previousBackendComposeSha256':sha(package/'previous-backend-compose.yml'),'imageManifestSha256':'f'*64}
   with contextlib.ExitStack() as stack:
-   patches=[patch.object(p,'HERE',package),patch.object(m,'OPS',ops),patch.object(p,'FRONT_TEMPLATE',package/'frontend-compose.yml'),patch.object(p,'BACK_TEMPLATE',package/'backend-compose.yml'),patch.object(p,'front_args',side_effect=lambda:compose('front',p.FRONT_TEMPLATE)),patch.object(p,'back_args',side_effect=lambda:compose('api',p.BACK_TEMPLATE)),patch.object(p,'preflight_pointer'),patch.object(m,'helper_module',return_value=helper),patch.object(m,'containers',side_effect=inventory),patch.object(m,'command',side_effect=command),patch.object(m,'task_snapshot',side_effect=tasks),patch.object(m,'load_release',side_effect=lambda _: (copy.deepcopy(control),copy.deepcopy(new))),patch.object(m,'canonical_image_id',side_effect=lambda *a,**kw:canonical_fn(*a,architecture=arch)),patch.object(p,'load_image',side_effect=lambda *a:load_fn(*a,architecture=arch)),patch.object(p,'wait_api',side_effect=wait),patch.object(p,'healthy',side_effect=healthy),patch.object(p,'need',side_effect=lambda ok,code:m.need(ok or code=='HUB_PAIR_ROOT_REQUIRED',code))]
+   primary=next(row for row in inventory() if row['Config']['Labels'].get('com.docker.compose.project')=='researchhub')
+   public_port=primary['NetworkSettings']['Ports']['3000/tcp'][0]['HostPort']
+   patches=[patch.object(p.Handoff,'network',network),patch.object(p.Handoff,'extra',['--label',label]),patch.object(p.Handoff,'name','rh-fixture-entry-'+key),patch.object(p.Handoff,'backup','rh-fixture-handoff-'+key),patch.object(p.Handoff,'public','127.0.0.1:'+public_port+':3000'),patch.object(p,'HERE',package),patch.object(m,'OPS',ops),patch.object(p,'FRONT_TEMPLATE',package/'frontend-compose.yml'),patch.object(p,'BACK_TEMPLATE',package/'backend-compose.yml'),patch.object(p,'front_args',side_effect=lambda:compose('front',p.FRONT_TEMPLATE)),patch.object(p,'back_args',side_effect=lambda:compose('api',p.BACK_TEMPLATE)),patch.object(p,'preflight_pointer'),patch.object(m,'helper_module',return_value=helper),patch.object(m,'containers',side_effect=inventory),patch.object(m,'command',side_effect=command),patch.object(m,'task_snapshot',side_effect=tasks),patch.object(m,'load_release',side_effect=lambda _: (copy.deepcopy(control),copy.deepcopy(new))),patch.object(m,'canonical_image_id',side_effect=lambda *a,**kw:canonical_fn(*a,architecture=arch)),patch.object(p,'load_image',side_effect=lambda *a:load_fn(*a,architecture=arch)),patch.object(p,'wait_api',side_effect=wait),patch.object(p,'healthy',side_effect=healthy),patch.object(p,'need',side_effect=lambda ok,code:m.need(ok or code=='HUB_PAIR_ROOT_REQUIRED',code))]
    for item in patches:stack.enter_context(item)
    healthy();before=m.baseline(inventory());before_tasks=tasks()
    # A changed, broken backend template must not infect rollback.
@@ -107,14 +109,27 @@ with tempfile.TemporaryDirectory(prefix='release-fixture-',dir=str(output)) as d
    try:p.run('pair-release','e'*64);raise AssertionError('broken API template accepted')
    except m.Stop:pass
    p.pair_matches(inventory(),old,target);healthy();passed.append('broken-new-backend-template-restores-old-API-and-frontend')
+   def check_entry(expected):
+    rows=inventory()
+    current=next(r for r in rows if r['Config']['Labels'].get('com.docker.compose.project')=='researchhub')
+    assert all(b['HostIp']=='127.0.0.1' and b['HostPort']!=public_port for b in current['NetworkSettings']['Ports']['3000/tcp'])
+    gate=p.Handoff();gate.verify(rows)
+    with urllib.request.urlopen('http://127.0.0.1:'+public_port+'/api/version',timeout=5) as result:
+     assert json.load(result)['version']==expected
+    return gate.entry
+   stable=check_entry('old')
    write(package/'backend-compose.yml',back)
    # A frontend route failure also restores both components.
    write(package/'frontend-compose.yml',front.replace('    labels:', '    environment: {HUB_API_UPSTREAM: "http://127.0.0.1:1"}\n    labels:'));new['files']['docker-compose.ecs.yml']['sha256']=sha(package/'frontend-compose.yml')
    try:p.run('pair-release','e'*64);raise AssertionError('broken frontend accepted')
    except m.Stop:pass
    p.pair_matches(inventory(),old,target);healthy();passed.append('broken-new-frontend-restores-both-components')
+   assert check_entry('old')==stable
    write(package/'frontend-compose.yml',front);new['files']['docker-compose.ecs.yml']['sha256']=sha(package/'frontend-compose.yml');p.run('pair-release','e'*64);p.pair_matches(inventory(),new,target);passed.append('successful-real-paired-upgrade')
+   assert check_entry('new')==stable
    api=next(x for x in inventory() if (x['Config'].get('Labels') or {}).get('com.docker.compose.project')=='researchhub-backend');docker('stop',api['Id']);p.run('pair-rollback','e'*64);p.pair_matches(inventory(),old,target);healthy();passed.append('exited-new-API-can-roll-back-the-whole-pair')
+   assert check_entry('old')==stable
+   passed.append('stable-entry-survives-two-failures-upgrade-and-explicit-rollback')
    assert before==m.baseline(inventory());m.assert_task_snapshot(before_tasks,tasks());passed.append('sentinel-projects-and-six-real-PG-task-tables-unchanged')
   (output/'result.json').write_text(json.dumps({'passed':True,'cases':passed,'realDocker':True,'realHttp':True,'realPostgreSQL':True,'syntheticOnly':True,'applicationBusinessCapabilitiesTested':False,'imageIdentityAdapter':'normalize container-store IDs and fixture project names only','rdsAccess':False,'paidCalls':0},indent=2));print(json.dumps({'rehearsalPassed':True,'cases':passed}))
  except BaseException as error:

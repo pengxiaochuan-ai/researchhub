@@ -104,6 +104,8 @@ class FrontendReleaseTests(unittest.TestCase):
      front['Config']['Image']=read_config(ops/'current.env')['RESEARCHHUB_IMAGE'];front['Image']=new['images']['frontend']['id'] if front['Config']['Image']=='front:new' else old['images']['frontend']['id']
      if fail_front and not failed:failed=True;raise pair.m.Stop('SYNTHETIC_FRONT_FAILED')
     return ''
+   gateway=stack.enter_context(patch.object(pair,'Handoff')).return_value
+   gateway.started=False
    patches=[patch.object(pair,'HERE',package),patch.object(pair,'FRONT_TEMPLATE',package/'frontend-compose.yml'),patch.object(pair.m,'OPS',ops),patch.object(pair.m.os,'geteuid',return_value=0),patch.object(pair.m,'load_release',return_value=(control,new)),patch.object(pair.m,'helper_module',return_value=helper),patch.object(pair.m,'plan_configuration'),patch.object(pair.m,'containers',side_effect=lambda:[backend,front]),patch.object(pair.m,'baseline',return_value=[]),patch.object(pair.m,'task_snapshot',return_value={'tasks':{'same':'tasks'}}),patch.object(pair.m,'canonical_image_id',return_value=new['images']['frontend']['id']),patch.object(pair.m,'live_api',side_effect=lambda *args:backend),patch.object(pair.m,'command',side_effect=command),patch.object(pair,'validate_templates'),patch.object(pair,'preflight_pointer'),patch.object(pair,'healthy'),patch.object(pair,'publish_pointer',publisher),patch.object(pair,'load_image',return_value={'Config':{'Env':[]}})]
    for item in patches:stack.enter_context(item)
    if fail_front:
@@ -115,6 +117,9 @@ class FrontendReleaseTests(unittest.TestCase):
      with self.assertRaisesRegex(pair.m.Stop,'BACKEND_BASELINE_CHANGED'):pair.run('pair-finalize','5'*64)
     else:pair.run('pair-finalize','5'*64)
    if explicit_rollback:pair.run('pair-rollback','5'*64)
+   self.assertTrue(gateway.begin.called)
+   self.assertTrue(all(c.args[-1] for c in gateway.begin.call_args_list))
+   self.assertTrue(gateway.finish.called)
    self.assertEqual((ops/'.env.prod').read_bytes(),initial_env)
    receipt=json.loads((package/'pair-receipt.json').read_text());self.assertEqual(receipt['backendPreserved']['containerId'],'original-backend')
    return receipt,publisher.call_count,front['Config']['Image'],commands

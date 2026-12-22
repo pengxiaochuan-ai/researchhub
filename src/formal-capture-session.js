@@ -38,7 +38,45 @@ export function createCaptureClient({fetchImpl=globalThis.fetch,onAccessLost=()=
 }
 export function validCaptureMarker(p,scope){
  const keys=['actor','authVersion','studyId','visitId','assignmentId','queryId','domain','action','requestKey'];
+ if(p&&Object.hasOwn(p,'setup')){
+  const v=p.setup;
+  if(p.domain!=='visit'||!['start','assign'].includes(p.action)||p.assignmentId!==null||p.queryId!==null||!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length!==4||!id(v.protocolVersionId)||!id(v.planId)||!id(v.enrollmentId))return false;
+  if(p.action==='start'?!Number.isSafeInteger(v.expectedVersion)||v.expectedVersion<0:!id(v.formVersionId))return false;
+  keys.push('setup');
+ }
  return !!p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).length===keys.length&&Object.keys(p).every(k=>keys.includes(k))&&p.actor===scope.actor&&p.authVersion===scope.authVersion&&p.studyId===scope.studyId&&Number.isSafeInteger(p.authVersion)&&p.authVersion>=0&&id(p.actor)&&id(p.requestKey)&&operations[p.domain]?.includes(p.action)&&['visitId','assignmentId','queryId'].every(k=>p[k]===null||id(p[k]))&&(!['visit','email','file'].includes(p.domain)||id(p.visitId))&&(p.domain!=='assignment'||id(p.assignmentId))&&(p.domain!=='query'||id(p.assignmentId)&&(p.action==='create'||id(p.queryId)))&&(p.domain!=='file'||p.assignmentId===null&&p.queryId===null)&&(p.domain!=='import'||['visitId','assignmentId','queryId'].every(k=>p[k]===null));
+}
+// Only fixed object references survive a refresh. No response content, dates,
+// subject code, reason or editable payload belongs in a pending marker.
+export function visitSetupBinding(visit,action,body){
+ return {protocolVersionId:visit.protocolVersionId,planId:visit.visitPlan.id,enrollmentId:visit.enrollmentId,
+  ...(action==='start'?{expectedVersion:body.expectedVersion}:{formVersionId:body.formVersionId})};
+}
+export function sameSetupVisit(p,visit){
+ return visit?.id===p.visitId&&visit.protocolVersionId===p.setup.protocolVersionId&&visit.visitPlan?.id===p.setup.planId&&visit.enrollmentId===p.setup.enrollmentId;
+}
+export function visitSetupCommand(p){
+ return {...(p.action==='start'?{expectedVersion:p.setup.expectedVersion}:{formVersionId:p.setup.formVersionId}),requestKey:p.requestKey};
+}
+export function validSetupReceipt(p,result){
+ if(!validCaptureResult(result,p))return false;
+ if(p.action==='start')return sameSetupVisit(p,result.visit)&&result.visit.version===p.setup.expectedVersion+1&&result.visit.status==='in_progress';
+ return result.visitId===p.visitId&&result.result.formVersionId===p.setup.formVersionId;
+}
+export function visitSetupProved(p,result,visit,capture){
+ if(!validSetupReceipt(p,result)||!sameSetupVisit(p,visit))return false;
+ if(p.action==='start')return Number.isSafeInteger(visit.version)&&visit.version>=result.visit.version;
+ const assignment=capture?.assignment;
+ return capture?.studyId===p.studyId&&assignment?.id===result.result.id&&assignment.subjectVisitId===p.visitId&&assignment.subjectId===visit.subject.id&&assignment.formVersion?.id===p.setup.formVersionId&&
+  visit.assignments?.some(a=>a.id===assignment.id&&a.mode==='researcher'&&a.formVersionId===p.setup.formVersionId);
+}
+export function mayRetryVisitSetup(p,visit){
+ if(!sameSetupVisit(p,visit))return false;
+ if(p.action==='start')return visit.capabilities?.canStart===true&&visit.version===p.setup.expectedVersion;
+ const form=p.setup.formVersionId;
+ return visit.capabilities?.canAssign===true&&['planned','due_soon','overdue','in_progress','deviation'].includes(visit.status)&&visit.scheduleState!=='pending_anchor'&&visit.simulation?.inCurrentStage!==false&&
+  Array.isArray(visit.assignments)&&!visit.assignments.some(a=>a.formVersionId===form)&&visit.visitPlan.requirements?.some(r=>r.kind==='form_response'&&r.config?.formVersionId===form&&
+   (r.config.allowedCaptureModes===undefined||Array.isArray(r.config.allowedCaptureModes)&&r.config.allowedCaptureModes.includes('researcher')));
 }
 export function captureCommandPath(p){const base='/research-studies/'+encodeURIComponent(p.studyId);return p.domain==='file'?base+'/visits/'+p.visitId+'/files/preprocessed':p.domain==='import'?base+'/imports':p.domain==='email'?base+'/visits/'+p.visitId+'/email-invitations':p.domain==='visit'?base+'/visits/'+p.visitId+'/'+(p.action==='assign'?'assignments':p.action):p.domain==='assignment'?base+'/assignments/'+p.assignmentId+'/'+p.action:base+'/data-queries'+(p.action==='create'?'':'/'+p.queryId+'/'+p.action);}
 export function captureReceiptPath(p){const base='/research-studies/'+encodeURIComponent(p.studyId);return p.domain==='file'?base+'/visits/'+p.visitId+'/files/receipts/'+p.requestKey:p.domain==='import'?base+'/imports/receipts/'+p.requestKey:p.domain==='email'?base+'/visits/'+p.visitId+'/email-invitation-receipts/'+p.requestKey:p.domain==='visit'?base+'/visits/'+p.visitId+(p.action==='assign'?'/assignment-receipts/':'/receipts/')+p.requestKey+(p.action==='assign'?'':'?operation='+p.action):p.domain==='assignment'?base+'/assignments/'+p.assignmentId+'/receipts/'+p.requestKey+'?operation='+p.action:base+'/data-queries/receipts/'+p.requestKey+'?'+new URLSearchParams({action:p.action,assignmentId:p.assignmentId,...(p.queryId?{queryId:p.queryId}:{})});}

@@ -9,7 +9,7 @@ const later=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{prom
 const operation={actor:'actor',authVersion:2,studyId:'study',visitId:'visit',assignmentId:null,domain:'visit',action:'complete'};
 const route={studyId:'study',visitId:'visit',page:'s09'};
 const visit={id:'visit',version:2,status:'in_progress',subject:{id:'subject',subjectId:'SYNTHETIC'},visitPlan:{name:'Baseline',requirements:[]},capabilities:{canComplete:true},assignments:[],fulfillments:[]};
-function session(extra={}){return{actor:'actor',authVersion:2,view:{visit},verified:true,busy:false,blocked:false,checking:false,pending:null,error:'',notice:'',holdConfirmation:()=>()=>{},...extra};}
+function session(extra={}){return{actor:'actor',authVersion:2,view:{visit},verified:true,busy:false,blocked:false,checking:false,pending:null,error:'',notice:'',setNotice:()=>{},holdConfirmation:()=>()=>{},...extra};}
 
 // Execute transformed production components with deterministic React slots. Events below
 // call their actual handlers; only leaf rendering and server transports are substituted.
@@ -177,4 +177,23 @@ test('stop before another write when authority, fixed plan, participation or cha
 test('a single required on-site form still opens through the original assignment and receipt',async()=>{
  const h=await onsiteHarness({initial:v=>v.visitPlan.requirements.splice(1)});
  await h.click();assert.deepEqual(h.calls,['start','form-one']);assert.equal(h.links.length,1);assert.match(h.links[0],/assignmentId=assignment-form-one/);h.cleanup();
+});
+
+test('a click during quiet verification waits, chains the checked visit once, and does not read it a second time',async()=>{
+ const hold=later(),posts=[],goes=[],notices=[];
+ const v={...visit,version:0,status:'planned',capabilities:{canStart:true,canAssign:true},visitPlan:{id:'plan',name:'V1',requirements:[{id:'r',required:true,kind:'form_response',config:{formVersionId:'v1'}}]}};
+ const s=session({view:{visit:v},checking:true,waitForCheck:()=>hold.promise,request:()=>assert.fail('duplicate visit read'),setNotice:v=>notices.push(v),go:url=>goes.push(url),
+  send:async(_domain,action)=>{
+   posts.push(action);
+   const checkedVisit={...v,version:1,status:'in_progress',capabilities:{canStart:false,canAssign:true}};
+   return {studyId:'study',result:{id:'assigned'},checkedVisit};
+  }});
+ const props={route,session:s,onDirty:()=>{}},h=await mount('CaptureVisit',props,{nextVisitCapture,captureUrl:capture.captureUrl});
+ try{
+  const b=button(h.render(),'开始采集');b.props.onClick();b.props.onClick();
+  assert.deepEqual(posts,[]);assert(text(h.render()).includes('正在核对本次访视'));
+  hold.resolve(true);await new Promise(r=>setImmediate(r));
+  assert.deepEqual(posts,['start','assign']);assert.equal(goes.length,1);assert.match(goes[0],/assignmentId=assigned/);
+  assert(notices.at(-1).includes('正在打开'));
+ }finally{h.cleanup();}
 });

@@ -28,13 +28,13 @@ test('one component confirmation chains approval and activation; cancel does not
 test('only approve remains separate and never activates',async()=>{const h=harness();try{await h.flush();await h.click('仅批准');await h.confirm();assert.deepEqual(h.calls.filter(c=>c.method==='POST').map(c=>c.path.split('/').at(-1)),['approve']);assert.ok(h.button('启用方案'));}finally{h.cleanup();}});
 test('confirmation snapshot never follows a later policy from a quiet GET',async()=>{const h=harness();try{await h.flush();await h.click('批准并启用');h.view={...makeView(),policy:{...makeView().policy,id:'later-policy'}};h.focus();await h.flush();h.hooks.write=(action,body)=>{assert.equal(action,'approve');assert.equal(body.policyVersionId,'policy');return{$http:{status:409,code:'EXECUTION_POLICY_CONFLICT',message:'policy changed'}};};await h.confirm();assert.equal(h.calls.filter(c=>c.method==='POST').length,1);assert.ok(h.text(h.nodes()).includes('policy changed'));}finally{h.cleanup();}});
 test('new input after dialog opens blocks confirmation and remains in the component',async()=>{const h=harness();try{await h.flush();await h.click('批准并启用');const textarea=h.nodes().find(n=>n.type==='textarea');textarea.props.onChange({target:{value:'Later reason'}});await h.flush();await h.confirm();assert.equal(h.calls.filter(c=>c.method==='POST').length,0);assert.equal(h.nodes().find(n=>n.type==='textarea').props.value,'Later reason');}finally{h.cleanup();}});
-test('approval unknown survives remount; GET recovery pauses approved and known checkpoint alone permits leaving',async()=>{const h=harness();try{await h.flush();h.hooks.write=async(action,body)=>{assert.equal(action,'approve');const result=h.proof(action,body);h.view=makeView('approved');throw Error('lost response');};await h.click('批准并启用');await h.confirm();assert.equal(h.unload().prevented,true);assert.equal(h.stored.size,1);h.unmount();h.mount();await h.flush();await h.click('核对上次批准结果');assert.ok(h.button('继续启用'));assert.equal(h.calls.filter(c=>c.method==='POST').length,1);assert.equal(h.unload().prevented,false);assert.equal(h.dirtySignals.at(-1),false);delete h.hooks.write;await h.click('继续启用');assert.equal(h.calls.filter(c=>c.path.endsWith('/approve')).length,1);assert.equal(h.calls.filter(c=>c.path.endsWith('/activate')).length,1);}finally{h.cleanup();}});
+test('approval unknown survives remount; GET recovery pauses approved and known checkpoint alone permits leaving',async()=>{const h=harness();try{await h.flush();h.hooks.write=async(action,body)=>{assert.equal(action,'approve');h.proof(action,body);h.view=makeView('approved');throw Error('lost response');};const first=deferred();h.hooks.receipt=()=>first.promise;await h.click('批准并启用');await h.confirm();assert.equal(h.unload().prevented,true);assert.equal(h.stored.size,1);h.unmount();delete h.hooks.receipt;first.resolve({found:false});h.mount();await h.flush();assert.ok(h.button('继续启用'));assert.equal(h.calls.filter(c=>c.method==='POST').length,1);assert.equal(h.unload().prevented,false);assert.equal(h.dirtySignals.at(-1),false);delete h.hooks.write;await h.click('继续启用');assert.equal(h.calls.filter(c=>c.path.endsWith('/approve')).length,1);assert.equal(h.calls.filter(c=>c.path.endsWith('/activate')).length,1);}finally{h.cleanup();}});
 test('submit automatically checks a missing gate and blocks on unsuccessful fresh conditions',async()=>{for(const blocked of [false,true]){const h=harness(makeView('draft',false));try{await h.flush();h.hooks.write=(action,body)=>{const result=h.proof(action,body);h.view=makeView(result.protocol.status,action==='check'?!blocked:true);return result;};await h.click('提交审核');assert.deepEqual(h.calls.filter(c=>c.method==='POST').map(c=>c.path.split('/').at(-1)),blocked?['check']:['check','submit']);assert.equal(h.dialog(),undefined);}finally{h.cleanup();}}});
-test('same actor authVersion change discards late private callbacks without clearing a newer write busy state',async()=>{const h=harness();try{await h.flush();const old=deferred();h.hooks.write=(action,body)=>old.promise.then(()=>h.proof(action,body));await h.click('批准并启用');h.dialog().props.onConfirm();await h.flush();h.identity({authVersion:1});delete h.hooks.write;await h.flush();const current=deferred();h.hooks.write=(action,body)=>current.promise.then(()=>{h.view=makeView(action==='approve'?'approved':'executing');return h.proof(action,body);});await h.click('批准并启用');h.dialog().props.onConfirm();await h.flush();assert.equal(h.unload().prevented,true);old.resolve();await h.flush();assert.equal(h.unload().prevented,true);assert.equal(h.button('核对上次批准结果').props.disabled,true);current.resolve();await h.flush();assert.equal(h.view.protocol.status,'executing');}finally{h.cleanup();}});
+test('same actor authVersion change discards late private callbacks without clearing a newer write busy state',async()=>{const h=harness();try{await h.flush();const old=deferred();h.hooks.write=(action,body)=>old.promise.then(()=>h.proof(action,body));await h.click('批准并启用');h.dialog().props.onConfirm();await h.flush();h.identity({authVersion:1});delete h.hooks.write;await h.flush();const current=deferred();h.hooks.write=(action,body)=>current.promise.then(()=>{h.view=makeView(action==='approve'?'approved':'executing');return h.proof(action,body);});await h.click('批准并启用');h.dialog().props.onConfirm();await h.flush();assert.equal(h.unload().prevented,true);old.resolve();await h.flush();assert.equal(h.unload().prevented,true);assert.equal(h.button('核对上次批准结果'),undefined);assert.match(h.text(h.nodes()),/正在批准方案/);current.resolve();await h.flush();assert.equal(h.view.protocol.status,'executing');}finally{h.cleanup();}});
 
 test('parent scientific edits during check preserve the known check and prevent the later submit',async()=>{const h=harness(makeView('draft',false));try{await h.flush();const waiting=deferred();h.hooks.write=async(action,body)=>{assert.equal(action,'check');const result=h.proof(action,body);h.view=makeView('draft',true);await waiting.promise;return result;};await h.click('提交审核');h.setBlocked(true);await h.flush();waiting.resolve();await h.flush();assert.deepEqual(h.calls.filter(c=>c.method==='POST').map(c=>c.path.split('/').at(-1)),['check']);assert.equal(h.button('继续提交审核').props.disabled,true);const marker=JSON.parse([...h.stored.values()][0]);assert.equal(marker.phase,'checked');assert.equal(marker.pending,null);assert.equal(marker.completed.action,'check');}finally{h.cleanup();}});
 test('unknown check receipt can be read under parent dirty without automatically submitting',async()=>{const h=harness(makeView('draft',false));try{await h.flush();h.hooks.write=(action,body)=>{h.proof(action,body);h.view=makeView('draft',true);throw Error('lost');};await h.click('提交审核');h.setBlocked(true);await h.flush();await h.click('核对上次检查结果');assert.equal(h.calls.filter(c=>c.method==='POST').length,1);assert.equal(h.button('继续提交审核').props.disabled,true);assert.equal(h.unload().prevented,false);}finally{h.cleanup();}});
-test('activation lost response recovers only its own receipt without replaying approval or activation',async()=>{const h=harness();try{await h.flush();h.hooks.write=(action,body)=>{const result=h.proof(action,body);h.view=makeView(result.protocol.status);if(action==='activate')throw Error('activation lost');return result;};await h.click('批准并启用');await h.confirm();assert.ok(h.button('核对上次启用结果'));h.unmount();h.mount();await h.flush();await h.click('核对上次启用结果');assert.equal(h.calls.filter(c=>c.path.endsWith('/approve')).length,1);assert.equal(h.calls.filter(c=>c.path.endsWith('/activate')).length,1);assert.equal(h.stored.size,0);}finally{h.cleanup();}});
+test('activation lost response recovers only its own receipt without replaying approval or activation',async()=>{const h=harness();try{await h.flush();h.hooks.write=(action,body)=>{const result=h.proof(action,body);h.view=makeView(result.protocol.status);if(action==='activate')throw Error('activation lost');return result;};await h.click('批准并启用');await h.confirm();assert.equal(h.button('核对上次启用结果'),undefined);assert.equal(h.calls.filter(c=>c.path.includes('action=activate&requestHash=')).length,1);assert.ok(h.text(h.nodes()).includes('方案状态：执行中'));assert.equal(h.calls.filter(c=>c.path.endsWith('/approve')).length,1);assert.equal(h.calls.filter(c=>c.path.endsWith('/activate')).length,1);assert.equal(h.stored.size,0);}finally{h.cleanup();}});
 test('quiet release GET never overwrites a later editable policy input',async()=>{const h=harness(makeView('draft'));try{await h.flush();const waiting=deferred();h.hooks.release=()=>waiting.promise;h.focus();await h.flush();const sections=structuredClone(h.panel().props.sections);sections.ethics.reason='LATER POLICY INPUT';h.panel().props.onChange(sections);await h.flush();waiting.resolve({...makeView('draft'),policy:{...makeView('draft').policy,id:'later-policy'}});await h.flush();assert.equal(h.panel().props.sections.ethics.reason,'LATER POLICY INPUT');assert.equal(h.panel().props.dirty,true);}finally{h.cleanup();}});
 
 test('known approved checkpoint recognizes another completed activation only after original proof and fresh read',async()=>{const h=harness();try{await h.flush();h.hooks.write=(action,body)=>{const result=h.proof(action,body);h.view=makeView('approved');return result;};h.hooks.release=async()=>{if(h.calls.some(c=>c.method==='POST'))throw Error('after approval read failed');return h.view;};await h.click('批准并启用');await h.confirm();assert.ok(h.button('继续启用'));h.unmount();delete h.hooks.release;h.view=makeView('executing');h.mount();await h.flush();const count=h.calls.filter(c=>c.method==='POST').length;await h.click('核对当前完成状态');assert.equal(h.calls.filter(c=>c.method==='POST').length,count);assert.equal(h.stored.size,0);assert.ok(h.text(h.nodes()).includes('本次没有再次提交或启用'));}finally{h.cleanup();}});
@@ -45,3 +45,129 @@ test('independent review blockers keep approval and combined approval unavailabl
 test('every single-action write confirmation rejects captured callbacks after actor version or URL changes',async()=>{for(const action of ['仅批准','启用方案'])for(const change of ['actor','version','url']){const h=harness(makeView(action==='仅批准'?'pending_review':'approved'));try{await h.flush();await h.click(action);const old=h.dialog().props.onConfirm;if(change==='actor')h.identity({id:'other'});else if(change==='version')h.identity({authVersion:1});else{h.setUrl('/pages/s07/?formalPreparation=1&studyId=study&protocolId=protocol&governanceModule=all&governancePage=2');h.focus();}await h.flush();old();await h.flush();assert.equal(h.calls.filter(c=>c.method==='POST').length,0,action+' '+change);assert.equal(h.dialog(),undefined);}finally{h.cleanup();}}});
 test('an obsolete confirmation callback cannot close or execute a newer identity confirmation',async()=>{const h=harness();try{await h.flush();await h.click('仅批准');const old=h.dialog().props.onConfirm;h.identity({authVersion:1});await h.flush();await h.click('仅批准');const current=h.dialog();old();await h.flush();assert.equal(h.dialog(),current);assert.equal(h.calls.filter(c=>c.method==='POST').length,0);await h.confirm();assert.equal(h.calls.filter(c=>c.method==='POST').length,1);}finally{h.cleanup();}});
 test('combined confirmation displays the frozen protocol and policy version numbers',async()=>{const h=harness();try{await h.flush();await h.click('批准并启用');assert.ok(h.text(h.dialog()).includes('方案 v1'));assert.ok(h.text(h.dialog()).includes('政策 v1'));h.view={...makeView(),policy:{...makeView().policy,versionNumber:2}};h.focus();await h.flush();assert.ok(h.text(h.dialog()).includes('政策 v1'));assert.equal(h.text(h.dialog()).includes('政策 v2'),false);}finally{h.cleanup();}});
+
+test('single enable recovers its receipt automatically and shows progress while waiting',async()=>{
+ const h=harness(makeView('approved')),response=deferred();
+ try{
+  await h.flush();
+  h.hooks.write=(action,body)=>{h.proof(action,body);h.view=makeView('executing');throw Error('response lost');};
+  h.hooks.receipt=()=>response.promise;
+  await h.click('启用方案');await h.confirm();
+  assert.match(h.text(h.nodes()),/正在核对上次操作结果/);
+  assert.equal(h.unload().prevented,true);
+  assert.equal(h.button('按原请求重试'),undefined);
+  const write=h.calls.find(c=>c.method==='POST');
+  assert.ok(h.calls.some(c=>c.path.includes('/release-receipts/'+write.body.requestKey+'?action=activate&requestHash=')));
+  response.resolve({found:true,result:h.proofs.get(write.body.requestKey)});
+  await h.flush();
+  assert.match(h.text(h.nodes()),/方案状态：执行中/);
+  assert.equal(h.calls.filter(c=>c.method==='POST').length,1);
+  assert.equal(h.unload().prevented,false);
+  assert.equal(h.stored.size,0);
+ }finally{h.cleanup();}
+});
+test('activation before dispatch lost, bounded reads then explicit same request retry without approval replay',async()=>{
+ const h=harness();
+ try{
+  await h.flush();
+  h.hooks.write=(action,body)=>{
+   if(action==='activate')throw Error('connection lost');
+   h.view=makeView('approved');return h.proof(action,body);
+  };
+  await h.click('批准并启用');await h.confirm();
+  assert.equal(h.button('按原请求重试'),undefined);
+  await new Promise(resolve=>setTimeout(resolve,2300));await h.flush();
+  assert.ok(h.button('按原请求重试'));
+  assert.equal(h.calls.filter(c=>c.path.includes('action=activate&requestHash=')).length,3);
+  assert.equal(h.calls.filter(c=>c.method==='POST').length,2);
+  assert.match(h.text(h.nodes()),/方案状态：已批准/);
+  delete h.hooks.write;
+  await h.click('按原请求重试');
+  const writes=h.calls.filter(c=>c.method==='POST');
+  assert.deepEqual(writes.map(c=>c.path.split('/').at(-1)),['approve','activate','activate']);
+  assert.deepEqual(writes[2].body,writes[1].body);
+  assert.match(h.text(h.nodes()),/方案状态：执行中/);
+  assert.equal(h.stored.size,0);
+ }finally{h.cleanup();}
+});
+test('a later activation clears the stale submission notice on background refresh',async()=>{
+ const h=harness(makeView('draft'));
+ try{
+  await h.flush();await h.click('提交审核');
+  assert.match(h.text(h.nodes()),/方案已提交审核/);
+  h.view=makeView('executing');h.focus();await h.flush();
+  assert.match(h.text(h.nodes()),/方案状态：执行中/);
+  assert.doesNotMatch(h.text(h.nodes()),/方案已提交审核/);
+ }finally{h.cleanup();}
+});
+test('a confirmed activation with a failed display read disables writes until the next status read',async()=>{
+ const h=harness(makeView('approved'));
+ try{
+  await h.flush();h.hooks.release=()=>{throw Error('unavailable');};
+  await h.click('启用方案');await h.confirm();
+  assert.match(h.text(h.nodes()),/操作已完成，但当前状态无法核对/);
+  assert.equal(h.button('启用方案').props.disabled,true);
+  assert.equal(h.stored.size,0);
+  delete h.hooks.release;h.focus();await h.flush();
+  assert.match(h.text(h.nodes()),/方案状态：执行中/);
+  assert.equal(h.calls.filter(c=>c.method==='POST').length,1);
+ }finally{h.cleanup();}
+});
+test('a definitive rejected activation does not probe or offer a retry',async()=>{
+ const h=harness(makeView('approved'));
+ try{
+  await h.flush();
+  h.hooks.write=()=>({$http:{status:409,code:'EXECUTION_POLICY_CONFLICT',message:'政策已改变'}});
+  await h.click('启用方案');await h.confirm();
+  assert.match(h.text(h.nodes()),/政策已改变/);
+  assert.equal(h.calls.filter(c=>c.path.includes('/release-receipts/')).length,0);
+  assert.equal(h.button('按原请求重试'),undefined);
+  assert.equal(h.stored.size,0);
+ }finally{h.cleanup();}
+});
+test('response for another account cannot finish or retry an unconfirmed enable',async()=>{
+ const h=harness(makeView('approved'));
+ try{
+  await h.flush();
+  h.hooks.write=(action,body)=>{h.proof(action,body);throw Error('interrupted');};
+  h.hooks.receipt=key=>{const result=structuredClone(h.proofs.get(key));result.receipt.actorId='other';return{found:true,result};};
+  await h.click('启用方案');await h.confirm();
+  assert.ok(h.button('核对上次启用结果'));
+  assert.equal(h.button('按原请求重试'),undefined);
+  assert.equal(h.stored.size,1);
+  assert.doesNotMatch(h.text(h.nodes()),/方案已批准并启用/);
+ }finally{h.cleanup();}
+});
+
+test('reconnect reads the pending proof again, without another activation post',async()=>{
+ const h=harness(makeView('approved'));
+ try{
+  await h.flush();
+  h.hooks.write=(action,body)=>{h.proof(action,body);h.view=makeView('executing');throw Error('lost');};
+  h.hooks.receipt=()=>({found:true,result:null});
+  await h.click('启用方案');await h.confirm();
+  assert.equal(h.stored.size,1);
+  delete h.hooks.receipt;
+  window.dispatchEvent({type:'online'});await h.flush();
+  assert.equal(h.calls.filter(c=>c.method==='POST').length,1);
+  assert.equal(h.calls.filter(c=>c.path.includes('action=activate&requestHash=')).length,2);
+  assert.equal(h.stored.size,0);
+  assert.match(h.text(h.nodes()),/方案状态：执行中/);
+ }finally{h.cleanup();}
+});
+test('late automatic receipt cannot open a study or display success under another login',async()=>{
+ const h=harness(makeView('approved')),response=deferred();
+ try{
+  await h.flush();let result;
+  h.hooks.write=(action,body)=>{result=h.proof(action,body);throw Error('interrupted');};
+  h.hooks.receipt=()=>response.promise;
+  await h.click('启用方案');await h.confirm();
+  assert.match(h.text(h.nodes()),/正在核对上次操作结果/);
+  h.view=makeView('draft');h.identity({id:'other'});await h.flush();
+  response.resolve({found:true,result});await h.flush();
+  assert.equal(h.calls.filter(c=>c.method==='POST').length,1);
+  assert.equal(h.stored.size,1);
+  assert.match(h.text(h.nodes()),/方案状态：草稿/);
+  assert.doesNotMatch(h.text(h.nodes()),/已启用|执行中|核对上次启用结果/);
+ }finally{h.cleanup();}
+});

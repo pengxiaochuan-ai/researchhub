@@ -38,3 +38,26 @@ test('missing or mismatched visit plan fails closed instead of guessing its titl
  tx.visitPlan={findMany:async()=>[{id:'p1',protocolVersionId:'other',name:'不可作为该访视名称',sequence:1}]};
  await assert.rejects(service.detail(user,'study','s'),e=>e.code==='SUBJECT_VISIT_BINDING_UNAVAILABLE');
 });
+test('lost subject creation response can be read and replayed only in the original scope with one write and audit',async()=>{
+ const body={subjectId:'SYN-1222',requestKey:'subject-create-1222'};
+ let saved,created=0,audited=0;
+ const {tx,service}=fixture(undefined,undefined,{
+  core:{createInTransaction:async(_tx,_actor,input)=>{created++;return {id:'subject',...input};}},
+  receipts:{
+   getReceipt:async(_tx,actor,key)=>actor.tenantId===user.tenantId&&actor.accountId===user.accountId&&key===body.requestKey?saved:null,
+   saveReceipt:async(_tx,_actor,r)=>{saved={result:r.result,target_id:r.target,action:r.action,request_hash:r.hash};}
+  }
+ });
+ tx.$queryRaw=async()=>[];tx.auditLog={createMany:async()=>{audited++;}};
+ const missing=e=>e.status===404&&e.code==='RESEARCH_RECEIPT_NOT_FOUND';
+ await assert.rejects(service.receipt(user,'study',body.requestKey),missing);
+ const first=await service.create(user,'study',body);
+ assert.deepEqual(await service.receipt(user,'study',body.requestKey),first);
+ assert.deepEqual(await service.create(user,'study',body),first);
+ await assert.rejects(service.receipt({...user,accountId:'other'},'study',body.requestKey),missing);
+ await assert.rejects(service.receipt(user,'different',body.requestKey),missing);
+ await assert.rejects(service.create(user,'study',{...body,subjectId:'SYN-1223'}),e=>e.code==='RESEARCH_REQUEST_KEY_CONFLICT');
+ tx.studyGroupMembership.findFirst=async()=>null;
+ await assert.rejects(service.receipt(user,'study',body.requestKey),e=>e.status===403);
+ assert.equal(created,1);assert.equal(audited,1);
+});

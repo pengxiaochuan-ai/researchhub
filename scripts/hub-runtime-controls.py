@@ -15,7 +15,7 @@ def main():
  release=json.loads(raw)
  if release.get('tag')!=a.tag or release.get('architecture')!='amd64' or release.get('tenantSlug')!=TARGET['tenantId']:raise ValueError('HUB_IMAGE_RELEASE_REJECTED')
  sources={'server.py':HERE/'hub-runtime-server.py','execution-profile.py':HERE/'hub-execution-profile.py','database-config.py':HERE.parent/'deploy/demo-database-config.py','run-server.py':HERE.parent/'deploy/manual-rds-server.py','backend-compose.yml':HERE.parent/'deploy/backend-demo.compose.yml','ecs-release.sh':HERE/'ecs-release.sh'}
- if a.previous:sources.update({'pair.py':HERE/'hub-release-pair.py','frontend-compose.yml':HERE.parent/'docker-compose.ecs.yml','previous-release.json':pathlib.Path(a.previous)})
+ if a.previous:sources.update({'pair.py':HERE/'hub-release-pair.py','hub-entry.mjs':HERE/'hub-entry.mjs','frontend-compose.yml':HERE.parent/'docker-compose.ecs.yml','previous-release.json':pathlib.Path(a.previous)})
  bodies={name:path.read_bytes() for name,path in sources.items()};bodies['runtime-release.json']=raw
  if a.previous:
   policy=json.loads((HERE.parent/'deploy/release-policy.json').read_text());previous=json.loads(bodies['previous-release.json'])
