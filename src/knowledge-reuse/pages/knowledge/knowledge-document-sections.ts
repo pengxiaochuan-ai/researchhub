@@ -1,4 +1,5 @@
 export interface KnowledgeTreeNode {
+  equipmentState?: 'pending'|'verified'|'expired'|'withdrawn'|'unverified';
   id: string;
   title: string;
   parentId?: string | null;

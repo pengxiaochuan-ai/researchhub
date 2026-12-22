@@ -10,6 +10,7 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import {EquipmentReadback,EquipmentRegistration,equipmentState,type Equipment} from './EquipmentRegistration';
 import { api, ApiError } from '../../api/client';
 import type { UploadProgress } from '../../api/client';
 import { useAuth, isAdmin } from '../../store/auth';
@@ -83,7 +84,7 @@ interface KbBase {
   canManage?: boolean; // 后端契约：仅租户管理员（官方库为平台超管）可治理库本身
   unreviewedCount?: number; // 后端契约：库内待审文档数
 }
-interface DocDetail { createdBy?: string | null; metadataSource?: string | null; id: string; kbId: string; title: string; contentMd: string; reviewed: boolean; status: string; version: number; canEdit: boolean; scope?: string; safetyLevel?: 'allow' | 'warning' | 'blocked'; safetyCodes?: string[]; sourceFile?: KnowledgeSourceFileMeta | null }
+interface DocDetail { equipment?:Equipment|null; createdBy?: string | null; metadataSource?: string | null; id: string; kbId: string; title: string; contentMd: string; reviewed: boolean; status: string; version: number; canEdit: boolean; scope?: string; safetyLevel?: 'allow' | 'warning' | 'blocked'; safetyCodes?: string[]; sourceFile?: KnowledgeSourceFileMeta | null }
 interface SearchHit { chunkId: string; docId: string; kbId: string; docTitle: string; kbName: string; snippet: string; score: number; via?: string; page?: number | null; section?: string | null; kind?: string }
 /* 批量导入契约（K10 后端）：POST /knowledge/docs/import multipart，字段 files[] + kbId → 逐文件结果 */
 interface ImportResult { filename: string; ok: boolean; taskId?: string; status?: string; error?: string }
@@ -165,7 +166,7 @@ export default function KnowledgeBasePage({
   const { user, scope } = useAuth();
   const admin = isAdmin(user);
   const scopeEditable = canEditKnowledgeScope(user, scope);
-  const scopedDocument = useCallback((value: DocDetail) => ({ ...value, canEdit: value.canEdit === true && scopeEditable && !(value.id===initialDocId&&initialDocVersion!=null) }), [scopeEditable,initialDocId,initialDocVersion]);
+  const scopedDocument = useCallback((value: DocDetail) => ({ ...value, canEdit: value.metadataSource!=='rh-equipment-v1' && value.canEdit === true && scopeEditable && !(value.id===initialDocId&&initialDocVersion!=null) }), [scopeEditable,initialDocId,initialDocVersion]);
   const checkLinkedDocument=useCallback(async(value:DocDetail)=>{
     if(value.id===initialDocId)await assertMaterialDocumentVersion(value,{docId:initialDocId,kbId:initialKbId,docVersion:initialDocVersion,contentSha256:initialContentSha256});
   },[initialDocId,initialKbId,initialDocVersion,initialContentSha256]);
@@ -332,7 +333,8 @@ export default function KnowledgeBasePage({
     : deleteKnowledgeBaseState(0);
   // canWrite 未显式为 false 即视为可写（后端会提供；缺字段时不过度限制）
   const canWrite = currentBase?.canWrite === true;
-  const documentSections = useMemo(() => partitionKnowledgeTree(tree), [tree]);
+  const equipmentRows = tree.filter(node=>node.equipmentState);
+  const documentSections = useMemo(() => partitionKnowledgeTree(tree.filter(node=>!node.equipmentState)), [tree]);
   const pendingDocuments = documentSections.pending;
   const reviewedTree = documentSections.reviewedTree;
 
@@ -626,10 +628,13 @@ export default function KnowledgeBasePage({
   }
   async function toggleReview() {
     if (!doc || reviewing || dirty) return;
+    if(doc.metadataSource==='rh-equipment-v1'&&!doc.reviewed&&(doc.createdBy===user?.accountId||doc.equipment?.state!=='pending'))return;
     setReviewing(true);
     try {
       const r = await api.patch<{ reviewed: boolean }>(`/knowledge/docs/${doc.id}/review`, { reviewed: !doc.reviewed });
-      setDoc((p) => (p ? { ...p, reviewed: r.reviewed } : p)); await loadBases(); await loadTree(kbId);
+      if(doc.metadataSource==='rh-equipment-v1')await reloadDoc(doc.id);
+      else setDoc((p) => (p?.id===doc.id ? { ...p, reviewed: r.reviewed } : p));
+      await loadBases(); await loadTree(kbId);
     } catch (e) { setBanner(e instanceof ApiError ? e.message : '审核操作失败'); }
     finally { setReviewing(false); }
   }
@@ -878,7 +883,7 @@ export default function KnowledgeBasePage({
 
   const sourceOptions = useMemo(() => {
     const result: Array<{id:string;title:string}> = [];
-    const visit = (nodes:TreeNode[]) => {for (const node of nodes) {result.push({id:node.id,title:node.title});visit(node.children || []);}};
+    const visit = (nodes:TreeNode[]) => {for (const node of nodes) {if(node.equipmentState)continue;result.push({id:node.id,title:node.title});visit(node.children || []);}};
     visit(tree);return result;
   }, [tree]);
   const recordLinks = useMemo(() => knowledgeRecordLinks(draftMd, scope), [draftMd, scope]);
@@ -892,7 +897,8 @@ export default function KnowledgeBasePage({
     setDirty(true);setTab('editor');setBanner('已追加到当前草稿，请核对后保存。');
   }, []);
 
-  const roTitle = '该库只读，你无写权限';
+  const canRegisterEquipment = currentBase?.scope==='tenant'&&currentBase.visibility==='tenant'&&scopeEditable;
+  const roTitle = canRegisterEquipment?'知识文章只读。设备登记须提交审核。':'该库只读，你无写权限';
   const paneGridStyle = {
     gridTemplateColumns: `${paneLayout.left}px 6px minmax(480px, 1fr) 6px ${paneLayout.right}px`,
   } satisfies CSSProperties;
@@ -931,7 +937,7 @@ export default function KnowledgeBasePage({
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${SCOPE_TINT[currentBase.scope]}`}>{SCOPE_LABEL[currentBase.scope]}</span>
                 <span className="text-xs text-ink-400">{currentBase.docCount ?? 0} 文档</span>
-                {!canWrite && <span className="rounded bg-ink-100 px-1.5 py-0.5 text-xs text-ink-500" title={roTitle}>只读</span>}
+                {!canWrite && <span className="rounded bg-ink-100 px-1.5 py-0.5 text-xs text-ink-500" title={roTitle}>{canRegisterEquipment?'文章只读':'只读'}</span>}
                 {(currentBase.unreviewedCount ?? 0) > 0 && (
                   <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700" title="未审核文档不会被科研 Agent 检索接地">
                     待审 {currentBase.unreviewedCount} 篇
@@ -997,6 +1003,10 @@ export default function KnowledgeBasePage({
           <input ref={fileRef} type="file" multiple accept=".pdf,.doc,.docx,.pptx,.html,.htm,.epub,.msg,.ipynb,.md,.markdown,.txt" className="hidden"
             onChange={(e) => { const fs = e.target.files; if (fs && fs.length) void onImport(fs); e.target.value = ''; }} />
         </div>
+        {equipmentRows.map(node=><button key={node.id} type="button" onClick={()=>openDoc(node.id)} className="shrink-0 border-b border-ink-100 px-3 py-2 text-left text-sm text-brand-700">
+          {node.title} · {node.equipmentState&&node.equipmentState!=='unverified'?equipmentState[node.equipmentState]:'待核实'}
+        </button>)}
+        {equipmentRows.length===0&&canRegisterEquipment&&<EquipmentRegistration key={kbId} kbId={kbId} onSaved={async id=>{await loadTree(kbId);openDoc(id);}}/>}
         {canWrite&&!importing&&recent?.key===importCacheKey&&<RecentImports key={importCacheKey} batch={recent.batch} onOpen={openDoc}/>}
         {importing && (
           <div className="shrink-0 border-b border-brand-100 bg-brand-50/70 px-3 py-2 text-xs text-brand-800">
@@ -1122,7 +1132,7 @@ export default function KnowledgeBasePage({
             {tree.length === 0 ? (
               <div className="px-2 py-6 text-center text-xs text-ink-400">暂无文档{canWrite ? '，点「+ 新建文档」或「⬆ 批量导入」' : ''}</div>
             ) : reviewedTree.length === 0 ? (
-              <div className="px-2 py-5 text-center text-xs leading-5 text-ink-400">暂无已审核文章<br />请先处理上方待审核内容</div>
+              <div className="px-2 py-5 text-center text-xs leading-5 text-ink-400">暂无已审核文章{pendingDocuments.length>0&&<><br />请先处理上方待审核内容</>}</div>
             ) : (
               <Tree nodes={reviewedTree} depth={0} activeId={docId} canWrite={canWrite} collapsed={collapsed} onOpen={openDoc} onNew={newDoc} onRename={openRenameDocument} onToggle={toggleExpand} />
             )}
@@ -1157,7 +1167,7 @@ export default function KnowledgeBasePage({
                 onChange={(e) => { setDraftTitle(e.target.value); setDirty(e.target.value !== doc.title || draftMd !== doc.contentMd); }}
                 className="min-w-0 flex-1 border-0 bg-transparent text-base font-semibold text-ink-900 outline-none disabled:text-ink-700" />
               {/* 模式切换 */}
-              <div className="flex overflow-hidden rounded-lg border border-ink-200 text-xs">
+              {doc.metadataSource!=='rh-equipment-v1'&&<div className="flex overflow-hidden rounded-lg border border-ink-200 text-xs">
                 {([
                   ...(doc.sourceFile ? ['original' as const] : []),
                   'wysiwyg' as const,
@@ -1169,19 +1179,19 @@ export default function KnowledgeBasePage({
                     {item === 'original' ? '原件' : item === 'wysiwyg' ? '富文本' : item === 'markdown' ? 'Markdown' : '抽取预览'}
                   </button>
                 ))}
-              </div>
-              <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${doc.reviewed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{doc.reviewed ? '已审核·可检索' : '待审核'}</span>
+              </div>}
+              <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${doc.reviewed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{doc.metadataSource==='rh-equipment-v1'?(doc.equipment?equipmentState[doc.equipment.state]:'待核实'):doc.reviewed ? '已审核·可检索' : '待审核'}</span>
               {doc.safetyLevel === 'warning' && (
                 <span className="rounded bg-orange-50 px-1.5 py-0.5 text-xs font-medium text-orange-700" title="疑似含行级表格或访谈摘录，请审核后再发布">
                   需重点复核
                 </span>
               )}
-              <button onClick={() => setShowVersions(true)} className="btn-outline px-2 py-1 text-xs">历史版本</button>
-              {!doc.reviewed&&doc.metadataSource==='rh-plan-excerpt-v1'&&doc.createdBy===user?.accountId
+              {doc.metadataSource!=='rh-equipment-v1'&&<button onClick={() => setShowVersions(true)} className="btn-outline px-2 py-1 text-xs">历史版本</button>}
+              {!doc.reviewed&&(doc.metadataSource==='rh-plan-excerpt-v1'||doc.equipment?.state==='pending')&&doc.createdBy===user?.accountId
                 ? <span className="text-xs text-amber-700">已提交，待其他管理员审核</span>
-                : ((admin && canWrite) || (doc.scope === 'personal' && doc.canEdit && canWrite)) && <button onClick={toggleReview} disabled={dirty || saving || importing || reviewing} aria-busy={reviewing} className="btn-outline px-2 py-1 text-xs">{reviewing ? '审核提交中…' : doc.reviewed ? '撤销审核' : '审核通过'}</button>}
+                : ((admin && canWrite) || (doc.scope === 'personal' && doc.canEdit && canWrite)) && <button onClick={toggleReview} disabled={dirty || saving || importing || reviewing || (doc.metadataSource==='rh-equipment-v1'&&!doc.reviewed&&doc.equipment?.state!=='pending')} aria-busy={reviewing} className="btn-outline px-2 py-1 text-xs">{reviewing ? '审核提交中…' : doc.reviewed ? '撤销审核' : '审核通过'}</button>}
               {doc.canEdit && <button onClick={save} disabled={!dirty || saving} className="btn-primary px-3 py-1 text-xs">{saving ? '保存中…' : dirty ? '保存' : '已保存'}</button>}
-              {doc.canEdit && <button onClick={delDoc} className="text-xs text-ink-400 hover:text-red-500">删除</button>}
+              {(doc.canEdit || (admin&&canWrite&&doc.metadataSource==='rh-equipment-v1'&&!doc.reviewed)) && <button onClick={delDoc} className="text-xs text-ink-400 hover:text-red-500">删除</button>}
             </div>
             {recordLinks.length > 0 && <div aria-label="关联资料" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-ink-100 px-4 py-2 text-xs">
               <span className="text-ink-500">关联资料</span>
@@ -1198,7 +1208,7 @@ export default function KnowledgeBasePage({
                 <button type="button" className="ml-2 text-brand-700 underline" onClick={()=>{setOriginalTarget({id:doc.id,page:checkPage});setViewMode('original');}}>对照第 {checkPage} 页原件</button>
               </div>
             )}
-            {viewMode === 'original' && doc.sourceFile ? (
+            {doc.metadataSource==='rh-equipment-v1'?<EquipmentReadback value={doc.equipment}/>:viewMode === 'original' && doc.sourceFile ? (
               <OriginalDocumentView docId={doc.id} sourceFile={doc.sourceFile} page={originalTarget?.id===doc.id?originalTarget.page:undefined} />
             ) : (
               <EditorBoundary resetKeys={[doc.id, viewMode]} onReset={() => setViewMode('markdown')}>

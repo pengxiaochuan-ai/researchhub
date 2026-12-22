@@ -24,3 +24,11 @@
 .workspace .review-offer,.workspace .review-offer p,.workspace .review-offer .review-actions{margin:6px 0}
 .workspace .review-offer details[open]{flex-basis:100%}
 .workspace .agent-user-message:has(.review-offer) p{margin-block:6px}
+
+.workspace .study-conditions{padding:12px 16px;border-left:3px solid var(--brand-primary);background:var(--bg-secondary,#f6f8fc);border-radius:4px}
+.workspace .study-conditions dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:10px 0}
+.workspace .study-conditions dd{margin:0;min-width:0}
+.workspace .study-conditions dt,.workspace .study-conditions small{color:var(--text-secondary)}
+.workspace .study-conditions p{margin:8px 0;line-height:1.6}
+.workspace .study-lookup{flex-shrink:0}
+@media(max-width:540px){.workspace .study-conditions dl{display:block}.workspace .study-conditions dt{font-weight:600;margin-top:8px}}

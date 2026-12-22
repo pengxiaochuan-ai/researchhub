@@ -3,6 +3,7 @@ import {agentFailureMessage} from '../../src/agent-failure-message.js';
 import useStudyDataLeaveGuard from './useStudyDataLeaveGuard.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createKnowledgeClient} from '../../src/knowledge-session.js';
+import {StudyLookup} from './StudyConditions.jsx';
 import AgentQuestion from './AgentQuestion.jsx';
 import AgentHistory from './AgentHistory.jsx';
 import AgentMessages,{useLatestAgentMessage} from './AgentMessages.jsx';
@@ -129,6 +130,7 @@ export default function HubAgentPanel({user,scope=resolveHubAiScope(user),layout
       {['unavailable','restricted','error'].includes(state.kind)?<div className="dateLabel">本人历史会话</div>:<AgentHistory client={client} paused={paused||!allowed||state.kind!=='ready'} selectedId={session?.id} refreshKey={historyVersion}/>}</section>
     <section className="chat" aria-label="科研 Agent 对话"><div className="thread" ref={threadRef}>{contextNotice}
       {state.kind==='loading'?<p role="status">正在加载会话…</p>:state.kind==='unavailable'?<p role="status">{state.message}</p>:state.kind==='restricted'?<p role="status">当前账号没有此会话的使用权限。</p>:state.kind==='error'?<p role="alert">{state.message}</p>:null}
+      {!paused&&state.kind==='ready'&&session?.id&&scope?.researchProjectId&&<StudyLookup key={materialIdentity+session.id} sessionId={session.id} client={client}/>}
       {nextCursor&&<button type="button" disabled={paused||busy} onClick={()=>load(session.id,active.current,nextCursor).catch(reason=>setError(displayError(reason)))}>加载更早消息</button>}
       {!paused&&state.kind==='ready'&&<AgentMessages messages={messages} jobs={jobs} media={media}
        reviewContext={{sessionId:session?.id,scope,

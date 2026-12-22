@@ -1,3 +1,4 @@
+import {createStudyLookup,projectStudyConditions,stageLocalConditions,asksForConditions} from './study-conditions.mjs';
 import {reviewOffers} from '../ai-agent/research-review-route.mjs';
 import {projectDesignFailures} from './design-failure-feedback.mjs';
 import {createSmartSearchAdapter} from './hub-turn-smart-search.mjs';
@@ -82,6 +83,7 @@ export async function createRuntimeChat({drafts,config,env,transactionEnv,prisma
  const smartSearch=createSmartSearchAdapter({config,prisma,load,researchDesign});
  const generateReport=config.executionProfile==='standard'&&env.HUB_PAID_AI_ENABLED==='true'
   ?createReportModel({services,agentId,prisma,load,read,status,tenantId}):undefined;
+ const studyLookup=!chatBudget&&config.executionProfile==='standard'?createStudyLookup({prisma,config,lock,load,authorize,agentId}):null;
  const queueFence=fenceHubQueue(prisma,async(tx,user,sessionId,input)=>{
   await lock(tx,user.tenantId,{includeOfficial:true});
   const session=await tx.session.findFirst({where:{id:sessionId,tenantId:user.tenantId,studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId,accountId:user.accountId,agentId,channel:'knowledge',deletedAt:null}});
@@ -93,7 +95,13 @@ export async function createRuntimeChat({drafts,config,env,transactionEnv,prisma
   if(!result?.id)invalid();
   await load('common/worker-authorization','assertWorkerAuthorized')(tx,config.scope,{kind:'knowledge-chat',taskId:result.id,tenantId:user.tenantId});
   await sealHubModelBudget(tx,user,result,input);
-  if(!await smartSearch.stageInTx(tx,user,result,input))await researchDesign.stageInTx(tx,user,result);
+  const local=studyLookup&&asksForConditions(input.text);
+  // Explicitly scoped conditions never generate a new public query.
+  if(local&&(input.networkIntent?.enabled||result.payload?.studyLookup||!/脑电|EEG|设备/i.test(input.text))&&await stageLocalConditions(tx,user,result,input,agentId))return;
+  if(!await smartSearch.stageInTx(tx,user,result,input)){
+   if(local&&await stageLocalConditions(tx,user,result,input,agentId))return;
+   await researchDesign.stageInTx(tx,user,result);
+  }
   if(chatBudget){const job=await tx.knowledgeChatJob.findFirst({where:{id:result.id,tenantId:user.tenantId,accountId:user.accountId}});if(!job)invalid();chatBudget.admitJob(user.accountId,job);}
  },drafts?.transaction);
  const runtime=createHubTurnRuntime({smartSearch,prisma,agentId,scope:config.scope,load,researchDesign,NativeSessions:load('sessions/sessions.service','SessionsService'),NativeOrchestrator:load('orchestrator/orchestrator.service','OrchestratorService'),...services,
@@ -158,7 +166,7 @@ export async function createRuntimeChat({drafts,config,env,transactionEnv,prisma
    return {...m,meta:{...m.meta,reviewOffer:{topic:plan.topic,terms:plan.terms,scope:plan.indexes,date:plan.date,...plan.expanded&&{expanded:plan.expanded}}}};
   });
  }
- return{...runtime,readResearchResult,draftIngestion:services.ingestion,draftStatus:status,draftSearch:(u,i)=>services.knowledge.search(u,i),generateReport,sessions,knowledge,article,privateMaterials,projectHub,status:entryStatus,requireReady,agentId,current,read,queueFence:{prisma:withQueueBranches(queueFence.prisma,[article?.queueFence,privateMaterials?.queueFence]),bind:queue=>{queueFence.bind(queue);drafts?.bind(queue);privateMaterials?.bindQueue(queue);return queue;}},chatBudget,withSessionAdmission,historyAction,researchDesign};
+ return{...runtime,studyLookup,readResearchResult,draftIngestion:services.ingestion,draftStatus:status,draftSearch:(u,i)=>services.knowledge.search(u,i),generateReport,sessions,knowledge,article,privateMaterials,projectHub,status:entryStatus,requireReady,agentId,current,read,queueFence:{prisma:withQueueBranches(queueFence.prisma,[article?.queueFence,privateMaterials?.queueFence]),bind:queue=>{queueFence.bind(queue);drafts?.bind(queue);privateMaterials?.bindQueue(queue);return queue;}},chatBudget,withSessionAdmission,historyAction,researchDesign};
 }
 
 // Only fixed routing guidance can cross the controller boundary. Never expose
@@ -206,9 +214,20 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
   async ensureKnowledge(req,input){const chat=getChat();body(input,['agentId','kbId','kbName']);await chat.requireReady(req.user);if(input.agentId!==chat.agentId||typeof input.kbId!=='string')invalid();if(!chat.knowledge)unavailable();return chat.knowledge.ensure(req.user,input.kbId);}
    async ensureHub(req,input){const chat=getChat();body(input,['agentId','hubKey','conversationKey','articleBinding']);await chat.requireReady(req.user);if(input.agentId!==chat.agentId||input.hubKey!=='lingshu-xinyu')invalid();if(Object.hasOwn(input,'articleBinding')){if(Object.hasOwn(input,'conversationKey'))invalid();if(!chat.article)unavailable();return chat.article.ensure(req.user,input.articleBinding);}return chat.withSessionAdmission(req.user,input.conversationKey,()=>ensureHubConversation({sessions:chat.sessions,authorize:chat.requireReady,user:req.user,agentId:chat.agentId,conversationKey:input.conversationKey}));}
   async history(req,q){const chat=getChat();await chat.requireReady(req.user);const args=hubHistoryQuery(req.user,chat.agentId,q);return chat.read(req.user,async db=>{const rows=await db.session.findMany(args);return{items:await projectHubHistoryPage(rows,req.user,db,Number(q.limit??20)),hasMore:rows.length>Number(q.limit??20),page:Number(q.page??1)};});}
-  async state(req,id,q){const chat=getChat();await chat.requireReady(req.user);const session=await own(chat,req.user,id);if(Object.keys(q).some(k=>!['limit','before'].includes(k)))invalid();const limit=Number(q.limit??60);if(!Number.isSafeInteger(limit)||limit<1||limit>100)invalid();const result=await getQueue().state(req.user,id,{limit,...(q.before?{before:q.before}:{})});if(parseArticleContext(session.contextKey))return chat.article.state(req.user,session,result);const hub=isHubConversation(session.contextKey)||isPrivateMaterialSession(session),kbId=hub?null:knowledgeContextId(session.contextKey);
+  async studyConditions(req,id,q={}){
+   const chat=getChat();if(!chat.studyLookup)unavailable();if(Object.keys(q).length)invalid();
+   await chat.requireReady(req.user);await own(chat,req.user,id);
+   req.res?.setHeader('Cache-Control','no-store');
+   return chat.studyLookup(req.user,id);
+  }
+  async state(req,id,q,commandsOnly=false){const chat=getChat();await chat.requireReady(req.user);const session=await own(chat,req.user,id);if(Object.keys(q).some(k=>!['limit','before'].includes(k)))invalid();const limit=Number(q.limit??60);if(!Number.isSafeInteger(limit)||limit<1||limit>100)invalid();const result=await getQueue().state(req.user,id,{limit,...(q.before?{before:q.before}:{})});if(parseArticleContext(session.contextKey))return chat.article.state(req.user,session,result);const hub=isHubConversation(session.contextKey)||isPrivateMaterialSession(session),kbId=hub?null:knowledgeContextId(session.contextKey);
    const jobs=isHubConversation(session.contextKey)?await projectDesignFailures(chat,req.user,id,result.jobs):result.jobs;
-   return{...result,jobs,...chat.chatBudget&&{quota:chat.chatBudget.isAdmittedSession(req.user.accountId,id)?chat.chatBudget.quota(req.user.accountId,session.contextKey):{blocked:true,message:'此历史会话仅供查看，请使用新对话提问。'}},messages:hub?await chat.projectHub(req.user,session,result.messages,jobs):await chat.knowledge.evidence.project(req.user,kbId,result.messages),hubContext:{kind:hub?'hub':'knowledge',sessionId:id,...kbId&&{kbId}}};}
+   let messages=hub?await chat.projectHub(req.user,session,result.messages,jobs):await chat.knowledge.evidence.project(req.user,kbId,result.messages);
+   if(!commandsOnly&&chat.studyLookup&&isHubConversation(session.contextKey)){
+    req.res?.setHeader('Cache-Control','no-store');
+    messages=await projectStudyConditions({user:req.user,session,raw:result.messages,messages,jobs,lookup:chat.studyLookup});
+   }
+   return{...result,jobs,...chat.chatBudget&&{quota:chat.chatBudget.isAdmittedSession(req.user.accountId,id)?chat.chatBudget.quota(req.user.accountId,session.contextKey):{blocked:true,message:'此历史会话仅供查看，请使用新对话提问。'}},messages,hubContext:{kind:hub?'hub':'knowledge',sessionId:id,...kbId&&{kbId}}};}
   async send(req,id,input){const chat=getChat();body(input,['text','requestKey','kbIds','networkIntent','maxCostMicroCny']);normalizeHubCostCap(input.maxCostMicroCny);await chat.requireReady(req.user);const session=await own(chat,req.user,id);if(Object.hasOwn(input,'maxCostMicroCny')&&!isHubConversation(session.contextKey))invalid();if(parseArticleContext(session.contextKey)){if(input.networkIntent&&(input.networkIntent.enabled!==false||Object.keys(input.networkIntent).some(k=>k!=='enabled')))invalid();return chat.article.enqueue(req.user,id,input,getQueue());}if(isPrivateMaterialSession(session))throw Object.assign(Error('请使用当前会话的发送入口。'),{code:'HUB_PRIVATE_COMMAND_REQUIRED',status:409});const hub=isHubConversation(session.contextKey),kbId=hub?null:knowledgeContextId(session.contextKey);
     if(chat.chatBudget){chat.chatBudget.assertAdmittedSession(req.user.accountId,id);chat.chatBudget.assertCanEnqueue(req.user.accountId,{sessionId:id,requestKey:input.requestKey});}
    if(agentQuestionError(input.text)||!/^[A-Za-z0-9_-]{8,160}$/.test(input.requestKey??'')||!Array.isArray(input.kbIds)||(hub?input.kbIds.length:input.kbIds.length!==1||input.kbIds[0]!==kbId))invalid();
@@ -220,7 +239,7 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
   }
   async commands(req,id){
    const chat=getChat();if(chat.privateMaterials&&await chat.privateMaterials.belongs(req.user,id))return chat.privateMaterials.commands.list(req.user,id);
-   const state=await this.state(req,id,{}),messages=new Map(state.messages.map(m=>[m.id,m]));
+   const state=await this.state(req,id,{},true),messages=new Map(state.messages.map(m=>[m.id,m]));
    const items=state.jobs.map(j=>({id:j.id,sessionId:id,status:j.status,version:1,requestKey:messages.get(j.userMessageId)?.meta?.requestKey,text:messages.get(j.userMessageId)?.content??'',createdAt:j.createdAt,...j.designFailure&&{designFailure:j.designFailure}}));
    return{items,recent:items.filter(j=>['completed','failed'].includes(j.status)),paused:false};
   }
@@ -243,6 +262,7 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
  }
  Controller()(HubChatController);
  const routes=[['agents',Get,'agents',[]],['status',Get,'knowledge/ai-status',[Query()]],['ensureHub',Post,'sessions/hub-source',[Body()]],['ensureKnowledge',Post,'sessions/knowledge',[Body()]],['history',Get,'sessions/hub-source/history',[Query()]],['state',Get,'sessions/:id/knowledge-state',[Param('id'),Query()]],['send',Post,'sessions/:id/knowledge-messages',[Param('id'),Body()]],['commands',Get,'sessions/:id/commands',[Param('id')]],['command',Post,'sessions/:id/commands',[Param('id'),Body()]],['source',Get,'sessions/:id/knowledge-sources/:messageId/:index',[Param('id'),Param('messageId'),Param('index')]]];
+ routes.push(['studyConditions',Get,'sessions/:id/study-conditions',[Param('id'),Query()]]);
  routes.push(['privateCommandEdit',Patch,'sessions/:id/commands/:commandId',[Param('id'),Param('commandId'),Body()]],['privateCommandCancel',Post,'sessions/:id/commands/:commandId/cancellation',[Param('id'),Param('commandId'),Body()]],['privateCommandResume',Post,'sessions/:id/commands/resumption',[Param('id'),Body()]]);
  // Separate contexts must never silently execute as a different evidence scope.
  routes.push(['designDiagnostic',Post,'sessions/:id/research-design-diagnostics/:jobId',[Param('id'),Param('jobId'),Body()]]);
