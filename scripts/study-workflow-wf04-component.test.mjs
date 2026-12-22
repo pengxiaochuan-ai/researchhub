@@ -241,3 +241,15 @@ test('S03 expiry removes the code and retry option but still verifies a later re
   assert.deepEqual(opened(h),[s04]);assert.equal(submissions(h).length,1);assert.equal(h.stored.size,0);
  }finally{h.cleanup();}
 });
+
+test('S03 keeps the creation key when HTTP 499 also interrupts the first read',async()=>{
+ const h=await startSubject();
+ try{
+  let proof,count=0;
+  h.hooks.write=(_,body)=>{proof=createReceipt(body);return {$http:{status:499}};};
+  h.hooks.receipt=()=>++count===1?{$http:{status:499}}:proof;
+  h.submit();await h.waitReceipt();await h.advance(750);await h.waitOpen();
+  assert.equal(submissions(h).length,1);assert.equal(count,2);
+  assert.deepEqual(opened(h),[s04]);assert.equal(h.stored.size,0);
+ }finally{h.cleanup();}
+});

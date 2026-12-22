@@ -331,3 +331,15 @@ test('a transient first assignment read rechecks the current session and form wi
   assert.equal(h.calls.filter(c=>c.path==='/api/auth/me').length,2);assert.equal(h.render().notice,'');
  }finally{h.cleanup();}
 });
+
+test('a timed-out visit receipt read does not stop verification or repeat the start',async()=>{
+ const h=setup('start');
+ try{
+  await ready(h);let proof,reads=0;
+  h.post(c=>{proof=advance(h,c.body);return response({},499);});
+  h.receipt(()=>++reads===1?response({},408):response(proof));
+  await sendSetup(h,'start');
+  assert.equal(h.render().pending,null);assert.equal(reads,2);
+  assert.equal(h.posts().length,1);assert.equal(h.render().view.visit.status,'in_progress');
+ }finally{h.cleanup();}
+});

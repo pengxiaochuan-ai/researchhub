@@ -40,14 +40,14 @@ export function createReleaseWorkflowSession({request,storage=globalThis.session
   if(!mayWrite()){if(!priorUnknown){record=r.completed?{...r,phase:r.kind==='submit'?'checked':'approved',pending:null}:null;persist();}notify(priorUnknown?'unknown':undefined);throw Object.assign(Error('请先保存当前修改，再继续方案操作。'),{blockedByEdits:true,unknown:priorUnknown});}
   writing=token;notify(phaseOf[p.action]);let confirmed=false;
   try{const result=await request(root()+'/'+p.action,{method:'POST',body:b});check();verifyProof(result,r,p);confirmed=true;return accept(result,r,p);}
-  catch(e){check();if(confirmed){notify();throw e;}if(priorUnknown){checkedMissing=false;notify('unknown');throw Object.assign(Error('原操作结果仍未确认；请继续核对上次结果。'),{status:e.status,code:e.code,unknown:true,cause:e});}if(e.unknown){notify('unknown');throw e;}record=r.completed?{...r,phase:r.kind==='submit'?'checked':'approved',pending:null}:null;persist();notify();throw e;}
+  catch(e){check();if(confirmed){notify();throw e;}if(priorUnknown){checkedMissing=false;notify('unknown');throw Object.assign(Error('原操作结果仍未确认；请继续核对上次结果。'),{status:e.status,code:e.code,unknown:true,cause:e});}if(e.unknown||[408,499].includes(e.status)){notify('unknown');throw Object.assign(e,{unknown:true});}record=r.completed?{...r,phase:r.kind==='submit'?'checked':'approved',pending:null}:null;persist();notify();throw e;}
   finally{if(writing===token)writing=null;}
  }
  async function prepare(action,check){const p={action,requestKey:key()};p.requestHash=await hash(body(record,p));check();const previous=record;record={...record,phase:phaseOf[action],pending:p};try{persist();}catch(e){record=previous;throw e;}checkedMissing=false;}
  function matches(view,r,status){return view?.protocol?.id===r.protocolId&&view.protocol.revision===r.revision&&view.protocol.status===status&&view.policy?.id===r.policyId&&view.policy.contentHash===r.policyHash&&view.policy.versionNumber===r.policyVersionNumber&&view.capabilities?.canManageRelease===true;}
  async function proofRead(check,p,signal){
   checkedMissing=false;const r=record;if(await hash(body(r,p))!==p.requestHash)throw stale();check();let value;
-  try{value=await request(root()+'/release-receipts/'+encodeURIComponent(p.requestKey)+'?'+new URLSearchParams({action:p.action,requestHash:p.requestHash}),signal?{signal}:undefined);check();}catch(e){check();throw Object.assign(Error(e.status===401||e.status===403?e.message:'原操作结果仍未确认，请继续核对。'),{status:e.status,code:e.code,unknown:true,transient:(!e.status||e.status>=500)&&e.code!=='RESEARCH_STALE'});}
+  try{value=await request(root()+'/release-receipts/'+encodeURIComponent(p.requestKey)+'?'+new URLSearchParams({action:p.action,requestHash:p.requestHash}),signal?{signal}:undefined);check();}catch(e){check();throw Object.assign(Error(e.status===401||e.status===403?e.message:'原操作结果仍未确认，请继续核对。'),{status:e.status,code:e.code,unknown:true,transient:(!e.status||[408,499].includes(e.status)||e.status>=500)&&e.code!=='RESEARCH_STALE'});}
   if(value?.found===false){if(record.pending)checkedMissing=true;notify('unknown');return {found:false};}
   if(value?.found!==true)throw Object.assign(Error('原操作结果尚不能确认。'),{unknown:true});verifyProof(value.result,r,p);return value;
  }
@@ -61,7 +61,9 @@ export function createReleaseWorkflowSession({request,storage=globalThis.session
  async function recover(check,automatic){
   if(!record)return null;
   const r=record,p=r.pending??r.completed,probe=automatic&&r.pending&&r.kind!=='submit';
-  const delays=probe?[0,600,1500]:[0],signal=probe?AbortSignal.timeout(8000):null;
+  // Only the receipt reads may span the 40 s handoff. Individual requests
+  // still have their own deadline and writes are never retried by this loop.
+  const delays=probe?[0,600,1500]:[0],signal=probe?AbortSignal.timeout(45000):null;
   for(const [attempt,delay] of delays.entries()){
    if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
    check();if(probe)notify('recovering');

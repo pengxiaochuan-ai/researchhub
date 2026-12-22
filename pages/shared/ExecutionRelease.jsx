@@ -129,7 +129,7 @@ export default function ExecutionRelease({studyId,protocolId,onChanged=()=>{},on
    if(confirmed){
     confirmedReceipt.current={action:'workflow',result:confirmed};refreshCommitted.current=true;
     setVerified(false);setError('操作已完成，但当前状态无法核对；请检查连接后重试。');
-   }else if(cp?.pending&&cp.kind!=='submit'&&!reading&&e.unknown&&(!e.status||e.status>=500)&&!e.blockedByEdits){
+   }else if(cp?.pending&&cp.kind!=='submit'&&!reading&&e.unknown&&(!e.status||[408,499].includes(e.status)||e.status>=500)&&!e.blockedByEdits){
     setFlowStage('recovering');
    }else{
     if(cp?.pending)autoProbe.current=probeKey();

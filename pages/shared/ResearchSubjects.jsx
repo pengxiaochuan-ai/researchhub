@@ -104,7 +104,7 @@ export default function ResearchSubjects({pageId}){
   }catch(e){if(t===epoch.current&&sameScope(bound)){
    if(!route.subjectId&&!committed){
     setNotice('');
-    if(pendingRef.current&&(e.unknown||e.status===408)){
+    if(pendingRef.current&&(e.unknown||[408,499].includes(e.status))){
      setNotice('连接中断，正在自动核对建档结果。');
      return;
     }

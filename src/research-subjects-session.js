@@ -38,14 +38,15 @@ export async function readSubjectCreation(p,scope,isCurrent,{fetchImpl=globalThi
  if(marker.kind!=='create'||!validSubjectTombstone(marker,scope))return {status:'mismatch'};
  const path='/api/research-studies/'+encodeURIComponent(scope.studyId)+'/subjects/receipts/'+encodeURIComponent(marker.requestKey);
  let status='unavailable';
+ // Three bounded reads can span a release handoff without extending the POST.
  for(const delay of [0,750,1750]){
   if(delay)await pause(delay);
   if(!isCurrent())return {status:'stale'};
   try{
-   const response=await fetchImpl(path,{method:'GET',credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000),headers:{Accept:'application/json'}});
+   const response=await fetchImpl(path,{method:'GET',credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000),headers:{Accept:'application/json'}});
    if(!isCurrent())return {status:'stale'};
    if([401,403].includes(response.status))return {status:'denied',httpStatus:response.status};
-   if(response.status>=500||response.status===408){status='unavailable';continue;}
+   if(response.status>=500||[408,499].includes(response.status)){status='unavailable';continue;}
    const result=await response.json();
    if(response.status===404&&result?.code==='RESEARCH_RECEIPT_NOT_FOUND'){status='missing';continue;}
    if(!response.ok)return {status:'unavailable'};

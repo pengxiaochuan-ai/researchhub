@@ -165,13 +165,14 @@ export default function useFormalCapture(route){
      return {...proof,checkedVisit:fresh.visit};
     }catch(e){
      check();
-     if(e.clear||e.stale||e.status&&e.status<500||index===delays.length-1)throw e;
+     const interrupted=!e.status||[408,499].includes(e.status)||e.status>=500;
+     if(e.clear||e.stale||!interrupted||index===delays.length-1)throw e;
     }
    }
   }catch(e){
    if(active()&&!e.stale){
     setVerified(false);setNotice('');
-    waitingForConnection.current=!e.clear&&(!e.status||e.status>=500);
+    waitingForConnection.current=!e.clear&&(!e.status||[408,499].includes(e.status)||e.status>=500);
     if(e.clear){current.current=null;setView(null);}
     setError(e.clear?e.message:proof?'操作已受理，暂时无法核对当前状态，请继续核对。':'暂时无法核对'+label+'结果，原请求已保留。请恢复连接后核对。');
    }

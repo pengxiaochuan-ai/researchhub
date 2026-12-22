@@ -105,3 +105,19 @@ test('absent receipt permits only an explicit retry of original activation for u
   assert.equal(h.calls.filter(c=>c[1]?.method==='POST').length,ready?2:1);
  }
 });
+
+for(const status of [408,499])test('activation and receipt read survive HTTP '+status+' without replay',async t=>{
+ const h=harness();let result,gets=0;
+ const timeout=AbortSignal.timeout.bind(AbortSignal),budgets=[];
+ t.mock.method(AbortSignal,'timeout',ms=>{budgets.push(ms);return timeout(ms);});
+ h.hooks.request=async(path,opts)=>{
+  if(opts?.method==='POST')result=await h.receipt('activate',opts.body);
+  else if(++gets===2)return {found:true,result};
+  throw Object.assign(Error('interrupted'),{status});
+ };
+ await assert.rejects(()=>h.session.activate(view('approved')),{unknown:true});
+ assert.equal((await h.session.recover({automatic:true})).phase,'complete');
+ assert(budgets.some(ms=>ms>40000&&ms<=50000));
+ assert.equal(h.calls.filter(c=>c[1]?.method==='POST').length,1);
+ assert.equal(h.stored.size,0);
+});
