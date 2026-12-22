@@ -16,6 +16,7 @@ const providerMessages={
  unsupported:'仅支持已核准合成研究的描述统计报告，可免费检索本版原文。',
  permission_required:'当前账号没有研究 AI 使用权限，可免费检索原文。',
  quota_exceeded:'AI 额度不足，未生成解读。可先核对原文。',
+ provider_balance:'模型服务余额不足，请联系管理员处理。可先查看报告原文。',
  unsupported_evidence:'此处原文不含可解读的汇总指标或适用范围，未调用 AI。',
  output_rejected:'AI 返回内容未通过引用或数值核对，已隐藏解读。请以原文为准。',
  request_conflict:'此前请求已登记，本次未重复生成。请核对 AI 用量。',
@@ -142,7 +143,7 @@ function ReportSession({storageKey,user,route,paused}){
    }
    if(pending.current!==marker)return;
    if(check){setAttempt({...receipt,state:response.state,totalTokens:response.totalTokens,reservedTokens:response.reservedTokens});return;}
-   if(generate&&!['outcome_unknown','failed','request_conflict','output_rejected'].includes(response.providerStatus))remember(null);
+   if(generate&&!['provider_balance','outcome_unknown','failed','request_conflict','output_rejected'].includes(response.providerStatus))remember(null);
    setResult(response);
   }catch(e){
    if(pending.current!==marker)return;

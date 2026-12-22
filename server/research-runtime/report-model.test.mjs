@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createReportModel} from './report-model.mjs';
-function fixture(mode='ok'){
+function fixture(mode='ok',realHarness=false){
  const holds=[],events=[],user={tenantId:'t',accountId:'a',authVersion:2,studyGroupId:'g',researchProjectId:'proj'};
  const binding={...user,assetId:'asset',assetVersion:2,syntheticReport:true,canUseChat:true,providerScope:'deepseek',purpose:'research_report_qa'};
  const model='deepseek-v4-pro',usage={model,promptTokens:17,completionTokens:8,totalTokens:25};
@@ -11,12 +11,19 @@ function fixture(mode='ok'){
  const services={billing,modelExecution:async(p,operation)=>{proof=p;return operation();},knownUsageSample:u=>({...u,cost:0.001}),provider:{chat:async(messages,route)=>{
   await proof.validateRequest('https://api.deepseek.com/chat/completions',{messages,model,max_tokens:route.maxTokens,thinking:{type:'disabled'}});
   events.push('call');if(mode==='lost')throw Error('connection');
+  if(mode.startsWith('reject-')){
+   const status=mode==='reject-503'?503:402;
+   await proof.observeResponse({ok:false,status,redirected:mode==='reject-redirect',url:'https://api.deepseek.com/chat/completions'});
+   throw Object.assign(Error('provider'),mode==='reject-usage'?{knownProviderResult:{usage}}:{});
+  }
   if(mode==='known-error')throw Object.assign(Error('harness'),{knownProviderResult:{usage}});
   await proof.observeResponse({clone:()=>({json:async()=>({choices:[{finish_reason:'stop'}]})})});
   return {text:'{}',usedMock:false,usage};
  }}};
  const run=createReportModel({services,prisma:{elevated:{$transaction:f=>f(tx)}},load:()=>async()=>({model,provider:'deepseek'}),tenantId:'t',agentId:'agent',read:(u,f)=>f(tx),status:async()=>({enabled:true}),
-  executeModel:async({modelCall,complete})=>{const response=await modelCall(complete);if(mode==='bad-final')throw Error('missing');return{...response,runtimeEvidence:{runtime:'hub-opencode',providerCalls:1,completionMode:'persisted-final'}};}});
+  executeModel:realHarness?undefined:async({modelCall,complete,signal})=>{
+   let response;
+   try{response=await modelCall(complete);}finally{if(signal.aborted)events.push('interrupted');}if(mode==='bad-final')throw Error('missing');return{...response,runtimeEvidence:{runtime:'hub-opencode',providerCalls:1,completionMode:'persisted-final'}};}});
  return{events,holds,binding,call:()=>run({user,binding,requestKey:'example-key',system:'interpret only',prompt:'fixed concepts',revalidate:async()=>{events.push('validate');if(mode==='revoked')throw Error('revoked');}})};
 }
 test('fixed report generation uses one authorization, reservation, real usage entry and settlement',async()=>{
@@ -43,4 +50,24 @@ test('unconfirmed timeout preserves stage without invented usage, known usage su
  assert.equal(failed.holds[0].partialUsage[0].totalTokens,25);
  assert.equal(failed.events.filter(x=>x==='call').length,1);
  assert.doesNotMatch(failed.holds[0].reason,/fixed concepts|interpret only/);
+});
+
+test('only a direct provider 402 interrupts waiting and identifies balance separately from Hub quota',async()=>{
+ for(const mode of ['reject-402','reject-503','reject-redirect','reject-usage']){
+  const f=fixture(mode);
+  await assert.rejects(f.call(),mode==='reject-402'?/REPORT_AI_PROVIDER_BALANCE/:mode==='reject-usage'?/provider/:/REPORT_AI_OUTCOME_UNKNOWN/);
+  assert.equal(f.events.filter(x=>x==='call').length,1);
+  assert.equal(f.events.includes('interrupted'),['reject-402','reject-usage'].includes(mode));
+  assert(!f.events.includes('release'));
+  if(mode==='reject-usage')assert.equal(f.events.at(-1),'hub.report.interpretation.settled');
+  else assert.equal(f.events.at(-1),'hold');
+ }
+});
+test('local OpenCode stops waiting after an isolated report provider rejects for balance',{timeout:45000},async()=>{
+ const f=fixture('reject-402',true);
+ await assert.rejects(f.call(),/REPORT_AI_PROVIDER_BALANCE/);
+ assert.equal(f.events.filter(v=>v==='call').length,1);
+ assert.equal(f.holds.length,1);
+ assert.match(f.holds[0].reason,/"httpStatus":402/);
+ assert.deepEqual(f.holds[0].partialUsage,[]);
 });

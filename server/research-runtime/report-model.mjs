@@ -51,6 +51,10 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
   // provider's entire response window. The total deadline still bounds a run.
   const signal=AbortSignal.timeout(180000),providerLimit=new AbortController();
   const providerSignal=AbortSignal.any([signal,providerLimit.signal]);
+  // A direct balance rejection ends only the OpenCode wait. Still drain the
+  // provider promise and check for usage before deciding how to account for it.
+  const balanceStop=new AbortController();
+  const harnessSignal=AbortSignal.any([signal,balanceStop.signal]);
   const reservedAt=performance.now();
   let providerTimer,sentAt,headerAt,bodyAt,httpStatus,normalized;
   function timing(){
@@ -74,7 +78,7 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
    settled=true;
   }
   try{
-   const result=await executeModel({root,tenantId,complete,signal,timeoutMs:180000,authorize:async()=>{signal.throwIfAborted();return true;},
+   const result=await executeModel({root,tenantId,complete,signal:harnessSignal,timeoutMs:180000,authorize:async()=>{signal.throwIfAborted();return true;},
     modelCall:messages=>modelExecution({
      assertExecution:async()=>signal.throwIfAborted(),
      async validateRequest(url,body){
@@ -90,7 +94,10 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
      },
      async observeResponse(response){
       headerAt=performance.now();httpStatus=response.status;
-      if(response.ok===false)return;
+      if(response.ok===false){
+       if(response.status===402&&response.redirected===false&&response.url==='https://api.deepseek.com/chat/completions')balanceStop.abort();
+       return;
+      }
       try{
        const data=await response.clone().json();
        bodyAt=performance.now();finish=data.choices?.[0]?.finish_reason;
@@ -118,6 +125,7 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
      const reason='报告解读用量待核对 '+JSON.stringify(timing());
      const partialUsage=usage?[{model:modelName,promptTokens:usage.promptTokens,completionTokens:usage.completionTokens,totalTokens:usage.totalTokens}]:[];
      await billing.holdTokenQuotaForReconciliation(user,reservation.id,{source:'report-qa',target:b.assetId,reason,requestKey:key,model:modelName,partialUsage});
+     if(balanceStop.signal.aborted&&!usage)reject('REPORT_AI_PROVIDER_BALANCE');
      reject('REPORT_AI_OUTCOME_UNKNOWN');
     }
    }

@@ -429,3 +429,10 @@ test('slow reads stay bounded, no content in pending, no regeneration for change
  await assert.rejects(jobs.result(...args),e=>e.status===503);
  assert.equal(calls,3);
 });
+
+test('paired report returns balance refusal with evidence only, never generated prose',async()=>{
+ const f=await ready({...formal(),generateReport:async()=>{throw Object.assign(Error('private provider body'),{code:'REPORT_AI_PROVIDER_BALANCE'});}});
+ const r=await f.service.generate({},f.id,2,{...input,requestKey:randomUUID(),question:'请解释配对变化的样本标准差，并引用原文。'});
+ assert.equal(r.providerStatus,'provider_balance');assert.equal(r.generated,false);assert.deepEqual(r.paragraphs,[]);
+ assert.equal(r.evidence.length,1);assert(!JSON.stringify(r).includes('private provider body'));
+});
