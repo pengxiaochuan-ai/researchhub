@@ -78,7 +78,7 @@ export default function ReportAssetQaPanel({asset,scope,user,api,blocked,onAcces
     {value.canRevoke&&<Button disabled={disabled} onClick={e=>open('revoke',e)}>撤销AI用途</Button>}
     {material?.canRevoke&&<Button disabled={disabled} onClick={e=>open('withdraw',e)}>撤销材料许可</Button>}
    </>}
-   <Button disabled={disabled} onClick={refresh}>重新核对用途状态</Button>
+   <Button disabled={disabled||(!value&&!error)} onClick={refresh}>重新核对用途状态</Button>
   </div>
  </AIPanel>
  {confirm&&value&&!blocked&&(confirm.action==='revoke'

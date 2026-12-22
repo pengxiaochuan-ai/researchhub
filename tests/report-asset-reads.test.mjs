@@ -20,3 +20,17 @@ test('a failed panel does not retry or prevent later reads, a stale queued reque
  const stale=get(base+'reuse-options');allowed=false;
  await assert.rejects(stale,/权限/);assert.equal(calls,2);
 });
+
+test('fixed report recheck overtakes queued secondary panels but never overlaps an active read',async()=>{
+ const active=Promise.withResolvers(),events=[];
+ const status=base+'rhab-report/versions/1/report-qa';
+ const api=createReportReads()({get:path=>{events.push(path);return path===base+'active'?active.promise:path;}});
+ const first=api.get(base+'active');
+ await new Promise(resolve=>setImmediate(resolve));
+ const files=api.get(base+'files'),reuse=api.get(base+'reuse-options'),permission=api.get(status);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(events,[base+'active']);
+ active.resolve('done');
+ await Promise.all([first,files,reuse,permission]);
+ assert.deepEqual(events,[base+'active',status,base+'files',base+'reuse-options']);
+});
