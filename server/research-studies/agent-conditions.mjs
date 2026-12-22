@@ -11,7 +11,7 @@ const denied=e=>[403,404].includes(e.status??e.getStatus?.());
 
 // The caller holds the tenant authorization lock. Resolve the exact execution project;
 // a group-wide default, draft or another accessible study is never a substitute.
-async function resolve(tx,user,studies){
+export async function resolveAgentStudy(tx,user,studies){
  if(!user?.accountId||!user.tenantId||!user.studyGroupId||!user.researchProjectId||!Number.isInteger(user.authVersion))return null;
  const actor=await tx.account.findFirst({
   where:{id:user.accountId,tenantId:user.tenantId,status:'active',tenant:{status:'active'},authVersion:user.authVersion},
@@ -127,7 +127,7 @@ async function eligibleParticipants(tx,s,p,policy,load){
 }
 
 export async function readAgentConditions(tx,user,{studies,load}){
- const access=await resolve(tx,user,studies);
+ const access=await resolveAgentStudy(tx,user,studies);
  if(!access)return null;
  const {ctx,principal}=access;
  const s={tenantId:ctx.tenantId,studyGroupId:ctx.studyGroupId,researchProjectId:ctx.executionProjectId};

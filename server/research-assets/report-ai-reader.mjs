@@ -25,14 +25,14 @@ export function createReportAiReader({withAccess,loadMetadata,readConsent=readLa
   search(user,input){
    if(!input||Object.keys(input).sort().join(',')!=='assetId,question,version'||typeof input.assetId!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(input.assetId)||!Number.isSafeInteger(input.version)||input.version<1)fail('INPUT_INVALID',400);
    return withAccess(user,'artifact.read',async(tx,p)=>{
-    const{a,binding}=await current(tx,p,input.assetId,input.version),parts=await body(tx,p,a),selected=select(input.question,parts,{seedAsset:true}),again=await current(tx,p,input.assetId,input.version);if(assetDigest(again.binding)!==assetDigest(binding))fail();
+    const{a,binding}=await current(tx,p,input.assetId,input.version),parts=await body(tx,p,a),selected=select(input.question,parts,{seedAsset:true,reportProfile:a.reportProfile}),again=await current(tx,p,input.assetId,input.version);if(assetDigest(again.binding)!==assetDigest(binding))fail();
     const pack={schema:'rh-report-ai-evidence.v1',binding,...selected};return{...pack,packHash:assetDigest(pack)};
    });
   },
   revalidate(user,pack){return withAccess(user,'artifact.read',async(tx,p)=>{
    if(!pack||pack.schema!=='rh-report-ai-evidence.v1')fail();const{packHash,...saved}=pack;if(assetDigest(saved)!==packHash)fail();
    const{a,binding}=await current(tx,p,pack.binding.assetId,pack.binding.assetVersion);if(assetDigest(binding)!==assetDigest(pack.binding))fail();
-   const selected=select(pack.query,await body(tx,p,a),{seedAsset:true});if(assetDigest(selected)!==assetDigest({status:pack.status,toolName:pack.toolName,query:pack.query,plan:pack.plan,evidence:pack.evidence}))fail();
+   const selected=select(pack.query,await body(tx,p,a),{seedAsset:true,reportProfile:a.reportProfile});if(assetDigest(selected)!==assetDigest({status:pack.status,toolName:pack.toolName,query:pack.query,plan:pack.plan,evidence:pack.evidence}))fail();
    const again=await current(tx,p,a.id,a.version);if(assetDigest(again.binding)!==assetDigest(binding))fail();return true;
   });}
  };

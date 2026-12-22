@@ -11,7 +11,7 @@ import{createBusinessAssetSources}from'../research-assets/business-sources.mjs';
 import{createBusinessAssetReuse}from'../research-assets/business-reuse.mjs';
 import{createBusinessAssetUploads}from'../research-assets/business-uploads.mjs';
 import{createAssetDetailFiles}from'../../scripts/research-assets-detail-files.mjs';
-import{assertVerifiedReportSource}from'../research-assets/report-source.mjs';
+import{assertVerifiedReportSource,readCurrentReportSource}from'../research-assets/report-source.mjs';
 import{createAssetCatalogReader,loadCatalogRecords,presentAssetCatalog,visibleCatalogAsset}from'../../scripts/local-research-assets-catalog-read.mjs';
 import{createAssetViewReader,previewAssetView,presentAssetViews,sourceNames}from'../../scripts/research-assets-catalog-views.mjs';
 import{createAssetDetailReader}from'../../scripts/research-assets-detail-read.mjs';
@@ -68,7 +68,7 @@ export function createRuntimeAssets({config,foundation,load,require,readReport})
  };
  const readSource=async(tx,p,ref)=>{
   if(!ref||Object.keys(ref).sort().join(',')!=='reportId,studyId'||!valid(ref.reportId)||!valid(ref.studyId)||typeof readReport!=='function')fail('REPORT_SOURCE_UNAVAILABLE',409);
-  const value=await readReport(tx,p,{tenantId:p.tenantId,studyGroupId:p.studyGroupId,researchProjectId:p.researchProjectId},ref.studyId,ref.reportId),target={studyId:ref.studyId,reportId:ref.reportId,version:value.version.versionNo,contentHash:value.version.contentHash};
+  const value=await readCurrentReportSource(readReport,tx,p,ref),target={studyId:ref.studyId,reportId:ref.reportId,version:value.version.versionNo,contentHash:value.version.contentHash};
   assertVerifiedReportSource(value,p,target);return{value,target};
  };
  const uploads=createBusinessAssetUploads({withAccess,storage:foundation.storage,inspectFile:load('knowledge/knowledge-file-policy','assertKnowledgeImportFile')});

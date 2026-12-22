@@ -79,7 +79,7 @@ export async function createRuntimePrivateMaterials({config,prisma,load,services
  const queueFence=fenceHubQueue(prisma,async(tx,u,sid)=>{await lock(tx,tenantId,{includeOfficial:true});await authorize(tx,u,sid);const s=await tx.session.findFirst({where:{id:sid,tenantId,accountId:u.accountId}});if(!isPrivateMaterialSession(s))fail('HUB_PRIVATE_CONTEXT_CHANGED')},(tx,u,result)=>load('common/worker-authorization','assertWorkerAuthorized')(tx,scope,{kind:'knowledge-chat',tenantId,taskId:result.id}));
  let privateQueue;
  const scanner=createCommandScanner({readPage:cursor=>prisma.elevated.message.findMany(commandScanQuery(tenantId,PRIVATE_COMMAND_CONSUMER,cursor)),processSession:m=>commands.tick({tenantId,accountId:m.session.accountId,studyGroupId:m.session.studyGroupId,researchProjectId:m.session.researchProjectId,authVersion:m.meta.hubCommand.authVersion},m.sessionId)});
- return{analysis,routing,sessions:turn.sessions,queueFence,belongs,commands,ready:true,
+ return{analysis,routing,sessions:turn.sessions,queueFence,belongs,commands,authorizeHubSession:commandAuthorize,ready:true,
   async ownsCommand(u,sid,id){return transaction(async tx=>{await commandAuthorize(tx,u,sid);const m=await tx.message.findFirst({where:{id,tenantId,sessionId:sid}});return m?.meta?.hubCommand?.consumerKey===PRIVATE_COMMAND_CONSUMER},u);},
   async canAnalyze(tx,u){try{return(await defaults.listInTransaction(tx,u)).items.some(s=>s.key==='doubao-medical-literature-interpretation')}catch{return false}},
   bindQueue(instance){if(queue)fail('HUB_PRIVATE_CONSUMER_DUPLICATE');queue=instance;privateQueue=queueFence.bind({enqueue:queue.enqueue.bind(queue)});},

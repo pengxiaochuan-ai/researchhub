@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {LiteratureMonitor} from './LiteratureMonitor.jsx';
 import {Button} from './Components.jsx';
 
 const names={europepmc:'Europe PMC',pubmed:'PubMed'};
@@ -121,6 +122,7 @@ export function ReviewDiscovery({context,message}){
  const base='/sessions/'+context.sessionId+'/review-discovery/'+message.id+'/'+version+'/';
  const hypothesis=review.hypothesis?.text??'';
  return <div>
+  <LiteratureMonitor key={base+'monitor'} client={context.client} disabled={context.disabled} path={'/sessions/'+context.sessionId+'/literature-monitor/'+message.id+'/'+version}/>
   <Lookup key={base+'trend'} client={context.client} path={base+'trend'} kind="trend" disabled={context.disabled}/>
   {/抗抑郁药/.test(hypothesis)&&/联合|合用/.test(hypothesis)&&<Lookup key={base+'novelty'} client={context.client} path={base+'novelty'} kind="novelty" disabled={context.disabled}/>}
  </div>;

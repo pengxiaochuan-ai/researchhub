@@ -64,3 +64,22 @@ test('current state distinguishes missing, restricted, simulated, unapproved and
  const linked=studySummary({...live,protocol:{status:'none'}},'针灸干预抑郁症');
  assert.match(linked.topic,/针灸干预抑郁症.*静息态脑电/);assert.match(linked.candidate,/后续获批/);
 });
+
+test('paired task is a local receipt and never a public or inference task',async()=>{
+ const {requestsPaired}=await import('./study-conditions.mjs');
+ const text='请用本课题已批准的配对计划，比较基线与复查的变化';
+ assert(requestsPaired(text));
+ for(const q of [text+'是否有统计显著性？',text+'的文献',question,'配对分析'])assert(!requestsPaired(q));
+ const req={...requested,text};
+ let answer,payload;
+ const tx={session:{findFirst:async()=>session},
+  message:{create:async v=>{answer=v.data;return {id:'id'};}},
+  knowledgeChatJob:{findFirst:async()=>({...req,payload:{}}),updateMany:async v=>{payload=v.data.payload;return {count:1};}}};
+ const job={id:'job',sessionId:session.id};
+ assert(await stageLocalConditions(tx,user,job,req,'agent'));
+ assert.equal(payload.networkIntent.enabled,false);
+ const [m]=await projectStudyConditions({user,session,raw:[{id:'id',...answer}],messages:[{id:'id',role:'assistant'}],jobs:[{status:'completed',assistantMessageId:'id'}]});
+ assert.deepEqual(m.meta,{sourceStatus:'current',pairedLookup:true});
+ assert.equal(m.content,'');
+ assert(await stageLocalConditions({},user,{...job,idempotent:true,payload},req,'agent'));
+});

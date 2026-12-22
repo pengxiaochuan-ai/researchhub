@@ -1,15 +1,23 @@
+import {rawMetrics,rawVersions} from '../../src/raw-technical-analysis.js';
+import {pairColumns,pairedLabel,pairedVersions} from '../../src/paired-analysis.js';
+import {basis,run,presentation} from '../research-analysis/t17-presentation-fixture.mjs';
+import {buildT17Report,rawReportVariable} from '../research-analysis/t17-report-content.mjs';
 import test from'node:test';import assert from'node:assert/strict';
 import{assetDigest}from'../../scripts/research-assets-registration-contract.mjs';
 import{deriveMaterialBasis}from'./material-ai-basis.mjs';
 import{createBusinessReportAiService}from'./report-ai-business.mjs';
 const p={tenantId:'tenant',studyGroupId:'group',researchProjectId:'project',accountId:'actor',authVersion:0,identityRevision:'a'.repeat(64)};
-function fixture({reviewer=false,missing=false,materialRow,generateReport,synthetic=false,canUseChat=true,content}={}){
+function fixture({reviewer=false,missing=false,materialRow,generateReport,synthetic=false,canUseChat=true,content,native}={}){
  let clock=Date.parse('2026-11-19T00:00:00Z'),allowed=false,body=content??'# Synthetic report\n\nSource provenance from three synthetic rows.\n',events=[],audits=[];
  const hash=assetDigest(body),id='rhab-test',basisHash='b'.repeat(64),r={ownerAccountId:p.accountId,kind:'publication',workingVersionNo:2,approvedVersionNo:2,workingState:'approved',deletedAt:null},policy={version:2,sourceKind:'artifact',sourceBindings:[{kind:'artifact',id:'report',version:1,contentHash:hash}],sourceValid:true,artifactVersionId:'fixed',contentHash:hash,policyHash:'d'.repeat(64),metadata:{title:'Synthetic report'}};
  const value={artifact:{id:'report',...p,typeKey:'analysis_report',status:'released'},version:{id:'native-version',versionNo:1,contentMd:body,contentHash:hash},basis:{studyId:'study',snapshotId:'snapshot'},source:{id:'run'}};
  if(synthetic){
   value.basis.purposeKey='synthetic-research-only';
   Object.assign(value.source,{skillKey:'descriptive-statistics',status:'completed',reviewStatus:'confirmed',environment:{llm:false}});
+ }
+ if(native){
+  Object.assign(value.version,{contentBlocks:native.contentBlocks});
+  value.source=native.source;value.basis=native.basis;
  }
  const {basisKey}=deriveMaterialBasis(p,{studyId:'study',reportId:'report',version:1},value);
  const tx={auditLog:{create:async({data})=>{audits.push(data);return{id:'audit-'+audits.length};}},researchArtifactVersion:{findFirst:async()=>({contentMd:body,contentHash:hash})},$queryRawUnsafe:async(sql,...args)=>{
@@ -147,4 +155,109 @@ test('combined questions use only metrics present in a single table and preserve
  const active=await f.service.status({},f.id,2);assert.match(active.accessRevision,/^[a-f0-9]{64}$/);
  await f.service.consent({},f.id,2,revoke);assert.equal((await f.service.status({},f.id,2)).accessRevision,null);
  await f.service.consent({},f.id,2,grant(2));assert.notEqual((await f.service.status({},f.id,2)).accessRevision,active.accessRevision);
+});
+
+// Use the real T17 renderer so the section order, appendix and line offsets
+// exercise the same contract as released fixed-version reports.
+function formal({metric,fields=1}={}){
+ const source=run(),fixed={...basis,purposeKey:'synthetic-research-only',...(metric?rawVersions:pairedVersions)};
+ source.dataSources.analysisBasis=fixed;
+ const variables=metric?[rawReportVariable(metric.variable.key)]:
+  pairColumns(presentation.variables.slice(0,fields)).map(v=>({...v,label:pairedLabel('RECHECK',v,v.key.startsWith('v1')?'观察值':'心率')}));
+ const layout={schemaVersion:presentation.schemaVersion,variables,...(metric?{sourceKind:'raw_technical',subjectCount:1,samples:123456}: {})};
+ const {outputs}=source.artifactRefs,column=outputs.columns.v1;
+ const rowCount=metric?1:3;
+ outputs.rowCount=rowCount;
+ outputs.columns=Object.fromEntries(variables.map(({key},i)=>{
+  const dev=i%3+1;
+  return [key,{...column,total:rowCount,observed:rowCount,min:metric?0.5:-dev,max:metric?0.5:dev,mean:metric?0.5:0,
+   median:metric?0.5:0,sampleStdDev:metric?null:dev,status:metric?'single_observation':'available'}];
+ }));
+ const evidence=(name,value)=>({name,value,assumptions:['manifestHash:'+fixed.manifestHash]});
+ source.numericEvidence=[evidence('rowCount',rowCount)];
+ for(const [key,stats] of Object.entries(outputs.columns))for(const [stat,n] of Object.entries(stats)){
+  if(typeof n==='number')source.numericEvidence.push(evidence('columns.'+key+'.'+stat,n));
+ }
+ const built=buildT17Report(source,fixed,'报告标题不决定表型',layout);
+ return {content:built.contentMd,native:{basis:fixed,contentBlocks:built.contentBlocks,source}};
+}
+test('paired table identity, change direction and fixed lines survive generation, search and fragment reread',async()=>{
+ const calls=[],fixture=formal();
+ const f=await ready({...fixture,generateReport:async({prompt,revalidate})=>{
+  await revalidate();calls.push(prompt);return modelText('样本标准差描述观测值的离散程度。');
+ }});
+ const status=await f.service.status({},f.id,2);
+ assert.equal(status.reportKind,'paired');assert.equal(status.validForMs,86400000);
+ assert.equal(status.material.expiresAt,undefined);
+ for(const [question,direction,dev] of [['请解释基线的样本标准差','基线',1],['请解释复查的样本标准差','复查',2],
+  ['请解释配对变化的样本标准差','复查减基线',3],['请解释复查减去基线的样本标准差','复查减基线',3],
+  ['请解释观察值 · 配对变化（RECHECK 复查减基线）的样本标准差','复查减基线',3]]){
+  const answer=await f.service.generate({},f.id,2,{...input,question});
+  assert.equal(answer.generated,true,question);assert.equal(answer.evidence.length,1);
+  const [part]=answer.evidence;
+  assert(part.text.includes('| 样本标准差 | '+dev+' |'));
+  assert(answer.scope.includes(direction));assert(part.headingPath[0].includes(direction));
+  assert.equal(fixture.content.split('\n').slice(part.startLine-1,part.endLine).join('\n'),part.text);
+  assert.equal(answer.paragraphs[0].sourceId,part.id);
+  assert.deepEqual(await f.service.fragment({},f.id,2,{fragmentId:part.id,quoteHash:part.quoteHash,startLine:part.startLine,endLine:part.endLine}),part);
+  assert.deepEqual((await f.service.search({},f.id,2,{question})).evidence,[part]);
+  assert(calls.at(-1).includes(direction));assert.doesNotMatch(calls.at(-1),/观察值|RECHECK|\d|请解释|columns|rhab-|_baseline/);
+ }
+ assert.equal(calls.length,5);
+});
+test('reversed, ambiguous and out-of-scope questions do not select another table or incur a paid call',async()=>{
+ const f=await ready({...formal({fields:2}),generateReport:async()=>assert.fail('no generation')});
+ for(const question of ['样本标准差','请解释配对变化的样本标准差','请解释观察值基线减复查的均值','心率复查和基线的均值',
+  '请解释心率配对变化的疗效','排除心率复查的样本标准差','请解释心率配对变化的均值和发病率']){
+  const r=await f.service.generate({},f.id,2,{...input,question});
+  assert.equal(r.providerStatus,'no_evidence',question);assert.deepEqual(r.evidence,[]);
+ }
+ const s=await f.service.search({},f.id,2,{question:'请解释心率配对变化的均值'});
+ assert.equal(s.evidence.length,1);assert.match(s.evidence[0].headingPath[0],/心率 · 配对变化/);
+ const all=await f.service.search({},f.id,2,{question:'样本标准差'});
+ assert.equal(all.evidence.length,6);assert(all.evidence.every(p=>!p.text.includes('columns.')));
+});
+test('technical reports are limited to subject-level acquisition summaries for every approved measure',async()=>{
+ for(const metric of rawMetrics){
+  const f=await ready({...formal({metric}),generateReport:async({prompt})=>{
+   assert.match(prompt,/技术采集指标/);assert.match(prompt,/样本标准差.+不可估计/);
+   assert.doesNotMatch(prompt,/\d|RECHECK|rhab-|columns|raw_|请解释/);return modelText();
+  }});
+  assert.equal((await f.service.status({},f.id,2)).reportKind,'technical');
+  const r=await f.service.generate({},f.id,2,{...input,question:'请解释'+metric.label+'的样本标准差'});
+  assert.equal(r.generated,true,metric.label);assert.match(r.scope,/不能据此判断个体健康状态/);
+  assert.equal(r.evidence.length,1);assert.equal(r.evidence[0].headingPath[0],metric.label);
+  const unknown=await f.service.generate({},f.id,2,{...input,question:'请解释复查的临床变化'});
+  assert.equal(unknown.providerStatus,'no_evidence');
+ }
+});
+test('reject clinical claims and wrong table roles even without numbers, allow explicit limitations',async()=>{
+ let text;
+ const generateReport=async()=>modelText(text);
+ const paired=await ready({...formal(),generateReport}),raw=await ready({...formal({metric:rawMetrics[2]}),generateReport});
+ for(const [f,question,claim] of [[paired,'基线的均值','复查均值反映集中趋势。'],[paired,'配对变化的均值','变化来自基线减复查。'],
+  [paired,'配对变化的均值','结果证明治疗有效。'],[raw,'样本标准差','该指标显示个体健康状态正常。'],
+  [raw,'均值','采样点代表受试者人数。'],[raw,'样本标准差','未估计表示没有变化。']]){
+  text=claim;
+  const r=await f.service.generate({},f.id,2,{...input,question});
+  assert.equal(r.providerStatus,'output_rejected',claim);assert.deepEqual(r.paragraphs,[]);
+ }
+ text='样本标准差不可估计，不能据此判断疗效。';
+ assert.equal((await raw.service.generate({},raw.id,2,{...input,question:'样本标准差'})).generated,true);
+});
+test('incomplete or incompatible typed metadata leaves free original lookup available without generation',async()=>{
+ for(const corrupt of [v=>delete v.contentBlocks[0].presentation,v=>v.basis.variableMapVersion=rawVersions.variableMapVersion,
+   v=>v.contentBlocks[0].presentation.variables.reverse()]){
+  const report=formal();corrupt(report.native);
+  const f=await ready({...report,generateReport:async()=>assert.fail('unexpected generation')});
+  const status=await f.service.status({},f.id,2);
+  assert.equal(status.canGenerate,false);assert.equal(status.canSearch,true);
+  assert.equal((await f.service.generate({},f.id,2,{...input,question:'样本标准差'})).providerStatus,'unsupported');
+ }
+});
+test('revoking personal permission while a paired interpretation runs discards the entire response',async()=>{
+ const f=await ready({...formal(),generateReport:async()=>{await f.service.consent({},f.id,2,revoke);return modelText();}});
+ await assert.rejects(f.service.generate({},f.id,2,{...input,question:'配对变化的均值'}),e=>e.status===403);
+ const status=await f.service.status({},f.id,2);
+ assert.equal(status.canSearch,false);assert.equal(status.validForMs,0);assert.equal(status.reportKind,undefined);
 });

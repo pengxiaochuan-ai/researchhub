@@ -1,0 +1,106 @@
+import {pairedVersions} from '../../src/paired-analysis.js';
+import {isRawPlan,rawMetrics,rawVersions} from '../../src/raw-technical-analysis.js';
+import {assertT17Presentation} from '../research-analysis/t17-report-content.mjs';
+import {searchReportFragments} from './report-ai-search.mjs';
+
+const roles=['baseline','followup','change'];
+const captions={
+ baseline:'基线表仅描述配对受试者的基线观测值。',
+ followup:'复查表仅描述配对受试者的复查观测值。',
+ change:'配对变化表先按受试者逐人计算复查减基线，再汇总差值。',
+ technical:'仅描述基线原件的技术采集指标。统计单位为受试者，采样点、像素或帧均不代表人数，不能据此判断个体健康状态。'
+};
+export const reportScopeCaption=role=>captions[role];
+
+// Only the same-transaction native T17 reconstruction supplies this information.
+// No arbitrary variable names, identifiers or actual measurements enter the binding.
+export function reportProfile({basis,version}){
+ const presentation=version?.contentBlocks?.[0]?.presentation;
+ const matches=versions=>basis?.sapVersion===versions.sapVersion&&basis?.variableMapVersion===versions.variableMapVersion;
+ const typed=[pairedVersions,rawVersions].some(v=>basis?.sapVersion===v.sapVersion||basis?.variableMapVersion===v.variableMapVersion);
+ if(!typed&&!isRawPlan(presentation))return null;
+ const unsupported={kind:'unsupported'};
+ if(!presentation)return unsupported;
+ try{assertT17Presentation(presentation);}catch{return unsupported;}
+ const {variables}=presentation;
+ if(isRawPlan(presentation))return matches(rawVersions)?{kind:'technical',metric:variables[0].key}:unsupported;
+ if(!matches(pairedVersions)||variables.length%3)return unsupported;
+ for(const [i,v]of variables.entries()){
+  const first=variables[i-i%3];
+  if(!first.key.endsWith('_baseline')||v.key!==first.key.slice(0,-'baseline'.length)+roles[i%3]||
+     v.formVersionId!==first.formVersionId||v.fieldKey!==first.fieldKey)return unsupported;
+ }
+ return {kind:'paired',tableCount:variables.length};
+}
+
+const normalize=text=>text.normalize('NFKC').replace(/\s+/gu,'');
+const roleWords=/复查(?:值)?(?:减去?|-)基线(?:值)?|配对变化(?:值)?|(?:配对)?差值|变化值|基线|复查/gu;
+const roleOf=word=>word==='基线'?'baseline':word==='复查'?'followup':'change';
+const intro=/^(?:请)?(?:帮我)?(?:解读|解释|说明|概括|总结)?(?:这份报告|本报告|报告)?(?:中的|的|中)?/u;
+const suffix=/并说明|的含义|是什么意思|是什么|如何理解|以及|分别|的|和|与|及|、|,|。|\?/gu;
+const scopeQuery=/(?:基线|复查|变化|差值|总数|有记录数|缺失数|最小值|最大值|均值|平均值|中位数|标准差)/u;
+const isMain=p=>!['可复核附录','可复核来源'].includes(p.headingPath[0]);
+const asQuery=(selected,query)=>({...selected,query});
+
+// Match the full request against the verified main tables. An appendix, a second
+// variable, an unknown condition or a reversed direction cannot fill a gap.
+export function scopedReportEvidence(question,parts,profile,metrics,{free=false}={}){
+ if(!profile||profile.kind==='unsupported')return null;
+ if(free&&!scopeQuery.test(question))return null;
+ const main=parts.filter(isMain),tables=main.filter(p=>p.kind==='table');
+ // Use the ordinary query validator and evidence bounds even for misses.
+ const miss=searchReportFragments(question,parts.slice(0,1),{seedAsset:true});
+ const empty=()=>({...miss,status:'no_evidence',evidence:[]});
+ const typed=profile.kind==='paired';
+ if(tables.length!==(typed?profile.tableCount:1))return empty();
+ let rest=normalize(question).replace(intro,'');
+ const overview=/^(?:请)?(?:解读|解释|概括|说明|总结)?(?:这份报告|本报告)[。?]?$/u.test(normalize(question));
+ if(typed&&!scopeQuery.test(rest)&&!overview){
+  if(!/^(?:分析范围|使用限制)[。?]?$/u.test(rest))return empty();
+  return asQuery(searchReportFragments(rest,main.filter(p=>p.kind==='paragraph'),{seedAsset:true}),question);
+ }
+ let role='technical',candidates=tables;
+ if(typed){
+  const found=new Set([...rest.matchAll(roleWords)].map(([word])=>roleOf(word)));
+  if(found.size!==1){
+   // Free search may show every named table, but never pick one to interpret.
+   if(free&&found.size===0&&metrics.includes(rest))return asQuery(searchReportFragments(rest,tables,{seedAsset:true}),question);
+   return empty();
+  }
+  [role]=found;
+  candidates=tables.filter((_,i)=>roles[i%3]===role);
+  const named=candidates.filter(p=>rest.includes(normalize(p.headingPath[0])));
+  if(named.length===1){
+   candidates=named;
+   rest=rest.replace(normalize(named[0].headingPath[0]),'');
+  }else{
+   rest=rest.replace(roleWords,'').replace(/[()]/gu,'');
+   const names=candidates.map(p=>normalize(p.headingPath[0].split(' · ').slice(0,-1).join(' · ')));
+   const matches=names.filter(name=>name&&rest.includes(name));
+   if(matches.length===1){
+    candidates=[candidates[names.indexOf(matches[0])]];
+    rest=rest.replace(matches[0],'');
+   }
+  }
+ }else{
+  const metric=rawMetrics.find(m=>m.variable.key===profile.metric);
+  if(!metric)return empty();
+  rest=rest.replace(normalize(metric.label),'').replace('技术采集指标','').replace('采集指标','');
+ }
+ if(candidates.length!==1)return empty();
+ rest=rest.replaceAll('平均值','均值');
+ const requested=metrics.filter(term=>rest.includes(term));
+ for(const term of requested)rest=rest.replaceAll(term,'');
+ const limits=rest.includes('使用限制');
+ rest=rest.replace('使用限制','').replace(suffix,'');
+ const [table]=candidates;
+ if(rest||requested.some(metric=>!table.text.includes('| '+metric+' |')))return empty();
+ const evidence=[table];
+ if(limits||overview){
+  const restriction=main.find(p=>p.text.startsWith('> 通用合成研究数据，仅用于科研流程软件验证。'));
+  if(!restriction)return empty();
+  evidence.push(restriction);
+ }
+ const result=searchReportFragments('本报告',evidence,{seedAsset:true});
+ return {...result,query:question,plan:{...result.plan,reportRole:role,requested}};
+}

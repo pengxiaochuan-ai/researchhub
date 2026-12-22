@@ -1,3 +1,4 @@
+import {AgentPaired} from './AgentPaired.jsx';
 import {StudyConditions} from './StudyConditions.jsx';
 import {visibleAnswer} from '../../src/agent-study-conditions.js';
 import {ReviewOffer,ResearchReview} from './ResearchReview.jsx';
@@ -26,6 +27,7 @@ function completionLabel(job,messages){
 export default function AgentMessages({reviewContext,messages=[],jobs=[],onEvidence,media}){
  return messages.filter(m=>['user','assistant'].includes(m.role)).map(m=><article key={m.id} className={'agent-message '+(m.role==='assistant'?'hub-agent-answer':'agent-user-message')} aria-label={m.role==='user'?'我的问题':'科研 Agent 回答'}>
   <b>{m.role==='user'?'我的问题':'科研 Agent'}</b>{m.role==='user'&&m.meta?.hubCommand?.networkIntent?.enabled&&<small className="agent-network-label">智能搜索</small>}{m.role==='assistant'&&m.meta?.studyContext&&<StudyConditions value={m.meta.studyContext} researchTopic={m.meta.provenance?.webOutput?.review?.topic}/>}{m.meta?.sourceStatus==='current'&&m.meta.provenance?.videoEvidence?<VideoChatAnswer message={m} media={media}/>:<Markdown allowImages={false} headingOffset={2} trustedLinks={m.role==='assistant'&&m.meta?.sourceStatus==='snapshot'?[...(m.meta.provenance?.webEvidence?.sources??[]).map(s=>s.url),...(m.meta.provenance?.webEvidence?.tools??[]).filter(t=>t.status==='failed').map(t=>t.requestedUrl)]:researchDesignLinks(m)}>{visibleAnswer(m,articleReadingText(m))}</Markdown>}
+  {m.role==='assistant'&&m.meta?.pairedLookup&&reviewContext?.sessionId&&<AgentPaired key={reviewContext.sessionId+m.id} context={reviewContext} messageId={m.id}/>}
   {m.role==='user'&&jobs.filter(j=>j.userMessageId===m.id).map(j=><p role="status" key={j.id}>{j.status==='failed'?agentFailureMessage(j):j.status==='completed'?completionLabel(j,messages):'正在处理，完成后自动显示回答；可继续输入下一条指令。'}</p>)}
   {m.role==='user'&&m.meta?.reviewOffer&&<ReviewOffer message={m} action={reviewContext?.search} disabled={reviewContext?.disabled||reviewContext?.quotaBlocked}/>}
   {m.role==='assistant'&&m.meta?.provenance?.webOutput?.review&&<ResearchReview message={m} context={reviewContext}/>}

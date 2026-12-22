@@ -1,6 +1,6 @@
 import {isHubConversation} from '../../scripts/hub-agent-contract.mjs';
 import {createResearchStudiesService} from '../research-studies/commands.mjs';
-import {readAgentConditions} from '../research-studies/agent-conditions.mjs';
+import {readAgentConditions,resolveAgentStudy} from '../research-studies/agent-conditions.mjs';
 import {readAgentEquipment} from '../research-studies/agent-equipment.mjs';
 import {bindHubTransactionScope} from './hub-turn.mjs';
 
@@ -8,6 +8,12 @@ const denied=()=>{throw Object.assign(Error('STUDY_CONTEXT_RESTRICTED'),{status:
 const owned=({tenantId,accountId,studyGroupId,researchProjectId})=>({tenantId,accountId,studyGroupId,researchProjectId});
 const marker='rh-study-conditions.v1';
 const localText='请在本课题会话中核对当前研究条件。';
+const paired='rh-study-paired.v1';
+const pairedText='请核对本课题已批准的配对描述统计计划。';
+export function requestsPaired(text){
+ return /已(?:批准|放行|审核通过)|本(?:课题|研究|项目)/.test(text)&&/配对/.test(text)&&/基线/.test(text)&&/复查|随访/.test(text)
+  &&/计算|比较|统计|分析|变化/.test(text)&&!/文献|论文|公开检索|显著性|假设检验|置信区间|回归|配对\s*[tTＴｔ]|P\s*值|推断统计/i.test(text);
+}
 export function asksForConditions(text){
  return /(?:我们|本组|本课题|课题组|本研究|咱们).{0,24}(?:脑电|EEG|设备|样本|已批.{0,3}量表|采集条件)|(?:现有|已有|可用)(?:的)?(?:脑电|EEG)设备|(?:脑电|EEG).{0,8}(?:设备|采集条件).{0,12}(?:能做|可做|适合|什么研究)/i.test(text);
 }
@@ -16,10 +22,12 @@ export function asksForConditions(text){
 // strictly local lookup inside the native enqueue transaction. Store only a
 // receipt; conditions are resolved anew for the reader, never into model history.
 export async function stageLocalConditions(tx,user,result,input,agentId){
- if(input.kbIds?.length||!asksForConditions(input.text))return false;
+ const isPaired=requestsPaired(input.text);
+ if(input.kbIds?.length||(!isPaired&&!asksForConditions(input.text)))return false;
+ const kind=isPaired?paired:marker;
  const requestedNetworkEnabled=input.networkIntent?.enabled===true;
  if(result.idempotent){
-  if(result.payload?.studyLookup!==marker)return false;
+  if(result.payload?.studyLookup!==kind)return false;
   if(result.payload.requestedNetworkEnabled!==requestedNetworkEnabled)throw Object.assign(Error('KNOWLEDGE_REQUEST_KEY_CONFLICT'),{code:'KNOWLEDGE_REQUEST_KEY_CONFLICT',status:409});
   return true;
  }
@@ -30,18 +38,18 @@ export async function stageLocalConditions(tx,user,result,input,agentId){
  const job=await tx.knowledgeChatJob.findFirst({where:pending});
  if(!job||job.text!==input.text.trim()||job.requestKey!==input.requestKey||job.payload?.hubSkillRoute||input.kbIds?.length)denied();
  const at=new Date();
- const answer=await tx.message.create({data:{tenantId:user.tenantId,sessionId:where.sessionId,role:'assistant',content:localText,
-  meta:{provenance:{studyLookup:marker},requestKey:input.requestKey}}});
+ const answer=await tx.message.create({data:{tenantId:user.tenantId,sessionId:where.sessionId,role:'assistant',content:isPaired?pairedText:localText,
+  meta:{provenance:{studyLookup:kind},requestKey:input.requestKey}}});
  const changed=await tx.knowledgeChatJob.updateMany({where:{...pending,payload:{equals:job.payload}},data:{
   status:'completed',startedAt:at,completedAt:at,assistantMessageId:answer.id,
-  payload:{...job.payload,studyLookup:marker,requestedNetworkEnabled,networkIntent:{schema:'hub-network-intent.v1',enabled:false}},result:{source:marker}}});
+  payload:{...job.payload,studyLookup:kind,requestedNetworkEnabled,networkIntent:{schema:'hub-network-intent.v1',enabled:false}},result:{source:kind}}});
  if(changed.count!==1)denied();
  result.status='completed';
  return true;
 }
 export function createStudyLookup({prisma,config,lock,load,authorize,agentId}){
  let studies;
- return async(user,id)=>{
+ return async(user,id,pairedMessageId=null)=>{
   if(!id||!user.studyGroupId||!user.researchProjectId)denied();
   studies??=createResearchStudiesService({prisma,scope:config.scope,lockAuthorization:lock,
    createResearchProject:denied});
@@ -51,6 +59,16 @@ export function createStudyLookup({prisma,config,lock,load,authorize,agentId}){
    await authorize(actor,tx);
    const session=await tx.session.findFirst({where:{...owned(actor),id,agentId,status:'active',channel:'knowledge',deletedAt:null}});
    if(!isHubConversation(session?.contextKey))denied();
+   if(pairedMessageId){
+    const where={...owned(actor),sessionId:id};
+    const answer=await tx.message.findFirst({where:{id:pairedMessageId,role:'assistant',sessionId:id,tenantId:actor.tenantId}});
+    if(answer?.content!==pairedText||answer.meta?.provenance?.studyLookup!==paired)denied();
+    const job=await tx.knowledgeChatJob.findFirst({where:{...where,assistantMessageId:pairedMessageId,status:'completed'}});
+    if(job?.payload?.studyLookup!==paired||job.requestKey!==answer.meta.requestKey||!requestsPaired(job.text))denied();
+    const access=await resolveAgentStudy(tx,actor,studies);
+    if(!access)denied();
+    return {user:access.principal,studyId:access.ctx.studyId};
+   }
    const conditions=await readAgentConditions(tx,actor,{studies,load});
    if(!conditions)denied();
    const now=new Date();
@@ -66,6 +84,9 @@ export function createStudyLookup({prisma,config,lock,load,authorize,agentId}){
 
 export async function projectStudyConditions({user,session,raw,messages,jobs,lookup}){
  if(!isHubConversation(session.contextKey))return messages;
+ const pairedReceipts=new Set(raw.filter(m=>m.role==='assistant'&&m.content===pairedText&&m.meta?.provenance?.studyLookup===paired).map(m=>m.id));
+ const pairedIds=new Set(jobs.filter(j=>j.status==='completed'&&pairedReceipts.has(j.assistantMessageId)).map(j=>j.assistantMessageId));
+ if(pairedIds.size)messages=messages.map(m=>m.role==='assistant'&&pairedIds.has(m.id)?{...m,content:'',meta:{sourceStatus:'current',pairedLookup:true}}:m);
  const receipts=new Set(raw.filter(m=>m.role==='assistant'&&m.content===localText&&m.meta?.provenance?.studyLookup===marker).map(m=>m.id));
  const local=new Set(jobs.filter(j=>j.status==='completed'&&receipts.has(j.assistantMessageId)).map(j=>j.assistantMessageId));
  const needs=m=>m.role==='assistant'&&(local.has(m.id)||m.meta?.sourceStatus==='snapshot'&&m.meta.provenance?.webOutput?.review?.device===true);

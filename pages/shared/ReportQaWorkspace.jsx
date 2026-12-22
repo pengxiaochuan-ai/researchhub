@@ -4,7 +4,8 @@ import {createAssetCatalogClient} from '../../src/research-assets-catalog-client
 import {createKnowledgeClient} from '../../src/knowledge-session.js';
 import {makeCatalogAssetUrl} from '../../src/research-assets-catalog-session.js';
 import {watchReportAccess,reportQaPath,reportQaCitationHref} from '../../src/report-asset-qa.js';
-import AgentHistory from './AgentHistory.jsx';
+import AgentHistory,{AgentHistoryProvider} from './AgentHistory.jsx';
+import {hubAiHref} from '../../src/article-ai-session.js';
 import {agentQuestionError} from '../../src/agent-question.js';
 import Markdown from '../../src/knowledge-reuse/components/Markdown';
 import {Button} from './Components.jsx';
@@ -21,13 +22,14 @@ const providerMessages={
  outcome_unknown:'暂时无法确认上次生成结果，请先核对 AI 用量。系统不会自动重试。',
  failed:'本次解读失败，请先核对原文和 AI 用量。'
 };
-function ReportResult({route,result}){
+function ReportResult({route,result,reportKind}){
  const open=result.generated?{target:'_blank',rel:'noopener noreferrer',title:'在新标签页核对原文'}:{};
  const href=fragment=>reportQaCitationHref(route.scope,route.assetId,route.version,fragment);
- if(result.status==='no_evidence')return <p role="status">此固定版没有匹配依据。请换用报告中的指标名称。</p>;
+ if(result.status==='no_evidence')return <p role="status">{reportKind==='paired'?'请指定表中变量和基线、复查或配对变化中的一项，再核对指标。':reportKind==='technical'?'请用原表的采集指标提问。本表不能判断个体健康状态。':'此固定版没有匹配依据。请换用报告中的指标名称。'}</p>;
  return <>
   {result.generated?<section aria-label="AI 解读">
    <h3>AI 解读</h3>
+   {result.scope&&<p>{result.scope}</p>}
    {result.paragraphs.map(({sourceId,text},i)=>{
     const index=result.evidence.findIndex(f=>f.id===sourceId);
     return index<0?null:<p key={i}>{text} <a {...open} href={href(result.evidence[index])}>来源{index+1}</a></p>;
@@ -41,11 +43,12 @@ function ReportResult({route,result}){
 }
 export default function ReportQaWorkspace({user,route,paused}){
  const key=JSON.stringify(['report-qa-question',user.tenantId,user.accountId,user.authVersion,route.scope,route.assetId,route.version]);
- return <ReportSession key={key} storageKey={key} user={user} route={route} paused={paused}/>;
+ // Do not inherit another project's in-memory history from the general chat.
+ return <AgentHistoryProvider key={key}><ReportSession storageKey={key} user={user} route={route} paused={paused}/></AgentHistoryProvider>;
 }
 function ReportSession({storageKey,user,route,paused}){
  const api=useMemo(()=>createAssetCatalogClient({user,scope:route.scope}),[user.accountId,user.authVersion,route.scope.studyGroupId,route.scope.researchProjectId]);
- const oldGroup=user.studyGroups?.find(g=>g.researchProjects?.length),historyClient=useMemo(()=>createKnowledgeClient({scope:()=>({studyGroupId:oldGroup?.id,researchProjectId:oldGroup?.researchProjects?.[0]?.id})}),[oldGroup?.id,oldGroup?.researchProjects?.[0]?.id]);
+ const historyClient=useMemo(()=>createKnowledgeClient({scope:()=>route.scope}),[route.scope.studyGroupId,route.scope.researchProjectId]);
  const [question,setQuestion]=useState(()=>{try{return sessionStorage.getItem(storageKey)??'';}catch{return'';}});
  const [status,setStatus]=useState(null),[result,setResult]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(''),[tick,setTick]=useState(0);
  const active=useRef(0),pending=useRef(null),unresolved=useRef(null),revision=useRef(null);
@@ -55,16 +58,24 @@ function ReportSession({storageKey,user,route,paused}){
   active.current++;setStatus(null);setTick(x=>x+1);
  }),[]);
  useEffect(()=>{
-  const token=++active.current;setStatus(null);setError('');
+  const token=++active.current;let expiry;setStatus(null);setError('');
   function discard(){pending.current=null;setBusy('');setResult(null);revision.current=null;}
   if(paused)return;
   api.get(reportQaPath(route.assetId,route.version)).then(v=>{
    if(token!==active.current)return;
    // Focus and citation checks must never trigger another paid request.
    if(!v.canSearch||!v.accessRevision||v.accessRevision!==revision.current)discard();
+   if(v.canSearch&&Number.isFinite(v.validForMs)){
+    if(v.validForMs<=0){discard();setStatus({...v,canSearch:false,canGenerate:false});return;}
+    // Either grant may expire while this tab stays in the foreground.
+    expiry=setTimeout(()=>{
+     if(token!==active.current)return;
+     active.current++;discard();setStatus(null);setTick(x=>x+1);
+    },v.validForMs);
+   }
    revision.current=v.accessRevision;setStatus(v);
   }).catch(e=>{if(token===active.current){if([401,403,409].includes(e.status))discard();setError(e.message);}});
-  return()=>{active.current++;};
+  return()=>{clearTimeout(expiry);active.current++;};
  },[api,route.assetId,route.version,paused,tick]);
  async function run(operation){
   const generate=operation==='generate';
@@ -91,7 +102,7 @@ function ReportSession({storageKey,user,route,paused}){
  }
  const disabled=paused||Boolean(busy)||!status?.canSearch||[...question.trim()].length<2;
  const again=result?.generated||result?.providerStatus==='request_conflict';
- return <div className="workspace report-qa-workspace"><section className="conversationList" aria-label="会话列表"><button className="newChat" onClick={()=>location.assign('/pages/ai01/')}>＋ 新建对话</button><AgentHistory client={historyClient} paused={paused} /></section>
+ return <div className="workspace report-qa-workspace"><section className="conversationList" aria-label="会话列表"><button className="newChat" onClick={()=>location.assign(hubAiHref(null,null,route.scope))}>＋ 新建对话</button><AgentHistory client={historyClient} paused={paused} /></section>
   <section className="chat" aria-label="科研 Agent 对话"><div className="thread">
    <p><a href={makeCatalogAssetUrl(route.scope,route.assetId,route.version)}>返回报告资产</a></p>
    <h2>{status?.title??'本研究报告问答'} · 第{route.version}版</h2>
@@ -99,10 +110,10 @@ function ReportSession({storageKey,user,route,paused}){
    {!status&&!error&&<p role="status">正在核对报告与用途许可…</p>}
    {status&&!status.canSearch&&<p role="status">当前报告用途尚未启用、已撤销或到期，请返回报告核对。</p>}
    {status?.canSearch&&<p>{status.canGenerate?'解读只说明本版合成报告的指标含义和使用限制。生成消耗 AI 额度，检索原文免费。':providerMessages[status.providerStatus]??providerMessages.not_enabled}</p>}
-   {result&&status?.canSearch&&!paused&&<ReportResult route={route} result={result}/>}
+   {result&&status?.canSearch&&!paused&&<ReportResult route={route} result={result} reportKind={status.reportKind}/>}
   </div><div className="composer"><form onSubmit={e=>{e.preventDefault();void run('search');}}>
    <label htmlFor="report-qa-question">研究问题</label>
-   <textarea id="report-qa-question" rows={3} maxLength={8000} value={question} onChange={e=>{setQuestion(e.target.value);setResult(null);setError('');}} placeholder="例如：请解释样本标准差" disabled={paused||Boolean(busy)}/>
+   <textarea id="report-qa-question" rows={3} maxLength={8000} value={question} onChange={e=>{setQuestion(e.target.value);setResult(null);setError('');}} placeholder={status?.reportKind==='paired'?'例如：请解释配对变化的样本标准差':status?.reportKind==='technical'?'例如：请解释采集指标的均值':'例如：请解释样本标准差'} disabled={paused||Boolean(busy)}/>
    <div className="composerTools">
     {status?.canGenerate&&<Button primary disabled={disabled} onClick={()=>void run('generate')}>{busy==='generate'?'正在生成…':again?'重新生成（另计费）':'生成解读'}</Button>}
     <Button type="submit" primary={!status?.canGenerate} disabled={disabled}>{busy==='search'?'正在检索…':'检索报告依据'}</Button>

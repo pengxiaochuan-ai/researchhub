@@ -25,7 +25,7 @@ import{createPmcObjectReader}from'./pmc-storage.mjs';
 import{loadChatAdmission,createChatBudget}from'./chat-budget.mjs';
 import{BOUNDED_CHAT_CORE,KNOWLEDGE_CHAT_CORE}from'./chat-execution.mjs';
 const field=(env,key,pattern)=>{if(!pattern.test(env[key]??''))throw Error('RESEARCH_RUNTIME_CONFIGURATION_REQUIRED:'+key);return env[key];};
-export async function createRuntimeFoundation({config,env,load,require,prisma,jwt,readPublicContent}){
+export async function createRuntimeFoundation({config,env,load,require,prisma,jwt,getAgentAnalysis,readPublicContent}){
  if(config.scope.allowedTenantIds.length!==1)throw Error('RESEARCH_RUNTIME_SINGLE_HUB_TENANT_REQUIRED');
  const transactionEnv=bindRuntimeTransactions({prisma,expected:config.identity});
  const schemas=field(env,'HUB_MANAGED_SCHEMAS',/^[a-z][a-z0-9_]*(?:,[a-z][a-z0-9_]*)*$/).split(',');
@@ -68,7 +68,7 @@ export async function createRuntimeFoundation({config,env,load,require,prisma,jw
   await createDirectoryController({env:transactionEnv,ids,require,runtimePolicy}),await createReferenceController({env:transactionEnv,require,runtimePolicy}),await createResearchIdentityController({env:transactionEnv,ids,load,require,runtimePolicy}),
   createGovernanceAuditController({env:transactionEnv,ids,require,load}),createGovernanceSystemController({env:transactionEnv,ids,require,readState}),createGovernanceUsersController({require,service:users,origin:config.origin}),
   createMyResearchController({ids,prisma,load,require,runtime:true,canOpenHubCopy:(...args)=>hubCopyWorkspace?hubCopyWorkspace(...args):false})];
- const providers=createRuntimeProviders({load,require,prisma,scope:config.scope,cookieName:config.cookieName,jwt,storage,embeddingMode,stopGates,modelEnabled:env.HUB_PAID_AI_ENABLED==='true',chatBudget,coreDigest:config.core.digest,executionProfile:config.executionProfile,createChat:async services=>(chat=await createRuntimeChat({drafts,config,env,transactionEnv,prisma,load,services,chatBudget}))});
+ const providers=createRuntimeProviders({load,require,prisma,scope:config.scope,cookieName:config.cookieName,jwt,storage,embeddingMode,stopGates,modelEnabled:env.HUB_PAID_AI_ENABLED==='true',chatBudget,coreDigest:config.core.digest,executionProfile:config.executionProfile,createChat:async services=>(chat=await createRuntimeChat({getAgentAnalysis,drafts,config,env,transactionEnv,prisma,load,services,chatBudget}))});
  return{Controllers,providers,storage,transactionEnv,runtimePolicy,ids,agentOrigin,readPreparationDraft:drafts?.inDraft,
   generateReport:config.executionProfile==='standard'&&env.HUB_PAID_AI_ENABLED==='true'?input=>{
    if(!chat?.generateReport)throw Error('REPORT_AI_UNAVAILABLE');
@@ -83,6 +83,6 @@ export async function createRuntimeFoundation({config,env,load,require,prisma,jw
    }
    boundWorkerLifecycle(instance,stopGates);
   }},
-  start:()=>chat?.privateMaterials?.start(),
-  stop:()=>{chat?.privateMaterials?.stop();stopGates.forEach(stop=>stop())}};
+  start:()=>{chat?.privateMaterials?.start();chat?.monitor?.start();},
+  stop:async()=>{const stopMonitor=chat?.monitor?.stop();chat?.privateMaterials?.stop();stopGates.forEach(stop=>stop());await stopMonitor;}};
 }

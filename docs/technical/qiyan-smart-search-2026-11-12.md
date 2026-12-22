@@ -1,5 +1,9 @@
 # 岐研AI智能搜索 · 2026-11-12
 
+## 2026-12-22 · 配对统计、固定报告解读与文献跟踪
+
+AI01 使用 GET /api/sessions/:id/paired-analysis/:messageId 核对批准计划，附 snapshotId 可查询旧回执。POST 需 confirmed 和 snapshotId，服务端以账号、会话、消息与快照生成稳定请求键，沿用正式分析权限、作业和结果审核，仅返回独立复算一致的汇总。报告按当前固定版本与用途许可读取，拒绝状态不泄露来源内容。GET/POST /api/sessions/:id/literature-monitor/:messageId/:version 读取、订阅或退订。后台按普通租户、组和研究的 RLS 分页发现到期项，持授权锁认领，每次发网和写回重验权限与原调研。首次和后续按两个公开索引前十条的身份集提示，单库失败不推进。复用审计记录，无新数据表。
+
 ## 2026-12-22 · 文献评价、年度比较与选题查新
 
 K01 在 `GET/POST /api/research-plan-drafts/evidence-appraisal/:docId` 核对当前已审摘录，按结局和修订号提交、复核、退回或撤销。AI01 在 `GET/POST /api/sessions/:id/review-discovery/:messageId/:version/:kind` 核验当前账号、研究、会话、已完成任务、来源摘要和检索技能。GET 仅预览与读回。POST 须带一次性公开查询选择、预览摘要和请求编号。限定 trend 或 novelty，按同一目标串行登记请求，网络期间释放数据库连接，派发与完成前重核来源。已过期的运行状态可查，重新检索须明确选择。公开检索回执复用原审计存储，不做结构迁移，不触发新模型生成。

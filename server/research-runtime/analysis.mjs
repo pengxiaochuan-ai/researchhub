@@ -47,7 +47,7 @@ export function runtimeAnalysisFactory({env,readTechnicalSource,load,prisma,stor
  const reportScope=reportExportEnabled===true
   ?{...scope,enabledWorkerKinds:[...new Set([...scope.enabledWorkerKinds,'research-artifact-export'])]}
   :scope;
- let reports;
+ let reports,agentAnalysis;
  function createServices(studies,{jobAdapter}){
   const core=createT15AnalysisCore({load,readTechnicalSource,requireApprovedSyntheticScope:true});
   const analysis=createT15AnalysisService({studies,core});
@@ -60,8 +60,13 @@ export function runtimeAnalysisFactory({env,readTechnicalSource,load,prisma,stor
  return {
   create(studies){
    if(reports)throw Error('ANALYSIS_JOB_CONSUMER_ALREADY_CREATED');
-   return composeAnalysisJobs({studies,prisma,deploymentScope:scope,createServices,load,
+   return agentAnalysis=composeAnalysisJobs({studies,prisma,deploymentScope:scope,createServices,load,
     ordinaryOnly:true,assertSchemaReady:()=>assertJobSchemaReady(prisma,scope)});
+  },
+  getAgentAnalysis(){
+   if(!agentAnalysis)throw Error('RESEARCH_RUNTIME_ANALYSIS_NOT_READY');
+   const {analysis,runs,jobs}=agentAnalysis;
+   return {analysis,runs,jobs};
   },
   readReport(...args){
    if(!reports)throw Error('RESEARCH_RUNTIME_REPORTS_NOT_READY');

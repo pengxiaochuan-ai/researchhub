@@ -1,3 +1,4 @@
+import {scopedReportEvidence,reportScopeCaption} from './report-ai-scope.mjs';
 import {searchReportFragments} from './report-ai-search.mjs';
 import {catalogError} from '../../scripts/research-assets-catalog-contract.mjs';
 import {agentQuestionError} from '../../src/agent-question.js';
@@ -11,14 +12,19 @@ export function isSyntheticReport({basis,source}){
 export function reportGenerationStatus(binding,generateReport){
  if(typeof generateReport!=='function')return 'not_enabled';
  if(!binding.canUseChat)return 'permission_required';
- return binding.syntheticReport?'available':'unsupported';
+ return binding.syntheticReport&&binding.reportProfile?.kind!=='unsupported'?'available':'unsupported';
 }
 const metrics=['总数','有记录数','缺失数','最小值','最大值','均值','中位数','样本标准差','是','否'];
 const focusOf=query=>['数据完整性','使用限制','分析范围',...metrics.slice(0,-2)]
  .filter(term=>query.replaceAll('平均值','均值').includes(term));
 // T17 appendices repeat the tables with internal paths. Resolve citations
 // against the original offsets, omitting appendices only from generation.
-export function selectInterpretationEvidence(question,parts){
+export function selectReportEvidence(question,parts,{reportProfile}={}){
+ return scopedReportEvidence(question,parts,reportProfile,metrics.slice(0,-2),{free:true})??searchReportFragments(question,parts,{seedAsset:true});
+}
+export function selectInterpretationEvidence(question,parts,{reportProfile}={}){
+ const scoped=scopedReportEvidence(question,parts,reportProfile,metrics.slice(0,-2));
+ if(scoped)return scoped;
  const main=parts.filter(p=>!['可复核附录','可复核来源'].includes(p.headingPath[0]));
  const text=question.trim().replace(/^(?:请)?(?:帮我)?(?:解读|解释|说明|概括|总结)/u,'').replace(/^(?:这份报告|本报告)(?:中的|的|中)(?=..)/u,'');
  const query=[...text].length>=2?text:question;
@@ -43,6 +49,7 @@ const system=[
  '你是科研报告解读助手。只根据提供的合成研究描述统计概念，用中文解释读者关心的指标含义、如何对照原表及其使用限制。',
  '材料仅供软件验证，未提供实际数值。不得推测数值大小、比例、趋势、组间差异、疗效或因果，不给出诊断、治疗建议或统计推断。',
  '不得写出任何数字、汉字数词、百分号、公式、网址、引用编号或 Markdown。不可估计的指标仅说明无法据此判断，不猜测原因。',
+ '按给定表的范围解释统计概念。禁止调换时点或相减方向，禁止将技术指标解读为健康或疾病状况。只解释列出的关注指标，不推断缺失原因。',
  '仅输出 JSON 对象 {"paragraphs":[{"source":"A","text":"中文解读"}]}。每段只用对应来源提供的信息，source 必须是输入的来源字母，text 只写简洁中文。最多四段。'
 ].join('\n');
 
@@ -63,13 +70,29 @@ export function reportInterpretationPrompt(pack){
   }
   if(facts){
    const source=String.fromCharCode(65+sources.length);
-   sources.push({source,facts});refs.set(source,{id:part.id,terms:facts.map(f=>Array.isArray(f)?f[0]:f)});
+   const role=part.kind==='table'?pack.plan?.reportRole:undefined;
+   sources.push({source,facts,...(role?{scope:reportScopeCaption(role)}:{})});
+   refs.set(source,{id:part.id,role,terms:facts.map(f=>Array.isArray(f)?f[0]:f),
+    unavailable:facts.filter(f=>Array.isArray(f)&&f[1]==='不可估计').map(f=>f[0])});
   }
  }
  if(!sources.length)return null;
- const focus=focusOf(pack.query);
+ const focus=pack.plan?.reportRole?[...pack.plan.requested,...(pack.query.includes('使用限制')?['使用限制']:[])]:focusOf(pack.query);
  const prompt=JSON.stringify({task:'解读合成研究固定报告',focus:focus.length?focus:['指标含义与使用限制'],sources});
  return {system,prompt,refs};
+}
+// Clinical claims, observations of magnitude or direction and incompatible
+// table roles are never supported by a concept-only prompt. Permit explicit
+// limitations, e.g. “不能据此判断疗效”, without masking subsequent assertions.
+function unsupportedInterpretation(prose,reference){
+ const {role,unavailable=[]}=reference;
+ const claims=prose.replace(/(?:无法|不得|不能|不可|不宜|不足以|并非|不代表|不表示|不说明|不反映|不用于|不涉及|不提供|不支持|不构成)(?:据此|由此|直接|单独|进行|得出|判断|推断|说明|评估|用于|确定|反映|解释为|作为|证明|评价|代表)*(?:(?:个体|临床|患者|治疗|统计学|健康|疾病){0,3}(?:效应|效果|疗效|诊断|治疗|健康状态|状况|风险|因果关系|因果|差异|显著性|结论|建议|趋势|判断|推断)(?:、|或|和)?){1,3}/gu,'');
+ if(/疗效|有效|无效|治疗|临床|疾病|病情|健康|患病|症状|诊断|证候|抑郁|用药|改善|恶化|异常|正常|因果|显著|上升|下降|升高|降低|变大|变小|较高|较低|偏高|偏低|无变化|没有变化|没有差异|无差异|呈现.+趋势/u.test(claims))return true;
+ if(role==='baseline'&&/复查|变化|差值/u.test(prose)||role==='followup'&&/基线|变化|差值/u.test(prose))return true;
+ if(role==='change'&&/基线[^，。；,;]*?(?:减|扣除|减去|差为|相减)[^，。；,;]*?复查|从复查.*?加|从基线.*?减/u.test(prose))return true;
+ if(role==='technical'&&/复查|配对|随访|(?:采样点|像素|帧)(?:数)?(?:就是|为|代表|作为|等于)(?:受试者|人数|样本量)/u.test(prose))return true;
+ if(unavailable.some(metric=>prose.includes(metric))&&/(?:可以|可据此|可用于|可判断|能够|等于|表示没有|表明没有)/u.test(prose)&&!/(?:不可估计|无法估计)/u.test(prose))return true;
+ return false;
 }
 export function parseReportInterpretation(text,refs){
  if(typeof text!=='string'||text.length>6000)return null;
@@ -82,7 +105,7 @@ export function parseReportInterpretation(text,refs){
   if(prose.length<6||prose.length>600||!/^([\p{Script=Han} ，。,、；;：（）()“”‘’《》！？:!?])+$/u.test(prose)
    ||/[零〇一二三四五六七八九十百千万亿两壹贰叁肆伍陆柒捌玖拾佰仟半倍]/u.test(prose))return null;
   const reference=refs.get(item.source);
-  if(focusOf(prose).some(metric=>metrics.includes(metric)&&!reference.terms.includes(metric)))return null;
+  if(unsupportedInterpretation(prose,reference)||focusOf(prose).some(metric=>metrics.includes(metric)&&!reference.terms.includes(metric)))return null;
   paragraphs.push({sourceId:reference.id,text:item.text.trim()});
  }
  return paragraphs;
@@ -93,7 +116,7 @@ export async function generateReportInterpretation(reader,generateReport,user,id
   throw catalogError('INPUT_INVALID',400,'请核对报告问题并重试。');
  const pack=await reader.search(user,{assetId:id,version,question:input.question});
  const result=(providerStatus,paragraphs=[])=>({schema:'rh-report-qa-generation.v1',status:pack.status,assetId:id,version,studyId:pack.binding.studyId,
-  providerStatus,generated:paragraphs.length>0,paragraphs,evidence:pack.evidence});
+  ...(pack.plan.reportRole?{scope:reportScopeCaption(pack.plan.reportRole)}:{}),providerStatus,generated:paragraphs.length>0,paragraphs,evidence:pack.evidence});
  const available=reportGenerationStatus(pack.binding,generateReport);
  if(available!=='available')return result(available);
  if(pack.status!=='ready')return result('no_evidence');

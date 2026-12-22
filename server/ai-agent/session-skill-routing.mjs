@@ -74,6 +74,10 @@ export function createSessionSkillRouting({tenantId,agentId,catalog,contextOf,tr
   return current;
  }
  return{
+  async canMonitor(tx,user){
+   const {items}=await effectiveInTx(tx,user);
+   return items.some(s=>s.key==='doubao-medical-literature-monitoring');
+  },
   async reviewSkills(tx,user){
    const {items}=await effectiveInTx(tx,user);
    return {search:items.some(s=>s.key==='doubao-medical-literature-search'),pubmed:items.some(s=>s.key==='pubmed-medical-literature')};
