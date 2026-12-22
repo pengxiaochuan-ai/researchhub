@@ -161,6 +161,32 @@ export async function createRuntimeChat({drafts,config,env,transactionEnv,prisma
  return{...runtime,readResearchResult,draftIngestion:services.ingestion,draftStatus:status,draftSearch:(u,i)=>services.knowledge.search(u,i),generateReport,sessions,knowledge,article,privateMaterials,projectHub,status:entryStatus,requireReady,agentId,current,read,queueFence:{prisma:withQueueBranches(queueFence.prisma,[article?.queueFence,privateMaterials?.queueFence]),bind:queue=>{queueFence.bind(queue);drafts?.bind(queue);privateMaterials?.bindQueue(queue);return queue;}},chatBudget,withSessionAdmission,historyAction,researchDesign};
 }
 
+// Only fixed routing guidance can cross the controller boundary. Never expose
+// arbitrary service messages, user text or provider errors through this path.
+const clarificationMessages=new Set([
+ '请将私人资料留在原会话。另用可公开的疾病和干预主题检索。',
+ '请明确检索主题和时间范围，保留需要的人群及研究限制。',
+ '请明确一个有效的检索起止日期或最近几年、几个月。',
+ '还有部分限定条件无法可靠保留。请明确要比较的干预、研究人群或限制条件。',
+ '要限定到一个数据库，还是同时检索多个来源？',
+ '公开索引暂不能可靠核实这项人群限制。是否先检索该病种，再逐篇核对人群？',
+ '公开索引暂不能可靠筛选联合用药条件。是否先检索相关研究，再逐篇核对用药？',
+ '本次可精查 1–10 篇论文。请确认要查看的篇数。',
+ '请关闭“智能搜索”后再分析本会话视频；私有视频内容不会用于联网搜索。',
+ '请关闭“智能搜索”后再解释本批研究数据；研究数据不会用于联网搜索。',
+ '请关闭“智能搜索”后再分析本会话资料；本次不会把私有材料交给联网搜索。',
+ '请先开启“智能搜索”，再发送联网检索问题。',
+ '你希望继续哪一项具体任务？',
+ '你希望整理哪份研究结果，产出什么类型的科研报告？',
+ '你希望解读医学检查报告，还是整理科研结果报告？',
+ '你希望针对这篇文章核对什么问题？',
+]);
+function clarificationMessage(error){
+ return clarificationMessages.has(error.publicMessage)
+  ?error.publicMessage
+  :'请明确研究问题和要使用的资料后再发送。公开检索只填写公开主题。';
+}
+
 export function createRuntimeChatController({require,load,getChat,getQueue}){
  const {Controller,Get,Post,Patch,Req,Body,Param,Query,HttpException}=require('@nestjs/common');
  const body=(v,keys)=>{if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!keys.includes(k)))invalid();return v;};
@@ -223,7 +249,11 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
  routes.push(['historyAction',Patch,'sessions/:id/history-action',[Param('id'),Body()]]);
  routes.push(['articleContext',Get,'hub-sources/article-context/:recordId',[Param('recordId'),Query()]]);
  for(const [method,verb,path,params]of routes){
-  const original=HubChatController.prototype[method];HubChatController.prototype[method]=async function(...args){try{return await original.apply(this,args);}catch(e){if(e.getStatus)throw e;throw new HttpException({code:e.code??'HUB_CHAT_UNAVAILABLE',message:e.code==='ARTICLE_ORIGINAL_MISSING'?ARTICLE_ORIGINAL_MISSING_MESSAGE:e.status===400?e.message:e.code==='HUB_CHAT_NOT_CONFIGURED'?'科研问答尚未配置，请联系管理员。':e.code==='HUB_CHAT_COMMIT_PENDING'?'前次请求状态待核对，请联系管理员，暂勿重复提交。':e.code==='HUB_CHAT_SESSION_NOT_ADMITTED'?'此历史会话仅供查看，请使用新对话提问。':/^HUB_CHAT_(BUDGET_|SESSION_LIMIT)/.test(e.code??'')?'当前AI使用额度不可用，请联系管理员。':'当前会话或来源暂不可用，请重新核对后重试。'},e.status??503);}};
+  const original=HubChatController.prototype[method];HubChatController.prototype[method]=async function(...args){try{return await original.apply(this,args);}catch(e){if(e.getStatus)throw e;
+   if(e.status===422&&e.code==='HUB_SKILL_CLARIFICATION'){
+    throw new HttpException({code:e.code,message:clarificationMessage(e)},422);
+   }
+   throw new HttpException({code:e.code??'HUB_CHAT_UNAVAILABLE',message:e.code==='ARTICLE_ORIGINAL_MISSING'?ARTICLE_ORIGINAL_MISSING_MESSAGE:e.status===400?e.message:e.code==='HUB_CHAT_NOT_CONFIGURED'?'科研问答尚未配置，请联系管理员。':e.code==='HUB_CHAT_COMMIT_PENDING'?'前次请求状态待核对，请联系管理员，暂勿重复提交。':e.code==='HUB_CHAT_SESSION_NOT_ADMITTED'?'此历史会话仅供查看，请使用新对话提问。':/^HUB_CHAT_(BUDGET_|SESSION_LIMIT)/.test(e.code??'')?'当前AI使用额度不可用，请联系管理员。':'当前会话或来源暂不可用，请重新核对后重试。'},e.status??503);}};
   const p=HubChatController.prototype;verb(path)(p,method,Object.getOwnPropertyDescriptor(p,method));Req()(p,method,0);params.forEach((d,i)=>d(p,method,i+1));
   if(!['status','agents'].includes(method))for(const decorate of [load('common/decorators','RequireStudyGroup')(),load('common/decorators','RequireResearchProject')(),load('common/decorators','RequireStudyGroupMenu')('workbench'),load('common/decorators','RequireStudyGroupPermission')('chat.use')])decorate(p,method,Object.getOwnPropertyDescriptor(p,method));
  }
