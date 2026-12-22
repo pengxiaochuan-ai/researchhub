@@ -88,8 +88,9 @@ export function createKnowledgeClient({ scope, fetchImpl = globalThis.fetch, onA
     if ([401, 403].includes(status)) onAccessLost(error);
     return error;
   }
-  async function perform(method, path, data, download = false) {
-    const init = { method, headers: headers(path, data !== undefined, method), credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(120000) };
+  async function perform(method, path, data, download = false, poll = false) {
+    const readStatus = poll && method === 'GET' && /^\/sessions\/[A-Za-z0-9_-]+\/(commands|knowledge-state\?limit=60)$/.test(path);
+    const init = { method, headers: headers(path, data !== undefined, method), credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(readStatus ? 12000 : 120000) };
     if(method==='POST'&&sessionMediaRequestAllowed(method,path))init.mode='same-origin';
     if(method==='POST'&&researchDataRequestAllowed(method,path))init.mode='same-origin';
     if (data !== undefined) init.body = JSON.stringify(data);
@@ -101,8 +102,8 @@ export function createKnowledgeClient({ scope, fetchImpl = globalThis.fetch, onA
     if (!(response.headers.get('Content-Type') || '').includes('application/json')) throw new ApiError('服务响应异常，结果尚未确认；请先刷新核对状态，不要重复提交。');
     try { return await response.json(); } catch { throw new ApiError('知识服务响应无法解析。'); }
   }
-  function request(method, path, data, download = false) {
-    if (method === 'GET') return perform(method, path, data, download);
+  function request(method, path, data, download = false, poll = false) {
+    if (method === 'GET') return perform(method, path, data, download, poll);
     const key = JSON.stringify([scope?.(), method, path, data]);
     if (pendingMutations.has(key)) return pendingMutations.get(key);
     const operation = perform(method, path, data, download).finally(() => pendingMutations.delete(key));
@@ -110,7 +111,7 @@ export function createKnowledgeClient({ scope, fetchImpl = globalThis.fetch, onA
     return operation;
   }
   return {
-    get: path => request('GET', path), post: (path, data) => request('POST', path, data),
+    get: (path, options) => request('GET', path, undefined, false, options?.poll === true), post: (path, data) => request('POST', path, data),
     patch: (path, data) => request('PATCH', path, data), put: (path, data) => request('PUT', path, data),
     del: path => request('DELETE', path), download: path => request('GET', path, undefined, true),
     upload(path, form, { onProgress, contentType } = {}) {

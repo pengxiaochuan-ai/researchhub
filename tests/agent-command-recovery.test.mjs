@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {agentQuestionError} from '../src/agent-question.js';
+import {createKnowledgeClient} from '../src/knowledge-session.js';
+
+test('short deadline is opt-in for command and latest-state GETs only',async t=>{
+ const deadlines=[];
+ const timeout=AbortSignal.timeout.bind(AbortSignal);
+ t.mock.method(AbortSignal,'timeout',ms=>{deadlines.push(ms);return timeout(ms);});
+ const client=createKnowledgeClient({scope:()=>({studyGroupId:'g',researchProjectId:'p'}),fetchImpl:async()=>Response.json({})});
+ const status='/sessions/s/knowledge-state?limit=60',commands='/sessions/s/commands';
+ await client.get(commands,{poll:true});await client.get(status,{poll:true});
+ await client.get(status);await client.get(status+'&before=cursor',{poll:true});
+ await client.get('/agents',{poll:true});await client.post(commands,{text:'合成问题'});
+ assert.deepEqual(deadlines,[12000,12000,120000,120000,120000,120000]);
+});
+
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+const item={id:'m',version:2,status:'processing',requestKey:'original'};
+const active={items:[item],recent:[item]};
+const done={items:[],recent:[{...item,status:'completed'}]};
+// Run the production hook with deterministic effects and timer ticks.
+function mount({get,post,onRefresh}){
+ const source=readFileSync(new URL('../pages/shared/useAgentCommands.js',import.meta.url),'utf8')
+  .replace(/^import .*;$/gm,'').replace('export default function','return function');
+ const slots=[],effects=[],timers=new Set();let cursor=0,first=true;
+ const useState=v=>{const slot=slots[cursor++]??={value:v};return [slot.value,x=>{slot.value=x;}];};
+ const useRef=v=>slots[cursor++]??={current:v};
+ const useEffect=fn=>{if(first)effects.push(fn);};
+ const hook=Function('useRef','useState','useEffect','setTimeout','clearTimeout','agentQuestionError',source)(
+  useRef,useState,useEffect,fn=>{timers.add(fn);return fn;},fn=>timers.delete(fn),agentQuestionError);
+ const client={get,post};
+ const render=()=>{cursor=0;return hook({client,sessionId:'s',paused:false,onRefresh});};
+ render();first=false;
+ const cleanups=effects.map(fn=>fn());
+ return {render,tick:async()=>{await flush();const [fn]=timers;assert(fn);timers.delete(fn);await fn();await flush();},dispose:()=>cleanups.forEach(fn=>fn?.())};
+}
+
+test('lost terminal state is reread on an unchanged queue, then polling settles',async()=>{
+ let state=active,refreshes=0;
+ const h=mount({get:async()=>state,onRefresh:async()=>{if(++refreshes===2)throw Error('network');}});
+ await flush();state=done;await h.tick();
+ assert.match(h.render().error,/自动核对/);
+ await h.tick();assert.equal(refreshes,3);assert.equal(h.render().error,'');
+ await h.tick();assert.equal(refreshes,3);h.dispose();
+});
+
+test('201 frees the composer while an older GET is pending, and an instant completion still gets read',async()=>{
+ let release,reads=0,writes=0,refreshes=0,accepted=0;
+ const h=mount({get:async()=>++reads===1?new Promise(resolve=>{release=resolve;}):done,
+  post:async()=>{writes++;return item;},onRefresh:async()=>{refreshes++;}});
+ const sent=h.render().submit('合成问题',null,()=>{accepted++;});
+ await flush();assert.equal(h.render().sending,false);assert.equal(reads,1);
+ release({items:[],recent:[]});await sent;await flush();
+ assert.equal(accepted,1);assert.equal(writes,1);assert.equal(refreshes,1);
+ assert.equal(h.render().uncertain,false);h.dispose();
+});
+
+test('lost POST waits for the original request key, never retries a write or hides revocation',async()=>{
+ let writes=0,accepted=0,request,state={items:[],recent:[]};
+ const h=mount({get:async()=>{if(!state)throw Object.assign(Error('拒绝'),{status:403});return state;},
+  post:async(_,body)=>{writes++;request=body;throw Error('lost');},onRefresh:async()=>{}});
+ await flush();await h.render().submit('合成问题',null,()=>{accepted++;});
+ assert(h.render().uncertain);await h.tick();assert(h.render().uncertain);
+ state={items:[],recent:[{...done.recent[0],requestKey:request.requestKey}]};
+ await h.tick();assert.equal(accepted,1);assert.equal(h.render().uncertain,false);
+ state=null;await h.tick();assert.equal(h.render().restricted,true);assert.equal(h.render().error,'拒绝');
+ assert.equal(writes,1);h.dispose();
+});

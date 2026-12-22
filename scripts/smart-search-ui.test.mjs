@@ -11,6 +11,11 @@ async function setup(){
   const req=route.request(),p=new URL(req.url()).pathname;
   if(p.endsWith('/history'))return route.fulfill({json:{items:[],page:1,hasMore:false}});
   if(p==='/api/sessions/hub-source'&&req.method()==='POST')return route.fulfill({json:{id:'smart-ui-session'}});
+  // This synthetic session has no server-side media, files or preflight plan.
+  if(req.method()==='GET'&&p.startsWith('/api/sessions/smart-ui-session/')){
+   if(['/media','/materials','/research-data'].some(s=>p.endsWith(s)))return route.fulfill({json:{items:[],nextCursor:null}});
+   if(p.endsWith('/data-preflights'))return route.fulfill({json:{item:null}});
+  }
   if(p.endsWith('/knowledge-state'))return route.fulfill({json:{hubContext:{kind:'hub',sessionId:'smart-ui-session'},messages:[],jobs:[{id:'active',status:'processing'}],quota:{blocked:false}}});
   if(p==='/api/sessions/smart-ui-session/commands'){
    if(req.method()==='GET')return route.fulfill({json:{items,paused:false}});
