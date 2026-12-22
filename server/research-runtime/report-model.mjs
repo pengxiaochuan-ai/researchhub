@@ -1,4 +1,4 @@
-import {reportRequestProof} from '../research-assets/report-ai-receipt.mjs';
+import {reportRequestProof,reportReservationKey} from '../research-assets/report-ai-receipt.mjs';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
@@ -36,7 +36,7 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
   const route=await currentModel(user);
   const complete=[{role:'system',content:system},{role:'user',content:prompt}];
   const proof=hubModelInputProof(complete,route);
-  const key='report-qa:'+hash([tenantId,user.accountId,requestKey]);
+  const key=reportReservationKey(b,requestKey);
   const reservation=await billing.reserveTokenQuota(user,Math.ceil((proof.promptTokensUpper+route.maxTokens)/8),key).catch(e=>{
    const status=e.getStatus?.()??e.status;
    if(status===429)reject('TOKEN_QUOTA_EXCEEDED');

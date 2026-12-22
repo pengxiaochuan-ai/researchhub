@@ -20,7 +20,12 @@ function fixture({reviewer=false,missing=false,materialRow,generateReport,synthe
   value.source=native.source;value.basis=native.basis;
  }
  const {basisKey}=deriveMaterialBasis(p,{studyId:'study',reportId:'report',version:1},value);
- const tx={auditLog:{findMany:async({where})=>{
+ const reservations=[];
+ const tx={tokenQuotaReservation:{findFirst:async({where,select})=>{
+  assert.deepEqual(Object.keys(where).sort(),['accountId','id','requestKey','tenantId']);
+  assert.deepEqual(select,{status:true,reservedTokens:true});
+  return reservations.find(r=>Object.entries(where).every(([k,v])=>r[k]===v))??null;
+ }},auditLog:{findMany:async({where})=>{
   assert.equal(where.tenantId,p.tenantId);assert.equal(where.accountId,p.accountId);
   assert.equal(where.target,id);assert.equal(where.researchProjectId,p.researchProjectId);
   assert.equal(where.studyGroupId,p.studyGroupId);assert.deepEqual(where.meta.path,['requestProof']);
@@ -37,7 +42,7 @@ function fixture({reviewer=false,missing=false,materialRow,generateReport,synthe
   throw Error('Unexpected SQL '+sql);
  },$executeRawUnsafe:async(sql,...a)=>{assert.match(sql,/INSERT INTO rh_asset.ai_use_consent_event/);const fields=['id','tenant_id','study_group_id','research_project_id','study_id','asset_id','version_no','account_id','provider_scope','purpose','consent_revision','event_kind','content_hash','policy_hash','source_report_id','source_report_version','material_basis_ref','material_basis_hash','starts_at','expires_at','request_key','request_hash','audit_id'];events.push({...Object.fromEntries(fields.map((k,i)=>[k,a[i]])),material_ai_allowed:true});return 1;}};
  const service=createBusinessReportAiService({generateReport,withAccess:(_user,permission,run)=>{assert.equal(permission,'artifact.read');return run(tx,{...p,canUseChat,permissions:reviewer?['artifact.read','artifact.review']:['artifact.read']});},assertSources:async()=>true,readSource:async()=>({value,target:{reportId:'report',studyId:'study',version:1,contentHash:hash}}),loadRecords:async()=>[{registry:r,policies:[policy]}],now:()=>clock});
- return{service,id,r,policy,events,audits,value,setAllowed:v=>allowed=v,setBody:v=>body=v,advance:ms=>clock+=ms};
+ return{service,id,r,policy,events,audits,value,reservations,setAllowed:v=>allowed=v,setBody:v=>body=v,advance:ms=>clock+=ms};
 }
 const grant=n=>({action:'grant',expectedConsentRevision:n,requestKey:'synthetic_grant_'+n}),revoke={action:'revoke',expectedConsentRevision:1,requestKey:'synthetic_revoke_1'};
 test('no material approval means no personal grant, retrieval or model result',async()=>{const f=fixture();const s=await f.service.status({},f.id,2);assert.equal(s.canGrant,false);assert.equal(s.canGenerate,false);assert.equal(s.providerStatus,'not_enabled');await assert.rejects(f.service.consent({},f.id,2,grant(0)),e=>e.code==='ASSET_CATALOG_MATERIAL_AI_BASIS_REQUIRED');assert.equal(f.events.length,0);await assert.rejects(f.service.search({},f.id,2,{question:'Source provenance'}),e=>e.status===403);});
@@ -356,8 +361,23 @@ test('charge is receipt-only, scoped to current account, report, consent and req
  const {binding}=await f.service.reader.search({},{assetId:f.id,version:2,question:'Source provenance'});
  const requestProof=reportRequestProof(binding,requestKey);
  assert.deepEqual(await charge(),{state:'unknown'});
- f.audits.push({action:'hub.report.interpretation.started',meta:{requestProof}});
+ const {createHash}=await import('node:crypto');
+ const key='report-qa:'+createHash('sha256').update(JSON.stringify([p.tenantId,p.accountId,requestKey])).digest('hex');
+ const row={tenantId:p.tenantId,accountId:p.accountId,requestKey:key,id:'res',status:'active',reservedTokens:8480n};
+ const start={action:'hub.report.interpretation.started',meta:{requestProof,reservationId:row.id}};
+ f.audits.push(start);
+ assert.deepEqual(await charge(),{state:'unknown'});
+ f.reservations.push(row);
  assert.deepEqual(await charge(),{state:'started'});
+ row.status='reconciliation_required';
+ assert.deepEqual(await charge(),{state:'reconciliation_required',reservedTokens:'8480'});
+ for(const k of ['requestKey','tenantId','accountId','id']){
+  const original=row[k];row[k]='changed';assert.deepEqual(await charge(),{state:'unknown'});row[k]=original;
+ }
+ assert.deepEqual(await charge('another-key'),{state:'unknown'});
+ f.audits.push(start);assert.deepEqual(await charge(),{state:'unknown'});f.audits.pop();
+ row.status='released';assert.deepEqual(await charge(),{state:'unknown'});
+ row.status='reconciliation_required';
  f.audits.push({action:'hub.report.interpretation.settled',meta:{requestProof,totalTokens:100,inputHash:'hidden'}});
  assert.deepEqual(await charge(),{state:'settled',totalTokens:100});
  assert.deepEqual(await charge('another-key'),{state:'unknown'});

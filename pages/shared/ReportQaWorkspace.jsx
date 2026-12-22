@@ -124,7 +124,7 @@ function ReportSession({storageKey,user,route,paused}){
   try{
    const response=await api.post(reportQaPath(route.assetId,route.version,'/'+operation),body);
    if(pending.current!==marker)return;
-   if(check){setAttempt({...receipt,state:response.state,totalTokens:response.totalTokens});return;}
+   if(check){setAttempt({...receipt,state:response.state,totalTokens:response.totalTokens,reservedTokens:response.reservedTokens});return;}
    if(generate&&!['outcome_unknown','failed','request_conflict','output_rejected'].includes(response.providerStatus))remember(null);
    setResult(response);
   }catch(e){
@@ -148,6 +148,7 @@ function ReportSession({storageKey,user,route,paused}){
    {status?.canSearch&&<p>{status.canGenerate?'解读只说明本版合成报告的指标含义和使用限制。生成消耗 AI 额度，检索原文免费。':providerMessages[status.providerStatus]??providerMessages.not_enabled}</p>}
    {receipt&&!paused&&busy!=='generate'&&<section aria-label="上次生成用量">
     <p role="status">{receipt.state==='settled'?'上次已结算 '+receipt.totalTokens+' Token。用量记录无法还原解读。':
+     receipt.state==='reconciliation_required'?'上次生成待对账，已预留 '+receipt.reservedTokens+' Token，实际用量尚未确认。请联系管理员核对，重新生成会另计用量。':
      receipt.state==='started'?'上次生成已开始，尚未查到结算。请稍后核对，避免重复付费。':
      receipt.state==='unknown'?'暂未查到上次结算，仍可能产生用量。建议稍后再核对。':
      '上次未取得可用解读，请先核对用量。系统不会自动重新生成。'}</p>

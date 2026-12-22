@@ -74,6 +74,8 @@ def serve(route):
                                        evidence=[part]))
     if request.method == 'POST' and u.path.endswith('/charge'):
         assert request.post_data_json == {'requestKey': lost[0]}
+        if calls.count('charge') == 1:
+            return route.fulfill(json=dict(state='reconciliation_required', reservedTokens='8480'))
         return route.fulfill(json=dict(state='settled', totalTokens=321))
     raise AssertionError(u.path)
 
@@ -132,9 +134,14 @@ with sync_playwright() as pw:
         expect(receipt).to_be_visible()
         expect(button).to_have_count(0)
         receipt.click()
+        expect(page.get_by_text(re.compile('待对账，已预留 8480 Token，实际用量尚未确认'))).to_be_visible()
+        expect(page.get_by_text(re.compile('已结算'))).to_have_count(0)
+        assert calls.count('generate') == 4
+        page.screenshot(path=out / 'charge-held.png', full_page=True)
+        receipt.click()
         expect(page.get_by_text(re.compile('已结算 321 Token'))).to_be_visible()
         expect(page.get_by_role('button', name='重新生成（另计费）')).to_be_enabled()
-        assert calls.count('generate') == 4 and calls.count('charge') == 1
+        assert calls.count('generate') == 4 and calls.count('charge') == 2
         page.screenshot(path=out / 'charge-only.png', full_page=True)
         assert not errors, errors
         print(json.dumps(dict(browser=browser.version, calls=calls, output=str(out))))
