@@ -15,6 +15,21 @@ class ReadonlyTest(unittest.TestCase):
         self.assertIn('readOnly:true',js)
         self.assertNotRegex(js,r'\.(?:create|delete|update|upsert|chat|executeRaw)\w*\(')
         subprocess.run(['node','--check','--input-type=module'],input=js.encode(),check=True)
+    def test_paired_hold_timing_is_closed_and_redacted(self):
+        js = p['NODE']
+        self.assertLess(len(js), 17000)
+        self.assertIn("['15:35:59.030',8480]", js)
+        self.assertIn("gte:at('15:35:55'),lt:at('15:37:45')", js)
+        function = js[js.index('function measured'):js.index('const at=')]
+        samples = ['PRIVATE', '报告解读用量待核对 {', '报告解读用量待核对 null',
+                   '报告解读用量待核对 {"stage":"PRIVATE"}',
+                   '报告解读用量待核对 {"stage":"dispatch","preflightMs":14200,"providerMs":81234,"reason":"PRIVATE","firstResponseMs":-1,"httpStatus":700}',
+                   '报告解读用量待核对 {"stage":"headers","httpStatus":502,"firstResponseMs":15}']
+        result = subprocess.check_output(['node', '--input-type=module'],
+            input=(function+'console.log(JSON.stringify('+json.dumps(samples)+'.map(measured)))').encode())
+        self.assertEqual(json.loads(result), [None]*4 + [
+            {'stage':'dispatch','preflightMs':14200,'providerMs':81234},
+            {'stage':'headers','httpStatus':502,'firstResponseMs':15}])
     def test_backend_redaction(self):
         s=json.dumps(p['backend']('P2028 account PRIVATE_USER\nDeepSeek 返回 429: PRIVATE_PROMPT'))
         self.assertNotIn('PRIVATE',s)

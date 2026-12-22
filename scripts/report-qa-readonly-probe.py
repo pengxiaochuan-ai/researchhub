@@ -14,12 +14,26 @@ const c=readResearchRuntimeConfig(process.env),tenantId='rh-kb-local-b0e2af9d-te
 if(c.identity.database!=='researchhub'||c.identity.tenantId!==tenantId)throw Error('TARGET');
 const {load}=runtimeDependencies(c.core),p=new(load('prisma/prisma.service','PrismaService'))();
 const db=bindRuntimeTransactions({prisma:p,expected:c.identity});
-const start=new Date('2026-12-22T10:53:40Z'),end=new Date('2026-12-22T11:08:00Z');
+function measured(reason) {
+ const prefix='报告解读用量待核对 ';
+ if(typeof reason!=='string'||!reason.startsWith(prefix)||reason.length>500)return null;
+ let value;
+ try{value=JSON.parse(reason.slice(prefix.length))}catch{return null}
+ if(!['preflight','dispatch','headers','body'].includes(value?.stage))return null;
+ const out={stage:value.stage};
+ for(const k of ['preflightMs','providerMs','firstResponseMs'])
+  if(Number.isSafeInteger(value[k])&&value[k]>=0&&value[k]<=600000)out[k]=value[k];
+ if(Number.isInteger(value.httpStatus)&&value.httpStatus>=100&&value.httpStatus<=599)out.httpStatus=value.httpStatus;
+ return out;
+}
 const at=(t)=>new Date('2026-12-22T'+t+'Z');
 try{
  const data=await withDeploymentTransaction(db,'direct',async tx=>{
- const where={tenantId,accountId,createdAt:{gte:start,lt:end}};
- const expected=[['10:54:10.342',8480],['10:57:06.575',8480],['11:04:14.059',8440]];
+ const where={tenantId,accountId,OR:[
+  {createdAt:{gte:at('10:53:40'),lt:at('11:08:00')}},
+  {createdAt:{gte:at('15:35:55'),lt:at('15:37:45')}}
+ ]};
+ const expected=[['10:54:10.342',8480],['10:57:06.575',8480],['11:04:14.059',8440],['15:35:59.030',8480]];
  const reservations=await tx.tokenQuotaReservation.findMany({where:{...where,requestKey:{startsWith:'report-qa:'}},
   select:{id:true,status:true,actualTokens:true,reservedTokens:true,createdAt:true,reconciliationUsageRecordId:true},take:6});
  const events=await tx.auditLog.findMany({where:{...where,action:{in:['hub.report.interpretation.started','hub.report.interpretation.settled','token_quota_reconciliation_required','token_quota_reconciliation_settled','token_quota_reconciliation_released']}},
@@ -34,7 +48,7 @@ try{
  return {time,reserved:n,state:['active','settled','released','reconciliation_required'].includes(r.status)?r.status:'other',actual:r.actualTokens?.toString()??null,
  starts:a.length,startedMs:a.map(v=>v.createdAt-r.createdAt),holdMs:held.map(v=>v.createdAt-r.createdAt),
  sameAsset:a.length===1&&held.length===1&&a[0].target===held[0].target,
- knownParts:held.map(v=>v.meta?.partialUsage?.length??0),settled:settled.length,
+ timing:held.map(v=>measured(v.meta.reason)),knownParts:held.map(v=>v.meta?.partialUsage?.length??0),settled:settled.length,
  usage:usage.filter(v=>v.id===r.reconciliationUsageRecordId||settled.some(i=>i.meta.usageId===v.id)).map(({id,...v})=>v)};
  });
  const pool=await tx.$queryRawUnsafe("SELECT count(*)::int AS connections, count(*) FILTER (WHERE state='active')::int AS active,count(*) FILTER (WHERE wait_event_type='Lock')::int AS blocked, current_setting('max_connections')::int AS max FROM pg_stat_activity WHERE datname=current_database()");
@@ -44,7 +58,7 @@ try{
     SUM("callCount")::integer AS calls, SUM("totalTokens")::integer AS tokens
     FROM public.usage_record WHERE "tenantId"=$1 AND NOT "usedMock" AND model='deepseek-v4-pro'
     AND provider='deepseek' AND "createdAt">=timestamp '2026-12-21 16:00:00'
-    AND "createdAt"<timestamp '2026-12-22 12:00:00' GROUP BY 1 ORDER BY 1`,tenantId);
+    AND "createdAt"<timestamp '2026-12-22 16:00:00' GROUP BY 1 ORDER BY 1`,tenantId);
  return {attempts,reportUsageRows:usage.length,pool:pool[0],hourly};
  },{readOnly:true});
  for(const role of ['DATABASE_URL','DIRECT_URL']){
@@ -161,6 +175,9 @@ def main():
             after=subprocess.run(['docker','logs','--since','2026-12-22T12:24:00Z','--until','2026-12-22T12:30:00Z','--tail','5000',item],
                                  timeout=20,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
             item_summary['afterRelease']=backend(after.stdout.decode('utf8','ignore')) if after.returncode==0 else 'unavailable'
+            latest=subprocess.run(['docker','logs','--since','2026-12-22T15:35:50Z','--until','2026-12-22T15:37:45Z','--tail','5000',item],
+                                  timeout=20,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+            item_summary['pairedTrial']=backend(latest.stdout.decode('utf8','ignore')) if latest.returncode==0 else 'unavailable'
         result['services'].append(item_summary)
     if api()!=target:
         raise ValueError()
