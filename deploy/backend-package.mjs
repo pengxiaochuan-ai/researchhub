@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {applyKnowledgeAdminAdaptation} from './knowledge-admin-adaptation.mjs';
 
 const repository=fileURLToPath(new URL('../',import.meta.url));
-function save(path,bytes){mkdirSync(dirname(path),{recursive:true});writeFileSync(path,bytes,{mode:0o600});}
+function save(path,bytes,mode=0o600){mkdirSync(dirname(path),{recursive:true});writeFileSync(path,bytes,{mode});}
 function codeInventory(root,sub=''){
  const files=[];
  for(const entry of readdirSync(join(root,sub),{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
@@ -57,6 +57,25 @@ function copyCode(source,target,root=repository,excluded=runtimeExclusions(root)
  }
 }
 
+// The approved monitoring v1 digest includes this reference file. Preserve its
+// exact bytes as data without adding Python to the general code allowlist.
+const monitorDir='skill/doubao-medical-literature-monitoring';
+const monitorAsset=monitorDir+'/scripts/render_overview_whiteboard.py';
+function readMonitorAsset(root){
+ if(!existsSync(join(root,'server/research-runtime/start.mjs'))&&!existsSync(join(root,monitorDir)))return null;
+ const file=join(root,monitorAsset);
+ let path=root;
+ for(const part of monitorAsset.split('/')){
+  path=join(path,part);
+  const stat=lstatSync(path,{throwIfNoEntry:false});
+  if(stat?.isSymbolicLink())throw Error('BACKEND_CODE_SYMLINK_REJECTED');
+  if(!(path===file?stat?.isFile():stat?.isDirectory()))throw Error('BACKEND_MONITOR_RESOURCE_REQUIRED');
+ }
+ const bytes=readFileSync(path);
+ if(createHash('sha256').update(bytes).digest('hex')!=='acf8d2071ed147abda95a60f1b89bd4733c17e3cb587eb296b516444ff6e5444')throw Error('BACKEND_MONITOR_RESOURCE_MISMATCH');
+ return bytes;
+}
+
 const researchFiles=['server/eeglab/inspect.py','services/research-methods/loopback.py',
  ...['serve.py','data_quality.py','descriptive_statistics.py','statistical_power.py','schema/v1.json'].map(name=>'services/research-methods/'+name)];
 function copyResearchServices(source,target){
@@ -86,8 +105,10 @@ export function refreshBackendHub({context,source=repository,sourceGit}){
  if(hubPackage.dependencies?.nodemailer!==sealedPackage.dependencies?.nodemailer)throw Error('BACKEND_CORE_DEPENDENCY_REAPPROVAL_REQUIRED');
  const resources=['pages/h01/src/china.json','docs/reference/china-administrative-divisions/mca-2024.html','docs/reference/city-map-2026-11-10/manifest.json',...['Q74881-2548806680','Q956-2565775546','Q8686-2554225580'].map(id=>'docs/reference/city-map-2026-11-10/wikidata/'+id+'.json')];
  const bytes=resources.map(path=>({path,bytes:readFileSync(join(existsSync(join(source,path))?source:join(context,'hub'),path))}));
+ const monitor=readMonitorAsset(source);
  rmSync(join(context,'hub'),{recursive:true});
  for(const dir of ['server','src','scripts','integrations','skill','deploy'])if(existsSync(join(source,dir)))copyCode(join(source,dir),join(context,'hub',dir),source);
+ if(monitor)save(join(context,'hub',monitorAsset),monitor,0o400);
  copyKnowledgeServices(source,join(context,'hub'));
  copyResearchServices(source,join(context,'hub'));
  for(const file of bytes)save(join(context,'hub',file.path),file.bytes);
@@ -127,10 +148,12 @@ function prepareRuntimeCore(core,expectedDigest,output){
 export function prepareBackendPackage({core,expectedDigest,output}){
  core=resolve(core);output=resolve(output);
  if(existsSync(output)||output===repository||output.startsWith(core+'/'))throw new Error('BACKEND_OUTPUT_REJECTED');
+ const monitor=readMonitorAsset(repository);
  const verified=verifyCoreBundle(core,expectedDigest);mkdirSync(output,{recursive:true,mode:0o700});
  for(const item of verified.files)save(join(output,'core',item.path),readFileSync(join(core,item.path)));
  const result=prepareRuntimeCore(core,expectedDigest,output);
  for(const dir of ['server','src','scripts','integrations','skill','deploy'])if(existsSync(join(repository,dir)))copyCode(join(repository,dir),join(output,'hub',dir));
+ if(monitor)save(join(output,'hub',monitorAsset),monitor,0o400);
  const resources=['pages/h01/src/china.json','docs/reference/china-administrative-divisions/mca-2024.html','docs/reference/city-map-2026-11-10/manifest.json',...['Q74881-2548806680','Q956-2565775546','Q8686-2554225580'].map(id=>'docs/reference/city-map-2026-11-10/wikidata/'+id+'.json')];
  copyKnowledgeServices(repository,join(output,'hub'));
  copyResearchServices(repository,join(output,'hub'));

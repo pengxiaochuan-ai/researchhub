@@ -35,15 +35,15 @@ test('runtime packaging cannot exclude a dependency reached by the official entr
  const root=mkdtempSync(join(tmpdir(),'hub-runtime-import-'));try{mkdirSync(join(root,'server/research-runtime'),{recursive:true});writeFileSync(join(root,'server/research-runtime/start.mjs'),"import './required.mjs';");assert.throws(()=>assertRuntimeEntrypoint(root),/BACKEND_RUNTIME_DEPENDENCY_MISSING/);writeFileSync(join(root,'server/research-runtime/required.mjs'),'export const ready=true;');assert.equal(assertRuntimeEntrypoint(root),2);}finally{rmSync(root,{recursive:true,force:true});}
 });
 
-import {symlinkSync} from 'node:fs';
+import {statSync,symlinkSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
+import {loadSkillCatalog,SKILL_DEFINITIONS} from '../server/ai-agent/skill-catalog.mjs';
 
 // Load an isolated fixture repository. The production module must never take a
 // caller-supplied policy path or accept a self-declared "already adapted" flag.
-test('only the pinned final core can bypass raw transformations; a copied core remains fully sealed',async()=>{
- const root=mkdtempSync(join(tmpdir(),'hub-approved-')),core=join(root,'source-core');
+async function approvedFixture(root){
+ const core=join(root,'source-core');
  const save=(file,bytes)=>{const path=join(root,file);mkdirSync(join(path,'..'),{recursive:true});writeFileSync(path,bytes);};
- try{
   for(const name of ['backend-package.mjs','core-bundle.mjs','knowledge-admin-adaptation.mjs']){
    save('deploy/'+name,readFileSync(new URL(name,import.meta.url)));
   }
@@ -61,6 +61,13 @@ test('only the pinned final core can bypass raw transformations; a copied core r
    'docs/reference/city-map-2026-11-10/manifest.json',...['Q74881-2548806680','Q956-2565775546','Q8686-2554225580'].map(id=>'docs/reference/city-map-2026-11-10/wikidata/'+id+'.json')])save(name,'fixture');
   const {prepareBackendPackage,verifyBackendPackage}=await import(pathToFileURL(join(root,'deploy/backend-package.mjs')));
   const build=(name,expectedDigest=approved.digest,source=core)=>prepareBackendPackage({core:source,expectedDigest,output:join(root,name)});
+  return {save,core,pkg,approved,build,verifyBackendPackage};
+}
+
+test('only the pinned final core can bypass raw transformations; a copied core remains fully sealed',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'hub-approved-'));
+ try{
+  const {save,core,pkg,approved,build,verifyBackendPackage}=await approvedFixture(root);
   const release=build('package');
   assert.equal(release.coreDigest,approved.digest);
   assert.deepEqual(release.adaptations,[]);
@@ -81,5 +88,49 @@ test('only the pinned final core can bypass raw transformations; a copied core r
   assert.throws(()=>build('modified'),/CORE_CONTENT_MISMATCH/);
   const other=sealCoreBundle(core);
   assert.throws(()=>build('re-sealed',other.digest),/CORE_KNOWLEDGE_ADAPTATION_DRIFT/);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test('fresh and refreshed backend include only the exact read-only monitoring snapshot resource',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'hub-monitor-')),context=join(root,'package');
+ const key='doubao-medical-literature-monitoring',dir='skill/'+key;
+ const definition=SKILL_DEFINITIONS.find(s=>s.key===key);
+ const read=async source=>(await loadSkillCatalog(source,[definition])).skills[0];
+ const asset=dir+'/scripts/render_overview_whiteboard.py';
+ try{
+  const {save,build,verifyBackendPackage}=await approvedFixture(root);
+  const original=await read(new URL('../',import.meta.url));
+  assert.equal(original.snapshotHash,'566de34e7e591a6e3e42eb50db64fd2ee72f70d80dc9c12de2f849e2feb776ae');
+  for(const r of original.resources){
+   const path=dir+'/'+r.path;
+   save(path,readFileSync(new URL('../'+path,import.meta.url)));
+  }
+  save('deploy/backend.Dockerfile',readFileSync(new URL('./backend.Dockerfile',import.meta.url)));
+  save(dir+'/scripts/extra.py','not part of the approved snapshot');
+  save('skill/other/scripts/render_overview_whiteboard.py',readFileSync(join(root,asset)));
+  const check=async release=>{
+   assert.deepEqual(verifyBackendPackage(context),release);
+   assert.deepEqual(release.hubFiles.filter(f=>f.path.startsWith('skill/')&&f.path.endsWith('.py')),
+    [{path:asset,sha256:'acf8d2071ed147abda95a60f1b89bd4733c17e3cb587eb296b516444ff6e5444'}]);
+   assert.equal(statSync(join(context,'hub',asset)).mode&0o777,0o400);
+   const packaged=await read(join(context,'hub'));
+   assert.deepEqual(packaged.resources,original.resources);
+   assert.equal(packaged.snapshotHash,original.snapshotHash);
+   assert.match(readFileSync(join(context,'Dockerfile'),'utf8'),/COPY --chown=node:node hub \.\/hub/);
+   assert.doesNotMatch(readFileSync(join(context,'.dockerignore'),'utf8'),/skill|\*\.py|\*\.md/i);
+  };
+  await check(build('package'));
+  const refresh=()=>refreshBackendHub({context,source:root,sourceGit:'d'.repeat(40)});
+  rmSync(join(root,'docs/reference/china-administrative-divisions/mca-2024.html'));
+  await check(refresh());
+  save(asset,'unexpected revision');
+  assert.throws(()=>build('unapproved'),/BACKEND_MONITOR_RESOURCE_MISMATCH/);
+  assert.throws(refresh,/BACKEND_MONITOR_RESOURCE_MISMATCH/);
+  rmSync(join(root,asset));
+  assert.throws(()=>build('missing'),/BACKEND_MONITOR_RESOURCE_REQUIRED/);
+  assert.throws(refresh,/BACKEND_MONITOR_RESOURCE_REQUIRED/);
+  symlinkSync(join(root,'skill/other/scripts/render_overview_whiteboard.py'),join(root,asset));
+  assert.throws(refresh,/BACKEND_CODE_SYMLINK_REJECTED/);
+  verifyBackendPackage(context);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
