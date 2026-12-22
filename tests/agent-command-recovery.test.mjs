@@ -31,10 +31,11 @@ function mount({get,post,onRefresh}){
  const hook=Function('useRef','useState','useEffect','setTimeout','clearTimeout','agentQuestionError',source)(
   useRef,useState,useEffect,fn=>{timers.add(fn);return fn;},fn=>timers.delete(fn),agentQuestionError);
  const client={get,post};
- const render=()=>{cursor=0;return hook({client,sessionId:'s',paused:false,onRefresh});};
+ const render=(props={})=>{cursor=0;return hook({client,sessionId:'s',paused:false,onRefresh,...props});};
  render();first=false;
  const cleanups=effects.map(fn=>fn());
- return {render,tick:async()=>{await flush();const [fn]=timers;assert(fn);timers.delete(fn);await fn();await flush();},dispose:()=>cleanups.forEach(fn=>fn?.())};
+ const restart=props=>{cleanups.forEach(fn=>fn?.());effects.length=0;first=true;render(props);first=false;cleanups.splice(0,cleanups.length,...effects.map(fn=>fn()));};
+ return {render,restart,tick:async()=>{await flush();const [fn]=timers;assert(fn);timers.delete(fn);await fn();await flush();},dispose:()=>cleanups.forEach(fn=>fn?.())};
 }
 
 test('lost terminal state is reread on an unchanged queue, then polling settles',async()=>{
@@ -68,3 +69,38 @@ test('lost POST waits for the original request key, never retries a write or hid
  state=null;await h.tick();assert.equal(h.render().restricted,true);assert.equal(h.render().error,'拒绝');
  assert.equal(writes,1);h.dispose();
 });
+
+for(const nextSession of ['s','other']){
+ test('initial clarification after rechecking attachments stays with its session: '+nextSession,async()=>{
+  let reject,writes=0;
+  const h=mount({get:async()=>({items:[],recent:[]}),post:()=>{writes++;return new Promise((_,r)=>{reject=r;});}});
+  const send=h.render().submit('请用附件检索',null,()=>assert.fail('rejected'));
+  h.restart({paused:true});
+  h.restart({sessionId:nextSession});
+  reject(Object.assign(Error('请只使用公开主题。'),{status:422,code:'HUB_SKILL_CLARIFICATION'}));
+  assert.equal(await send,false);await flush();
+  const after=h.render({sessionId:nextSession});
+  assert.equal(after.clarification,nextSession==='s'?'请只使用公开主题。':'');
+  if(nextSession==='s'){
+   assert.equal(after.uncertain,false);assert.equal(after.sending,false);
+   assert.equal(await after.retryOriginal(),false);
+  }
+  assert.equal(writes,1);h.dispose();
+ });
+}
+
+for(const status of [201,422,0]){
+ test('no retry while a command is in flight through a material refresh, response '+status,async()=>{
+  let reply,writes=0,receipts=0;
+  const h=mount({get:async()=>({items:[],recent:[]}),post:()=>{writes++;return new Promise((resolve,reject)=>{
+   reply=()=>status===201?resolve(item):reject(Object.assign(Error('response'),{status,code:'HUB_SKILL_CLARIFICATION'}));
+  });}});
+  const sent=h.render().submit('合成待核对问题',null,()=>receipts++);
+  h.restart({paused:true});h.restart({paused:false});
+  assert.equal(h.render().sending,true);assert.equal(h.render().uncertain,false);
+  reply();assert.equal(await sent,status===201);await flush();
+  assert.equal(h.render().uncertain,status===0);assert.equal(h.render().sending,false);
+  assert.equal(h.render().clarification,status===422?'response':'');
+  assert.equal(writes,1);assert.equal(receipts,status===201?1:0);h.dispose();
+ });
+}

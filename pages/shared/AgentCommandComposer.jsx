@@ -45,9 +45,10 @@ export default function AgentCommandComposer({reviewRef,client,sessionId,paused=
     {item.errorMessage&&<p role="alert">{item.errorMessage}</p>}
    </li>)}</ol>
   </section>}
+  {commands.clarification&&<p role="alert">{commands.clarification}</p>}
   {commands.error&&<p role="alert">{commands.error} <Button onClick={commands.refresh} disabled={paused||unavailable}>重新获取状态</Button></p>}
   <form onSubmit={submit}><label htmlFor={inputId}>{label}</label>
-   <AgentQuestion id={inputId} value={question} aria-invalid={Boolean(questionError)} aria-describedby={questionError?inputId+'-error':undefined} onChange={e=>setQuestion(e.target.value)} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}} onKeyDown={keyDown} placeholder="请输入研究问题" disabled={paused||inputUnavailable||commands.restricted}/>
+   <AgentQuestion id={inputId} value={question} aria-invalid={Boolean(questionError)} aria-describedby={questionError?inputId+'-error':undefined} onChange={e=>{commands.clearClarification();setQuestion(e.target.value);}} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}} onKeyDown={keyDown} placeholder="请输入研究问题" disabled={paused||inputUnavailable||commands.restricted}/>
    {questionError&&<p id={inputId+'-error'} role="alert">{questionError}</p>}
    <Button type="submit" primary disabled={cannotSend}>{commands.sending?'正在确认提交…':'发送'}</Button>
   </form>
