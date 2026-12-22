@@ -142,3 +142,19 @@ test('a bounded prompt retains the arm sentence instead of an unrelated prefix',
  }}));
  assert.equal(out.validation.review.rows[0].quote,quote);
 });
+
+test('filtered papers and incomplete page reads remain distinguishable in signed and reopened reviews',async()=>{
+ const filtered={...receipt,index:'pubmed',total:51,returned:12,matchedButUnread:38,status:'partial',omitted:1,
+  omissions:{dateOutsideRange:1,privateReason:2},reason:'RESEARCH_INDEX_RECORD_OMITTED'};
+ const offline={...receipt,status:'partial',total:26,returned:10,matchedButUnread:16,reason:'RESEARCH_INDEX_UNAVAILABLE'};
+ const result=await runResearchReview(settings({search:async()=>({sources,receipts:[filtered,offline]})}));
+ const view=assertReviewOutput(result.validation,{sources:result.sources,runtime:result.runtimeEvidence});
+ assert.equal(view.partial,true);
+ const [excluded,incomplete]=view.counts;
+ assert.equal(excluded.unavailable,undefined);
+ assert.equal(excluded.matchedButUnread,38);
+ assert.deepEqual(excluded.omissions,{dateOutsideRange:1});
+ assert.equal(incomplete.unavailable,true);
+ assert.equal(incomplete.matchedButUnread,16);
+ assert.deepEqual(result.runtimeEvidence.searchScope.counts,view.counts);
+});

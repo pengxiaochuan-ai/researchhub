@@ -1,8 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {parsePicoCandidate,confirmPico,parsePlanCandidate,stageRequestText,stagePrompt,assertDraftBinding,bindPlanHits,editablePlanContent} from './research-plan-contract.mjs';
 import * as contract from './research-plan-contract.mjs';
+function loadCore() {
+ const root=process.env.HUB_CORE_DIR || fileURLToPath(new URL('../../app/server/',import.meta.url));
+ const fromCore=createRequire(resolve(root,'package.json'));
+ fromCore('ts-node').register({project:resolve(root,'tsconfig.json'),transpileOnly:true});
+ return fromCore;
+}
 test('bound plan stages revalidate the same fixed topic retrieval query as creation, never a looser threshold or replacement source',()=>{assert.equal(typeof contract.planRetrievalQuery,'function');const fixed='当前合成资料的研究人群、针灸干预、对照、结局与研究限制';for(const stage of ['pico','protocol'])assert.equal(contract.planRetrievalQuery(stageRequestText(stage),true),fixed);assert.equal(contract.planRetrievalQuery('普通问答原问题',false),'普通问答原问题');assert.throws(()=>bindPlanHits([{chunkId:'other'}],[{chunkId:'fixed'}]));});
 test('PICO prompt exposes the existing bounded unknown-list contract before a paid call',()=>{assert.match(stagePrompt('pico'),/unknowns.*最多6项/);assert.throws(()=>parsePicoCandidate(JSON.stringify({...candidate,unknowns:Array.from({length:14},()=> '缺少研究安排')}),sources),/SCHEMA/);});
 const sources=[{docId:'d',version:3,quote:'合成材料拟探索针灸辅助常规治疗成人抑郁障碍，对照、结局和时间待研究者确认。'}];
@@ -13,8 +21,8 @@ test('generated provenance is not editable body and never swallows a revision ap
  assert.equal(editablePlanContent('正文\n\n正常用户注释 <!-- custom -->'), '正文\n\n正常用户注释 <!-- custom -->');
 });
 test('bounded read-only stages use the original deterministic retrieval path, with confirmed PICO kept in trusted context',()=>{
- const require=createRequire(new URL('../../app/server/package.json',import.meta.url));require('ts-node').register({project:new URL('../../app/server/tsconfig.json',import.meta.url).pathname,transpileOnly:true});
- const {shouldUseKbAnswerFastPath}=require('../../app/server/src/orchestrator/kb-agent-performance-policy.ts');
+ const require=loadCore();
+ const {shouldUseKbAnswerFastPath}=require('./src/orchestrator/kb-agent-performance-policy.ts');
  for(const stage of ['pico','protocol'])assert.equal(shouldUseKbAnswerFastPath({message:stageRequestText(stage),currentKbId:'kb',canSearch:true,hasAttachments:false}),true);
  const pico={p:'成人',i:'辅助针灸',c:'常规治疗',o:'症状变化',question:'是否可行？'};
  assert.ok(stagePrompt('protocol',pico).includes(JSON.stringify(pico)));
@@ -38,8 +46,8 @@ test('human PICO confirmation requires all fields and records a deterministic ha
  assert.throws(()=>confirmPico({...input,c:'待确认'}),/INCOMPLETE/);
 });
 test('protocol suggestion is fed through the actual old candidate-outline builder, no scientific numbers',()=>{
- const require=createRequire(new URL('../../app/server/package.json',import.meta.url));require('ts-node').register({project:new URL('../../app/server/tsconfig.json',import.meta.url).pathname,transpileOnly:true});
- const{buildResearchStudyPlanDraft}=require('../../app/server/src/research-evidence/research-study-plan.ts');
+ const require=loadCore();
+ const{buildResearchStudyPlanDraft}=require('./src/research-evidence/research-study-plan.ts');
  const pico=confirmPico({question:candidate.question,p:candidate.p,i:candidate.i,c:'常规治疗',o:'症状变化'}).values;
  const model={title:'针灸辅助抑郁障碍研究候选',hypothesis:'针灸辅助方案可能具有研究可行性 [1]。',design:'随机化方式、随访与研究设计类型仍待确认 [1]。',limitations:['资料证据局限：合成资料不是真实临床证据 [1]。']};
  const plan=parsePlanCandidate(JSON.stringify(model),sources,pico,buildResearchStudyPlanDraft);

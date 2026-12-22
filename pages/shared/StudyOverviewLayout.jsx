@@ -1,4 +1,5 @@
 import React from 'react';
+import {hubAiHref} from '../../src/article-ai-session.js';
 import {makeDesignWorkspaceUrl} from '../../src/research-design-session.js';
 import {makeCrfMethodAssetUrl} from '../../src/crf-method-assets-session.js';
 import {formalTasksUrl} from '../../src/formal-tasks-session.js';
@@ -75,7 +76,7 @@ export default function StudyOverviewLayout({
     </section>}
     <div className="rs-actions">
      {designScope&&<a href={makeCrfMethodAssetUrl('a01',designScope)}>本人方法资产</a>}
-     <a href="/pages/ai01/">与 AI 进一步讨论</a>
+     {designScope&&<a href={hubAiHref(undefined,undefined,designScope)}>与 AI 进一步讨论</a>}
     </div>
    </aside>
   </div>

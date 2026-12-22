@@ -2,6 +2,20 @@ import React,{useState} from 'react';
 import {Button} from './Components.jsx';
 import {openAgentProjectDraft} from '../../src/agent-project-origin.js';
 
+const omissionLabels={missingOrUnmatchedRecord:'题录缺失或不匹配',title:'标题不完整或过长',dateUnverified:'日期无法核实',dateOutsideRange:'日期超出范围',designUnverified:'研究类型无法核实'};
+function indexSummary(row){
+ if(row.status==='failed')return '暂时无法读取';
+ const parts=['命中 '+(row.total??'待核对')+' 条','通过校验 '+row.returned+' 条'];
+ if(row.omitted>0){
+  const reasons=Object.entries(omissionLabels).filter(([key])=>row.omissions?.[key]>0)
+   .map(([key,label])=>label+' '+row.omissions[key]+' 条');
+  parts.push('排除 '+row.omitted+' 条'+(reasons.length?'（'+reasons.join('、')+'）':''));
+ }
+ if(row.matchedButUnread>0)parts.push('本批未读 '+row.matchedButUnread+' 条');
+ if(row.status==='partial')parts.push(row.unavailable&&row.matchedButUnread!=null?'检索中断，已保留部分结果':'仅展示部分结果');
+ return parts.join('，');
+}
+
 export function ReviewOffer({message,action,disabled}){
  const offer=message.meta?.reviewOffer;
  const [used,setUsed]=useState(false);
@@ -86,7 +100,7 @@ export function ResearchReview({message,context}){
    </div>
   </details>
   {review.counts.length>0&&<details open={review.partial}><summary>检索范围与未读记录</summary>
-   {review.counts.map((r,i)=><div key={i}><p>{r.source} {r.design==='rct'?'随机对照试验':r.design==='systematic-review'?'系统评价':''} · {r.status==='failed'?'暂时无法读取':('命中 '+(r.total??'待核对')+' 条，取回 '+r.returned+' 条')}{r.status==='partial'?'，部分记录未读':''}</p>
+   {review.counts.map((r,i)=><div key={i}><p>{r.source} {r.design==='rct'?'随机对照试验':r.design==='systematic-review'?'系统评价':''} · {indexSummary(r)}</p>
     {r.queries?.length>0&&<details><summary>核对检索式和检索时间</summary>
      <p>{r.retrievedAt}</p>{r.queries.map((q,j)=><p key={j}>{q}</p>)}
     </details>}

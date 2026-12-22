@@ -14,6 +14,7 @@ const data={project:{name:'授权课题',description:'课题说明',status:'acti
 const render=(component,props)=>renderToStaticMarkup(React.createElement(component,props));
 const links=html=>Array.from(html.matchAll(/href="([^"]+)"/g),m=>m[1].replaceAll('&amp;','&'));
 const design='/pages/q02/?designWorkspace=1&studyGroupId=group-A&researchProjectId=exec-X';
+const aiEntry='/pages/ai01/?studyGroupId=group-A&researchProjectId=exec-X';
 const members='/pages/s11/?members=1&studyGroupId=group-A&researchProjectId=exec-X';
 
 test('unbound project keeps authorized membership, hides ungranted tasks, design and formal study operations',()=>{
@@ -21,6 +22,7 @@ test('unbound project keeps authorized membership, hides ungranted tasks, design
   assert.match(html,/授权课题/);assert.match(html,/同名研究组/);assert.match(html,/课题说明/);
   assert.deepEqual([...html.matchAll(/class="metric-value">(?:<span class="metric-unavailable">)?([^<]+)/g)].map(m=>m[1]),['0','2']);
   assert.ok(links(html).includes(members));
+  assert.doesNotMatch(html,/与 AI 进一步讨论/);
   assert.doesNotMatch(html,/designWorkspace|crfMethodAssets|s08\/|studyId=|study-due-visits|查看受试者|查看执行任务/);
 });
 
@@ -28,6 +30,7 @@ test('legacy and formal projects use the same scoped draft workspace and metric 
   const legacy=render(ExecutionOverview,{scope,data:{...data,project:{...data.project,canReadTasks:true,canOpenDesignWorkspace:true}}});
   assert.doesNotMatch(legacy,/s08\//);assert.match(legacy,/联系负责人/);
   assert.ok(links(legacy).includes(design));
+  assert.ok(links(legacy).includes(aiEntry));
   globalThis.location=new URL('http://localhost/pages/s01/?researchStudy=1&studyId=study-B');
   globalThis.window={};
   try{
@@ -59,6 +62,7 @@ test('legacy and formal projects use the same scoped draft workspace and metric 
     assert.match(preparing,/核对方案和入组条件/);
     assert.ok(preparing.includes('aria-current="step"'));assert.ok(preparing.includes('查看全部访视'));
     assert.ok(links(formal).includes(design));
+    assert.ok(links(formal).includes(aiEntry));
     assert.ok(links(formal).includes(members));
     assert.match(formal,/查看受试者/);assert.match(formal,/分析结果/);
     assert.match(formal,/studyId=study-B/);
@@ -66,7 +70,7 @@ test('legacy and formal projects use the same scoped draft workspace and metric 
     props.item.capabilities={canRead:true,canOpenMembers:true};
     const memberOnly=render(FormalOverview,props);
     assert.ok(links(memberOnly).includes(members));
-    assert.doesNotMatch(memberOnly,/designWorkspace|crfMethodAssets/);
+    assert.doesNotMatch(memberOnly,/designWorkspace|crfMethodAssets|与 AI 进一步讨论/);
     props.item.capabilities={canRead:true,canOpenDesignWorkspace:true};
     assert.ok(links(render(FormalOverview,props)).includes(design));
     assert.doesNotMatch(render(FormalOverview,props),/members=1/);
@@ -87,4 +91,23 @@ test('legacy preview distinguishes my assignments from project total without a d
  assert.match(empty,/无本人待办/);assert.doesNotMatch(empty,/class="rs-todos"/);
  const denied=render(ExecutionOverview,{scope,data:{...data,myTasks}});
  assert.doesNotMatch(denied,/我的待办|核对清单|无本人待办/);
+});
+
+test('AI01 invalid research entry returns to projects, without changing invalid article recovery',async()=>{
+  const {default:Workspace}=await server.ssrLoadModule('/pages/shared/RealAiWorkspace.jsx');
+  const previous=globalThis.location;
+  try{
+    for(const search of ['?studyGroupId=group-A','?researchProjectId=exec-X','?studyGroupId=group-A&studyGroupId=group-B&researchProjectId=exec-X']){
+      globalThis.location=new URL('http://localhost/pages/ai01/'+search);
+      const html=render(Workspace,{});
+      assert.match(html,/研究入口参数无效/);
+      assert.ok(links(html).includes('/pages/q02/?researchProjects=1'));
+      assert.doesNotMatch(html,/返回论文列表/);
+    }
+    globalThis.location=new URL('http://localhost/pages/ai01/?articleId=invalid');
+    assert.match(render(Workspace,{}),/返回论文列表/);
+  }finally{
+    if(previous===undefined)delete globalThis.location;
+    else globalThis.location=previous;
+  }
 });

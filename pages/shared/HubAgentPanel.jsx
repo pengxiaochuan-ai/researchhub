@@ -1,3 +1,4 @@
+import {resolveHubAiScope} from '../../src/article-ai-session.js';
 import {agentFailureMessage} from '../../src/agent-failure-message.js';
 import useStudyDataLeaveGuard from './useStudyDataLeaveGuard.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
@@ -20,11 +21,9 @@ import {resolveHubAgentAvailability} from '../../src/hub-agent-availability.js';
 const hubKey='lingshu-xinyu';
 const displayError=error=>error?.message||'服务暂时不可用，请刷新核对。';
 
-export default function HubAgentPanel({user,layout,paused=false,sessionId,onSessionCreated,uploadStudyId,acquisitionContext,contextNotice}){
+export default function HubAgentPanel({user,scope=resolveHubAiScope(user),layout,paused=false,sessionId,onSessionCreated,uploadStudyId,acquisitionContext,contextNotice}){
   // The browser auth profile deliberately omits permission arrays. The real
   // controller and AgentAccess check decide capability, not a UI role guess.
-  const currentGroup=user?.studyGroups?.find(item=>item.researchProjects?.length);
-  const scope=useMemo(()=>currentGroup?{studyGroupId:currentGroup.id,researchProjectId:currentGroup.researchProjects[0].id}:null,[currentGroup?.id,currentGroup?.researchProjects?.[0]?.id]);
   const allowed=Boolean(scope);
   const client=useMemo(()=>createKnowledgeClient({scope:()=>scope}),[scope?.studyGroupId,scope?.researchProjectId]);
   const [state,setState]=useState({kind:'loading'}),[session,setSession]=useState(null),[question,setQuestion]=useState(''),[answer,setAnswer]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');

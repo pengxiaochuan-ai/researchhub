@@ -225,9 +225,15 @@ function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query
  const rows=selected.map(s=>({...evidenceRow(s),...accepted.items.find(c=>c.id===s.id)}));
  const partial=receipts.some(r=>r.status!=='complete'||r.total>r.returned||r.omitted>0)||omitted.length>0||accepted.items.length<selected.length;
  const device=/脑电|EEG|设备/i.test(query);
- const counts=receipts.map(({index,status,returned,total,omitted,reason,design,scope,queries,retrievedAt})=>({
-  source:names[index],status,returned,total:total??null,omitted:omitted??0,design:design??null,
-  scope:scope??null,queries:queries??[],retrievedAt:retrievedAt??null,...reason&&{unavailable:true}}));
+ const counts=receipts.map(({index,status,returned,total,omitted,omissions,matchedButUnread,reason,design,scope,queries,retrievedAt})=>{
+  const reasons=['missingOrUnmatchedRecord','title','dateUnverified','dateOutsideRange','designUnverified']
+   .filter(key=>Number.isSafeInteger(omissions?.[key])&&omissions[key]>0);
+  return {source:names[index],status,returned,total:total??null,omitted:omitted??0,design:design??null,
+   scope:scope??null,queries:queries??[],retrievedAt:retrievedAt??null,
+   ...(Number.isSafeInteger(matchedButUnread)&&matchedButUnread>=0&&{matchedButUnread}),
+   ...(reasons.length>0&&{omissions:Object.fromEntries(reasons.map(key=>[key,omissions[key]]))}),
+   ...(reason&&reason!=='RESEARCH_INDEX_RECORD_OMITTED'&&{unavailable:true})};
+ });
  const exclusions={};
  for(const row of omitted)exclusions[row.reason]=(exclusions[row.reason]??0)+1;
  return {topic:plan.topic,date:plan.date??null,requestedFields:requestedFields(query),counts,exclusions,excluded:omitted.length,frozen,device,compareNeedling:/电针.{0,10}(?:普通针|手针)/.test(query),partial,rows,hypothesis:accepted.hypothesis};

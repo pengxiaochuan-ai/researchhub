@@ -1,4 +1,4 @@
-// Single-article transport/recovery only. No storage of prompts, evidence or credentials.
+// AI workspace routes and single-article transport/recovery. No storage of prompts, evidence or credentials.
 import {agentQuestionError} from './agent-question.js';
 export const ARTICLE_DEFAULT_QUESTION='请仅依据这篇文章，说明研究问题、研究设计与对象、主要发现、局限及对针灸情志病研究的参考价值；缺失的信息明确标注。';
 const pmc=/^pmc-PMC[1-9][0-9]{0,10}$/,sha=/^[a-f0-9]{64}$/,key=/^[A-Za-z0-9_-]{8,160}$/;
@@ -7,15 +7,42 @@ const bkeys=['recordId','articleVersion','rawSha256','reviewVersion'];
 const canonical=b=>JSON.stringify(Object.fromEntries(bkeys.map(k=>[k,b?.[k]])));
 export function validArticleBinding(b){return Boolean(b&&Object.keys(b).length===4&&pmc.test(b.recordId??'')&&
   new RegExp('^'+b.recordId.slice(4)+'[.][1-9][0-9]{0,2}$').test(b.articleVersion??'')&&sha.test(b.rawSha256??'')&&/^(?:article:)?[1-9][0-9]{0,18}$/.test(b.reviewVersion??''));}
+const hubContextKeys=['uploadSubjectId','uploadVisitId','studyGroupId','researchProjectId'];
+const hubKeys=['sessionId','uploadStudyId',...hubContextKeys];
 export function readArticleAiRoute(search=''){
   const p=new URLSearchParams(search);if(!p.size)return {kind:'none'};
-  const hubKeys=['sessionId','uploadStudyId','uploadSubjectId','uploadVisitId'];
-  if(hubKeys.some(k=>p.has(k)))return [...p.keys()].every(k=>hubKeys.includes(k)&&p.getAll(k).length===1&&/^[A-Za-z0-9_-]{1,160}$/.test(p.get(k)??''))&&(!p.has('uploadSubjectId')||p.has('uploadStudyId'))&&(!p.has('uploadVisitId')||p.has('uploadSubjectId'))?{kind:'hub',...Object.fromEntries(hubKeys.filter(k=>p.has(k)).map(k=>[k,p.get(k)]))}:{kind:'invalid'};
+  if(hubKeys.some(k=>p.has(k))){
+    const valid=[...p.keys()].every(k=>hubKeys.includes(k)&&p.getAll(k).length===1&&/^[A-Za-z0-9_-]{1,160}$/.test(p.get(k)??''));
+    if(!valid||p.has('studyGroupId')!==p.has('researchProjectId')||
+       (p.has('studyGroupId')&&p.has('uploadStudyId'))||
+       (p.has('uploadSubjectId')&&!p.has('uploadStudyId'))||
+       (p.has('uploadVisitId')&&!p.has('uploadSubjectId')))return {kind:'invalid'};
+    return {kind:'hub',...Object.fromEntries(p)};
+  }
   if([...p.keys()].some(k=>!['articleId','requestKey','inputHash'].includes(k)||p.getAll(k).length!==1)||!pmc.test(p.get('articleId')??'')||
     (p.has('requestKey')!==p.has('inputHash'))||(p.has('requestKey')&&(!key.test(p.get('requestKey'))||!sha.test(p.get('inputHash')))))return {kind:'invalid'};
   return {kind:'article',recordId:p.get('articleId'),recovery:p.has('requestKey')?{requestKey:p.get('requestKey'),inputHash:p.get('inputHash')}:null};
 }
-export function hubAiHref(sessionId,uploadStudyId,context={}){if(Object.keys(context).some(k=>!['uploadSubjectId','uploadVisitId'].includes(k)))fail('会话入口无效。');const p=new URLSearchParams();if(sessionId)p.set('sessionId',sessionId);if(uploadStudyId)p.set('uploadStudyId',uploadStudyId);for(const key of ['uploadSubjectId','uploadVisitId'])if(context[key]!==undefined)p.set(key,context[key]);if(p.size&&readArticleAiRoute(p.toString()).kind!=='hub')fail('会话入口无效。');return'/pages/ai01/'+(p.size?'?'+p:'');}
+export function hubAiHref(sessionId,uploadStudyId,context={}){
+  if(Object.keys(context).some(k=>!hubContextKeys.includes(k)))fail('会话入口无效。');
+  const p=new URLSearchParams();
+  if(sessionId)p.set('sessionId',sessionId);
+  if(uploadStudyId)p.set('uploadStudyId',uploadStudyId);
+  for(const key of hubContextKeys)if(context[key]!==undefined)p.set(key,context[key]);
+  if(p.size&&readArticleAiRoute(p.toString()).kind!=='hub')fail('会话入口无效。');
+  return '/pages/ai01/'+(p.size?'?'+p:'');
+}
+export function hubAiRouteHref(route,sessionId=route.sessionId){
+  const context=Object.fromEntries(hubContextKeys.map(k=>[k,route[k]]));
+  return hubAiHref(sessionId,route.uploadStudyId,context);
+}
+export function resolveHubAiScope(user,route={kind:'none'}){
+  if(route.kind==='invalid')return null;
+  const explicit=route.studyGroupId!==undefined||route.researchProjectId!==undefined;
+  const group=user?.studyGroups?.find(g=>explicit?g.id===route.studyGroupId:g.researchProjects?.length);
+  const project=explicit?group?.researchProjects?.find(p=>p.id===route.researchProjectId):group?.researchProjects?.[0];
+  return project?{studyGroupId:group.id,researchProjectId:project.id}:null;
+}
 export function articleAiHref(recordId,recovery=null){
   if(!pmc.test(recordId??''))fail();const p=new URLSearchParams({articleId:recordId});
   if(recovery){if(!key.test(recovery.requestKey)||!sha.test(recovery.inputHash))fail();p.set('requestKey',recovery.requestKey);p.set('inputHash',recovery.inputHash);}
