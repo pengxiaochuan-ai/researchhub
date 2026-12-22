@@ -24,7 +24,7 @@
 | A07 | 临床试验检索 | P0 | 通过 | 临床登记查询、多条筛选并区分登记与结果 | ClinicalTrials.gov 13 条通过筛选，三库合并展示中有 3 条登记。已核登记与论文分开，无登记结果推断 | [生成](generative-recovery-2026-12-19.md) [P0](qiyan-agent-p0-production-2026-12-22.md) |
 | A08 | 多篇文献综合分析 | P0 | 通过 | 多篇分组和干预条件可对照原句，缺项不补 | 对照 W1、W2、W4 分组原句，按文献呈现穴位与疗程。缺电针与手针直接比较时说明不足。限可核对摘要 | [调研](qiyan-review-live-2026-12-21.md) [P0](qiyan-agent-p0-production-2026-12-22.md) |
 | A09 | 单篇论文精读 | 回归 | 通过 | 单篇方法、局限、表格和数值定位，重开一致 | 已核 PMC13687034.1 授权选段及表格 | [手册](production-followup-1219.md) |
-| A10 | 文献证据质量评价 | P1 | 部分 | 逐项偏倚判断、证据等级、理由和人工复核 | 原针灸 W1 单篇五项理由、材料不足分级、双身份复核与版本回看已在生产核实。缺多研究证据确定性分级 | [设计](../product/qiyan-research-search-design-2026-12-21.md) [复验](qiyan-agent-evidence-2026-12-22.md) [生产](qiyan-agent-six-2026-12-22.md) |
+| A10 | 文献证据质量评价 | P1 | 部分 | 逐项偏倚判断、证据等级、理由和人工复核 | 原针灸 W1、W2 已逐篇独立复核。首次切换读到两个候选，随后回滚。缺生产多研究提交、复核和重开。合成分级正例仅限本机 | [设计](../product/qiyan-research-search-design-2026-12-21.md) [复验](qiyan-agent-evidence-2026-12-22.md) [生产](qiyan-agent-six-2026-12-22.md) [本轮复测](qiyan-agent-a10-a18-2026-12-22.md) |
 | A11 | 研究热点与趋势发现 | P1 | 通过 | 跨期、跨来源、可复算的研究趋势 | 原针灸课题四次真实查询均取得分库总数，2025 年较 2024 年分别增加 26、45。首批题录一条越界单列，重开不再检索 | [设计](../product/qiyan-research-search-design-2026-12-21.md) [复验](qiyan-agent-evidence-2026-12-22.md) [生产](qiyan-agent-six-2026-12-22.md) |
 | A12 | 科研选题与创新点发现 | P1 | 通过 | 提出选题并以独立查新检验创新性和研究空白 | 原 W2、W4 设想独立检索，去重 12 篇，另取 12 份摘要核对。修复通用名漏判后 W4 相似，11 篇需核对。限摘要候选，不作新颖性证明 | [调研](qiyan-review-live-2026-12-21.md) [复验](qiyan-agent-evidence-2026-12-22.md) [生产](qiyan-agent-six-2026-12-22.md) |
 | A13 | 研究设计咨询 | 回归 | 通过 | 比较及观察研究的方法选择、混杂、局限与来源 | 生产两个角色重跑原问题成功 | [咨询](research-design-1219.md) |
@@ -32,7 +32,7 @@
 | A15 | 私有资料与文件处理 | 回归 | 通过 | 本人资料上传、识别、审核检索及异常恢复 | 生产四种文档、混合批次和错误处理已验 | [手册](production-followup-1219.md) |
 | A16 | 被试数据与原件采集 | 回归 | 通过 | 档案、访视表格、舌图、WAV、EEGLAB、视频归档与查回 | 采集与技术测量已验，不含临床特征解读 | [手册](production-followup-1219.md) [原件](raw-formal-analysis-1220.md) |
 | A17 | 科研统计与结果解释 | P1 | 通过 | 按问题选用获批统计、独立复算和结果解释 | 合成 A 按原问题核对唯一授权计划及快照，确认一次。三人配对独立复算一致，重开与 S06 同一正式结果。跨课题拒绝。新结果仍待审 | [原件](raw-formal-analysis-1220.md) [手册](production-followup-1219.md) [复验](qiyan-agent-linked-2026-12-22.md) [生产](qiyan-agent-six-2026-12-22.md) |
-| A18 | 研究报告智能解读 | P1 | 部分 | 不同报告类型固定版本问答、可定位、撤权回收 | 生产描述统计第二版双撤权拒绝问答，旧来源正确返回 409。配对报告仍待审，缺双重许可有效的第二类报告生成与撤权回收验证 | [生成](generative-recovery-2026-12-19.md) [复验](qiyan-agent-linked-2026-12-22.md) [生产](qiyan-agent-six-2026-12-22.md) |
+| A18 | 研究报告智能解读 | P1 | 部分 | 不同报告类型固定版本问答、可定位、撤权回收 | 描述统计已验证撤权。A 的三人配对报告已复算并研究内固定，私有资产已审核。两项许可未开启，待生产真实生成、引文定位、计量重开和双撤权 | [生成](generative-recovery-2026-12-19.md) [复验](qiyan-agent-linked-2026-12-22.md) [生产](qiyan-agent-six-2026-12-22.md) [本轮复测](qiyan-agent-a10-a18-2026-12-22.md) |
 | A19 | 多轮连续科研对话 | P0 | 通过 | 同批连续追问、条件变更、扩检和会话重开 | 同会话连续四轮沿用同批来源，未重新联网。扩大到近三年保留主题并重检，命中 233。历史会话读回一致 | [调研](qiyan-review-live-2026-12-21.md) [P0](qiyan-agent-p0-production-2026-12-22.md) |
 | A20 | 多工具协同执行 | P0 | 通过 | 同一科研任务规划、检索、比较、取证和建稿可串联 | 同一研究完成检索、比较、摘录、审核、绑定、PICO 及方案保存。保留人工决定。无固定表单时手工核对后保存 S11 正文 | [调研](qiyan-review-live-2026-12-21.md) [摘录](qiyan-t13-2026-12-21.md) [P0](qiyan-agent-p0-production-2026-12-22.md) |
 | A21 | 课题研究上下文理解 | P0 | 通过 | 研究、课题组条件、设备和样本绑定可核实 | 研究者原会话核对合成设备与草稿限制。另两项授权合成研究从批准版本核对表单、两次访视与 1/1、5/7 有效参与。无权人数隐藏，不等同分析集 | [A21](qiyan-a21-2026-12-22.md)  [调研](qiyan-review-live-2026-12-21.md) [方案](research-pair-production-2026-12-22.md) [P0](qiyan-agent-p0-production-2026-12-22.md) |
@@ -56,6 +56,8 @@
 A10 的区分依据见 [Cochrane 手册第 8 章](https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-08)和[第 14 章](https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-14)。
 
 ## 生产复测记录
+
+- [2026-12-22 · 多研究分级和配对报告解读](qiyan-agent-a10-a18-2026-12-22.md)。沿用原针灸会话与合成研究 A。
 
 - [2026-12-22 · 六项成套发布与原课题复验](qiyan-agent-six-2026-12-22.md)。沿用原针灸会话与合成研究 A。
 
