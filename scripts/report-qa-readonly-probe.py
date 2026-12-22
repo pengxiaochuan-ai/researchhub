@@ -38,7 +38,14 @@ try{
  usage:usage.filter(v=>v.id===r.reconciliationUsageRecordId||settled.some(i=>i.meta.usageId===v.id)).map(({id,...v})=>v)};
  });
  const pool=await tx.$queryRawUnsafe("SELECT count(*)::int AS connections, count(*) FILTER (WHERE state='active')::int AS active,count(*) FILTER (WHERE wait_event_type='Lock')::int AS blocked, current_setting('max_connections')::int AS max FROM pg_stat_activity WHERE datname=current_database()");
- return {attempts,reportUsageRows:usage.length,pool:pool[0]};
+ // Compare only the affected tenant's aggregate with the provider's hourly chart.
+ // Exclude other models, synthetic usage and anything outside the fixed business day.
+ const hourly=await tx.$queryRawUnsafe(`SELECT extract(hour from "createdAt" + interval '8 hours')::integer AS hour,
+    SUM("callCount")::integer AS calls, SUM("totalTokens")::integer AS tokens
+    FROM public.usage_record WHERE "tenantId"=$1 AND NOT "usedMock" AND model='deepseek-v4-pro'
+    AND provider='deepseek' AND "createdAt">=timestamp '2026-12-21 16:00:00'
+    AND "createdAt"<timestamp '2026-12-22 12:00:00' GROUP BY 1 ORDER BY 1`,tenantId);
+ return {attempts,reportUsageRows:usage.length,pool:pool[0],hourly};
  },{readOnly:true});
  for(const role of ['DATABASE_URL','DIRECT_URL']){
   const params=new URL(process.env[role]).searchParams;
