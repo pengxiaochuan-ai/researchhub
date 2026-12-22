@@ -1,12 +1,26 @@
-import {researchQuestion,blocksResearchNetwork} from './research-question.mjs';
+import {researchQuestion,blocksResearchNetwork,reviewTimeChange} from './research-question.mjs';
 import {effectiveNetworkIntent,isLocalOnlyRequest} from './network-intent.mjs';
 
 export const REVIEW='hub-evidence-review.v1';
 const sensitive=/住院号|病历号|病案号|患者编号|受试者编号|身份证|私有|附件|私人资料|内部资料|我的数据|我的报告|姓名|手机号|@|\/Users\/|\b\d{11,18}\b|被试数据|课题编号|研究编号|上传的|我的病历/i;
 const follow=/其中|这(?:些|几篇|批)|上(?:述|轮)|只(?:看|保留)|同一批|原清单|全部文献|第.{1,3}篇|^继续|穴位|疗程|频率|电针.{0,12}(?:普通针|手针)|(?:脑电|EEG).{0,10}(?:设备|研究)|(?:我们|现有).{0,10}设备|形成.{0,8}(?:选题|课题)/i;
-const fresh=/再查|扩大到|最新|重新(?:查|搜|检索)|近[一二三四五六七八九十两\d]+个?(?:年|月)/;
+const fresh=/再查|扩大到|最新|重新(?:查|搜|检索)|(?:近|过去)\s*[一二三四五六七八九十两\d]+\s*个?(?:年|月)/;
 export function reviewFollowup(text){
  return follow.test(text)&&!fresh.test(text)&&!isLocalOnlyRequest(text)&&!sensitive.test(text);
+}
+
+// Reuse the checked plan, never a new topic-only search reconstructed from it.
+function requestedReview(text,parent,asOf=new Date().toISOString().slice(0,10)){
+ const dated=fresh.test(text);
+ const previous=dated&&/扩大到|继续|再查|重新/.test(text)?parent:null;
+ const plan=researchQuestion(text,{asOf,previous});
+ if(plan&&(!plan.date||plan.topic!==previous?.topic))return {plan};
+ if(!dated||!/方向|扩大到|其中|上轮|继续|这些|再查|重新/.test(text))return {plan};
+ const date=plan?.date??reviewTimeChange(text,asOf);
+ if(!date||!parent?.terms)return {plan:{clarification:'请明确检索主题和时间范围，保留需要的人群及研究限制。'}};
+ const old=parent.date;
+ const expand=!!old&&date.start<=old.start&&date.end>=old.end&&(date.start<old.start||date.end>old.end);
+ return {plan:plan??{...parent,date,asOf},inherited:true,expand};
 }
 
 export function reviewRoute({text,previous,asOf,networkIntent,skillKey}) {
@@ -16,15 +30,7 @@ export function reviewRoute({text,previous,asOf,networkIntent,skillKey}) {
  if(!net&&!frozen)return null;
  const clarify=question=>({status:'clarify',question});
  if(!frozen&&(sensitive.test(text)||blocksResearchNetwork(text)))return clarify('请将私人资料留在原会话。另用可公开的疾病和干预主题检索。');
- let plan=frozen?parent.plan:researchQuestion(text,{asOf});
- let expand=false;
- if(!frozen&&parent&&fresh.test(text)&&/方向|扩大到|其中|上轮|继续|这些|再查/.test(text)&&!plan){
-  const inherited=researchQuestion(parent.plan.topic+'，检索'+text,{asOf});
-  if(inherited&&!inherited.clarification){
-   plan={...parent.plan,date:inherited.date,asOf:inherited.asOf??asOf};
-   expand=true;
-  }
- }
+ const {plan,inherited,expand=false}=frozen?{plan:parent.plan}:requestedReview(text,previous?.jobId&&parent?.plan,asOf);
  if(!plan)return null;
  if(plan.indexes?.length===1&&plan.indexes[0]==='trials')return null;
  if(plan.clarification)return clarify(plan.clarification);
@@ -32,7 +38,7 @@ export function reviewRoute({text,previous,asOf,networkIntent,skillKey}) {
  if(plan.indexes.includes('pubmed'))requiredTools.push('pubmed_search_articles','pubmed_fetch_articles');
  return {status:'selected',mode:'hub-smart-search',skillKey,scope:frozen?'fixed-web-snapshot':'public-web',
   requiredTools,anchorQuestion:frozen?previous.anchorQuestion:text.trim(),
-  ...(frozen||expand?{previousJobId:previous.jobId}:{}),
+  ...(frozen||inherited?{previousJobId:previous.jobId}:{}),
   taskPlan:{schema:REVIEW,asOf,plan,expand,frozen}};
 }
 
@@ -42,25 +48,27 @@ export function reviewRoute({text,previous,asOf,networkIntent,skillKey}) {
 export function reviewOffers(messages,jobs){
  const eligible=new Set(jobs.filter(j=>j.status==='completed'||j.status==='failed'&&['HUB_AGENT_NO_EVIDENCE','HUB_TOPIC_EMPTY'].includes(j.errorMessage)).map(j=>j.userMessageId));
  const offers=new Map();
- let topic;
+ let parent,pending;
  for(const m of messages){
   if(m.role==='assistant'){
-   topic=m.meta?.sourceStatus==='snapshot'?m.meta.provenance?.webOutput?.review?.topic:null;
+   const review=m.meta?.sourceStatus==='snapshot'?m.meta.provenance?.webOutput?.review:null;
+   // A snapshot may follow a fixed-set question. Keep the original filters
+   // only while the same topic is still verified in this conversation.
+   const source=review?.frozen?parent:pending?pending.plan:review?.topic&&researchQuestion(review.topic);
+   parent=source?.terms&&source.topic===review?.topic?{...source,date:review.date??source.date}:null;
+   pending=null;
+   for(const [id,offer] of offers)if(offer.inherited)offers.delete(id);
    continue;
   }
   if(m.role!=='user')continue;
+  const {plan,inherited,expand}=requestedReview(m.content,parent);
+  pending={plan};
   if(m.meta?.hubCommand?.networkIntent?.enabled){
    for(const [id,plan] of offers)if(plan.command===m.content)offers.delete(id);
    continue;
   }
   if(!eligible.has(m.id)||blocksResearchNetwork(m.content))continue;
-  let plan=researchQuestion(m.content);
-  if(!plan&&topic&&fresh.test(m.content)&&/方向|扩大到|其中|上轮|继续|这些|再查/.test(m.content)){
-   const expanded=topic+'，检索'+m.content;
-   const candidate=researchQuestion(expanded);
-   if(candidate?.topic===topic)plan={...candidate,expanded};
-  }
-  if(plan?.terms)offers.set(m.id,{...plan,command:plan.expanded||m.content});
+  if(plan?.terms)offers.set(m.id,{...plan,command:m.content,...inherited&&{inherited:true},...expand&&{expanded:m.content}});
  }
  return offers;
 }

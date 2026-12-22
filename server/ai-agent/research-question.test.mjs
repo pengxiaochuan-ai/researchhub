@@ -80,3 +80,14 @@ test('V05/V06 never plan new research network access on private details or local
   assert.equal(blocksResearchNetwork(text),false,text);
  }
 });
+
+test('A19 complete questions recognize an explicit updated interval without dropping restrictions',()=>{
+ const expected=plan('近三年针灸治疗抑郁症有哪些研究');
+ for(const text of ['扩大到近三年，继续检索针灸治疗抑郁症的研究','继续检索近三年的针灸治疗抑郁症方案','再查近三年针灸治疗抑郁症的文献']){
+  assert.deepEqual(plan(text),expected,text);
+ }
+ for(const prefix of ['只纳入成人','仅查儿童','排除联合用药','不要再查','近两年','我的病历','仅查本领域']){
+  assert.ok(!plan(prefix+'，继续检索近三年的针灸治疗抑郁症方案')?.terms,prefix);
+ }
+ for(const text of ['再查近三年','扩大到近三年','继续检索近三年'])assert.equal(plan(text),null);
+});

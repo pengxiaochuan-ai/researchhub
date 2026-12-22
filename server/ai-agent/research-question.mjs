@@ -41,7 +41,7 @@ function windowFor(text,asOf){
   const y=match==='今年'?year:match==='去年'?year-1:Number(match.slice(0,4));
   dates.push({start:(start??y)+'-01-01',end:Number(end??y)===year?asOf:(end??y)+'-12-31'});
   return ' ';
- }).replace(/(?:最近|过去|近|扩大到)\s*([一二两三四五六七八九十\d]+)\s*个?(年|月)/g,(_,count,unit)=>{
+ }).replace(/(?:扩大到\s*(?:最近|过去|近)?|最近|过去|近)\s*([一二两三四五六七八九十\d]+)\s*个?(年|月)/g,(_,count,unit)=>{
   const months=numberOf(count)*(unit==='年'?12:1);
   dates.push(months>=1&&months<=240?recent(asOf,months):null);
   return ' ';
@@ -49,6 +49,16 @@ function windowFor(text,asOf){
  if(dates.length>1||dates.some(d=>!d||!validDate(d.start)||!validDate(d.end)||d.start>d.end||d.end>asOf)
     ||/\d{4}[-/]|(?:之前|之后|以后|以前|以来|近[一二两三四五六七八九十\d]+(?:天|周))/.test(rest))return dateQuestion;
  return {date:dates[0]??(/最新|近期|最近/.test(rest)?recent(asOf,24):null),rest};
+}
+
+// A missing topic may be filled in only for a time-only follow-up.
+// Do not strip filters, negations or unknown words before checking the rest.
+export function reviewTimeChange(text,asOf=new Date().toISOString().slice(0,10)){
+ if(agentQuestionError(text)||blocksResearchNetwork(text))return null;
+ const {date,rest}=windowFor(normalize(text),asOf);
+ if(!date)return null;
+ const remaining=rest.replace(/\s+/gu,'');
+ return /^(?:请|帮我)?(?:再查(?:找)?|继续(?:检索|查询|搜索|查找)|重新(?:查|检索|搜索))?(?:最新)?(?:还有哪些值得研究的方向)?[。?！!]?$/u.test(remaining)?date:null;
 }
 
 // Keep disease and symptom labels separate. English words here describe
@@ -85,7 +95,7 @@ function stripWrappers(text){
  return wrappers.reduce((value,re)=>value.replace(re,' '),text).trim();
 }
 
-function parse(text,asOf,source,localScope){
+function parse(text,asOf,source,localScope,previous){
  if(agentQuestionError(text))return null;
  const q=normalize(text);
  if(otherTask.test(q)||privateText.test(q)||(!localScope&&blocksResearchNetwork(q)))return null;
@@ -116,6 +126,7 @@ function parse(text,asOf,source,localScope){
  });
  if(limits.length>1||limits.some(n=>!Number.isInteger(n)||n<1||n>10))return {clarification:'本次可精查 1–10 篇论文。请确认要查看的篇数。'};
  const topicWords=stripWrappers(words
+  .replace(/继续(?:检索|查询|搜索|查找)|再查(?:找|询)?/gu,' ')
   .replace(/(?:只|仅)?(?:从|在|查|检索|查询)?\s*(?:Europe\s*PMC|PubMed|ClinicalTrials\.gov)\s*(?:上|中)?/gi,' ')
   .replace(registration,' ').replace(rct,' ').replace(systematic,' ')
   .replace(/(针灸|针刺|电针|艾灸)治(?=抑郁|失眠|焦虑)/gu,'$1 '));
@@ -138,11 +149,16 @@ function parse(text,asOf,source,localScope){
  });
  if(terms.some(t=>t.length===0))return termsQuestion;
  const topic=ordered.map(g=>g.zh).join('干预');
- return {topic,terms,date,designs,indexes,limit:limits[0]??10,asOf,local:p};
+ // Apply defaults only after checking which filters were actually restated.
+ const prior=previous?.topic===topic&&date?previous:null;
+ return {topic,terms,date,
+  designs:prior&&!designs.length?prior.designs:designs,
+  indexes:prior&&!pubmed&&!epmc&&!registrationQuery?prior.indexes:indexes,
+  limit:limits[0]??prior?.limit??10,asOf,local:p};
 }
 
-export function researchQuestion(text,{asOf=new Date().toISOString().slice(0,10)}={}){
- const parsed=parse(text,asOf,dictionary,false);
+export function researchQuestion(text,{asOf=new Date().toISOString().slice(0,10),previous}={}){
+ const parsed=parse(text,asOf,dictionary,false,previous);
  if(!parsed||parsed.clarification)return parsed;
  const {local,...plan}=parsed;
  return plan;
