@@ -128,3 +128,54 @@ test('old failed longitudinal question may be explicitly reissued once as method
  assert.equal(reviewOffers([m,{...m,id:'next'}],[failure]).size,0);
  assert.equal(reviewOffers([m],[{...failure,status:'completed'}]).size,0);
 });
+test('prefer an actual abstract on duplicate PMID, rank measurable studies before applying the cap',async()=>{
+ const {selectPapers}=await import('./research-review.mjs');
+ const plan={...route(q).taskPlan.plan,limit:1};
+ const bare={...make('',14),pmid:'15',coverage:'metadata'};
+ const good={...make(quote,15),index:'pubmed'};
+ for(const rows of [[bare,good],[good,bare],[make(other,16),good]]){
+  const {sources}=selectPapers(rows,plan);
+  assert.equal(sources[0].text,quote);
+  assert.equal(sources[0].index,'pubmed');
+ }
+ assert.equal(selectPapers([bare,{...good,doi:'10.100/x',date:'2001-01-01'}],{...plan,date:{start:'2023-01-01',end:'2026-02-01'}}).sources[0].coverage,'metadata');
+});
+test('research directions bind to verified measurements, never negative statements or invented refs',async()=>{
+ const negative='Electroencephalography was not used in the present study of liver qi stagnation.';
+ await assert.rejects(simulate({search:async()=>({sources:[make(negative,17)],receipts:[{status:'complete'}]})}),/RESEARCH_NO_ABSTRACT/);
+ const r=await simulate({synthesize:async({text})=>{
+  const {sources}=JSON.parse(text);
+  assert.equal(sources[0].choices[0].quote,quote);
+  return {text:JSON.stringify({items:[{id:'W1',key:'S1'}],question:{focus:'external',ids:['W1']}}),runtimeEvidence:{providerCalls:1}};
+ }});
+ for(const s of ['研究现状','证据不足','研究空白','候选创新方向','代谢组学','W1','外部验证'])assert(r.text.includes(s),s);
+ assertReviewOutput(r.validation,{runtime:r.runtimeEvidence,sources:r.sources});
+ const invalid=await simulate({synthesize:async()=>({text:JSON.stringify({items:[{id:'W1',key:'S244'}],question:{focus:'external',ids:['W4']}}),runtimeEvidence:{providerCalls:1}})});
+ assert.doesNotMatch(invalid.text,/候选创新方向|W4/);
+ const parent={jobId:'prev',taskPlan:route(q).taskPlan,anchorQuestion:q};
+ const next=reviewRoute({text:'请进一步分析研究现状、证据不足、研究空白及创新研究方向。',previous:parent,asOf:'2026-12-23',skillKey:'search'});
+ assert.equal(next?.scope,'fixed-web-snapshot');
+ assert.equal(next.previousJobId,'prev');
+});
+test('source guard receives original text and selection order is independent of retrieval order', async()=>{
+ const article=make('EEG was recorded in patients with liver qi stagnation syndrome.',25);
+ const result=await simulate({
+  search:async()=>({sources:[make(quote,15),article],receipts:[{status:'complete',index:'pubmed'}]}),
+  filterText:(t,rows)=>{assert(rows.every(row=>typeof row.text==='string'));return t},
+  synthesize:async()=>({text:JSON.stringify({items:[{id:'W2',key:'S1'},{id:'W1',key:'S1'}],question:{focus:'incremental',ids:['W2','W1']}}),runtimeEvidence:{providerCalls:1}})
+ });
+ assert.match(result.text,/联合使用/);
+ assertReviewOutput(result.validation,{runtime:result.runtimeEvidence,sources:result.sources});
+});
+test('existing measurements can be reopened without retroactively adding a direction',async()=>{
+ const {renderMeasurements,measurementInstruction}=await import('./syndrome-measures.mjs');
+ const r=await simulate();
+ const v=r.validation;
+ delete v.review.direction;
+ v.reviewHash=r.runtimeEvidence.reviewHash=routeDigest(v.review);
+ v.policy=routeDigest(measurementInstruction);
+ const previous=renderMeasurements(v.review);
+ assert.doesNotMatch(previous,/候选创新方向/);
+ v.textHash=routeDigest(previous);
+ assertReviewOutput(v,{runtime:r.runtimeEvidence,sources:r.sources});
+});

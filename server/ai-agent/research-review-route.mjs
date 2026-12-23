@@ -5,9 +5,10 @@ import {effectiveNetworkIntent,isLocalOnlyRequest} from './network-intent.mjs';
 export const REVIEW='hub-evidence-review.v1';
 const sensitive=/住院号|病历号|病案号|患者编号|受试者编号|身份证|私有|附件|私人资料|内部资料|我的数据|我的报告|姓名|手机号|@|\/Users\/|\b\d{11,18}\b|被试数据|课题编号|研究编号|上传的|我的病历/i;
 const follow=/其中|这(?:些|几篇|批)|上(?:述|轮)|只(?:看|保留)|同一批|原清单|全部文献|第.{1,3}篇|^继续|穴位|疗程|频率|电针.{0,12}(?:普通针|手针)|(?:脑电|EEG).{0,10}(?:设备|研究)|(?:我们|现有).{0,10}设备|形成.{0,8}(?:选题|课题)/i;
+const progressFollow=/^(?:请|再|进一步|展开|分析|梳理|说明|总结|有哪些|是什么|和|及|与|[ 、，。？！?,]|研究现状|证据不足|研究空白|创新(?:研究)?方向|创新点|证据缺口)+$/u;
 const fresh=/再查|扩大到|最新|重新(?:查|搜|检索)|(?:近|过去)\s*[一二三四五六七八九十两\d]+\s*个?(?:年|月)/;
 export function reviewFollowup(text){
- return follow.test(text)&&!fresh.test(text)&&!isLocalOnlyRequest(text)&&!sensitive.test(text);
+ return (follow.test(text)||progressFollow.test(text)&&/研究现状|证据不足|研究空白|创新方向|创新研究方向|创新点|证据缺口/.test(text))&&!fresh.test(text)&&!isLocalOnlyRequest(text)&&!sensitive.test(text);
 }
 
 // Reuse the checked plan, never a new topic-only search reconstructed from it.
