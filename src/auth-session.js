@@ -1,3 +1,4 @@
+import {recoverableRead} from './recoverable-read.js';
 const messages = {
   AUTH_NOT_CONFIGURED: '认证服务尚未配置，未发送登录请求。',
   AUTH_INVALID_CREDENTIALS: '账号或密码不正确，或账号当前不可用。',
@@ -36,15 +37,18 @@ function profile(value) {
 
 export function createAuthClient({ tenantSlug, fetchImpl = globalThis.fetch, locks=globalThis.navigator?.locks } = {}) {
   const configured = typeof tenantSlug === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(tenantSlug);
-  async function request(action, method = 'GET', body) {
+  async function request(action, method = 'GET', body, signal) {
     if (!configured) throw failure('AUTH_NOT_CONFIGURED');
     let response;
     try {
-      response = await fetchImpl('/api/auth/' + action, {
-        method, mode:'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000),
+      const options = {
+        method, mode:'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
         headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json','X-ResearchHub-Request':'session-v1' } : {}) },
         ...(body ? { body: JSON.stringify(body) } : {}),
-      });
+      };
+      response = method === 'GET'
+        ? await recoverableRead(fetchImpl, '/api/auth/' + action, {...options, signal}, 15000)
+        : await fetchImpl('/api/auth/' + action, {...options, signal: AbortSignal.timeout(15000)});
     } catch (error) {
       throw failure(['AbortError', 'TimeoutError'].includes(error?.name) ? 'AUTH_TIMEOUT' : 'AUTH_NETWORK');
     }
@@ -65,7 +69,7 @@ export function createAuthClient({ tenantSlug, fetchImpl = globalThis.fetch, loc
       const operation=async()=>profile((await request('login', 'POST', { tenantSlug, username: username.trim(), password }))?.user);
       return locks?locks.request('researchhub-session-write',operation):operation();
     },
-    async me() { const value = await request('me'); return value === null ? null : profile(value); },
+    async me({signal}={}) { const value = await request('me','GET',undefined,signal); return value === null ? null : profile(value); },
     async renew() {const operation=async()=>{const r=await request('renew','POST',{});if(r?.ok!==true||!Number.isFinite(r.expiresAt))throw failure('AUTH_RESPONSE_INVALID');return r.expiresAt;};return locks?locks.request('researchhub-session-write',operation):operation();},
     async logout() {const operation=async()=>{if ((await request('logout', 'POST',{}))?.ok !== true) throw failure('AUTH_RESPONSE_INVALID');};return locks?locks.request('researchhub-session-write',operation):operation();},
   });

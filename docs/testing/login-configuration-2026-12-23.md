@@ -11,3 +11,12 @@
 ## 判定方法
 
 先区分 DNS、TCP、TLS、等待响应及页面读取，保留首次失败与后续恢复。对比已登录与匿名、正常与断开、首次加载与重复核验。线上通过既有入口读取非敏感计时和响应状态。页面验证核对身份、访问控制、未保存输入和重新联网后的可编辑性。发布必须可回退，切换中持续抽查。
+
+## 基线与本机验证
+
+生产应用版本 aa275ba。操作端 16 次独立连接分别读取匿名会话、静态研究配置页，两个目标各有一次未能在 12 秒内建立 TCP，成功请求的 TLS 就绪耗时中位数 3.69 秒。在相同时段，[主机侧只读采样](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/51348795850)的 24 次请求均符合预期，固定入口最慢 6 毫秒，正式域名最慢 253 毫秒。测量位置不同，不能据此认定某个代理、运营商或服务器是唯一原因。生产浏览器原配置页在 18 秒空闲内重复查询身份、配置各 2 次，本机各 6 次。S11 正式链接登录完成时还会先返回工作台。
+
+本机 19501 / 19502 上，Chrome 登录成功和主动丢弃登录响应两条路径均只发一次 POST，后者经本人继续后进入原研究配置。相同 18 秒内额外身份和配置查询均为 0，重新聚焦后实际核对。测试中使首次身份读取连续失败、首次配置读取失败、编辑时连续失败，核对自动恢复、显式重查与输入保留。身份不一致的响应未显示。打开已有方案及审核区空闲 7.5 秒无额外查询。未发起方案或审核写入。
+
+- [原浏览器](evidence/login-configuration-2026-12-23/before-prod.json) · [主机计时](evidence/login-configuration-2026-12-23/before-host.json) · [操作端计时](evidence/login-configuration-2026-12-23/before-net.jsonl)
+- [正常返回](evidence/login-configuration-2026-12-23/return-local.webm) · [丢响应恢复](evidence/login-configuration-2026-12-23/lost-local.webm) · [配置中断及重查](evidence/login-configuration-2026-12-23/faults.webm)

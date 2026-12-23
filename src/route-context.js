@@ -19,7 +19,7 @@ export function safeAuthenticatedReturnTo(value){
   if(page==='p006')return !url.hash&&!url.search?url.pathname:!url.hash&&url.searchParams.size===1&&url.searchParams.getAll('section').length===1&&['research-identity','admission'].includes(url.searchParams.get('section'))?'/pages/p006/?section='+url.searchParams.get('section'):fallback;
   if(page==='ai01'&&url.searchParams.has('reportQa'))return safeSessionReturn(value);
   if(page==='ai01'&&url.search){const route=readArticleAiRoute(url.search);return url.hash?fallback:route.kind==='article'?articleAiHref(route.recordId,route.recovery):route.kind==='hub'?hubAiRouteHref(route):fallback;}
-  if(page==='s11'&&url.searchParams.has('invitationId'))return safeSessionReturn(value);
+  if(page==='s11'&&(url.searchParams.has('invitationId')||url.searchParams.has('formalPreparation')))return safeSessionReturn(value);
   if(page!=='q02'&&page!=='s11'||url.searchParams.has('executionPreparation')||page==='q02'&&url.searchParams.has('researchProjects'))return safeSessionReturn(value);
   if(!url.search)return url.pathname;
   const keys=page==='q02'?['designWorkspace','studyGroupId','researchProjectId','researchPlanId']:page==='s11'?['members','studyGroupId','researchProjectId']:[];

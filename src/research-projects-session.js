@@ -1,3 +1,4 @@
+import {recoverableRead} from './recoverable-read.js';
 import {agentReference} from './agent-project-origin.js';
 import {opportunityReference} from './opportunity-project-origin.js';
 const valid=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(value);
@@ -36,14 +37,19 @@ export function researchCreationHeader(config,page,search){
  return projectHeader({...config,hide:['.platform-hero']},'研究课题','明确研究问题，保存后继续研究准备。',[projectParent(),['研究课题']]);
 }
 export function createResearchProjectsClient({fetchImpl=globalThis.fetch,onAccessLost=()=>{}}={}){
- let epoch=0;
- return{invalidate(){epoch++;},async request(path,{method='GET',body,signal}={}){
+ let epoch=0,reads=new AbortController();
+ function invalidate(){epoch++;reads.abort();reads=new AbortController();}
+ return{invalidate,async request(path,{method='GET',body,signal}={}){
   const token=epoch;let response;
-  try{const deadline=AbortSignal.timeout(20000);response=await fetchImpl('/api'+path,{method,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal:signal?AbortSignal.any([signal,deadline]):deadline,headers:{Accept:'application/json',...(body?{'Content-Type':'application/json','X-ResearchHub-Request':'session-v1'}:{})},...(body?{body:JSON.stringify(body)}:{})});}
+  try{
+   if(method==='GET'&&/^\/research-studies\/[A-Za-z0-9_-]+\/(?:configuration|protocols\/[A-Za-z0-9_-]+\/release)$/.test(path)){
+    const lifecycle=signal?AbortSignal.any([signal,reads.signal]):reads.signal;
+    response=await recoverableRead(fetchImpl,'/api'+path,{method,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'},signal:lifecycle},20000);
+   }else{const deadline=AbortSignal.timeout(20000);response=await fetchImpl('/api'+path,{method,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal:signal?AbortSignal.any([signal,deadline]):deadline,headers:{Accept:'application/json',...(body?{'Content-Type':'application/json','X-ResearchHub-Request':'session-v1'}:{})},...(body?{body:JSON.stringify(body)}:{})});}}
   catch(cause){if(token!==epoch)throw Object.assign(Error('登录状态已变化，请重新核对。'),{code:'RESEARCH_STALE'});throw Object.assign(Error('连接中断，请检查网络后重试。'),{unknown:method!=='GET',cause});}
   const data=await response.json().catch(()=>null);
   if(token!==epoch)throw Object.assign(Error('登录状态已变化，请重新核对。'),{code:'RESEARCH_STALE'});
-  if(!response.ok){const error=Object.assign(Error(data?.message||({401:'登录已失效，请重新登录。',403:'当前账号无权继续此操作。',404:'此课题不存在或当前无权访问。',409:'课题已有更新，当前输入已保留，请核对最新版本。'})[response.status]||'暂时无法完成请求，请稍后重试。'),{status:response.status,code:data?.code,unknown:method!=='GET'&&response.status>=500});const missingPreparationReceipt=method==='GET'&&/^\/research-projects\/receipts\/[A-Za-z0-9_-]+(?:\?|$)/.test(path)&&response.status===404&&data?.code!=='RESEARCH_NOT_FOUND';if([401,403,404].includes(response.status)&&!missingPreparationReceipt){epoch++;onAccessLost(error);}throw error;}
+  if(!response.ok){const error=Object.assign(Error(data?.message||({401:'登录已失效，请重新登录。',403:'当前账号无权继续此操作。',404:'此课题不存在或当前无权访问。',409:'课题已有更新，当前输入已保留，请核对最新版本。'})[response.status]||'暂时无法完成请求，请稍后重试。'),{status:response.status,code:data?.code,unknown:method!=='GET'&&response.status>=500});const missingPreparationReceipt=method==='GET'&&/^\/research-projects\/receipts\/[A-Za-z0-9_-]+(?:\?|$)/.test(path)&&response.status===404&&data?.code!=='RESEARCH_NOT_FOUND';if([401,403,404].includes(response.status)&&!missingPreparationReceipt){invalidate();onAccessLost(error);}throw error;}
   if(!data||typeof data!=='object')throw Object.assign(Error('未能确认操作结果，请重试核对。'),{unknown:method!=='GET'});
   return data;
  }};

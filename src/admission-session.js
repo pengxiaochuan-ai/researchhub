@@ -1,3 +1,4 @@
+import {recoverableRead} from './recoverable-read.js';
 export const ADMISSION_PAGE='/pages/p006/?section=admission';
 const base='/api/hubs/lingshu-xinyu/admission';
 const states=new Set(['pending','needs_information','approved','rejected','unregistered']);
@@ -15,7 +16,10 @@ async function proofOf(operation){
 export function createAdmissionClient({fetchImpl=globalThis.fetch}={}){
  async function request(path,method='GET',body,{signal}={}){
   let response,data;
-  try{response=await fetchImpl(path,{method,credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000),headers:{Accept:'application/json',...(body?{'Content-Type':'application/json','X-ResearchHub-Request':'session-v1'}:{})},...(body?{body:JSON.stringify(body)}:{})});}
+  try{
+   if(method==='GET'&&path===base){
+    response=await recoverableRead(fetchImpl,path,{method,credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',headers:{Accept:'application/json'},signal},15000);
+   }else response=await fetchImpl(path,{method,credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000),headers:{Accept:'application/json',...(body?{'Content-Type':'application/json','X-ResearchHub-Request':'session-v1'}:{})},...(body?{body:JSON.stringify(body)}:{})});}
   catch(e){throw Object.assign(Error('连接中断，结果尚未确认，请先核对。'),{code:'HUB_ADMISSION_NETWORK',unknown:method!=='GET',cause:e});}
   try{data=await response.json();}catch{throw Object.assign(Error('结果无法确认，请重新核对。'),{unknown:method!=='GET',status:response.status});}
   if(!response.ok)throw Object.assign(Error(data.message??'加入审核暂时不可用，请重试。'),{code:data.code,status:response.status,unknown:method!=='GET'&&response.status>=500});

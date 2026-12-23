@@ -209,7 +209,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
     if(name==='createStudy')return await service.createStudy(req.user,params.id,body);
     if(name==='protocolReviews')return await reviews.list(req.user,query);
     if(name==='protocolDecisions')return await decisions.list(req.user,query);
-    if(name==='protocolRelease')return await release.get(req.user,params.id,params.protocolId);
+    if(name==='protocolRelease')return {...await release.get(req.user,params.id,params.protocolId),viewer:{accountId:req.user.accountId,authVersion:req.user.authVersion}};
     if(name==='protocolReleaseReceipt')return await release.receipt(req.user,params.id,params.protocolId,params.requestKey,query);
     if(name==='savePolicy')return await policies.save(req.user,params.id,params.protocolId,body);
     if(name==='migrationCandidates')return await migrationCandidates.list(req.user,params.id,params.protocolId,query);
@@ -352,7 +352,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
     if(name==='protocolTemplatePreview'){only(query,[]);return await protocolTemplates.preview(req.user,params.id,params.sourceStudyId,params.sourceProtocolId);}
     if(name==='protocolTemplateImport')return await protocolTemplates.import(req.user,params.id,body);
     if(name==='protocolTemplateReceipt')return await protocolTemplates.receipt(req.user,params.id,params.requestKey,query);
-    if(name==='configuration')return await configuration.get(req.user,params.id);
+    if(name==='configuration')return {...await configuration.get(req.user,params.id),viewer:{accountId:req.user.accountId,authVersion:req.user.authVersion}};
     if(name==='createProtocol')return await configuration.create(req.user,params.id,body);
     if(name==='updateConfiguration')return await configuration.update(req.user,params.id,params.protocolId,body);
     if(name==='overview')return await service.overview(req.user,params.id);
