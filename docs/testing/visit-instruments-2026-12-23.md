@@ -1,5 +1,24 @@
 # 访视量表 · 真实浏览器与接口验证
 
+## 2026-12-23 · 生产发布与复测
+
+[生产发布任务 51341186546](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/51341186546) 已成功结束，前后端同源版本 aa275ba。北京时间 21:22:18–21:24:04 完成成套应用，无数据库迁移，随后通过公开页浏览器检查与发布确认，21:25:22 结束。[步骤和版本](evidence/visit-instruments-2026-12-23/production/release.json)
+
+普通研究人员从[研究概览](evidence/visit-instruments-2026-12-23/production/entry.png)进入「准备研究」。[切换前](evidence/visit-instruments-2026-12-23/production/warm-before.png)已打开的页面[普通刷新](evidence/visit-instruments-2026-12-23/production/warm-after.png)后身份不变，研究配置脚本从 CUt159c- 切换为 BYa78VPy，搜索 GAD7 命中一个可选版本。
+
+[可用性与超时观察](evidence/visit-instruments-2026-12-23/production/observations.log)。旧版额外的会话查询一次 30 秒超时，另一次进页等候“添加访视”超过 65 秒。重新打开后进入正常。跨版本浏览器记录中两次配置读取被浏览器取消，后续查询成功。切换前后共做 [31 轮登录和匿名抽查](evidence/visit-instruments-2026-12-23/production/continuity.jsonl)，59/62 符合预期，切换前 2 次、切换后 1 次连接断开。按采样记录时间，应用步骤内 13 轮均得到登录 200 和匿名 401。发布后首次研究人员独立登录请求 45 秒超时，随后直接连接时研究方案文档加载超时，恢复默认网络重新进入成功。未观测到 502 或 503，不能据此推断网络全程无中断或确认超时原因。
+
+| 生产身份 | 原有方案 / 固定表单 | 选入并试填 | 记录 |
+|---|---|---|---|
+| 普通研究人员 | 1 / 1，复查无变化 | 18 个版本、215 个输入值 | [录屏](evidence/visit-instruments-2026-12-23/production/owner-test-1798032461002.webm) · [选表](evidence/visit-instruments-2026-12-23/production/owner-selected.png) · [逐表结果](evidence/visit-instruments-2026-12-23/production/owner-after.json) |
+| 租户管理员 | 1 / 1，复查无变化 | 18 个版本、215 个输入值 | [录屏](evidence/visit-instruments-2026-12-23/production/admin-test-1798032439287.webm) · [窄屏](evidence/visit-instruments-2026-12-23/production/admin-compact.png) · [逐表结果](evidence/visit-instruments-2026-12-23/production/admin-after.json) |
+
+两种身份均为有配置权的合成账号。各选入 18 个版本并按输入控件逐项试填，字段、来源、版本、计分定义及渠道与本机构建一致。158 条检索目录同源，仅供查阅的项目未被列为可分配问卷。两个浏览器流程均核对同一访视互斥、双渠道限制与预览，720×480 主区域无横向溢出。比较试填前后的完整方案与固定表单，未出现研究写请求，未在生产提交答卷。未使用真实受试者资料，未做临床有效性或施测许可签认。
+
+## 生产复测方法
+
+用原有「生产合成验收 1222 · 方案与双访视采集」研究的两种现有身份，对比切换前后实际配置。在研究概览的「准备研究」核对刷新前后相同身份与资源版本。在研究方案的「配置研究方案」临时增加两个访视，将同一量表的登记版和计分版分开。逐版本比较字段、来源、版本、计分规则和渠道，再检查只读目录、试填值与已有方案、固定表单是否变化。试填不点击保存，不改执行中的版本。仅在本机合成研究中执行写入与回读。
+
 ## 追加验收范围
 
 沿用五次访视的合成研究，补齐样本采集、中医证候基线及复评、HAMD-17/24、HAMA-14、PSQI、SF-12v2、PGIC、EQ-5D-5L 的逐表填写。后七项为原表结果登记。逐一检查提交前校验、确认、刷新回读及当前答卷修订，核对合成值并检查是否误计分。全部验证后发布配套前后端，并在生产核对运行版本与研究人员选表入口，不改正在执行的课题。
@@ -23,7 +42,7 @@
 
 [完整录屏](evidence/visit-instruments-2026-12-23/record/fill.webm) · [逐表核对日志](evidence/visit-instruments-2026-12-23/record/actual.log)。合成输入仅用于检查记录、校验和回看。定向回归重跑 204 项全部通过，前端重建成功，仍有构建分块大小提示。
 
-生产发布前，研究人员和租户管理员分别读取同一正在执行的合成研究配置，已有 1 张固定表单、1 个执行中方案，内置候选和检索目录均为 0。发布后按相同对象检查，不保存试填内容。
+生产发布前，研究人员和租户管理员分别读取同一正在执行的合成研究配置，已有 1 张固定表单、1 个执行中方案，内置候选和检索目录均为 0。发布后按相同对象复查，结果见上表。
 
 ## 2026-12-23 · 首轮 8 个版本核验
 
@@ -44,7 +63,7 @@
 - [执行准备组件](evidence/visit-instruments-2026-12-23/preparation/visit-editor.png)、[第五次访视字段映射](evidence/visit-instruments-2026-12-23/preparation/mappings.png)
 - [三份逐项表单录入及回看](evidence/visit-instruments-2026-12-23/ratings/fill.webm)、[CES-D 合计](evidence/visit-instruments-2026-12-23/ratings/cesd-items-v1-read.png)、[HAMD-17 未评估](evidence/visit-instruments-2026-12-23/ratings/hamd17-items-v1-read.png)
 - [GAD-7 H5](evidence/visit-instruments-2026-12-23/phone/gad7-h5.webm)、[PHQ-9 H5](evidence/visit-instruments-2026-12-23/phone/phq9-h5.webm)
-- [定向测试记录](evidence/visit-instruments-2026-12-23/tests.log)及[权限、冲突、重放检查](evidence/visit-instruments-2026-12-23/researcher/log)。本轮没有真实受试者、外部投递、生产写入或生产变更。
+- [定向测试记录](evidence/visit-instruments-2026-12-23/tests.log)及[权限、冲突、重放检查](evidence/visit-instruments-2026-12-23/researcher/log)。首轮本机验证没有真实受试者、外部投递或生产变更。
 
 ## 可重复检查
 
