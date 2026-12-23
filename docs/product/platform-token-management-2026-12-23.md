@@ -1,10 +1,10 @@
 # 岐研平台管理 · 租户 Token 功能清单
 
-2026-12-23　｜　v1 用户确认范围，已实现并完成本机专项验收　｜　依据 ResearchHub 代码 3c6f5ed 与历史验收记录
+2026-12-23　｜　v1 用户确认范围，已实现并完成生产开通与只读验收　｜　依据 ResearchHub 代码 3c6f5ed 与历史验收记录
 
 **平台管理员决定每个租户获得多少 Token，按笔核对异常占用。租户管理员决定本租户内如何分配给账号。** 两级管理员沿用同一套额度、预留和实际用量记录。平台身份不附带科研数据访问权。
 
-按 [ADR-0019](../decisions/0019-platform-token-scope.md) 实施。下文为设计及首期范围，示例均为合成数字。生产未开通。详见[本机验收](../testing/platform-tokens-2026-12-23.md)和[部署与开通](../technical/platform-tokens-2026-12-23.md)。
+按 [ADR-0019](../decisions/0019-platform-token-scope.md) 实施。下文为设计及首期范围，示例均为合成数字。首位管理员已开通，生产已完成独立登录、授权租户额度查询、权限隔离及账本只读核验。详见[生产验收](../testing/platform-tokens-production-2026-12-23.md)、[本机验收](../testing/platform-tokens-2026-12-23.md)和[部署与开通](../technical/platform-tokens-2026-12-23.md)。
 
 ## 一、入口与页面
 
