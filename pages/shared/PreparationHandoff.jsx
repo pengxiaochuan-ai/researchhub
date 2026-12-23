@@ -3,6 +3,8 @@ import {Button,Card} from './Components.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import PersonalCrf from './PersonalCrf.jsx';
 import {applyPublishedCrf} from '../../src/crf-submission.js';
+import {InstrumentSearch,InstrumentPreview,ReferenceHits} from './VisitInstruments.jsx';
+import {matchesInstrument,occupiedVisits} from '../../src/visit-instruments.js';
 import {CaptureModeField} from './CaptureFields.jsx';
 import {formalUrl,createFormalClient} from '../../src/formal-preparation-session.js';
 import {fixedSchedule,availableOutcomes,templateReference} from '../../src/preparation-handoff.js';
@@ -12,6 +14,7 @@ const path=id=>'/research-studies/'+encodeURIComponent(id);
 export default function PreparationHandoff({scope,view,blocked,onLost}){
  const [targets,setTargets]=useState(null),[search,setSearch]=useState(''),[selected,setSelected]=useState(null);
  const [fixed,setFixed]=useState(null),[template,setTemplate]=useState(null),[list,setList]=useState(null),[filter,setFilter]=useState('');
+ const [formSearch,setFormSearch]=useState('');
  const [rows,setRows]=useState([]),[outcomes,setOutcomes]=useState([]),[anchor,setAnchor]=useState('enrollment');
  const [busy,setBusy]=useState(false),[confirm,setConfirm]=useState(false),[error,setError]=useState(''),[unknown,setUnknown]=useState(false);
  const seq=useRef(0),running=useRef(false),status=useRef(null),client=useRef(null);
@@ -49,7 +52,7 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
  }
  function useMaterials(data,review){
   const prefill=applyPublishedCrf(fixedSchedule(data.forms,visits,data.configuration),review,visits,data);
-  setOutcomes(prefill.outcomes);setRows(prefill.rows);
+  setFormSearch('');setOutcomes(prefill.outcomes);setRows(prefill.rows);
  }
  async function choose(item,review){
   const data=await request(path(item.id)+'/configuration');
@@ -121,11 +124,11 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
       {visits.some(v=>[v.targetDayOffset,v.windowBeforeDays,v.windowAfterDays].includes(null))&&<p>未确定的时点和窗口会留空，请在提交审核前补齐。</p>}
      </section>
      {!template&&<PersonalCrf key={selected.id} config={view.config} study={selected} review={targets.crf}
-      previous={targets.previousCrf?.studyId===selected.id?targets.previousCrf:null} empty={!rows.length} blocked={blocked||busy}
+      previous={targets.previousCrf?.studyId===selected.id?targets.previousCrf:null} empty={!fixed.outcomes.some(o=>o.role==='primary'&&o.sourceType==='data_field')} blocked={blocked||busy}
       onSubmit={selection=>run(()=>submitCrf(selection),'crf')} onRefresh={()=>run(()=>load())}/>}
      {!['pending','returned'].includes(targets.crf?.status)&&<section>
       <h3>按访视分配量表和表单</h3>
-      <p>{template?'已审模板 · '+template.source.title+' v'+template.source.versionNumber:'当前研究的已发布表单'}。</p>
+      <p>{template?'已审模板 · '+template.source.title+' v'+template.source.versionNumber:'内置表单和当前研究已发布的版本'}。</p>
       <div className="ep-actions">
        <Button onClick={()=>run(()=>templates())}>从已审核方案选表</Button>
        {template&&<Button onClick={()=>{setTemplate(null);useMaterials(fixed,targets.crf);}}>使用当前研究的表单</Button>}
@@ -141,12 +144,19 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
       </section>}
       {!rows.length&&<p>也可从已审核方案复用现有表单。</p>}
       {!!rows.length&&<>
+      <InstrumentSearch value={formSearch} onChange={setFormSearch}/>
+      {formSearch.trim()&&!materials.forms.some(f=>!f.simulationOnly&&matchesInstrument(f,formSearch,materials.instrumentIndex))&&<p role="status">没有匹配的可分配版本。已选表单仍保留。</p>}
+      <ReferenceHits query={formSearch} data={materials}/>
       {rows.map((row,i)=>{
        const f=materials.forms.find(x=>x.id===row.formVersionId);
+       if(!row.visitKeys.length&&!matchesInstrument(f,formSearch,materials.instrumentIndex))return null;
+       const occupied=occupiedVisits(f,rows,materials.forms);
+       const available=visits.map(v=>v.key).filter(k=>!occupied.has(k)||row.visitKeys.includes(k));
        return <fieldset key={f.id}><legend>{f.name} · v{f.versionNumber}</legend>
+        <InstrumentPreview form={f}/>
         <div className="ep-actions">
-         <label className="ep-checkbox"><input type="checkbox" checked={row.visitKeys.length===visits.length} onChange={e=>update(i,{visitKeys:e.target.checked?visits.map(v=>v.key):[]})}/>全部访视</label>
-         {visits.map(v=><label key={v.key} className="ep-checkbox"><input type="checkbox" checked={row.visitKeys.includes(v.key)} onChange={()=>update(i,{visitKeys:toggle(row.visitKeys,v.key)})}/>{v.name}</label>)}
+         <label className="ep-checkbox"><input type="checkbox" disabled={!available.length} checked={!!available.length&&row.visitKeys.length===available.length} onChange={e=>update(i,{visitKeys:e.target.checked?available:[]})}/>{occupied.size?'全部可选访视':'全部访视'}</label>
+         {visits.map(v=><label key={v.key} className="ep-checkbox"><input type="checkbox" disabled={!available.includes(v.key)} checked={row.visitKeys.includes(v.key)} onChange={()=>update(i,{visitKeys:toggle(row.visitKeys,v.key)})}/>{v.name}{!available.includes(v.key)&&"（已选其他版本）"}</label>)}
         </div>
         {!!row.visitKeys.length&&<div className="ep-grid">
          <CaptureModeField form={f} name={f.name} config={{allowedCaptureModes:row.modes}} onChange={modes=>update(i,{modes})}/>

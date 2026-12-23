@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
+import {runtimeDependencies} from '../server/research-runtime/dependencies.mjs';
 const mod=await import('./research-execution-preparation-contract.mjs').catch(e=>{if(e.code!=='ERR_MODULE_NOT_FOUND')throw e;return{};});
 const {normalizePreparationConfig:normalize,preparationRules:rules,preparationPreview:preview}=mod;
-const require=createRequire(import.meta.url);
-const {normalizeFormSchema,normalizeAndValidateAnswers}=require('../../app/server/dist/study-operations/study-forms-policy.js');
+const {load}=runtimeDependencies();
+const normalizeFormSchema=load('study-operations/study-forms-policy','normalizeFormSchema');
+const normalizeAndValidateAnswers=load('study-operations/study-forms-policy','normalizeAndValidateAnswers');
 const make=()=>({label:'具名合成配置',outcomes:[{key:'symptom',label:'症状方向',definition:'软件验收观察字段',unit:'不适用'}],visits:[{key:'baseline',name:'合成基线',order:1,targetDayOffset:null,windowBeforeDays:null,windowAfterDays:null}],form:{key:'synthetic',name:'合成CRF',schema:{schemaVersion:'form-schema.v1',fields:[{key:'flag',label:'模拟确认',type:'boolean',required:true},{key:'value',label:'软件测试数值',type:'number',required:false,min:0,max:10}]}},mappings:[{outcomeKey:'symptom',fieldKey:'flag',visitKeys:['baseline'],unit:'不适用'}],missingStates:['missing','not_measured','not_applicable'],notes:''});
 test('config_capacity_and_unknown_fields: enforces approved limits and rejects score without dropping old types',()=>{
  assert.equal(typeof normalize,'function');const c=make();assert.deepEqual(normalizeFormSchema(normalize(c).form.schema),c.form.schema);
@@ -12,7 +13,15 @@ test('config_capacity_and_unknown_fields: enforces approved limits and rejects s
  for(const change of [c=>c.extra=true,c=>c.form.schema.fields[0].score=true,c=>c.form.schema.fields[0].type='date',c=>c.form.schema.fields[1].min=Infinity,c=>c.form.schema.fields[1].min=11,c=>c.visits[0].targetDayOffset=3651,c=>c.mappings[0].fieldKey='missing',c=>c.form.schema.fields[0].key='__proto__']){const v=make();change(v);assert.throws(()=>normalize(v));}
 });
 test('config_capacity_and_unknown_fields: validates visit/outcome/mapping keys and cross references',()=>{
- assert.equal(typeof normalize,'function');const c=make();c.visits=Array.from({length:4},(_,i)=>({...c.visits[0],key:'visit'+i,order:i+1}));c.mappings[0].visitKeys=['visit0'];assert.equal(normalize(c).visits.length,4);c.visits.push({...c.visits[0],key:'extra',order:5});assert.throws(()=>normalize(c));
+ const c=make();
+ c.visits=[null,0,28,56,140].map((targetDayOffset,i)=>({...c.visits[0],key:'visit'+i,order:i+1,targetDayOffset}));
+ c.mappings[0].visitKeys=c.visits.map(v=>v.key);
+ const result=normalize(c);
+ assert.deepEqual(result.visits,c.visits);
+ assert.deepEqual(result.mappings,c.mappings);
+ const badOrder=structuredClone(c);badOrder.visits[4].order=6;
+ assert.throws(()=>normalize(badOrder));
+ c.visits.push({...c.visits[0],key:'extra',order:6});assert.throws(()=>normalize(c));
  for(const change of [c=>c.outcomes.push({...c.outcomes[0]}),c=>c.visits.push({...c.visits[0],key:'other'}),c=>c.mappings.push({...c.mappings[0]}),c=>c.mappings[0].visitKeys=['baseline','baseline'],c=>c.form.schema.fields[1].options=['bad'],c=>c.form.schema.fields[0].type='select']){const v=make();change(v);assert.throws(()=>normalize(v));}
 });
 test('units_are_declared_not_converted: only literal manual unit mismatch is a conflict',()=>{

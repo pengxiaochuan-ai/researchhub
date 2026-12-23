@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {editablePlanContent} from './research-plan-contract.mjs';
+import {MAX_PREPARATION_VISITS} from '../src/preparation-visits.js';
 const check=(ok,code='PREPARATION_INPUT_INVALID')=>assert.ok(ok,code);
 const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.getPrototypeOf(v)===Object.prototype;
 function fields(v,required,optional=[]){check(plain(v));check(required.every(k=>Object.hasOwn(v,k))&&Object.keys(v).every(k=>[...required,...optional].includes(k)));}
@@ -86,7 +87,7 @@ export function normalizePreparationConfig(input){
   }
  }
  const outcomes=array(input.outcomes,8).map(o=>{fields(o,['key','label','definition','unit']);return{key:key(o.key),label:text(o.label,120),definition:text(o.definition,1000,true),unit:text(o.unit,40,true)};});unique(outcomes.map(o=>o.key));
- const visits=array(input.visits,4).map(v=>{fields(v,['key','name','order','targetDayOffset','windowBeforeDays','windowAfterDays']);check(Number.isInteger(v.order)&&v.order>=1&&v.order<=4);for(const [k,min,max]of [['targetDayOffset',-3650,3650],['windowBeforeDays',0,365],['windowAfterDays',0,365]])check(v[k]===null||Number.isInteger(v[k])&&v[k]>=min&&v[k]<=max);return{...v,key:key(v.key),name:text(v.name,120)};});unique(visits.map(v=>v.key));unique(visits.map(v=>v.order));
+ const visits=array(input.visits,MAX_PREPARATION_VISITS).map(v=>{fields(v,['key','name','order','targetDayOffset','windowBeforeDays','windowAfterDays']);check(Number.isInteger(v.order)&&v.order>=1&&v.order<=MAX_PREPARATION_VISITS);for(const [k,min,max]of [['targetDayOffset',-3650,3650],['windowBeforeDays',0,365],['windowAfterDays',0,365]])check(v[k]===null||Number.isInteger(v[k])&&v[k]>=min&&v[k]<=max);return{...v,key:key(v.key),name:text(v.name,120)};});unique(visits.map(v=>v.key));unique(visits.map(v=>v.order));
  fields(input.form,['key','name','schema']);fields(input.form.schema,['schemaVersion','fields']);check(input.form.schema.schemaVersion==='form-schema.v1');
  const formFields=array(input.form.schema.fields,12).map(f=>{
   fields(f,['key','label','type'],['required','min','max','options']);check(['number','integer','text','select','boolean'].includes(f.type));if(Object.hasOwn(f,'required'))check(typeof f.required==='boolean');
@@ -96,7 +97,7 @@ export function normalizePreparationConfig(input){
   return next;
  });unique(formFields.map(f=>f.key));
  const form={key:key(input.form.key),name:text(input.form.name,120),schema:{schemaVersion:'form-schema.v1',fields:formFields}};
- const mappings=array(input.mappings,24).map(m=>{fields(m,['outcomeKey','fieldKey','visitKeys','unit']);key(m.outcomeKey);key(m.fieldKey);check(outcomes.some(o=>o.key===m.outcomeKey)&&formFields.some(f=>f.key===m.fieldKey));array(m.visitKeys,4);unique(m.visitKeys);check(m.visitKeys.every(k=>visits.some(v=>v.key===k)));return{outcomeKey:m.outcomeKey,fieldKey:m.fieldKey,visitKeys:[...m.visitKeys],unit:text(m.unit,40,true)};});unique(mappings.map(m=>m.outcomeKey+'.'+m.fieldKey));
+ const mappings=array(input.mappings,24).map(m=>{fields(m,['outcomeKey','fieldKey','visitKeys','unit']);key(m.outcomeKey);key(m.fieldKey);check(outcomes.some(o=>o.key===m.outcomeKey)&&formFields.some(f=>f.key===m.fieldKey));array(m.visitKeys,MAX_PREPARATION_VISITS);unique(m.visitKeys);check(m.visitKeys.every(k=>visits.some(v=>v.key===k)));return{outcomeKey:m.outcomeKey,fieldKey:m.fieldKey,visitKeys:[...m.visitKeys],unit:text(m.unit,40,true)};});unique(mappings.map(m=>m.outcomeKey+'.'+m.fieldKey));
  check(JSON.stringify(input.missingStates)===JSON.stringify(['missing','not_measured','not_applicable']));
  return{label:text(input.label,120),outcomes,visits,form,mappings,missingStates:[...input.missingStates],notes:text(input.notes,1000,true),...details};
 }

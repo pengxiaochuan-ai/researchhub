@@ -38,6 +38,7 @@ export const revisionOf=requestHash;
 import {randomUUID} from 'node:crypto';
 import * as repository from '../research-studies/repository.mjs';
 import {researchError,validateMutation} from '../research-studies/contract.mjs';
+import {checkVisitForms,fixVisitInstruments,withVisitInstruments} from './visit-instruments.mjs';
 import {listCaptureCandidates} from '../research-capture/forms.mjs';
 const forbidden=()=>{throw researchError(403,'RESEARCH_FORBIDDEN','当前账号无权配置研究。');};
 const missing=()=>{throw researchError(404,'RESEARCH_NOT_FOUND','研究配置不存在或当前账号无权查看。');};
@@ -78,6 +79,7 @@ export async function protocolTemplateOrigin(tx,ctx,protocolId){
 }
 export async function validateProtocolReferences(tx,ctx,data){
  const candidates=await listCaptureCandidates(tx,ctx),forms=new Map(candidates.forms.map(x=>[x.id,x])),scales=new Map(candidates.scales.map(x=>[x.id,x])),outcomes=new Map(candidates.outcomes.map(x=>[x.id,x]));
+ for(const plan of data.visitPlans)checkVisitForms(plan.requirements,forms);
  for(const o of [...data.primaryOutcomes,...data.secondaryOutcomes]){const row=outcomes.get(o.outcomeDefinitionId);if(!row||row.versionNumber!==o.versionNumber)invalid();
   if(crfFormKey(row)){
    const plan=data.visitPlans.find(v=>v.code===row.timepointCode);
@@ -96,27 +98,35 @@ async function persistReceipt(tx,user,ctx,body,action,target,protocol){
  await repository.saveReceipt(tx,user,{id,key:body.requestKey,hash:requestHash(body),action,target,result,auditId});return result;
 }
 async function replay(tx,user,body,action,target){const saved=await repository.getReceipt(tx,user,body.requestKey);if(!saved)return null;if(saved.request_hash!==requestHash(body)||saved.action!==action||saved.target_id!==target)throw researchError(409,'RESEARCH_REQUEST_KEY_CONFLICT','该保存请求已用于其他内容，请重新操作。');return saved.result;}
+async function fixAndValidate(tx,user,ctx,data,requestKey){
+ const ids=data.visitPlans.flatMap(p=>p.requirements.filter(r=>r.kind==='form_response').map(r=>r.config.formVersionId));
+ await fixVisitInstruments(tx,user,ctx,ids,requestKey);
+ await validateProtocolReferences(tx,ctx,data);
+}
 export function createProtocolConfigurationService({studies,core}){
  const run=(user,id,operation,fn)=>studies.withResearchStudyTransaction(user,id,operation,async(tx,ctx)=>{
   ctx=await authorizeProtocolConfiguration(tx,user,ctx,operation==='configure');
   return fn(tx,ctx);
  });
  return{
-  get:(user,id)=>run(user,id,'read',async(tx,ctx)=>{const [project,protocols,candidates]=await Promise.all([tx.researchProject.findFirst({where:{tenantId:ctx.tenantId,studyGroupId:ctx.studyGroupId,id:ctx.executionProjectId}}),tx.studyProtocolVersion.findMany({where:{...where(ctx),acceptanceFixture:false},include:protocolInclude,orderBy:{versionNumber:'desc'}}),listCaptureCandidates(tx,ctx)]);if(!project)missing();return{study:{id,title:project.name},protocols:await Promise.all(protocols.map(async p=>({...presentProtocol(p),origin:await protocolTemplateOrigin(tx,ctx,p.id)}))),...candidates,capabilities:ctx.capabilities};}),
+  get:(user,id)=>run(user,id,'read',async(tx,ctx)=>{const [project,protocols,candidates]=await Promise.all([tx.researchProject.findFirst({where:{tenantId:ctx.tenantId,studyGroupId:ctx.studyGroupId,id:ctx.executionProjectId}}),tx.studyProtocolVersion.findMany({where:{...where(ctx),acceptanceFixture:false},include:protocolInclude,orderBy:{versionNumber:'desc'}}),listCaptureCandidates(tx,ctx)]);if(!project)missing();return{study:{id,title:project.name},protocols:await Promise.all(protocols.map(async p=>({...presentProtocol(p),origin:await protocolTemplateOrigin(tx,ctx,p.id)}))),...withVisitInstruments(candidates,ctx),capabilities:ctx.capabilities};}),
   create:(user,id,body)=>{only(body,['requestKey','title','purpose','primaryOutcomes','secondaryOutcomes','methodsSummary','populationSummary','statisticsSummary','visitPlans']);validateMutation(body);const {requestKey,...raw}=body;const data=normalizeConfiguration(raw);if(data.visitPlans.some(p=>p.id||p.requirements.some(q=>q.id)))invalid();return run(user,id,'configure',async(tx,ctx)=>{
    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${ctx.tenantId + ':' + user.accountId + ':' + body.requestKey},0))::text AS locked`;
-   const prior=await replay(tx,user,body,'protocol.create',id);if(prior)return prior;await validateProtocolReferences(tx,ctx,data);
+   const prior=await replay(tx,user,body,'protocol.create',id);if(prior)return prior;
    await tx.$queryRaw`SELECT id FROM public.research_project WHERE id=${ctx.executionProjectId} AND "tenantId"=${ctx.tenantId} FOR UPDATE`;
+   await fixAndValidate(tx,user,ctx,data,body.requestKey);
    const actor={...user,tenantId:ctx.tenantId,studyGroupId:ctx.studyGroupId,researchProjectId:ctx.executionProjectId};
    const created=await core.createProtocolVersionInTransaction(actor,data,tx,ctx.studyGroupId,ctx.executionProjectId);
    return persistReceipt(tx,user,ctx,body,'protocol.create',id,presentProtocol(created));
   });},
   update:(user,id,protocolId,body)=>{only(body,['requestKey','expectedRevision','title','purpose','primaryOutcomes','secondaryOutcomes','methodsSummary','populationSummary','statisticsSummary','visitPlans']);validateMutation(body);if(typeof body.expectedRevision!=='string'||!/^[a-f0-9]{64}$/.test(body.expectedRevision))invalid();const {requestKey,expectedRevision,...raw}=body;const data=normalizeConfiguration(raw);return run(user,id,'configure',async(tx,ctx)=>{
    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${ctx.tenantId + ':' + user.accountId + ':' + body.requestKey},0))::text AS locked`;
+   await tx.$queryRaw`SELECT id FROM public.research_project WHERE id=${ctx.executionProjectId} AND "tenantId"=${ctx.tenantId} FOR UPDATE`;
    await tx.$queryRaw`SELECT id FROM public.study_protocol_version WHERE id=${protocolId} AND "tenantId"=${ctx.tenantId} AND "researchProjectId"=${ctx.executionProjectId} FOR UPDATE`;
    const old=await getProtocol(tx,ctx,protocolId);
    const prior=await replay(tx,user,body,'protocol.update',protocolId);if(prior)return prior;
-   if(old.status!=='draft')throw researchError(409,'PROTOCOL_VERSION_LOCKED','方案已锁定，不能修改。');if(presentProtocol(old).revision!==expectedRevision)conflict();await validateProtocolReferences(tx,ctx,data);
+   if(old.status!=='draft')throw researchError(409,'PROTOCOL_VERSION_LOCKED','方案已锁定，不能修改。');if(presentProtocol(old).revision!==expectedRevision)conflict();
+   await fixAndValidate(tx,user,ctx,data,body.requestKey);
    const existing=new Map(old.visitPlans.map(p=>[p.id,p]));const seen=new Set();
    for(const p of data.visitPlans){if(p.id){if(!existing.has(p.id)||seen.has(p.id))invalid();seen.add(p.id);const oldReq=new Set(existing.get(p.id).requirements.map(q=>q.id));const reqSeen=new Set();for(const q of p.requirements){if(q.id&&(!oldReq.has(q.id)||reqSeen.has(q.id)))invalid();if(q.id)reqSeen.add(q.id);}}else if(p.requirements.some(q=>q.id))invalid();}
    const linked=await tx.studyEnrollment.count({where:{...where(ctx),protocolVersionId:protocolId}});if(linked)throw researchError(409,'PROTOCOL_IN_USE','方案已有入组记录，不能修改。');

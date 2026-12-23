@@ -11,7 +11,8 @@ import {createResearchFormPolicy} from './form-policy.mjs';
  * `policy` is trusted in-process composition, never an HTTP input.
  */
 export function createResearchFormAdapter({require,load,policy}){
- const sourcePath=name=>coreSourcePath('study-operations/'+name);
+ // Compare the same resolved filename as the nested loader, including linked core roots.
+ const sourcePath=name=>require.resolve(coreSourcePath('study-operations/'+name));
  const privateModules=new Set(['formal-response-writer','formal-response-commands','study-outreach.service'].map(sourcePath));
  const policyPath=sourcePath('study-forms-policy');
  const legacy=require(policyPath),researchPolicy=policy??createResearchFormPolicy(legacy),cache=new Map();

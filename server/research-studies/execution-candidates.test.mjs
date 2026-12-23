@@ -41,8 +41,17 @@ test('explicit visits and dedicated sections use only saved detail, not duration
  assert.equal(visitCandidates('~~~\n## 访视表\nV1 测量（第2周）\n~~~'),null);
 });
 
+test('five explicit visits survive candidate generation, mapping and saving without merging same-day visits',()=>{
+ const p=plan('## 访视安排\nV1 筛选（第0天）\nV2 基线（第0周）\nV3 复查（第4周）\nV4 治疗结束（第8周）\nV5 随访（第20周）');
+ const {visitOrigin,config}=buildExecutionCandidates(p);
+ assert.equal(visitOrigin,'protocol');
+ const saved=nextPreparation({config,basis:preparationBasis(p),baseVersionNo:5});
+ assert.deepEqual(saved.config.visits.map(v=>v.targetDayOffset),[0,0,28,56,140]);
+ assert.deepEqual(saved.config.mappings[0].visitKeys,['v1','v2','v3','v4','v5']);
+});
+
 test('ambiguous, descending, unconfirmed or oversized schedules never result in partial dates',()=>{
- for(const lines of ['V1 示例（第8周）','V1 基线（第1天）\nV3 末访（第8周）','V1 基线（第1天）\nV2 末访（第0天）','V1 末访（第999周）','V1 复查（第1天）\n## 访视表\nV1 随访（第2天）','V1 基线（第0天）\nV2 中期（第1天）\nV3 复评（第2天）\nV4 末访（第3天）\nV5 延伸（第4天）']){
+ for(const lines of ['V1 示例（第8周）','V1 基线（第1天）\nV3 末访（第8周）','V1 基线（第1天）\nV2 末访（第0天）','V1 末访（第999周）','V1 复查（第1天）\n## 访视表\nV1 随访（第2天）','V1 基线（第0天）\nV2 中期（第1天）\nV3 复评（第2天）\nV4 末访（第3天）\nV5 延伸（第4天）\nV6 延伸（第5天）']){
   const {visitOrigin,config}=buildExecutionCandidates(plan('## 访视表\n'+lines));
   assert.equal(visitOrigin,'verify');assert(config.visits.every(v=>v.targetDayOffset===null));
  }

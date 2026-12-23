@@ -1,5 +1,6 @@
 import {editablePlanContent} from '../../scripts/research-plan-contract.mjs';
 import {normalizePreparationConfig} from '../../scripts/research-execution-preparation-contract.mjs';
+import {MAX_PREPARATION_VISITS} from '../../src/preparation-visits.js';
 
 const short=(value,fallback)=>value.length<=120?value:fallback;
 const visit=(key,name,order,targetDayOffset=null)=>({key,name,order,targetDayOffset,windowBeforeDays:null,windowAfterDays:null});
@@ -36,10 +37,10 @@ function proposal(body,titles,fallback){
 export function visitCandidates(body){
  const lines=section(body,['访视计划','访视安排','访视表']);
  if(!lines)return null;
- if(!lines.length||lines.length>4)return [];
+ if(!lines.length||lines.length>MAX_PREPARATION_VISITS)return [];
  const visits=[];
  for(const line of lines){
-  const row=line.match(/^(?:[-*]\s*)?V([1-4])[\s:：、]+([^（）()]{1,68})[（(]第?(\d{1,4})\s*(天|日|周)[）)]$/i);
+  const row=line.match(/^(?:[-*]\s*)?V([1-9])[\s:：、]+([^（）()]{1,68})[（(]第?(\d{1,4})\s*(天|日|周)[）)]$/i);
   if(!row||!row[2].trim()||/示例|例如|待定|文献|待确认/.test(row[2])||Number(row[1])!==visits.length+1)return [];
   const day=Number(row[3])*(row[4]==='周'?7:1);
   if(day>3650||day<visits.at(-1)?.targetDayOffset)return [];

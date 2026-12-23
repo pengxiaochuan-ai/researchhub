@@ -64,7 +64,7 @@ async function collectRequirements(tx,s,p,policy,load){
  const formIds=refs('form_response','formVersionId'),scaleIds=refs('scale','scaleVersionId');
  const forms=formIds.length?await tx.formVersion.findMany({
   where:{...s,id:{in:formIds},status:{in:['published','locked']},lockedAt:{not:null},template:{...s,status:'active'}},
-  select:{id:true,versionNumber:true,scoring:true,template:{select:{name:true}}},
+  select:{id:true,versionNumber:true,schema:true,scoring:true,template:{select:{name:true}}},
  }):[];
  const tenant={OR:[{tenantId:s.tenantId},{tenantId:null}]};
  const scales=scaleIds.length?await tx.scaleVersion.findMany({
@@ -89,7 +89,7 @@ async function collectRequirements(tx,s,p,policy,load){
    }
    if(q.kind==='scale'||q.kind==='form_response')requiredForms+=Number(q.required);
    if(q.kind!=='form_response')continue;
-   const enabled=q.config.allowedCaptureModes??['researcher'],allowed=allowedModes(formMap.get(q.config.formVersionId).scoring);
+   const enabled=q.config.allowedCaptureModes??['researcher'],allowed=allowedModes(formMap.get(q.config.formVersionId).scoring,formMap.get(q.config.formVersionId).schema);
    if(!Array.isArray(enabled)||!enabled.length||enabled.some(mode=>!allowed.includes(mode)))return null;
    for(const mode of enabled)modes.add(mode);
   }

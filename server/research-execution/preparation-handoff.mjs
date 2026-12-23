@@ -1,9 +1,11 @@
 import {matchesPublishedCrf} from '../../src/crf-publication.js';
+import {MAX_PREPARATION_VISITS} from '../../src/preparation-visits.js';
 import {randomUUID} from 'node:crypto';
 import {createCrfReviews} from './crf-reviews.mjs';
 import {invalid,only,requestHash,researchError} from '../research-studies/contract.mjs';
 import * as repository from '../research-studies/repository.mjs';
 import {authorizeProtocolConfiguration,normalizeConfiguration,validateProtocolReferences} from './protocols.mjs';
+import {fixVisitInstruments} from './visit-instruments.mjs';
 import {listCaptureCandidates} from '../research-capture/forms.mjs';
 import {HAMD17_SIMULATION_ALGORITHM} from '../research-capture/hamd17-simulation-policy.mjs';
 import {readPreparationBlock,preparationCurrent,assertPreparationIdle} from '../../scripts/research-execution-preparation-contract.mjs';
@@ -30,7 +32,7 @@ export function readTransferSelection(body){
  only(body,[...sourceKeys,'planId','forms','outcomeIds','template','anchor']);
  const forms=array(body.forms,64).map(row=>{
   only(row,['formVersionId','visitKeys','required','modes']);
-  const modes=idList(row.modes,2),visitKeys=idList(row.visitKeys,4);
+  const modes=idList(row.modes,2),visitKeys=idList(row.visitKeys,MAX_PREPARATION_VISITS);
   if(!valid(row.formVersionId)||typeof row.required!=='boolean'||!visitKeys.length||!modes.length||modes.some(m=>!['researcher','patient_h5'].includes(m)))invalid();
   return {...row,modes,visitKeys};
  });
@@ -190,6 +192,7 @@ export function createPreparationHandoff({studies,inDraft,core,templates,policy}
      formIds:selection.forms.map(f=>f.formVersionId),outcomeIds:selection.outcomeIds
     }):null;
     if(!imported)await tx.$queryRaw`SELECT id FROM public.research_project WHERE id=${ctx.executionProjectId} AND "tenantId"=${ctx.tenantId} FOR UPDATE`;
+    if(!imported)await fixVisitInstruments(tx,user,ctx,selection.forms.map(f=>f.formVersionId),key);
     const data=buildFormalConfiguration({config,pico},selection,await listCaptureCandidates(tx,ctx),imported?.mapping);
     await validateProtocolReferences(tx,ctx,data);
     const created=await core.createProtocolVersionInTransaction({...user,...scope(ctx)},data,tx,ctx.studyGroupId,ctx.executionProjectId);

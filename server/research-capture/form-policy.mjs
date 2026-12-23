@@ -1,5 +1,7 @@
 import {FANG_TABLE5_ALGORITHM,scoreFangTable5} from './fang-table5-policy.mjs';
 import {HAMD17_SIMULATION_ALGORITHM,scoreHAMD17Simulation} from './hamd17-simulation-policy.mjs';
+import {isStaffRating,scoreRatingSheet} from './visit-rating-sheets.mjs';
+import {visitResultIssues} from '../../src/visit-result-check.js';
 const presentationKeys=new Set(['title','recallPeriodPrompt','instruction','attribution']);
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const fail=code=>{throw new Error(code);};
@@ -41,7 +43,10 @@ export function createResearchFormPolicy(legacy){
   const schema=normalizeFormSchema(schemaValue),answers=normalizeAndValidateAnswers(schema,answersValue);
   if(scoringValue?.algorithm===FANG_TABLE5_ALGORITHM)return scoreFangTable5(schema,scoringValue,answers);
   if(scoringValue?.algorithm===HAMD17_SIMULATION_ALGORITHM)return scoreHAMD17Simulation(schema,scoringValue,answers);
-  return legacy.scorePublishedFormResponse(schema,scoringValue,answers);
+  if(isStaffRating(scoringValue?.algorithm))return scoreRatingSheet(schema,scoringValue,answers,legacy);
+  const result=legacy.scorePublishedFormResponse(schema,scoringValue,answers);
+  const issues=visitResultIssues(schema.fields,answers);
+  return issues.length?{...result,complete:false,total:null,missingRequired:result.missingRequired+issues.length}:result;
  }
  return {...legacy,normalizeFormSchema,normalizeAndValidateAnswers,scoreFormResponse,scorePublishedFormResponse};
 }

@@ -97,7 +97,8 @@ export function schemaFields(schema){
  return schema.fields;
 }
 export function answerInput(answers,field,value){const next={...answers};if(value===''){delete next[field.key];return next;}next[field.key]=field.type==='boolean'?value==='true':['number','integer'].includes(field.type)?Number(value):value;return next;}
-export function fieldErrors(fields,answers){const issues=[];for(const f of fields??[]){const v=answers[f.key];if(f.required&&(v===undefined||v===null||v===''))issues.push({key:f.key,message:f.label+'尚未填写。'});else if(v!==undefined&&v!==null&&v!==''&&['number','integer'].includes(f.type)&&(!Number.isFinite(v)||f.type==='integer'&&!Number.isInteger(v)||typeof f.min==='number'&&v<f.min||typeof f.max==='number'&&v>f.max||Array.isArray(f.choices)&&!f.choices.some(c=>c.value===v)))issues.push({key:f.key,message:f.label+'格式或范围不正确。'});}return issues;}
+import {visitResultIssues} from './visit-result-check.js';
+export function fieldErrors(fields,answers){const issues=[];for(const f of fields??[]){const v=answers[f.key];if(f.required&&(v===undefined||v===null||v===''))issues.push({key:f.key,message:f.label+'尚未填写。'});else if(v!==undefined&&v!==null&&v!==''&&['number','integer'].includes(f.type)&&(!Number.isFinite(v)||f.type==='integer'&&!Number.isInteger(v)||typeof f.min==='number'&&v<f.min||typeof f.max==='number'&&v>f.max||Array.isArray(f.choices)&&!f.choices.some(c=>c.value===v)))issues.push({key:f.key,message:f.label+'格式或范围不正确。'});}return issues.length?issues:visitResultIssues(fields,answers);}
 export function displayAnswer(value,field){
  if(value===undefined||value==='')return '未填写';if(value===null)return '缺失';
  const choice=field?.choices?.find(c=>c.value===value)??field?.options?.find(c=>typeof c==='string'?c===value:c.value===value);
@@ -108,6 +109,7 @@ export function sameValue(a,b){if(Object.is(a,b))return true;if(!a||!b||typeof a
 
 export function displayScore(score,fields=[]){
  if(score===null||score===undefined)return '未计分';
+ if(score.algorithm==='hamd17-items-v1'&&score.processingStatus==='not_assessed')return '第 16 项未评估，未计算总分';
  if(score.algorithm==='hamd17-simulation-sum-v1'){
   if(score.simulationOnly!==true||score.classification!==null||score.diagnosis!==null)return '计分结果暂不可核验';
   if(score.processingStatus==='incomplete_data'&&score.scoreComplete===false&&score.total===null){

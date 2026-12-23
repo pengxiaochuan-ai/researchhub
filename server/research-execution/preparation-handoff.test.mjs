@@ -30,6 +30,20 @@ test('transfer projects only reviewed fields and preserves zero and undetermined
  assert.deepEqual(c.visitPlans.map(v=>v.requirements.map(r=>[r.kind,r.config.formVersionId,r.required])),[[['form_response','A',true],['form_response','B',false]],[['form_response','A',true]]]);
  assert.deepEqual(c.primaryOutcomes,[{outcomeDefinitionId:'main',versionNumber:2}]);
 });
+test('one fixed form covers screening and four scheduled visits, never a sixth or a duplicate',()=>{
+ const keys=['screening','baseline','week4','week8','week20'];
+ const source=structuredClone(draft),s=structuredClone(selection);
+ source.config.visits=keys.map((key,i)=>({...visit(key,i+1),targetDayOffset:[null,0,28,56,140][i]}));
+ s.forms[0].visitKeys=keys;
+ s.forms[1].visitKeys=keys.slice(1);
+ const {visitPlans}=buildFormalConfiguration(source,readTransferSelection(s),materials);
+ assert.deepEqual(visitPlans.map(v=>v.targetDayOffset),[null,0,28,56,140]);
+ assert.deepEqual(visitPlans.map(v=>v.requirements.map(r=>r.config.formVersionId)),[['A'],['A','B'],['A','B'],['A','B'],['A','B']]);
+ s.forms[0].visitKeys=[...keys,'extra'];
+ assert.throws(()=>readTransferSelection(s),invalid);
+ s.forms[0].visitKeys=[...keys.slice(0,4),'baseline'];
+ assert.throws(()=>readTransferSelection(s),invalid);
+});
 test('source template ids are translated to fixed target ids for forms and outcomes',()=>{
  const s=structuredClone(selection);s.forms[0].formVersionId='prior';s.outcomeIds=['old'];
  const c=build(s,materials,{forms:{prior:'A'},outcomes:{old:'main'}});
