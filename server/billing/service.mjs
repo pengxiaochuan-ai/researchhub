@@ -54,7 +54,10 @@ export function createHubBilling({scope,transaction,billing}){
     if(replay){if(replay.target!==id||replay.meta?.inputHash!==inputHash)conflict();return replay.meta.result;}
     const d=await inspect(tx,user,id);if(d.fingerprint!==input.fingerprint)conflict();
     if(input.action!=='settle'||!d.canSettle)fail(422,'HUB_TOKEN_EVIDENCE_REQUIRED','尚无足够核验依据，记录已保留待核实。');
-    return commitUsage(tx,user.accountId,d,input.requestKey,inputHash);
+    const result=await commitUsage(tx,user.accountId,d,input.requestKey,inputHash);
+    const {recoverAfterResolution}=await import('../platform/hold-advance.mjs');
+    await recoverAfterResolution({tx,tenantId:user.tenantId,id,operatorId:user.accountId});
+    return result;
    });
   },
   // In-process Sessions catch only; never register this method as an HTTP route.

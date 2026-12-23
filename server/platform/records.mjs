@@ -35,7 +35,9 @@ export async function records({tx,tenantId,query}) {
     ), entries AS (
       SELECT g.id, g."createdAt" AS time, 'quota' AS kind,
         (CASE WHEN g."accountId" IS NULL THEN '租户' ELSE '账号' END) ||
-        (CASE WHEN g."deltaTokens">0 THEN '增额' ELSE '回收' END) AS label,
+        (CASE WHEN g."idempotencyKey" LIKE 'hold-advance:%' THEN '垫付'
+              WHEN g."idempotencyKey" LIKE 'hold-recover:%' THEN '垫付冲回'
+              WHEN g."deltaTokens">0 THEN '增额' ELSE '回收' END) AS label,
         g."accountId" AS owner, g."deltaTokens"::text AS amount, '已完成' AS status,
         g."createdBy" AS operator, a.meta->>'actorId' AS person,
         coalesce(a.meta->>'reason','') AS reason, a.meta#>>'{receipt,before}' AS before, a.meta#>>'{receipt,after}' AS after,
@@ -66,6 +68,15 @@ export async function records({tx,tenantId,query}) {
         NULL,a.meta#>>'{receipt,amount}','已完成',a."accountId",a.meta->>'actorId',
         a.meta->>'reason',a.meta#>>'{receipt,before}',a.meta#>>'{receipt,after}',a.meta->>'evidence',a.target
       FROM public.audit_log a WHERE a."tenantId"=${tenantId} AND a.action=${receiptAction}
+      UNION ALL
+      SELECT a.id,a."createdAt",'audit',
+        CASE a.action WHEN 'hub.token.hold_advanced' THEN '原单垫付'
+          WHEN 'hub.token.hold_recovered' THEN '垫付冲回' ELSE '垫付待收回' END,
+        a.meta->>'affectedAccountId', a.meta->>'amount',
+        CASE WHEN a.action='hub.token.hold_recovery_pending' THEN '待收回' ELSE '已完成' END,
+        a."accountId",a.meta->>'actorId',a.meta->>'reason',a.meta->>'before',a.meta->>'after','',a.target
+      FROM public.audit_log a WHERE a."tenantId"=${tenantId} AND a.action IN
+        ('hub.token.hold_advanced','hub.token.hold_recovered','hub.token.hold_recovery_pending')
       UNION ALL
       SELECT a.id,a."createdAt",'audit',
         CASE WHEN a.action='hub.token.reconciled' THEN '用量结算'

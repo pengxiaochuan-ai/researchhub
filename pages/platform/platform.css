@@ -115,3 +115,9 @@ body[data-platform-page="platform-tokens"] { margin:0 }
   .pt-app .qiyan-user-copy { display:none }
   .pt-app:has(.pt-content) .qiyan-context-breadcrumb { height:auto;min-height:40px;flex-wrap:wrap }
 }
+.pt-app small.pt-advanced { color:#824e08 }
+.pt-app .pt-evidence { min-width:0;overflow-wrap:anywhere }
+.pt-app .pt-evidence dd { min-width:0 }
+.pt-app .pt-evidence dd span { display:block }
+.pt-app .pt-evidence .pt-lines { margin-bottom:12px }
+.pt-app .pt-evidence .pt-lines div { padding:5px 0 }

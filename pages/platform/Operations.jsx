@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import ConfirmDialog from '../shared/ConfirmDialog.jsx';
+import {ProviderEvidence} from './ProviderEvidence.jsx';
 import {useRecovery} from './Recovery.jsx';
 import {dateText,encode,request,tokens} from './api.js';
 
@@ -37,7 +38,9 @@ function OperationDialog({tenant,item,trigger,draft,commit,close,retry}) {
   const reclaim=action==='reclaim';
   const validAmount=/^[1-9]\d{0,9}$/.test(amount)&&BigInt(amount)<=1000000000n;
   const adjustment={action,amount,reason:reason.trim()};
-  const validReference=/^[A-Za-z0-9][A-Za-z0-9.:/_-]{11,119}$/.test(evidence.trim());
+  const verifiedRelease=preview?.provider?.state==='verified_no_charge';
+  const reference=verifiedRelease?preview.provider.evidenceRef||'':evidence.trim();
+  const validReference=/^[A-Za-z0-9][A-Za-z0-9.:/_-]{11,119}$/.test(reference);
   const release=preview?.canRelease;
   const blocked=item&&preview&&!release&&!preview.canSettle;
   const disabled=item ? release&&!validReference : !preview&&(!validAmount||!reason.trim());
@@ -60,7 +63,7 @@ function OperationDialog({tenant,item,trigger,draft,commit,close,retry}) {
         setPreview(data);
         return;
       }
-      const body=item?{action:release?'release':'settle',evidence:release?evidence.trim():''}:adjustment;
+      const body=item?{action:release?'release':'settle',evidence:release?reference:''}:adjustment;
       await commit(path,tenant.id,{...body,fingerprint:preview.fingerprint},item?.id,retry);
     } catch(e) {
       setError(e.message);
@@ -95,9 +98,12 @@ function OperationDialog({tenant,item,trigger,draft,commit,close,retry}) {
       <p>{(preview||item).business} · {(preview||item).account} · {dateText((preview||item).time)}</p>
       <p>预留 {tokens((preview||item).reserved)} Token</p>
       <p style={{overflowWrap:'anywhere'}}>预留单号　{item.id}</p>
-      {preview&&<p>{preview.message}</p>}
+      {preview&&<ProviderEvidence item={preview}/>}
       {preview?.canSettle&&<p>本次按实际用量 <strong>{tokens(preview.actual)} Token</strong> 结算。</p>}
-      {release&&<div className="pt-form">
+      {release&&verifiedRelease&&<p className="pt-alert">{validReference
+        ?'请核对上述未计费凭证，仅释放本笔预留。'
+        :'未取得有效核验凭证编号，请联系平台运维重新核实。'}</p>}
+      {release&&!verifiedRelease&&<div className="pt-form">
         <p className="pt-alert">仅释放本笔预留。请先核实原请求未计费，不能仅依据返回状态释放。</p>
         <label>外部未计费凭证编号<input {...field('evidence')} maxLength="120" required/></label>
         {!validReference&&<p className="pt-muted">需 12–120 位，首位为字母或数字，可含 . : / _ -</p>}

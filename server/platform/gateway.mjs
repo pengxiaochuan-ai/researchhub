@@ -6,7 +6,7 @@ import {assertSessionOrigin} from '../auth/session.mjs';
 
 const pageSize=15;
 function filter(query) {
-  exact(query,['kind','from','to','actor','q','status','page','tenantId']);
+  exact(query,['kind','from','to','actor','q','status','page','tenantId','review']);
   if(Object.values(query).some(x=>typeof x!=='string'||x.length>160)) badRequest();
   if(query.tenantId && !validId(query.tenantId)) badRequest();
   if(query.page && !/^[1-9]\d{0,5}$/.test(query.page)) badRequest();
@@ -17,6 +17,7 @@ export async function gateway({actor,send,method,path,query={},body}) {
   const post=method==='POST';
   if(!post && method!=='GET') notFound();
   const page=filter(query);
+  if(query.review&&(path!=='/reconciliations'||!['aged','advanced','missing'].includes(query.review)))badRequest();
   const scope=query.tenantId?[requireScope(actor,query.tenantId)]:actor.tenants;
   async function single(tenantId,op,id,params) {
     const g=requireScope(actor,tenantId);

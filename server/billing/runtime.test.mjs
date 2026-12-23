@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 const api=await import('./runtime.mjs').catch(e=>{if(e.code==='ERR_MODULE_NOT_FOUND')return{};throw e;});
 function fixture(options={}){
  const calls=[],turn={user:{tenantId:'tenant',accountId:'owner'},sessionId:'session',jobId:'job',execution:{claim:{executionToken:'claim',workerOwner:'host:1'}}};
- const reservations=[];const native={reserveTokenQuota:async(_user,...args)=>{reservations.push(args);return{id:'reservation'};},releaseTokenQuota:async()=>calls.push('release'),holdTokenQuotaForReconciliation:async()=>calls.push('hold'),settleTokenQuotaInTransaction:async()=>calls.push('native-success')};
+ const receipts=[],reservations=[];const native={reserveTokenQuota:async(_user,...args)=>{reservations.push(args);return{id:'reservation'};},releaseTokenQuota:async()=>calls.push('release'),holdTokenQuotaForReconciliation:async()=>calls.push('hold'),settleTokenQuotaInTransaction:async()=>calls.push('native-success')};
  let usage={promptTokens:90,completionTokens:30,totalTokens:120,callCount:1,model:'deepseek-v4-pro',byModel:{'deepseek-v4-pro':{prompt:90,completion:30,total:120,calls:1}}};
- const ledger={protect:async()=>{calls.push('start');if(options.protectError)throw Error(options.protectError);},finish:async(_tx,_b,r)=>calls.push(r.httpStatus===200?'receipt':'unknown'),seal:async()=>{calls.push('seal');return{usage};},block:async()=>{calls.push('blocked');usage=null;}};
+ const ledger={protect:async()=>{calls.push('start');if(options.protectError)throw Error(options.protectError);},finish:async(_tx,_b,r)=>{receipts.push(r);calls.push(r.httpStatus===200?'receipt':'unknown');},seal:async()=>{calls.push('seal');return{usage};},block:async()=>{calls.push('blocked');usage=null;}};
  const service={settleFailure:async()=>{calls.push('failed-settle');return usage?{}:null;}};
- const runtime=api.createAccountedRuntime({native,service,context:{getStore:()=>turn},transaction:async cb=>{const result=await cb({});if(options.loseProtectionCommit&&calls.at(-1)==='start')throw Error('lost commit ack');return result;},authorize:async()=>calls.push('authorize'),ledger,reservationMaxTokens:options.reservationMaxTokens});
- return{runtime,turn,calls,reservations,unknown:()=>{usage=null;}};
+ const runtime=api.createAccountedRuntime({native,service,context:{getStore:()=>turn},transaction:async cb=>{const result=await cb({tokenQuotaReservation:{findMany:async()=>options.recent??[]}});if(options.loseProtectionCommit&&calls.at(-1)==='start')throw Error('lost commit ack');return result;},authorize:async()=>calls.push('authorize'),ledger,reservationMaxTokens:options.reservationMaxTokens});
+ return{runtime,turn,calls,receipts,reservations,unknown:()=>{usage=null;}};
 }
 test('an evidence adapter can enlarge only its native reservation input, leaving other turns and settlement unchanged',async()=>{
  const f=fixture({reservationMaxTokens:({turn,requestedMaxTokens})=>turn.privateMaterials?5000:requestedMaxTokens});
@@ -69,4 +69,21 @@ test('deterministic first protection refusal before HTTP uses native zero-consum
  const f=fixture({protectError:'HUB_TOKEN_RESERVATION_EXPIRED'});await f.runtime.billing.reserveTokenQuota(f.turn.user,1536,'request');
  await assert.rejects(()=>f.runtime.dispatch(async()=>{throw Error('MUST_NOT_SEND');}),/HUB_TOKEN_RESERVATION_EXPIRED/);
  await f.runtime.billing.releaseTokenQuota(f.turn.user,'reservation');assert.equal(f.calls.at(-1),'release');assert.ok(!f.calls.includes('hold'));
+});
+test('HTTP identifiers survive incomplete JSON and unknown attempts cannot become known usage',async()=>{
+ const f=fixture();
+ await f.runtime.billing.reserveTokenQuota(f.turn.user,1000,'chat:s:new');
+ await assert.rejects(f.runtime.dispatch(async()=>new Response('bad',{status:503,headers:{'x-request-id':'req-123456'}})));
+ assert.equal(f.receipts[0].providerReceipt.requestId,'req-123456');
+ assert.equal(f.receipts[0].httpStatus,503);
+ assert.equal(f.receipts[0].providerReceipt.usage,null);
+ assert.equal(f.receipts[0].usage,undefined);
+ await f.runtime.dispatch(async()=>new Response(JSON.stringify({id:'resp-123456',model:'deepseek-v4-pro',usage:{prompt_tokens:2,completion_tokens:3,total_tokens:5}})));
+ assert.equal(f.receipts[1].providerReceipt.responseId,'resp-123456');
+ assert.equal(f.receipts[1].usage.totalTokens,5);
+});
+test('recent unresolved calls pause before budget reservation and map to a typed queue failure',async()=>{
+ const f=fixture({recent:[{status:'reconciliation_required'},{status:'reconciliation_required'}]});
+ await assert.rejects(f.runtime.billing.reserveTokenQuota(f.turn.user,1000,'chat:s:new'),e=>e.getResponse().code==='HUB_TOKEN_RECONCILIATION_PENDING');
+ assert.equal(f.reservations.length,0);assert.deepEqual(f.calls,[]);
 });

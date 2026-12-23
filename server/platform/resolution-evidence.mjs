@@ -32,7 +32,7 @@ export function assess({row,events,usage,duplicates}){
  try{timing=JSON.parse(h.reason.slice(prefix.length))}catch{ensure(false)}
  ensure(timing?.stage==='headers'&&timing.httpStatus===402&&
    ['preflightMs','firstResponseMs','providerMs'].every(k=>Number.isSafeInteger(timing[k])&&timing[k]>=0)&&
-   timing.firstResponseMs<=timing.providerMs&&timing.redirected!==true);
+   timing.firstResponseMs<=timing.providerMs&&timing.redirected!==true&&timing.directResponse!==false);
  const binding=digest([row.tenantId,row.accountId,row.id,start.studyGroupId,start.researchProjectId,start.target,s.version]);
  const amount=String(row.reservedTokens);
  return {at:row.createdAt.toISOString(),amount,binding,model:s.model,version:s.version,

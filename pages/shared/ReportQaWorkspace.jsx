@@ -15,6 +15,7 @@ const providerMessages={
  unavailable:'AI 解读服务暂不可用，请先核对原文。',
  unsupported:'仅支持已核准合成研究的描述统计报告，可免费检索本版原文。',
  permission_required:'当前账号没有研究 AI 使用权限，可免费检索原文。',
+ reconciliation_pending:'近期连续两次调用的用量待核实，本次未发起模型请求。请稍后再试或联系管理员。',
  quota_exceeded:'AI 额度不足，未生成解读。可先核对原文。',
  provider_balance:'模型服务余额不足，请联系管理员处理。可先查看报告原文。',
  unsupported_evidence:'此处原文不含可解读的汇总指标或适用范围，未调用 AI。',

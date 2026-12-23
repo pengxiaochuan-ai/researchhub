@@ -161,7 +161,7 @@ export async function generateReportInterpretation(reader,generateReport,user,id
   response=await generateReport({user,binding:pack.binding,requestKey:input.requestKey,system:context.system,prompt:context.prompt,revalidate});
  }catch(error){
   const code=String(error?.code??error?.message??'').replace(/^ASSET_CATALOG_/,'');
-  const providerStatus=new Map([['TOKEN_QUOTA_EXCEEDED','quota_exceeded'],['REPORT_AI_OUTCOME_UNKNOWN','outcome_unknown'],
+  const providerStatus=new Map([['HUB_TOKEN_RECONCILIATION_PENDING','reconciliation_pending'],['TOKEN_QUOTA_EXCEEDED','quota_exceeded'],['REPORT_AI_OUTCOME_UNKNOWN','outcome_unknown'],
    ['REPORT_AI_PROVIDER_BALANCE','provider_balance'],
    ['REPORT_AI_UNAVAILABLE','unavailable'],['REPORT_AI_REQUEST_CONFLICT','request_conflict']]).get(code);
   if(!providerStatus&&String(error?.code).startsWith('ASSET_CATALOG_'))throw error;

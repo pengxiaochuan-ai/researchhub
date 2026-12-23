@@ -1,3 +1,4 @@
+import {checkRecentHolds,providerReceipt} from './provider-receipt.mjs';
 import {randomUUID} from 'node:crypto';
 import {protectAttempt} from './attempt-protection.mjs';
 import {finishAttempt,sealExecution,blockExecution} from './attempts.mjs';
@@ -25,6 +26,7 @@ export function createAccountedRuntime({native,service,context,transaction,autho
    const turn=context.getStore();
    if(!turn?.execution?.claim||turn.user?.accountId!==user.accountId||turn.user?.tenantId!==user.tenantId)throw Error('HUB_TOKEN_CONTEXT_REQUIRED');
    if(reservationMaxTokens){const requestedMaxTokens=args[0],bounded=await reservationMaxTokens({turn,requestedMaxTokens});if(!Number.isSafeInteger(bounded)||bounded<requestedMaxTokens)throw Error('HUB_TOKEN_RESERVATION_INPUT');args[0]=bounded;}
+   await transaction(tx=>checkRecentHolds(tx,user,args[1]));
    const r=await target.reserveTokenQuota(user,...args);
    const claim=turn.execution.claim;
    turn.tokenExecution={started:false,reservedTokens:r.reservedTokens,binding:{tenantId:user.tenantId,accountId:user.accountId,reservationId:r.id,jobId:turn.jobId,sessionId:turn.sessionId,executionToken:claim.executionToken,workerOwner:claim.workerOwner}};
@@ -63,9 +65,14 @@ export function createAccountedRuntime({native,service,context,transaction,autho
   }
   let response,raw;
   try{response=await send();raw=await response.clone().json();}
-  catch(reason){await transaction(tx=>ledger.finish(tx,binding,{}));throw reason;}
-  const u=raw?.usage;
-  await transaction(tx=>ledger.finish(tx,binding,{httpStatus:response.status,usage:u?{promptTokens:u.prompt_tokens,completionTokens:u.completion_tokens,totalTokens:u.total_tokens}:undefined}));
+  catch(reason){
+   const receipt=providerReceipt(response);
+   await transaction(tx=>ledger.finish(tx,binding,{httpStatus:receipt.httpStatus,providerReceipt:receipt}));
+   throw reason;
+  }
+  const receipt=providerReceipt(response,raw);
+  await transaction(tx=>ledger.finish(tx,binding,{httpStatus:receipt.httpStatus,providerReceipt:receipt,
+    usage:receipt.state==='complete'?receipt.usage:undefined}));
   return response;
  }
  return{billing,dispatch};

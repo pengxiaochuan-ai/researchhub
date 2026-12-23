@@ -48,7 +48,7 @@ export function runtimeExclusions(root){
 }
 function copyPlatformTools(root,hub){
  if(!existsSync(join(root,'server/platform/gateway.mjs')))return;
- for(const file of ['platform-identity.mjs','platform-operator.mjs']){
+ for(const file of ['platform-identity.mjs','platform-operator.mjs','provider-reconcile.mjs']){
   const path=join(root,'ops',file);
   if(!lstatSync(path).isFile())throw Error('PLATFORM_CLI_REQUIRED');
   save(join(hub,'ops',file),readFileSync(path));

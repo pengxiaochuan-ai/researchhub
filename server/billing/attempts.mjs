@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from 'node:util';
 import {createHash} from 'node:crypto';
 import {ATTEMPT_SCHEMA} from './attempt-protection.mjs';
 const fields=['tenantId','accountId','reservationId','jobId','sessionId','executionToken','workerOwner'];
@@ -7,7 +8,7 @@ const usageValues=u=>u?[u.promptTokens,u.completionTokens,u.totalTokens]:null;
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 export function verifiedUsage(events,binding){
- const starts=new Map(),ends=new Map();let seal;
+ const starts=new Map(),ends=new Map(),responses=new Map();let seal;
  for(const e of events){
   if(!sameBinding(e.meta,binding))return null;
   const m=e.meta;
@@ -22,6 +23,16 @@ export function verifiedUsage(events,binding){
    starts.set(m.attemptId,m.model);
   }else if(e.action==='hub.token.attempt.completed'){
    if(m.httpStatus!==200||!validUsage(m.usage))return null;
+   if(m.providerReceipt){
+    const r=m.providerReceipt;
+    if(r.provider!=='deepseek'||r.state!=='complete'||r.httpStatus!==200||r.redirected===true||
+       !isDeepStrictEqual(usageValues(r.usage),usageValues(m.usage)))return null;
+    // A repeated transport response is not a second billable model call.
+    if(r.responseId){
+     if(responses.has(r.responseId)&&responses.get(r.responseId)!==m.attemptId)return null;
+     responses.set(r.responseId,m.attemptId);
+    }
+   }
    const normalized={model:m.model,usage:{promptTokens:m.usage.promptTokens,completionTokens:m.usage.completionTokens,totalTokens:m.usage.totalTokens}};
    if(ends.has(m.attemptId)&&JSON.stringify(ends.get(m.attemptId))!==JSON.stringify(normalized))return null;
    ends.set(m.attemptId,normalized);
@@ -40,15 +51,15 @@ export function verifiedUsage(events,binding){
 }
 
 // These append-only operations accept trusted, server-owned bindings, not HTTP DTOs.
-export async function finishAttempt(tx,binding,{httpStatus,usage}={}){
+export async function finishAttempt(tx,binding,{httpStatus,usage,providerReceipt}={}){
  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${binding.reservationId},0))`;
  const start=await tx.auditLog.findFirst({where:{tenantId:binding.tenantId,target:binding.reservationId,action:'hub.token.attempt.started',meta:{path:['attemptId'],equals:binding.attemptId}}});
  if(!start||!sameBinding(start.meta,binding)||start.meta.model!==binding.model)throw Error('HUB_TOKEN_ATTEMPT_NOT_STARTED');
  const known=httpStatus===200&&validUsage(usage);
  const action='hub.token.attempt.'+(known?'completed':'unknown');
- const meta={...start.meta,httpStatus:Number.isInteger(httpStatus)?httpStatus:null,...(known?{usage}:{} )};
+ const meta={...start.meta,...(providerReceipt?{providerReceipt}:{}),httpStatus:Number.isInteger(httpStatus)?httpStatus:null,...(known?{usage}:{} )};
  const prior=await tx.auditLog.findMany({where:{tenantId:binding.tenantId,target:binding.reservationId,action:{in:['hub.token.attempt.completed','hub.token.attempt.unknown']},meta:{path:['attemptId'],equals:binding.attemptId}}});
- if(prior.length){if(prior.length!==1||prior[0].action!==action||JSON.stringify(usageValues(prior[0].meta?.usage))!==JSON.stringify(usageValues(meta.usage))||prior[0].meta?.httpStatus!==meta.httpStatus)throw Error('HUB_TOKEN_ATTEMPT_CONFLICT');return prior[0];}
+ if(prior.length){if(prior.length!==1||prior[0].action!==action||JSON.stringify(usageValues(prior[0].meta?.usage))!==JSON.stringify(usageValues(meta.usage))||prior[0].meta?.httpStatus!==meta.httpStatus||!isDeepStrictEqual(prior[0].meta?.providerReceipt,providerReceipt))throw Error('HUB_TOKEN_ATTEMPT_CONFLICT');return prior[0];}
  return tx.auditLog.create({data:{tenantId:binding.tenantId,accountId:binding.accountId,studyGroupId:start.studyGroupId,researchProjectId:start.researchProjectId,action,target:binding.reservationId,meta}});
 }
 

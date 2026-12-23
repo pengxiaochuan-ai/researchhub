@@ -1,3 +1,5 @@
+import {checkRecentHolds,providerReceipt} from '../billing/provider-receipt.mjs';
+import {PROTECTED_EXPIRY} from '../billing/attempt-protection.mjs';
 import {reportRequestProof,reportReservationKey} from '../research-assets/report-ai-receipt.mjs';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -33,10 +35,11 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
  return async function generateReport({user,binding:b,requestKey,system,prompt,revalidate}){
   if(typeof modelExecution!=='function'||!b?.syntheticReport||!b.canUseChat||b.providerScope!=='deepseek'||b.purpose!=='research_report_qa'||
      b.tenantId!==tenantId||!['tenantId','accountId','authVersion','studyGroupId','researchProjectId'].every(k=>b[k]!=null&&b[k]===user[k]))reject();
+  const key=reportReservationKey(b,requestKey);
   const route=await currentModel(user);
+  await transact(tx=>checkRecentHolds(tx,user,key));
   const complete=[{role:'system',content:system},{role:'user',content:prompt}];
   const proof=hubModelInputProof(complete,route);
-  const key=reportReservationKey(b,requestKey);
   const reservation=await billing.reserveTokenQuota(user,Math.ceil((proof.promptTokensUpper+route.maxTokens)/8),key).catch(e=>{
    const status=e.getStatus?.()??e.status;
    if(status===429)reject('TOKEN_QUOTA_EXCEEDED');
@@ -46,7 +49,17 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
   const {accountId,studyGroupId,researchProjectId}=user;
   const audit=(tx,action,extra={})=>tx.auditLog.create({data:{tenantId,accountId,studyGroupId,researchProjectId,target:b.assetId,
    action:'hub.report.interpretation.'+action,meta:{version:b.assetVersion,requestProof:reportRequestProof(b,requestKey),bindingHash:hash(b),inputHash:proof.inputHash,reservationId:reservation.id,model:modelName,...extra}}});
-  let started=false,settled=false,finish,observed;
+  let started=false,settled=false,finish,observed,receipt,receiptWritten=false;
+  // Store a delivery-independent receipt. If persistence fails, the settlement
+  // transaction also carries these fields and the reservation stays protected.
+  async function recordReceipt(){
+   if(receiptWritten)return;
+   receipt??=providerReceipt();
+   try{
+    await transact(tx=>audit(tx,'receipt',{providerReceipt:receipt}));
+    receiptWritten=true;
+   }catch{/* Settlement or the original hold must still run. */}
+  }
   // OpenCode startup and the last consent/source check must not consume the
   // provider's entire response window. The total deadline still bounds a run.
   const signal=AbortSignal.timeout(180000),providerLimit=new AbortController();
@@ -56,13 +69,13 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
   const balanceStop=new AbortController();
   const harnessSignal=AbortSignal.any([signal,balanceStop.signal]);
   const reservedAt=performance.now();
-  let providerTimer,sentAt,headerAt,bodyAt,httpStatus,normalized;
+  let providerTimer,sentAt,headerAt,bodyAt,httpStatus,normalized,directResponse;
   function timing(){
    const elapsed=performance.now();
    return {preflightMs:Math.round((sentAt??elapsed)-reservedAt),
     ...(sentAt==null?{}:{providerMs:Math.round((bodyAt??elapsed)-sentAt)}),
     ...(headerAt==null?{}:{firstResponseMs:Math.round(headerAt-sentAt)}),
-    ...(Number.isInteger(httpStatus)?{httpStatus}:{}),
+    ...(Number.isInteger(httpStatus)?{httpStatus,redirected:receipt?.redirected,directResponse}:{}),
     stage:bodyAt!=null?'body':headerAt!=null?'headers':sentAt!=null?'dispatch':'preflight'};
   }
   async function settle(u){
@@ -73,7 +86,7 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
     const usage=await tx.usageRecord.create({data:{tenantId,accountId,agentId,model:modelName,provider:'deepseek',usedMock:false,
      runtime:'opencode',mode:'report-qa',callCount:1,promptTokens:u.promptTokens,completionTokens:u.completionTokens,totalTokens:u.totalTokens,
      costEstimate:cost,byModel:{[modelName]:{prompt:u.promptTokens,completion:u.completionTokens,total:u.totalTokens,cost}}}});
-    await audit(tx,'settled',{usageId:usage.id,totalTokens:u.totalTokens,...timing()});
+    await audit(tx,'settled',{usageId:usage.id,totalTokens:u.totalTokens,providerReceipt:receipt??providerReceipt(),...timing()});
    });
    settled=true;
   }
@@ -86,7 +99,15 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
          body.tools||body.thinking?.type!=='disabled'||!isDeepStrictEqual(body.messages,complete))reject();
       if(!isDeepStrictEqual(route,await currentModel(user)))reject();
       await revalidate();
-      await transact(tx=>audit(tx,'started'));
+      await transact(async tx=>{
+       // If the worker dies after dispatch, expiry must not free uncertain usage.
+       const locked=await tx.tokenQuotaReservation.updateMany({
+        where:{id:reservation.id,tenantId,accountId,requestKey:key,status:'active',expiresAt:{gt:new Date()}},
+        data:{expiresAt:PROTECTED_EXPIRY}
+       });
+       if(locked.count!==1)reject('REPORT_AI_REQUEST_CONFLICT');
+       await audit(tx,'started');
+      });
       signal.throwIfAborted();started=true;
       sentAt=performance.now();
       providerTimer=setTimeout(()=>providerLimit.abort(),135000);
@@ -94,16 +115,34 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
      },
      async observeResponse(response){
       headerAt=performance.now();httpStatus=response.status;
+      receipt=providerReceipt(response);
+      directResponse=response.redirected===false&&response.url==='https://api.deepseek.com/chat/completions';
       if(response.ok===false){
-       if(response.status===402&&response.redirected===false&&response.url==='https://api.deepseek.com/chat/completions')balanceStop.abort();
+       // A rejection can still carry an ID or partial counts. Do not wait
+       // indefinitely for a broken error body, or infer no usage from it.
+       let timeout;
+       try{
+        const body=await Promise.race([
+         response.clone().json(),
+         new Promise(resolve=>{timeout=setTimeout(resolve,500);})
+        ]);
+        receipt=providerReceipt(response,body);
+        // A partial/error usage disqualifies the headers-only 402 release.
+        if(receipt.partialUsage)bodyAt=performance.now();
+       }catch{/* Preserve the original status and request ID. */}
+       finally{clearTimeout(timeout);}
+       await recordReceipt();
+       if(response.status===402&&directResponse)balanceStop.abort();
        return;
       }
       try{
        const data=await response.clone().json();
+       receipt=providerReceipt(response,data);
        bodyAt=performance.now();finish=data.choices?.[0]?.finish_reason;
        // Keep a validated receipt even if finalization is interrupted later.
-       if(response.ok===true&&data.usage)normalized=load('orchestrator/deepseek.provider','normalizeProviderUsage')(data.usage,modelName);
+       if(receipt.state==='complete')normalized=load('orchestrator/deepseek.provider','normalizeProviderUsage')(data.usage,modelName);
       }catch{/* The native provider still validates the original response. */}
+      await recordReceipt();
      },
     },async()=>{
      const response=await provider.chat(messages,route,{signal:providerSignal,jsonMode:true});
@@ -119,13 +158,14 @@ export function createReportModel({services,agentId,prisma,load,read,status,tena
   }catch(error){
    if(!started){await billing.releaseTokenQuota(user,reservation.id);throw error;}
    if(!settled){
+    await recordReceipt();
     const usage=[observed,normalized,error.knownUsage,error.knownProviderResult?.usage].find(validUsage);
     if(validUsage(usage))try{await settle(usage);}catch{}
     if(!settled){
      const reason='报告解读用量待核对 '+JSON.stringify(timing());
      const partialUsage=usage?[{model:modelName,promptTokens:usage.promptTokens,completionTokens:usage.completionTokens,totalTokens:usage.totalTokens}]:[];
      await billing.holdTokenQuotaForReconciliation(user,reservation.id,{source:'report-qa',target:b.assetId,reason,requestKey:key,model:modelName,partialUsage});
-     if(balanceStop.signal.aborted&&!usage)reject('REPORT_AI_PROVIDER_BALANCE');
+     if(balanceStop.signal.aborted&&!usage&&!receipt?.partialUsage)reject('REPORT_AI_PROVIDER_BALANCE');
      reject('REPORT_AI_OUTCOME_UNKNOWN');
     }
    }

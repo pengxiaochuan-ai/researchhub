@@ -43,7 +43,7 @@ async function commit(ctx,op) {
   const saved={...result,key:body.key,status:'completed'};
   await tx.auditLog.create({data:{tenantId,accountId:operatorId,action:receiptAction,target:body.key,
     meta:{actorId,inputHash,action:body.action,objectId:id??result.id,reason:body.reason?.trim()??result.message,
-      evidence:body.evidence??'',fingerprint:body.fingerprint,receipt:saved}}});
+      evidence:result.evidence??body.evidence??'',fingerprint:body.fingerprint,receipt:saved}}});
   return saved;
 }
 
@@ -70,7 +70,7 @@ export function tenantService({tenantId,transaction,Billing}) {
       const {name,status}=operator.tenant;
       const tenant={id:tenantId,name,status,permissions:grant.permissions};
       if(status!=='active' && !['summary','records','receipt'].includes(op)) forbidden();
-      const ctx={tx,tenantId,tenant,operatorId,actorId:actor.id,excludeAccountIds:grant.excludeAccountIds,
+      const ctx={tx,tenantId,tenant,permissions:grant.permissions,operatorId,actorId:actor.id,excludeAccountIds:grant.excludeAccountIds,
         billing:new Billing({elevated:{$transaction:fn=>fn(tx)}},{}),query,body,id};
       switch(op) {
         case 'summary': return {...tenant,...balances(await ledger(tx,tenantId)),updatedAt:new Date().toISOString()};

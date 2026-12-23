@@ -4,6 +4,8 @@ import {digest as hash,fail,mask,validKey} from './policy.mjs';
 import {inspectHubUsage,commitHubUsage} from '../billing/service.mjs';
 import {PROTECTED_EXPIRY} from '../billing/attempt-protection.mjs';
 import {assess,readCase} from './resolution-evidence.mjs';
+import {attachProvider,settleStatement} from './provider-review.mjs';
+import {recoverAfterResolution} from './hold-advance.mjs';
 import {locks,resolveOne,verifyReleased} from './resolution-guards.mjs';
 
 const pending=[{status:'reconciliation_required'},{status:'active',expiresAt:PROTECTED_EXPIRY}];
@@ -43,6 +45,10 @@ async function reportReceipt(tx,tenantId,id){
 }
 
 async function inspect(ctx,row){
+ return attachProvider(ctx,row,await inspectNative(ctx,row));
+}
+
+async function inspectNative(ctx,row){
  const {tx,tenantId,operatorId}=ctx;
  const {id,accountId,requestKey,status,createdAt,reservedTokens}=row;
  const report=requestKey.startsWith('report-qa:'),chat=requestKey.startsWith('chat:');
@@ -89,17 +95,26 @@ export async function listReconciliations(ctx){
  if(!Number.isSafeInteger(limit)||limit<1||limit>100||!Number.isSafeInteger(offset)||offset<0)invalid();
  await operator(ctx);
  const where={tenantId,OR:pending};
- const total=await tx.tokenQuotaReservation.count({where});
- const rows=await tx.tokenQuotaReservation.findMany({
-  where,orderBy:[{createdAt:'asc'},{id:'asc'}],skip:offset,take:limit
- });
+ const {review}=query;
+ if(review&&!['aged','advanced','missing'].includes(review))invalid();
+ if(review==='aged')where.createdAt={lte:new Date(Date.now()-86400000)};
+ const filter=review==='advanced'||review==='missing';
  const items=[];
- for(const row of rows){
-  const {item}=await inspect(ctx,row);
-  const {fingerprint,actual,...summary}=item;
-  items.push(summary);
+ let total=0;
+ const matches=p=>review==='advanced'?p.advance!=='0':['unknown','partial','conflict','no_charge_candidate'].includes(p.state);
+ // Apply the evidence filter before pagination, including pages beyond the first 15.
+ for(let start=filter?0:offset;;start+=40){
+  const rows=await tx.tokenQuotaReservation.findMany({where,orderBy:[{createdAt:'asc'},{id:'asc'}],skip:start,take:filter?40:limit});
+  for(const row of rows){
+   const {item}=await inspect(ctx,row);
+   if(filter&&!matches(item.provider))continue;
+   if(filter&&total++<offset||items.length>=limit)continue;
+   const {fingerprint,actual,...summary}=item;
+   items.push(summary);
+  }
+  if(!filter||rows.length<40)break;
  }
- return {items,total};
+ return {items,total:filter?total:await tx.tokenQuotaReservation.count({where})};
 }
 
 async function inspectOne(ctx){
@@ -116,6 +131,13 @@ export async function previewResolution(ctx){
 }
 
 export async function confirmResolution(ctx){
+ const result=await execute(ctx);
+ const recovery=await recoverAfterResolution(ctx);
+ if(recovery)result.message+=recovery.message;
+ return result;
+}
+
+async function execute(ctx){
  const {tx,tenantId,operatorId,billing,id,body}=ctx;
  checkId(id);
  if(!body||typeof body!=='object'||Array.isArray(body)||
@@ -127,8 +149,9 @@ export async function confirmResolution(ctx){
  try{await locks(tx,tenantId,id);}
  catch(error){if(error.operationCode==='RECORD_NOT_FOUND')missing();throw error;}
  const actor=await operator(ctx);
- const {item,detail,evidence,receipt}=await inspectOne(ctx);
+ const {item,detail,evidence,receipt,statement}=await inspectOne(ctx);
  if(item.fingerprint!==body.fingerprint)changed();
+ if(statement)return settleStatement(ctx,actor,statement);
  if(body.action==='settle'&&item.canSettle){
   // A separate key namespace avoids collisions with tenant-provided G02 keys.
   const result=await commitHubUsage(tx,operatorId,detail,'platform:'+body.key,hash([body.key,item.fingerprint]));
