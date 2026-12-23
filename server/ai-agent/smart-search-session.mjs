@@ -1,4 +1,5 @@
 import {isHubConversation} from '../../scripts/hub-agent-contract.mjs';
+import {candidateBasis,comparisonRequested} from './syndrome-evidence.mjs';
 import {REVIEW} from './research-review-route.mjs';
 import {runResearchReview,assertReviewOutput,supportedComparison} from './research-review.mjs';
 import {routeDigest} from './skill-routing.mjs';
@@ -22,6 +23,21 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
   const parent=await tx.knowledgeChatJob.findFirst({where:{...owned(turn.user,turn.sessionId),id,status:'completed'}});
   if(!parent?.payload?.hubWebEvidence)fail();await routing.validateInTx(tx,turn.user,turn.sessionId,id,parent.payload.hubSkillRoute,true);
   return assertWebEvidence(parent.payload.hubWebEvidence);
+ }
+ // For comparison and re-search, bind the chosen direction to a completed,
+ // actor-owned message and re-derive all methods from its verified source set.
+ async function previousBasis(tx,turn,parent){
+  const where={...owned(turn.user,turn.sessionId),id:turn.skillRoute.decision.previousJobId,status:'completed'};
+  const job=await tx.knowledgeChatJob.findFirst({where});
+  if(!job?.assistantMessageId||!parent?.runtime?.reviewHash)fail();
+  const message=await tx.message.findFirst({where:{id:job.assistantMessageId,sessionId:turn.sessionId,tenantId,role:'assistant'}});
+  const p=message?.meta?.provenance;
+  if(p?.webEvidence?.hash!==parent.hash||p.webOutput?.textHash!==routeDigest(message.content))fail();
+  const review=assertReviewOutput(p.webOutput,parent);
+  if(review.topic!==turn.skillRoute.decision.taskPlan.plan.topic)fail();
+  const basis=candidateBasis(review);
+  if(!basis)throw Object.assign(Error('RESEARCH_FILTER_EMPTY'),{code:'RESEARCH_FILTER_EMPTY'});
+  return basis;
  }
  async function validateInTx(tx,turn){
   const job=await jobInTx(tx,turn),context=checked(job.payload.hubWebContext,'hub-web-context.v1');
@@ -82,8 +98,11 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
   },
   async prepare(turn){return transaction(async tx=>{
    const job=await jobInTx(tx,turn);if(job.payload.hubWebContext){const saved=checked(job.payload.hubWebContext,'hub-web-context.v1');await validateInTx(tx,{...turn,web:saved});return saved;}
-   const frozen=turn.skillRoute.decision.scope==='fixed-web-snapshot',parent=frozen?await parentInTx(tx,turn,turn.skillRoute.decision.previousJobId):null;
-   const context=signed({schema:'hub-web-context.v1',policyHash:SMART_POLICY_HASH,routeHash:turn.skillRoute.snapshotHash,queryHash:routeDigest(turn.query),networkEnabled:!frozen,sources:parent?.sources??[],...(parent?{parentJobId:turn.skillRoute.decision.previousJobId,parentHash:parent.hash,...parent.runtime.reviewHash&&{previous:{selectedIds:parent.runtime.selectedIds,searchScope:parent.runtime.searchScope??null}}}:{})});
+   const frozen=turn.skillRoute.decision.scope==='fixed-web-snapshot',nearest=turn.skillRoute.decision.taskPlan?.nearest===true;
+   const parent=frozen||nearest?await parentInTx(tx,turn,turn.skillRoute.decision.previousJobId):null;
+   const matrix=frozen&&parent?.runtime?.measureDirection&&comparisonRequested(turn.query);
+   const basis=nearest||matrix?await previousBasis(tx,turn,parent):null;
+   const context=signed({schema:'hub-web-context.v1',policyHash:SMART_POLICY_HASH,routeHash:turn.skillRoute.snapshotHash,queryHash:routeDigest(turn.query),networkEnabled:!frozen,sources:parent?.sources??[],...(parent?{parentJobId:turn.skillRoute.decision.previousJobId,parentHash:parent.hash,...parent.runtime.reviewHash&&{previous:{selectedIds:parent.runtime.selectedIds,searchScope:parent.runtime.searchScope??null,...basis&&{basis}}}}:{})});
    const changed=await tx.knowledgeChatJob.updateMany({where:{...owned(turn.user,turn.sessionId),id:turn.jobId,status:'processing',payload:{equals:job.payload}},data:{payload:{...job.payload,hubWebContext:context}}});if(changed.count!==1)fail();return context;
   },turn.user);},validate,validateInTx,
   async execute(turn,options){

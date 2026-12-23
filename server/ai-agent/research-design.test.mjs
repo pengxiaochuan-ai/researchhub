@@ -148,3 +148,23 @@ test('a requested comparison cannot authorize new groups, numbers, outcomes or a
   assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[],question),/INVALID:quantity:options.0.fit:/,question+' / '+fit);
  }
 });
+
+test('focused measurement advice omits the unrelated design taxonomy and retains checked method links',()=>{
+ const text='基线与复查的测量方法不同，怎样判断是否可比？';
+ const result=acceptDesignOutput(JSON.stringify(output()),[],text);
+ assert.doesNotMatch(result.text,/分类口径/);
+ assert.match(result.text,/方法学依据/);
+ assert.match(result.text,/\[M1\]/);
+ assert.match(acceptDesignOutput(JSON.stringify(output()),[],'常用研究设计如何分类？').text,/分类口径/);
+});
+
+test('paired changes can be discussed jointly without authorizing counts or results',()=>{
+ const q='复健前后步速和握力如何比较，是否同步变化？';
+ const proposal=output();
+ proposal.summary='同一受试者测量后先比较各自变化，再看两项变化是否相关。';
+ assert.match(acceptDesignOutput(JSON.stringify(proposal),[],q).text,/各项变化是否相关/);
+ for(const extra of ['效应值为三','纳入两组患者','一百两项指标各自变化','随访两个月','两项变化均显著提高']){
+  const v=output();v.summary=proposal.summary+extra;
+  assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[],q),/INVALID:quantity/);
+ }
+});

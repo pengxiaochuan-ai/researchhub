@@ -83,3 +83,76 @@ test('paired task is a local receipt and never a public or inference task',async
  assert.equal(m.content,'');
  assert(await stageLocalConditions({},user,{...job,idempotent:true,payload},req,'agent'));
 });
+
+test('P0 inventory and constrained direction ranking take precedence over literature in a study',async()=>{
+ const {prefersLocalConditions}=await import('./study-conditions.mjs');
+ for(const q of ['本课题有哪些已核验设备和已批准量表？','设备和已批准量表在当前项目里能看到吗？',
+  '请结合本课题获批条件排序候选方向','按现有条件，我们优先做哪个方向？','依据本研究可用量表，哪个选题最可行？']){
+  assert.equal(asksForConditions(q),true,q);assert.equal(prefersLocalConditions(q),true,q);
+ }
+ assert.equal(prefersLocalConditions(question),false);
+ for(const q of ['文献中如何选择研究方向？','如何用论文质量排序候选方向？','这些研究的设备清单','按疗效大小排序已发表的研究'])assert(!asksForConditions(q),q);
+});
+
+test('local ranking uses only the latest permitted review focus, reflects changed access and does not copy prior text',async()=>{
+ const text='请结合本课题获批条件排序候选方向';
+ const input={...requested,text};
+ let saved,payload;
+ const tx={session:{findFirst:async()=>session},message:{create:async v=>{saved=v.data;return {id:'answer'};}},
+  knowledgeChatJob:{findFirst:async()=>({...input,payload:{}}),updateMany:async v=>{payload=v.data.payload;return {count:1};}}};
+ const result={id:'job',sessionId:session.id};
+ assert.equal(await stageLocalConditions(tx,user,result,input,'agent'),true);
+ assert(!payload.networkIntent.enabled);
+ assert.deepEqual(saved.meta.provenance,{studyLookup:'rh-study-conditions.v1',rank:true});
+ assert(!JSON.stringify(saved).includes(text));
+ const prior={id:'old',role:'assistant',content:'prior-private',meta:{sourceStatus:'snapshot',provenance:{webOutput:{review:{direction:{focus:'external'}}}}}};
+ const receipt={...saved,id:'answer'};
+ const resources={equipment:{state:'missing'},samples:{status:'restricted',registered:null,eligible:null},protocol:{status:'none'}};
+ const view=async(history,lookup=async()=>resources)=>{
+  const rows=await projectStudyConditions({session,user,messages:[...history,receipt],raw:[receipt],lookup,jobs:[{status:'completed',assistantMessageId:receipt.id}]});
+  return rows.at(-1);
+ };
+ const ranked=await view([prior]);
+ assert.equal(ranked.meta.studyContext.priority,'external');assert(!JSON.stringify(ranked).includes('prior-private'));
+ assert.match(studySummary(ranked.meta.studyContext).candidate,/暂缓.*跨中心/);
+ assert.equal((await view([prior,{...prior,meta:{sourceStatus:'restricted'}}])).meta.studyContext.priority,'resources');
+ assert.equal((await view([])).meta.studyContext.priority,'resources');
+ const paper={method:['脑电'],design:true,samePopulation:true,shared:false};
+ for(const [entry,level,wording] of [[paper,'close',/暂缓原创新主张/],[{...paper,design:false},'near',/收窄方向/],[{...paper,shared:true},'close',/暂缓原创新主张/],[{...paper,design:false,shared:true},'none',/重复性研究/]]){
+  const similar={focus:'repeat',papers:[entry]};
+  const review={direction:{focus:'change'},similar};
+  const fresh={...prior,meta:{sourceStatus:'snapshot',provenance:{webOutput:{review}}}};
+  const result=await view([prior,fresh]);
+  assert.equal(result.meta.studyContext.priority,'repeat');
+  assert.equal(result.meta.studyContext.proximity,level);
+  assert.match(studySummary(result.meta.studyContext).candidate,wording);
+  assert.doesNotMatch(JSON.stringify(result),/prior-private|脑电|samePopulation/);
+ }
+ const revoked=await view([prior],async()=>{throw Object.assign(Error('protected'),{status:403});});
+ assert.deepEqual(revoked.meta.studyContext,{error:'restricted'});
+ assert(!JSON.stringify(revoked).includes('prior-private'));
+});
+
+test('rank a feasible question only by this version’s co-scheduled forms and eligible EEG visits',()=>{
+ const eeg={kind:'eeg',required:true};
+ const visit={order:1,required:true,anchor:'enrollment',day:0,requiredForms:1,formIndexes:[0],modes:[],modalities:[eeg]};
+ const second={...visit,order:2,day:14};
+ const condition={priority:'incremental',equipment:{state:'verified',model:'verified-EEG',capture:'静息态脑电',mode:'现场',version:2,validUntil:'2027-01-31'},
+  samples:{registered:8,status:'verified',eligible:3},protocol:{version:3,status:'executing',forms:[{kind:'scale',name:'观察量表',version:2}],visits:[visit,second]}};
+ const linked=studySummary(condition);
+ assert.match(linked.topic,/优先.*脑电.*观察量表.*v2.*配对/);assert.match(linked.candidate,/其次.*暂缓.*联合特征/);
+ assert.match(linked.plan[0],/观察量表.*v2/);assert.match(linked.samples,/8 人.*3 人.*不能代替/);
+ for(const item of [{...second,modalities:[]},{...second,formIndexes:[1]},{...second,modalities:[{...eeg,simulationOnly:true}]}]){
+  const shifted=studySummary({...condition,protocol:{...condition.protocol,forms:[...condition.protocol.forms,{kind:'scale',name:'观察量表',version:3}],visits:[visit,item]}});
+  assert.doesNotMatch(shifted.topic,/脑电变化与同期/);
+ }
+ const noEquipment=studySummary({...condition,equipment:{state:'missing'},protocol:{...condition.protocol,forms:[{kind:'form_response',name:'复评记录',version:1}]}});
+ const inventory=studySummary({...condition,priority:null,inventory:true});
+ assert.match(inventory.topic,/已核实本课题脑电登记/);assert.doesNotMatch(inventory.topic,/可探索/);
+ assert.match(noEquipment.topic,/优先.*表单.*复评记录.*完整配对/);assert.match(noEquipment.forms,/未绑定独立量表/);
+ assert.doesNotMatch(JSON.stringify(noEquipment),/verified-EEG|脑电变化与同期/);
+ const pending=studySummary({...condition,protocol:{status:'approved',version:4,visits:[visit],forms:condition.protocol.forms}});
+ assert.match(pending.protocol,/未启用/);assert.match(pending.topic,/限于设计准备/);assert.doesNotMatch(pending.samples,/有效 3 人/);
+ const restricted=studySummary({...condition,equipment:{...condition.equipment,simulation:true},samples:{status:'restricted',registered:0,eligible:null},protocol:{status:'none'}});
+ assert.match(restricted.topic,/静息态脑电.*演练/);assert.doesNotMatch(restricted.next,/暂无可用/);assert.match(restricted.samples,/无权/);
+});

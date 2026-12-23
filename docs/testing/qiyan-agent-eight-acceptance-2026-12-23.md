@@ -148,3 +148,7 @@ print("配对人数", len(pairs), "基线均值", mean(x for x, y in pairs.value
 本轮 36 条按新口径计，01.1、02.1、04.1 已执行。03.3、05.1、09.2、09.3 部分执行。其余 29 条待完整实测，其中 01.3 已做本机问题识别。业务签收 0 条。现有历史证据保留，不以“待测”推翻既往验收。
 
 本地脱敏证据目录为 `docs/testing/evidence/qiyan-eight-2026-12-23/`。其中 `online-design`、`online-review`、`online-linked` 分别对应原问一、原问二第一轮和第二轮。每次包含浏览器录屏、关键截图、结构化结果及用量。公开检索在结果的 `review.counts` 中逐库记录检索式、执行时间和范围，在 `sources` 记录本批链接。逐条复查截图使用 `online-linked-original-W*.png`。两轮的 `checks.json`、`source-comparison.json` 与 `deploy2.json` 供工程复查。本地证据不随源码发布。
+
+## 2026-12-24 · P0 执行记录入口
+
+本轮执行覆盖 12 项。4 项取得完整执行记录，5 项仅部分执行，2 项失败，1 项阻断。均未签收。见[逐条记录与盲测](qiyan-p0-acceptance-2026-12-23.md)及[36 条用例](qiyan-agent-eight-cases-2026-12-23.md)。

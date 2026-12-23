@@ -1,7 +1,7 @@
 import {createDiscoveryService} from './review-discovery.mjs';
 import {createLiteratureMonitor,createDueReader} from './monitor.mjs';
 import {createAgentPaired} from './agent-paired.mjs';
-import {createStudyLookup,projectStudyConditions,stageLocalConditions,asksForConditions,requestsPaired} from './study-conditions.mjs';
+import {createStudyLookup,projectStudyConditions,stageLocalConditions,asksForConditions,prefersLocalConditions,requestsPaired} from './study-conditions.mjs';
 import {reviewOffers} from '../ai-agent/research-review-route.mjs';
 import {projectDesignFailures} from './design-failure-feedback.mjs';
 import {createSmartSearchAdapter} from './hub-turn-smart-search.mjs';
@@ -124,7 +124,7 @@ export async function createRuntimeChat({getAgentAnalysis,drafts,config,env,tran
   if(paired&&requestsPaired(input.text)&&await stageLocalConditions(tx,user,result,input,agentId))return;
   const local=studyLookup&&asksForConditions(input.text);
   // Explicitly scoped conditions never generate a new public query.
-  if(local&&(input.networkIntent?.enabled||result.payload?.studyLookup||!/脑电|EEG|设备/i.test(input.text))&&await stageLocalConditions(tx,user,result,input,agentId))return;
+  if(local&&(input.networkIntent?.enabled||result.payload?.studyLookup||prefersLocalConditions(input.text))&&await stageLocalConditions(tx,user,result,input,agentId))return;
   if(!await smartSearch.stageInTx(tx,user,result,input)){
    if(local&&await stageLocalConditions(tx,user,result,input,agentId))return;
    await researchDesign.stageInTx(tx,user,result,input);
@@ -190,7 +190,7 @@ export async function createRuntimeChat({getAgentAnalysis,drafts,config,env,tran
    const plan=offers.get(m.id);
    if(plan?.design)return keys.design?{...m,meta:{...m.meta,reviewOffer:{design:true}}}:m;
    if(!plan||!keys.search||plan.indexes.includes('pubmed')&&!keys.pubmed)return m;
-   return {...m,meta:{...m.meta,reviewOffer:{topic:plan.topic,...plan.retry&&{retry:true},...plan.evidenceFocus&&{evidenceFocus:plan.evidenceFocus},terms:plan.terms,scope:plan.indexes,date:plan.date,...plan.expanded&&{expanded:plan.expanded}}}};
+   return {...m,meta:{...m.meta,reviewOffer:{topic:plan.topic,...plan.webTopic&&{webTopic:true},...plan.retry&&{retry:true},...plan.evidenceFocus&&{evidenceFocus:plan.evidenceFocus},terms:plan.terms,scope:plan.indexes,date:plan.date,...plan.expanded&&{expanded:plan.expanded}}}};
   });
  }
  return{...runtime,studyLookup,paired,discovery,monitor,readResearchResult,draftIngestion:services.ingestion,draftStatus:status,draftSearch:(u,i)=>services.knowledge.search(u,i),generateReport,sessions,knowledge,article,privateMaterials,projectHub,status:entryStatus,requireReady,agentId,current,read,queueFence:{prisma:withQueueBranches(queueFence.prisma,[article?.queueFence,privateMaterials?.queueFence]),bind:queue=>{queueFence.bind(queue);drafts?.bind(queue);privateMaterials?.bindQueue(queue);return queue;}},chatBudget,withSessionAdmission,historyAction,researchDesign};

@@ -24,6 +24,11 @@ export function createSessionSkillRouting({tenantId,agentId,catalog,contextOf,tr
   const where={...owner(user),sessionId,status:'completed',...(route?.decision?.previousJobId?{id:route.decision.previousJobId}:{})};
   const job=await tx.knowledgeChatJob.findFirst({where,orderBy:[{createdAt:'desc'},{id:'desc'}]});
   const old=job?.payload?.hubSkillRoute;if(!old)return undefined;
+  if(old.decision?.mode===DESIGN_MODE){
+   const {snapshotHash,...data}=old;
+   if(!job.payload.hubDesignExecution||typeof job.text!=='string'||old.inputHash!==routeDigest(job.text.trim())||
+     snapshotHash!==routeDigest(data)||old.session?.id!==sessionId)return undefined;
+  }
   return{jobId:job.id,skillKey:old.skill?.key,anchorQuestion:old.decision.anchorQuestion,mode:old.decision.mode,taskAsOf:old.decision.taskPlan?.asOf,taskPlan:old.decision.taskPlan};
  }
  async function bind(tx,user,session,text,payload,stored,read=false){
@@ -33,7 +38,7 @@ export function createSessionSkillRouting({tenantId,agentId,catalog,contextOf,tr
   const networkIntent=smartSearchEnabled&&(!stored||stored.schema==='hub-medical-router.v2')?normalizeNetworkIntent(payload?.networkIntent):undefined;
   // Ordinary history is frozen in hubGeneralContext, not inherited as a
   // scientific Skill task. Later research must not reclassify an old “继续”.
-  const prior=stored?.decision.mode===GENERAL_MODE||(stored?.decision.taskPlan?.schema===REVIEW&&!stored.decision.previousJobId)?undefined:await previous(tx,user,session.id,stored);
+  const prior=stored?.decision.mode===GENERAL_MODE||(stored?.decision.mode===DESIGN_MODE&&!stored.decision.previousJobId)||(stored?.decision.taskPlan?.schema===REVIEW&&!stored.decision.previousJobId)?undefined:await previous(tx,user,session.id,stored);
   let retrieval;
   if(interpretationEnabled){
    const parentId=stored?.decision?.taskPlan?.parentJobId??(/^(?:继续|再详细|展开|接着说)/.test(text)&&prior?.mode==='hub-literature-interpretation'?prior.taskPlan?.parentJobId:undefined);

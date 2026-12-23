@@ -1,3 +1,4 @@
+import {openResearchTopic} from './research-question.mjs';
 import {reviewRoute} from './research-review-route.mjs';
 import {createHash} from 'node:crypto';
 import {planLiteratureQuery} from './literature-query.mjs';
@@ -8,7 +9,7 @@ import {normalizeNetworkIntent,effectiveNetworkIntent,isLocalOnlyRequest} from '
 import {agentQuestionError} from '../../src/agent-question.js';
 import {DATA_ANALYSIS_INSTRUCTION} from './research-data-output.mjs';
 import {VIDEO_MODE,VIDEO_INSTRUCTION} from './video-chat-contract.mjs';
-import {designRequest,longitudinalDesignRequest,DESIGN_MODE,DESIGN_SKILL} from './research-design.mjs';
+import {designRequest,longitudinalDesignRequest,designFollowup,DESIGN_MODE,DESIGN_SKILL} from './research-design.mjs';
 export const ROUTER_VERSION='hub-medical-router.v1';
 const prefix='doubao-medical-literature-';
 const keys={search:prefix+'search',interpret:prefix+'interpretation',translate:prefix+'translation',protocol:'doubao-medical-protocol-design',pubmed:'pubmed-medical-literature',monitor:prefix+'monitoring',clinical:'doubao-clinical-decision-support',report:'doubao-medical-report',patient:'doubao-answer-with-medical-evidence'};
@@ -40,7 +41,7 @@ export function routeSkillTask({text,context,previous,researchReviewEnabled=fals
  const designAvailable=researchDesignEnabled&&context.kind==='hub';
  // A new study-methods question must not be interpreted as a command to
  // re-search a topic or reuse the preceding intervention comparison.
- if(designAvailable&&longitudinalDesignRequest(text))return design();
+ if(designAvailable&&longitudinalDesignRequest(text))return {...design(),...designFollowup(text,previous)};
  if(researchReviewEnabled&&smartSearchEnabled&&context.kind==='hub'){
   const route=reviewRoute({text,previous,asOf:asOf??new Date().toISOString().slice(0,10),networkIntent,skillKey:keys.search});
   if(route)return route;
@@ -58,7 +59,7 @@ export function routeSkillTask({text,context,previous,researchReviewEnabled=fals
   const frozen=previous?.mode==='hub-smart-search'&&(/^(?:继续|再详细|展开|接着说)/.test(q)||/上述|上轮|这些|第.{0,3}篇|第.{0,3}(?:条|个).{0,5}(?:来源|资料|网页|文献)/.test(q))&&!newSearch;
   if(frozen)return{status:'selected',skillKey:keys.search,mode:'hub-smart-search',requiredTools:['hub_web_snapshot'],scope:'fixed-web-snapshot',previousJobId:previous.jobId,anchorQuestion:previous.anchorQuestion};
   if(!net.enabled&&external&&!isLocalOnlyRequest(text))return{status:'clarify',question:'请先开启“智能搜索”，再发送联网检索问题。'};
-  if(net.enabled&&smartSearchEnabled&&context.kind==='hub'&&newSearch&&!/PubMed/i.test(q)&&!(/订阅|每.{0,4}(?:周|月|天|日)/.test(q)))return{status:'selected',skillKey:keys.search,mode:'hub-smart-search',requiredTools:['websearch','hub_public_webfetch'],scope:'public-web',anchorQuestion:text.trim()};
+  if(net.enabled&&smartSearchEnabled&&context.kind==='hub'&&(newSearch||openResearchTopic(text))&&!/PubMed/i.test(q)&&!(/订阅|每.{0,4}(?:周|月|天|日)/.test(q)))return{status:'selected',skillKey:keys.search,mode:'hub-smart-search',requiredTools:['websearch','hub_public_webfetch'],scope:'public-web',anchorQuestion:text.trim()};
   if(!net.enabled&&context.kind==='hub'&&!/翻译|订阅|(?:体检|检验|化验|影像|病理|检查).{0,8}(?:报告|指标)|解释|解读|比较|PICO|研究方案|研究设计|作为医生|作为患者|作为家属/i.test(q)&&/查询|检索|搜索|查找|寻找|已审核|资料|证据|针灸|抑郁|失眠|科研|研究/.test(q))return{status:'selected',skillKey:keys.search,mode:'existing-reviewed-hub',requiredTools:['hub_source_search'],scope:'reviewed-hub',anchorQuestion:text.trim()};
  }
  const boundInterpretation=interpretationEnabled&&context.kind==='hub'&&/解读|解释|比较/.test(q)&&/第.{0,3}篇|上述|上轮|这些|这几篇|多篇|PMID/.test(q)&&!/查找|寻找|搜索|检索|后续研究|其他相关论文/.test(q);

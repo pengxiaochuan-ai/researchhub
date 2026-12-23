@@ -78,23 +78,31 @@ async function collectRequirements(tx,s,p,policy,load){
   ...scaleIds.map(id=>{const f=scaleMap.get(id);return {kind:'scale',name:f.definition.name,version:f.versionNumber,simulationOnly:false};}),
   ...formIds.map(id=>{const f=formMap.get(id);return {kind:'form_response',name:f.template.name,version:f.versionNumber,simulationOnly:f.scoring?.algorithm===HAMD17_SIMULATION_ALGORITHM};}),
  ];
+ // These positions refer only to this projection's approved instruments.
+ // Names can collide across versions, and source IDs must never leave the server.
+ const positions=new Map([...scaleIds.map((id,i)=>['scale:'+id,i]),...formIds.map((id,i)=>['form_response:'+id,i+scaleIds.length])]);
  const visits=[];
  for(const v of p.visitPlans){
   let requiredForms=0;
-  const modes=new Set(),files=[];
+  const modes=new Set(),files=[],instrumentsAtVisit=new Set();
   for(const q of v.requirements){
    if(q.kind==='modality_file'){
     const kind=q.config?.modality;
     files.push({kind:modalities.has(kind)?kind:'other',required:q.required,simulationOnly:q.config?.sourceKind==='synthetic_preprocessed_features'});
    }
-   if(q.kind==='scale'||q.kind==='form_response')requiredForms+=Number(q.required);
+   if(q.kind==='scale'||q.kind==='form_response'){
+    requiredForms+=Number(q.required);
+    const index=positions.get(q.kind+':'+(q.kind==='scale'?q.config.scaleVersionId:q.config.formVersionId));
+    if(index===undefined)return null;
+    instrumentsAtVisit.add(index);
+   }
    if(q.kind!=='form_response')continue;
    const enabled=q.config.allowedCaptureModes??['researcher'],allowed=allowedModes(formMap.get(q.config.formVersionId).scoring,formMap.get(q.config.formVersionId).schema);
    if(!Array.isArray(enabled)||!enabled.length||enabled.some(mode=>!allowed.includes(mode)))return null;
    for(const mode of enabled)modes.add(mode);
   }
   visits.push({order:v.sequence,anchor:anchors.has(v.anchor)?v.anchor:null,day:v.targetDayOffset,windowBefore:v.windowBeforeDays,
-   windowAfter:v.windowAfterDays,required:v.required,requiredForms,modes:[...modes],modalities:files});
+   windowAfter:v.windowAfterDays,required:v.required,requiredForms,formIndexes:[...instrumentsAtVisit],modes:[...modes],modalities:files});
  }
  const simulationOnly=hasSimulationPolicy(policy.sections)||instruments.some(f=>f.simulationOnly)||visits.some(v=>v.modalities.some(m=>m.simulationOnly));
  return {status:p.status,version:p.versionNumber,simulationOnly,forms:instruments,visits};

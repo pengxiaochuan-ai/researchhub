@@ -41,3 +41,56 @@ test('longitudinal research proposals include alignment and pairing without an e
   assert.notEqual(route('分析上传的被试数据，'+text)?.mode,DESIGN_MODE);
  }
 });
+
+const follow='前后差异和干预效果有什么区别？加入同病异证对照能解决什么？';
+const prior={jobId:'previous',...route(question)};
+test('only a topic-free methodology follow-up binds the Hub design proposal',()=>{
+ for(const text of [follow,'如果只有前后两次测量，能说明干预有效吗？','同病异证对照和健康参照有什么区别？']){
+  const result=route(text,true,{previous:prior});
+  assert.equal(result.mode,DESIGN_MODE,text);
+  assert.equal(result.anchorQuestion,question);
+  assert.equal(result.previousJobId,prior.jobId);
+  assert.deepEqual(result.requiredTools,['hub_source_search']);
+  for(const previous of [undefined,{...prior,mode:'hub-smart-search'},{...prior,skillKey:null},{...prior,anchorQuestion:'根据我上传的资料，'+question}]){
+   const separate=route(text,false,{previous});
+   assert.equal(separate.anchorQuestion,text);
+   assert.equal(separate.previousJobId,undefined);
+  }
+ }
+});
+test('methodological intent survives changing the population, task order and measurement vocabulary',()=>{
+ for(const text of [
+  '只有前后两次测量，就能说针灸有效吗？',
+  '失眠干预前后声音和脑电怎么对齐？',
+  '如何配对比较康复训练前后的握力与步速？',
+  '手术前与手术后测量需要怎样对齐？',
+  '慢阻肺康复基线与复查时的血氧和步速如何配对？',
+  '研究设计中如何区分同病异证、健康参照与干预对照，并考虑辨证标签的同源偏倚？'
+ ]){
+  const result=route(text,true,{previous:prior});
+  assert.equal(result.mode,DESIGN_MODE,text);
+  assert.equal(result.anchorQuestion,text);
+  assert.equal(result.previousJobId,undefined);
+ }
+});
+test('do not reframe evidence, study conditions or personal decisions as design tasks',()=>{
+ for(const prefix of ['结合本课题设备，','按我们已有脑电设备分析，','查找既有研究，','在本领域检索，','查证指南，','从这篇论文看，','请根据我的情况解释，','分析已采集的患者数据，','读取附件后，','病例资料中，','请计算本次变化，']){
+  for(const text of [follow,'如何在研究设计中区分同病异证和健康对照？']){
+   assert.equal(designRequest(prefix+text),false,prefix);
+   assert.notEqual(route(prefix+text,false,{previous:prior}).mode,DESIGN_MODE,prefix);
+  }
+ }
+ for(const text of ['针灸前后有效吗？','同病异证的最新进展如何？','如何判断这个患者干预前后是否显著？'])assert(!designRequest(text),text);
+});
+
+test('short comparisons build on the proposal, but personal outcomes do not become methods advice',()=>{
+ for(const text of ['那没有对照组呢？','为什么还要加同期对照组？','做自身前后对比能够说明干预有效吗？','为什么配对并不能说明疗效？','要是不用健康对照，只比较同病异证可以吗？']){
+  assert.equal(route(text,false,{previous:prior}).previousJobId,prior.jobId,text);
+ }
+ for(const text of ['我父亲干预前后症状改善说明药物有效吗？','这位患者配对观察能说明干预有效吗？','干预前后症状改善说明药物有效吗？']){
+  assert.equal(designRequest(text),false,text);
+ }
+ for(const text of ['既然量表也用舌象判定证型，会不会存在同源偏倚？','同一人两次测量的可比性怎么保证？','如何判断前后变化来自药物还是自然恢复？']){
+  assert.equal(designRequest(text),true,text);
+ }
+});

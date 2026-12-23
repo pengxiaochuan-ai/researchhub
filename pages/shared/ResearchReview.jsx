@@ -25,14 +25,14 @@ export function ReviewOffer({message,action,disabled}){
  const focus=offer.evidenceFocus==='syndrome-measures';
  const titles={europepmc:'Europe PMC',pubmed:'PubMed',trials:'临床试验登记'};
  return <div className="research-review review-offer">
-  <p>{design?'可按原问题讨论配对设计，无需联网。':<>
+  <p>{design?'可按原问题讨论配对设计，无需联网。':offer.webTopic?'仅用公开主题查找网页资料，请先确认问题中没有私人信息。':<>
    {offer.expanded?'扩大“'+offer.topic+'”的检索范围至':focus?'可查':offer.date?'查询指定时段的研究可用':'查询公开研究可用'} {offer.scope.map(key=>titles[key]).join('、')}。{focus&&'不含中文专库。'}
   </>}可能消耗额度。</p>
   <div className="review-actions">
   <Button primary disabled={used||disabled} onClick={async()=>{
    if(await action(offer.expanded||message.content,!design))setUsed(true);
   }}>{design?(used?'已提交设计咨询':'按原问题咨询研究设计'):(used?'已提交公开检索':offer.retry?'重试本次公开检索':'仅本次检索公开资料')}</Button>
-  {!design&&<details><summary>查看检索词</summary>{offer.date&&<p>{offer.date.start} 至 {offer.date.end}</p>}{offer.terms.map((g,i)=><p key={i}>{g.join(' / ')}</p>)}</details>}
+  {!design&&!offer.webTopic&&<details><summary>查看检索词</summary>{offer.date&&<p>{offer.date.start} 至 {offer.date.end}</p>}{offer.terms.map((g,i)=><p key={i}>{g.join(' / ')}</p>)}</details>}
   </div>
  </div>;
 }

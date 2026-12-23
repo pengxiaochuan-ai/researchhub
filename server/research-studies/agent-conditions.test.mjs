@@ -121,7 +121,7 @@ test('only the latest valid participation decisions count, without identities or
  const result=await read();
  assert.deepEqual(result.samples,{status:'verified',registered:10,eligible:1});
  assert.deepEqual(result.protocol,{status:'executing',version:2,simulationOnly:false,forms:[{kind:'form_response',name:'已审核量表',version:3,simulationOnly:false}],
-  visits:[{order:1,anchor:'enrollment',day:0,windowBefore:0,windowAfter:2,required:true,requiredForms:1,modes:['researcher','patient_h5'],modalities:[{kind:'eeg',required:true,simulationOnly:false}]}]});
+  visits:[{order:1,anchor:'enrollment',day:0,windowBefore:0,windowAfter:2,required:true,requiredForms:1,formIndexes:[0],modes:['researcher','patient_h5'],modalities:[{kind:'eeg',required:true,simulationOnly:false}]}]});
  assert.doesNotMatch(JSON.stringify(result),/private-|tenant-a|group-a|project-a|alice|bound-study|-id|reviewer/);
 });
 
@@ -147,6 +147,11 @@ test('published scale needs frozen scoring materials and version approval, repea
  const result=await read();
  assert.equal(result.protocol.forms.length,2);assert.deepEqual(result.protocol.forms[0],{kind:'scale',name:'测试量表',version:1,simulationOnly:false});
  assert.equal(result.protocol.visits[1].requiredForms,2);
+ assert.deepEqual(result.protocol.visits.map(v=>v.formIndexes),[[1,0],[1,0]]);
+ assert.doesNotMatch(JSON.stringify(result),/scale-id|form-id|private-/);
+ state.protocol.visitPlans[1].requirements=[state.requirement];
+ assert.deepEqual((await read()).protocol.visits.map(v=>v.formIndexes),[[1,0],[1]]);
+
  state.item.maxScore=7;assert.equal((await read()).protocol.status,'unavailable');
  state.item.maxScore=1;state.scale.tenantId='other';assert.equal((await read()).protocol.status,'unavailable');
 });

@@ -1,3 +1,4 @@
+import {registryPublications} from './trial-crosswalk.mjs';
 import {safePublicQuery} from './smart-search-contract.mjs';
 import {readIndex,invalid,digest} from './research-index-http.mjs';
 import {parsePubmedArticles} from './research-index-pubmed.mjs';
@@ -69,7 +70,7 @@ function trial(row,terms){
   })))return null;
   const status=section?.statusModule;
   return {id:nctId,title:briefTitle,url:'https://clinicaltrials.gov/study/'+nctId,text:nctId+' '+clean(briefTitle),
-    date:status?.studyFirstPostDateStruct?.date,registryStatus:clean(status?.overallStatus).slice(0,80),types:[]};
+    date:status?.studyFirstPostDateStruct?.date,registryStatus:clean(status?.overallStatus).slice(0,80),publications:registryPublications(section),types:[]};
 }
 function asSource(record,receipt,range){
   const skip=reason=>{
@@ -88,7 +89,7 @@ function asSource(record,receipt,range){
   // A mention of an RCT in an abstract cannot certify that the article is an RCT.
   if(design&&!types.some(t=>t.toLowerCase()===designLabel[design].toLowerCase()))return skip('designUnverified');
   const row={id:record.id,index,design,sourceName,url:record.url,title,text,types,date,
-    ...(index==='trials'&&{registryStatus:record.registryStatus}),
+    ...(index==='trials'&&{registryStatus:record.registryStatus,publications:record.publications}),
     pmid:/^[1-9]\d{0,9}$/.test(record.pmid??'')?String(record.pmid):'',
     doi:typeof record.doi==='string'&&/^10\.\d{3,9}\/[^\s<>"]{1,230}$/i.test(record.doi)?record.doi:'',
     truncated:abstract.length>text.length,coverage:index==='trials'?'registry':abstract?'abstract':'metadata'};
@@ -104,7 +105,7 @@ async function page(plan,request,size,cursor){
   if(index==='trials'){
     const filter=plan.date?{'filter.advanced':'AREA[StudyFirstPostDate]RANGE['+plan.date.start+', '+plan.date.end+']'}:{};
     const data=await get(index,{'query.term':query,...filter,sort:'StudyFirstPostDate:desc',countTotal:true,
-      fields:'NCTId,BriefTitle,OverallStatus,StudyFirstPostDate,Condition,InterventionName',pageSize:size,...cursor&&{pageToken:cursor}});
+      fields:'NCTId,BriefTitle,OverallStatus,StudyFirstPostDate,Condition,InterventionName,ReferencesModule',pageSize:size,...cursor&&{pageToken:cursor}});
     // Only the first page includes totalCount, even with countTotal=true.
     return {total:data.totalCount??receipt.total,rows:data.studies?.map(row=>trial(row,plan.terms)),next:data.nextPageToken};
   }

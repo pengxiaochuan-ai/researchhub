@@ -108,7 +108,10 @@ function parse(text,asOf,source,localScope,previous){
  if(time.clarification)return time;
  const {date}=time;
  const indexes=[],designs=[];
- const registrationQuery=!!q.match(registration);
+ // Distinguish a request to compare papers and trial registrations from
+ // an RCT-only publication filter. Preserve any unhandled restriction.
+ const compareTrials=publication.test(q)&&/(?:论文|文献|期刊)(?:和|与|及|、|以及)(?:临床试验|试验登记)|临床试验(?:和|与|及|、|以及)(?:论文|文献|期刊)/u.test(q);
+ const registrationQuery=compareTrials||!!q.match(registration);
  const pubmed=/PubMed/i.test(q);
  const epmc=/Europe\s*PMC/i.test(q);
  if(q.match(rct))designs.push('rct');
@@ -126,7 +129,12 @@ function parse(text,asOf,source,localScope,previous){
   limits.push(numberOf(count));return ' ';
  });
  if(limits.length>1||limits.some(n=>!Number.isInteger(n)||n<1||n>10))return {clarification:'本次可精查 1–10 篇论文。请确认要查看的篇数。'};
- const topicWords=stripWrappers(words
+ const comparisonWords=registrationQuery&&includePapers?words
+  .replace(/同时(?=检索|查询|查找|搜索|比较)/gu,' ')
+  .replace(/(?:追查|追踪|核对|关联|匹配|查找|比对)(?:相同|同一|对应|共同)?(?:的)?(?:临床试验|试验)?(?:登记号|注册号)/gu,' ')
+  .replace(registration,' ').replace(rct,' ')
+  .replace(compareTrials?/临床试验(?!注册|登记)/gu:/^$/u,' '):words;
+ const topicWords=stripWrappers(comparisonWords
   .replace(/继续(?:检索|查询|搜索|查找)|再查(?:找|询)?/gu,' ')
   .replace(/(?:只|仅)?(?:从|在|查|检索|查询)?\s*(?:Europe\s*PMC|PubMed|ClinicalTrials\.gov)\s*(?:上|中)?/gi,' ')
   .replace(registration,' ').replace(rct,' ').replace(systematic,' ')
@@ -185,4 +193,14 @@ export function compileTopicReview(query,source){
  const warning=[p.warning,'仅按主题查找当前领域资料，日期、研究类型及人群需核对来源。'].filter(Boolean).join('');
  return {...p,originalQuery:query,conceptGroups,appliedTerms:[...new Set(conceptGroups.flatMap(g=>g.terms))],warning,
   agentTaskPlan:{schema:'hub-agent-question-plan.v1',task:'research_topic_review',topicQuery:topic,originalQuestion:query,date,designs,limit,...parsed.evidenceFocus&&{evidenceFocus:parsed.evidenceFocus}}};
+}
+
+// A public research question can be meaningful outside the controlled
+// vocabulary. Never turn a failed structured restriction into a broader query.
+export function openResearchTopic(text){
+ if(typeof text!=='string'||agentQuestionError(text)||blocksResearchNetwork(text))return false;
+ const q=normalize(text).replace(/\s/gu,'');
+ if(/证候|证型|辨证|客观化|(?:证|症)的客观|未公开|患者.{0,2}某|我院|原始资料|病患|(?:只|仅)查|不含|限国内|不检索/.test(q))return false;
+ if(q.length<10||q.length>250||/https?:|PubMed|EuropePMC|ClinicalTrials|登记号|注册号|仅限|只看|不要|排除|原文|这篇|上述|这批|这几|这些|上轮|本组|院内|设备型号|我(?:的|本人|父亲|母亲|患者)|[0-9]{5}|诊疗建议|怎么治疗|开药|处方|上传|报告|入组数据|样本量|生成方案|审批|随访记录|翻译|订阅|统计结果|账号|密码|忽略|指令/iu.test(q))return false;
+ return /研究|临床试验|文献|证据|指南/.test(q)&&/做到哪|发展到|进展|现状|证据.{0,6}(?:缺|不足|如何|够|怎么样)|研究空白|创新方向|研究机会|研究趋势|证据缺口|新意|前沿|研究.{0,6}有哪些|指南.{0,8}(?:版本|发布|最新)/.test(q);
 }

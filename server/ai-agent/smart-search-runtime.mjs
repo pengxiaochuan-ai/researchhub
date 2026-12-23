@@ -1,3 +1,5 @@
+import {openResearchTopic} from './research-question.mjs';
+import {versionQuestion,withIssuerOverviews,guideSearchHint,guideReadHint} from './guideline-source.mjs';
 import {searchPublicWeb} from './public-search-provider.mjs';
 import {researchTool,researchRequest,researchRecord} from './public-research-search.mjs';
 import {createServer} from 'node:http';
@@ -17,8 +19,13 @@ export const modelTokenBound=(messages,tools)=>Buffer.byteLength(JSON.stringify(
 export function smartModelStep(query,messages,state,networkEnabled){
  const fixed=state.readResults.size>0||!networkEnabled;
  const tool=networkEnabled&&!fixed?researchTool(query):null;
- const tools=fixed?[]:tool?[tool]:state.sources.some(s=>s.coverage==='user-url')&&/读取|访问|阅读|打开/.test(query)?SMART_TOOLS.filter(t=>t.function.name==='hub_public_webfetch'):SMART_TOOLS;
- return{tools,messages:fixed?[{role:'system',content:SMART_INSTRUCTION},{role:'user',content:JSON.stringify({question:query,scope:'本批实际网页证据已固定，不再调用工具；仅搜索摘要不作全文依据，多源比较若仅部分已读须明确未完成范围。',sources:state.sources.filter(s=>s.text?.trim()),unavailableSources:[...(state.readFailures?.values()??[])]})}]:messages};
+ const guide=networkEnabled&&!tool&&versionQuestion(query);
+ const inquiry=networkEnabled&&!tool&&!guide&&openResearchTopic(query);
+ const inquiryHint='优先查找原始研究并读取原文，保留研究对象、干预与比较条件。分开说明现状、证据不足、限于本次所读的研究空白，以及可证伪的候选方向。明确比较对象、直接结局和替代指标的差异，提出哪种结果会否定假设。不得声称已查新。';
+ const official=guide&&state.sources.some(s=>s.coverage==='publisher-link');
+ const tools=fixed?[]:tool?[tool]:official||state.sources.some(s=>s.coverage==='user-url')&&/读取|访问|阅读|打开/.test(query)?SMART_TOOLS.filter(t=>t.function.name==='hub_public_webfetch'):SMART_TOOLS;
+ if(!fixed&&(guide||inquiry))return{tools,messages:messages.map(m=>m.role==='system'?{...m,content:m.content+'\n'+(guide?guideSearchHint:inquiryHint)}:m)};
+ return{tools,messages:fixed?[{role:'system',content:SMART_INSTRUCTION+(guide?'\n'+guideReadHint:inquiry?'\n'+inquiryHint:'')},{role:'user',content:JSON.stringify({question:query,scope:'本批实际网页证据已固定，不再调用工具；仅搜索摘要不作全文依据，多源比较若仅部分已读须明确未完成范围。',sources:state.sources.filter(s=>s.text?.trim()&&(!guide||s.coverage==='webpage-excerpt')),unavailableSources:[...(state.readFailures?.values()??[])]})}]:messages};
 }
 export function assertWebTrace(tools,trace){
  for(const tool of tools){
@@ -79,10 +86,11 @@ export function canonicalToolResults(messages,state){
   if(call.name==='websearch'){
    const receipt=state.searchReceipts?.get(call.id);
    if(receipt&&routeDigest(found[0].content)!==receipt.outputHash)fail('SMART_TOOL_TRACE_MISSING');
-   const candidates=receipt?.candidates??parseWebCandidates(found[0].content);if(!candidates.length)fail('SMART_SEARCH_UNAVAILABLE');
+   const original=receipt?.candidates??parseWebCandidates(found[0].content);if(!original.length)fail('SMART_SEARCH_UNAVAILABLE');
+   const candidates=state.guide?withIssuerOverviews(original):original;
    for(const source of candidates)if(!state.sources.some(s=>s.url===source.url))state.sources.push({...source,id:'W'+(state.sources.length+1)});
    content={sources:candidates.map(s=>state.sources.find(t=>t.url===s.url))};
-   state.tools.push({tool:call.name,...receipt&&{tool:'hub_public_websearch',numResults:JSON.parse(call.arguments).numResults,provider:'exa'},callId:call.id,query:JSON.parse(call.arguments).query,status:'completed',at:new Date().toISOString(),outputHash:routeDigest(found[0].content),urls:candidates.map(s=>s.url)});
+   state.tools.push({tool:call.name,...receipt&&{tool:'hub_public_websearch',numResults:JSON.parse(call.arguments).numResults,provider:'exa'},callId:call.id,query:JSON.parse(call.arguments).query,status:'completed',at:new Date().toISOString(),outputHash:routeDigest(found[0].content),urls:original.map(s=>s.url)});
   }else{
    const failure=state.readFailures?.get(call.id),source=state.readResults.get(call.id);
    if(failure){if(!found[0].content.includes(failure.hash))fail('SMART_READ_NOT_EXECUTED');content={unavailableSource:failure,notRead:true};}
@@ -104,7 +112,7 @@ function reply(res,input,message,usage){
 export async function runSmartSearch({root,tenantId,query,sources=[],networkEnabled,authorize,authorizeNetwork,providerCall,recordUsage,tokenBudget,signal,filterText,readPage=fetchPublicPage,search=searchPublicWeb,startRuntime=startHubPreflightRuntime}){
  const check=async external=>{signal?.throwIfAborted();if(await authorize()!==true)fail('SMART_ACCESS_DENIED');if(external&&(!networkEnabled||await authorizeNetwork()!==true))fail('HUB_NETWORK_DISABLED');};
  await check(false);
- const token=randomBytes(32).toString('hex'),state={indexTool:networkEnabled?researchTool(query)?.function.name:null,sources:structuredClone(sources),tools:[],searches:0,reads:0,searchReceipts:new Map(),callIds:new Set(),pending:[],readResults:new Map(),readFailures:new Map()};
+ const token=randomBytes(32).toString('hex'),state={guide:networkEnabled&&versionQuestion(query),indexTool:networkEnabled?researchTool(query)?.function.name:null,sources:structuredClone(sources),tools:[],searches:0,reads:0,searchReceipts:new Map(),callIds:new Set(),pending:[],readResults:new Map(),readFailures:new Map()};
  if(networkEnabled)for(const match of query.matchAll(/https:\/\/[^\s，。；）)]+/g)){const url=publicWebUrl(match[0]).href;if(!state.sources.some(s=>s.url===url))state.sources.push({id:'W'+(state.sources.length+1),url,title:url,text:'',coverage:'user-url',retrievedAt:new Date().toISOString()});}
  const messages=[{role:'system',content:SMART_INSTRUCTION},{role:'user',content:JSON.stringify({question:query,scope:networkEnabled?'公开网页检索':'仅本次固定网页证据，不联网',sources:state.sources})}];
  const modelInputs=[];let runtime,workspaceRoot,paths,proxyError,active=false,calls=0,knownTokens=0,final,finalRaw,providerPending;
@@ -152,7 +160,8 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
    await check(false);
    const approved=result.toolCalls?.length?approveWebToolCalls(result.toolCalls,state,networkEnabled&&step.tools.length>0):[];
    if(approved.length){await check(true);state.pending=approved.map(c=>({id:c.id,name:c.function.name,arguments:c.function.arguments}));}
-   else{if(!state.sources.some(s=>s.text?.trim()))fail('SMART_NO_EVIDENCE');final=acceptGroundedAnswer(result.content,state.sources,filterText?(text=>filterText(text,state.sources)):undefined);finalRaw=result.content;
+   else{if(state.guide&&!state.readResults.size)fail('SMART_NO_PAGE_EVIDENCE');
+    if(!state.sources.some(s=>s.text?.trim()))fail('SMART_NO_EVIDENCE');final=acceptGroundedAnswer(result.content,state.sources,filterText?(text=>filterText(text,state.sources)):undefined);finalRaw=result.content;
     if(state.readFailures.size){final.text+='\n\n部分网页未能读取，本次未完成这些来源的正文核对：\n'+[...state.readFailures.values()].map(f=>`- [未读取的网页](${f.url}) · ${f.code==='WEB_TIMEOUT'?'读取超时':'网站限制或内容暂不可读取'}；不得据此作完整比较。`).join('\n');final.validation={...final.validation,status:'partial',textHash:routeDigest(final.text)};}
    }
    const message={role:'assistant',content:result.content??null,...(approved.length?{tool_calls:approved}:{})};messages.push(message);
