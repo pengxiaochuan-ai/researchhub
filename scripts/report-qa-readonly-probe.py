@@ -59,7 +59,14 @@ try{
     FROM public.usage_record WHERE "tenantId"=$1 AND NOT "usedMock" AND model='deepseek-v4-pro'
     AND provider='deepseek' AND "createdAt">=timestamp '2026-12-21 16:00:00'
     AND "createdAt"<timestamp '2026-12-22 16:00:00' GROUP BY 1 ORDER BY 1`,tenantId);
- return {attempts,reportUsageRows:usage.length,pool:pool[0],hourly};
+ // Only a capability bit, never account details. Release may be on a later day.
+ const hasPlatformOperator=!!await tx.account.findFirst({where:{tenantId,role:'platform_admin',status:'active',isTenantAdmin:false,
+  tenant:{status:'active'}},select:{id:true}});
+ const candidates=reservations.filter(r=>+r.createdAt===+at('15:35:59.030')&&r.reservedTokens===8480n);
+ const single=candidates.length===1?candidates[0]:null;
+ const receiptCount=single?await tx.auditLog.count({where:{tenantId,target:single.id,action:'token_quota_reconciliation_released',
+  meta:{path:['reservationId'],equals:single.id}}}):null;
+ return {attempts,reportUsageRows:usage.length,pool:pool[0],hourly,hasPlatformOperator,receiptCount};
  },{readOnly:true});
  for(const role of ['DATABASE_URL','DIRECT_URL']){
   const params=new URL(process.env[role]).searchParams;

@@ -9,6 +9,14 @@ from tempfile import TemporaryDirectory
 p = runpy.run_path(str(Path(__file__).with_name("report-qa-readonly-probe.py")))
 
 class ReadonlyTest(unittest.TestCase):
+    def test_platform_eligibility_and_independent_receipt_readback(self):
+        js=p["NODE"]
+        self.assertIn("hasPlatformOperator",js)
+        self.assertIn("role:'platform_admin',status:'active',isTenantAdmin:false",js)
+        self.assertIn("token_quota_reconciliation_released",js)
+        self.assertIn("receiptCount",js)
+        self.assertIn("equals:single.id",js)
+        self.assertNotIn("passwordHash",js)
     def test_fixed_target_and_read_only(self):
         js = p['NODE']
         self.assertIn("c.identity.database!=='researchhub'",js)
