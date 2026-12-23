@@ -19,6 +19,8 @@ for attempt in $(seq 1 45); do
   status="$(jq -r '.Invocation.InvocationResults.InvocationResult[0].InvocationStatus // "Pending"' "${task_dir}/result.json")"
   case "${status}" in
     Success|Failed|Error|Timeout|Stopped|Terminated|Cancelled|Invalid)
+      echo "Operation status $status"
+      jq -r '.Invocation.InvocationResults.InvocationResult[0].Output // ""' "${task_dir}/result.json" | base64 --decode | grep -Ex 'STOP_[A-Z_0-9]{2,58}|CHECK_ORIGINAL_RECEIPT' || true
       test "$status" = Success
       test "$(jq -r '.Invocation.InvocationResults.InvocationResult[0].ExitCode' "${task_dir}/result.json")" = 0
       jq -r '.Invocation.InvocationResults.InvocationResult[0].Output // ""' "${task_dir}/result.json" | base64 --decode | grep -x 'SINGLE_REPORT_RELEASE_VERIFIED'

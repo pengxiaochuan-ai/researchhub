@@ -15,6 +15,7 @@ export function payload(info){
 import {readResearchRuntimeConfig} from './server/research-runtime/config.mjs';
 import {runtimeDependencies} from './server/research-runtime/dependencies.mjs';
 import {bindRuntimeTransactions,withDeploymentTransaction} from './server/database/transactions.mjs';
+try{
 const config=readResearchRuntimeConfig();
 const {load}=runtimeDependencies(config.core);
 ensure(config.identity.database==='researchhub'&&config.identity.tenantId===config.scope.defaultTenantId&&config.scope.allowedTenantIds.length===1);
@@ -24,6 +25,12 @@ try{
  const result=await withDeploymentTransaction(db,'direct',tx=>applyOnce(tx,config.identity.tenantId,${JSON.stringify(info)}));
  console.log(JSON.stringify(result));
 }finally{await Promise.all([prisma.app.$disconnect(),prisma.elevated.$disconnect()]);}
+}catch(e){
+ const code=e?.operationCode||e?.code;
+ const label=typeof code==='string'&&/^(?:[A-Z_]{2,40}|P[0-9]{4})$/.test(code)?code:'OPERATION_ERROR';
+ const line=String(e?.stack).match(/eval1?\\]:(\\d+):/);
+ console.log(JSON.stringify({failure:label,line:Number(line?.[1]||0)}))
+}
 `;
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
@@ -41,8 +48,14 @@ try:
  assert len(ids)==1 and re.fullmatch('[0-9a-f]{12,64}',ids[0])
  output=run(['docker','exec','-i',ids[0],'node','--input-type=module','-'],${JSON.stringify(body)})
  receipt=json.loads(output.splitlines()[-1])
+ if re.fullmatch('[A-Z0-9_]{2,40}',receipt.get('failure','')):
+  print('STOP_'+receipt['failure']+'_'+str(int(receipt['line'])))
+  raise SystemExit(1)
  assert receipt['state']=='released' and receipt['amount']=='8480' and receipt['actual']=='0' and receipt['audits']==1 and receipt['historicalPending']==3
  print('SINGLE_REPORT_RELEASE_VERIFIED')
+except subprocess.CalledProcessError as e:
+ print('STOP_NODE' if e.returncode!=0 else 'STOP_PROCESS')
+ raise SystemExit(1)
 except Exception:
  print('CHECK_ORIGINAL_RECEIPT')
  raise SystemExit(1)
