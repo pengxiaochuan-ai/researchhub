@@ -77,3 +77,21 @@ test('a translated full date keeps its quoted format without loosening number fi
  assert.match(render({...claim,text:'2026 年 1 月 29 日'}).text,/待核 月 29 日/);
  assert.match(render({...claim,kind:'ai_inference'}).text,/待核 月 30 日/);
 });
+
+test('compact synthesis links each inference to exactly the quoted papers, rejecting stale or invented references',()=>{
+ const read=[{...source,kind:'public-research-record'},{...source,kind:'public-research-record',id:'W2',url:'https://example.org/paper',text:'Only a different measure was collected.'}];
+ const data={facts:[{id:'W1',text:'首篇事实。',quote},{id:'W2',text:'另一指标。',quote:read[1].text}],limits:{text:'指标不同。',refs:['W2']},gap:{text:'两者缺少直接对比。',refs:['W1','W2']},proposal:{text:'应做直接比较。',refs:['W1']}};
+ const expand=o=>api.expandPaperSynthesis(JSON.stringify(o),read);
+ const valid=api.acceptGroundedAnswer(expand(data),read);
+ assert.equal(valid.grounding.claims.length,5);
+ assert.equal(valid.grounding.claims[2].quotes[0].text,read[1].text);
+ assert.deepEqual(valid.grounding.claims[3].sourceIds,['W1','W2']);
+ api.assertGroundingReceipt(valid.validation,read);
+ for(const refs of [[],['W3'],['W1','W1'],null])assert.throws(()=>expand({...data,proposal:{...data.proposal,refs}}));
+ assert.throws(()=>expand({...data,facts:[data.facts[0],data.facts[0]]}));
+ assert.throws(()=>expand({...data,facts:[data.facts[0]]}));
+ assert.throws(()=>api.expandPaperSynthesis(JSON.stringify(data),[read[0],{...read[1],coverage:'search-snippet'}]));
+ const wrong=api.acceptGroundedAnswer(expand({...data,facts:[data.facts[0],{...data.facts[1],quote}]}),read);
+ assert.deepEqual(wrong.grounding.claims.map(c=>c.status),['delivered','withheld','withheld','withheld','delivered']);
+ assert(!wrong.text.includes('两者缺少直接对比'));
+});

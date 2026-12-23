@@ -105,3 +105,29 @@ test('only a final English possessive can be normalised on a synthesis request',
  for(const q of ["Baker'syndrome trial","Baker' or 'foo","patient's study","Baker's site:example.com","O'Brien trials","abc' study","Baker's's study"])assert.throws(()=>search(q));
  assert.throws(()=>researchRequest('hub_public_papers',{keywords:"Baker's syndrome"}));
 });
+
+test('isolated runtime expands one quote per paper without a new model call or change to the raw transcript',async()=>{
+ const query='康复训练的研究进展如何？有哪些值得验证的新方向？';
+ const reports=['Walking recovery showed improvements in function.','Exercise recovery was assessed in a review.'];
+ let calls=0,reads=0;
+ const result=await runSmartSearch({tenantId:'synthetic-brief-study',query,networkEnabled:true,authorize:async()=>true,authorizeNetwork:async()=>true,tokenBudget:12288,recordUsage:()=>{},
+  readPage:async(url,o)=>{
+   reads++;
+   const i=Number(url.includes('exercise'));
+   return o.readRecord(Buffer.from(JSON.stringify({resultList:{result:[{source:'MED',id:'123'+i,title:reports[i],abstractText:reports[i]}]}})));
+  },
+  providerCall:async(messages,tools)=>{
+   const response={usedMock:false,usage:{promptTokens:12,completionTokens:5,totalTokens:17}};
+   if(!calls++)return{...response,content:'',toolCalls:pair};
+   assert.equal(tools.length,0);
+   assert.match(messages[0].content,/紧凑 JSON/);
+   assert.doesNotMatch(messages[0].content,/"claims"/);
+   const facts=JSON.parse(messages.at(-1).content).sources.map(s=>({id:s.id,text:'可核对测量方法。',quote:reports[Number(s.id==='W2')]}));
+   return{...response,content:JSON.stringify({facts,limits:{text:'未确认长期变化。',refs:['W1']},gap:{text:'还要直接比较。',refs:['W1','W2']},proposal:{text:'应预设对照及功能评价。',refs:['W2']}})};
+  }});
+ assert.equal(calls,2);
+ assert.equal(reads,2);
+ assert.equal(result.validation.grounding.claims.filter(x=>x.status==='delivered').length,5);
+ assert.match(result.text,/研究空白/);
+ assert.match(result.text,/候选方向/);
+});

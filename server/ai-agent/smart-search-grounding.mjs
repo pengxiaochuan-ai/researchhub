@@ -1,4 +1,4 @@
-import {acceptWebAnswer,webCandidateAnswer,SMART_POLICY_HASH} from './smart-search-contract.mjs';
+import {acceptWebAnswer,webCandidateAnswer,SMART_POLICY_HASH,SMART_INSTRUCTION} from './smart-search-contract.mjs';
 import {routeDigest} from './skill-routing.mjs';
 
 const invalid=()=>{throw Error('SMART_OUTPUT_INVALID');};
@@ -27,6 +27,34 @@ function quotedDates(claim,quotes){
   const match=new RegExp('\\b'+literal+'\\b','u');
   return quotes.some(q=>match.test(normalize(q.text)))?literal:date;
  });
+}
+
+// Only paper synthesis uses this wire format. The model quotes each source
+// once. It must choose the supporting facts for each inference explicitly.
+export const PAPER_SYNTHESIS_INSTRUCTION=SMART_INSTRUCTION.split('\n最终只返回JSON：')[0]+`
+最终只返回以下紧凑 JSON，不输出 Markdown：
+{"facts":[{"id":"W1","text":"人群、比较条件与直接结局","quote":"同一摘要的连续短引"}],"limits":{"text":"证据局限","refs":["W1"]},"gap":{"text":"本批仍未回答什么","refs":["W1"]},"proposal":{"text":"可检验的方向","refs":["W1"]}}
+facts 为原文事实，每个已读来源各一条，保留真实 id。每条中文不超过八十字，quote 只摘录一次，照抄能支持判断的连续原文，约六至十五个英文单词，不加省略号。后面三项是 AI 推论，refs 只列支撑它的事实 id，不再抄引文。每项中文不超过一百二十字。区分替代指标和直接结局，不把缺检当作全球空白，不按语言推断研究地区。候选方向给出对照、主要结局、时点和能推翻假设的观察结果。不得声称首创。`;
+
+export function expandPaperSynthesis(raw,sources){
+ let answer;
+ try{answer=JSON.parse(raw);}catch{invalid();}
+ const read=sources.filter(s=>s.coverage==='webpage-excerpt'&&s.kind==='public-research-record'&&s.text?.trim());
+ if(!keys(answer,'facts,gap,limits,proposal')||!Array.isArray(answer.facts)||!read.length||read.length>2||answer.facts.length!==read.length)invalid();
+ const quotes=new Map(),claims=[];
+ const brief=(s,max)=>typeof s==='string'&&s.trim()&&s.length<=max;
+ for(const fact of answer.facts){
+  if(!keys(fact,'id,quote,text')||!brief(fact.text,180)||!brief(fact.quote,300)||quotes.has(fact.id)||!read.some(s=>s.id===fact.id))invalid();
+  const q={sourceId:fact.id,text:fact.quote};
+  quotes.set(fact.id,q);
+  claims.push({kind:'source_fact',text:fact.text,sourceIds:[fact.id],quotes:[q]});
+ }
+ for(const [key,label] of [['limits','证据不足'],['gap','研究空白（限本批摘要）'],['proposal','候选方向（待查新）']]){
+  const section=answer[key];
+  if(!keys(section,'refs,text')||!brief(section.text,300)||!Array.isArray(section.refs)||section.refs.length<1||section.refs.length>quotes.size||new Set(section.refs).size!==section.refs.length||section.refs.some(id=>!quotes.has(id)))invalid();
+  claims.push({kind:'ai_inference',text:label+'　'+section.text,sourceIds:section.refs,quotes:section.refs.map(id=>quotes.get(id))});
+ }
+ return JSON.stringify({claims,limitations:'仅据本批题名与摘要选段。'});
 }
 
 // Exact excerpt matching establishes provenance, not general semantic entailment.

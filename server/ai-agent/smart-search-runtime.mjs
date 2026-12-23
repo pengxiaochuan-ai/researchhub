@@ -10,7 +10,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prepareHubWorkspace,startHubPreflightRuntime} from './opencode-runtime.mjs';
 import {SMART_INSTRUCTION,SMART_TOOLS,safePublicQuery,parseWebCandidates} from './smart-search-contract.mjs';
-import {acceptGroundedAnswer} from './smart-search-grounding.mjs';
+import {acceptGroundedAnswer,PAPER_SYNTHESIS_INSTRUCTION,expandPaperSynthesis} from './smart-search-grounding.mjs';
 import {fetchPublicPage,publicWebUrl} from './public-web-fetch.mjs';
 import {routeDigest} from './skill-routing.mjs';
 import {hubOpenCodeBinary}from'./opencode-installation.mjs';
@@ -37,7 +37,7 @@ export function smartModelStep(query,messages,state,networkEnabled){
  if(tool&&state.comparePapers)return {tools:[tool],messages:messages.map(m=>m.role==='system'?{...m,content:m.content+'\n比较研究方法时，同时提出至多两组不同的简短英文关键词，各检索一次。优先原始研究。不要发起额外检索。'}:m)};
  const inquiry=networkEnabled&&!tool&&!guide&&openResearchTopic(query);
  const inquiryHint='明确区分直接比较与跨研究推测、早期预测与同期识别。优先查找原始研究并读取原文，保留研究对象、干预与比较条件。分开说明现状、证据不足、限于本次所读的研究空白，以及可证伪的候选方向。明确比较对象、直接结局和替代指标的差异，提出哪种结果会否定假设。不得声称已查新。';
- const focus=state.synthesis?'按实际读到的论文逐篇写原文事实，核对人群、比较条件和直接结局。另起AI推论分别写“证据不足”“研究空白”“候选方向”。候选方向须有可执行的对照、主要结局及能推翻假设的观察结果。不要把替代结局当疗效，不要把缺检当作全球空白。每段重用其所依据事实的短引，连续照抄原文约六至十二个英文单词，不能改写、用省略号或省略 quotes。未核实地区的研究不区分国内外。':'';
+ const synthesis=state.synthesis&&state.readResults.size>0;
  const official=guide&&state.sources.some(s=>s.coverage==='publisher-link');
  const tools=fixed?[]:tool?[tool]:official||state.sources.some(s=>s.coverage==='user-url')&&/读取|访问|阅读|打开/.test(query)?SMART_TOOLS.filter(t=>t.function.name==='hub_public_webfetch'):SMART_TOOLS;
  if(!fixed&&guide&&state.recoveryUrls){
@@ -54,7 +54,7 @@ export function smartModelStep(query,messages,state,networkEnabled){
    {role:'user',content:JSON.stringify({question:query,sources})}]};
  }
  if(!fixed&&(guide||inquiry))return{tools,messages:messages.map(m=>m.role==='system'?{...m,content:m.content+'\n'+(guide?guideSearchHint:inquiryHint)}:m)};
- return{tools,messages:fixed?[{role:'system',content:SMART_INSTRUCTION+(guide?'\n'+guideReadHint:focus?'\n'+focus:inquiry?'\n'+inquiryHint:'')},{role:'user',content:JSON.stringify({question:query,scope:'本批实际网页证据已固定，不再调用工具；仅搜索摘要不作全文依据，多源比较若仅部分已读须明确未完成范围。',sources:state.sources.filter(s=>s.text?.trim()&&(!(guide||inquiry)||!state.readResults.size||s.coverage==='webpage-excerpt')),unavailableSources:[...(state.readFailures?.values()??[])]})}]:messages};
+ return{tools,messages:fixed?[{role:'system',content:synthesis?PAPER_SYNTHESIS_INSTRUCTION:SMART_INSTRUCTION+(guide?'\n'+guideReadHint:inquiry?'\n'+inquiryHint:'')},{role:'user',content:JSON.stringify({question:query,scope:'本批实际网页证据已固定，不再调用工具；仅搜索摘要不作全文依据，多源比较若仅部分已读须明确未完成范围。',sources:state.sources.filter(s=>s.text?.trim()&&(!(guide||inquiry)||!state.readResults.size||s.coverage==='webpage-excerpt')),unavailableSources:[...(state.readFailures?.values()??[])]})}]:messages};
 }
 export function assertWebTrace(tools,trace){
  for(const tool of tools){
@@ -223,7 +223,10 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
    const approved=result.toolCalls?.length?approveWebToolCalls(result.toolCalls,state,networkEnabled&&step.tools.length>0):[];
    if(approved.length){await check(true);state.pending=approved.map(c=>({id:c.id,name:c.function.name,arguments:c.function.arguments}));}
    else{if(state.guide&&!state.readResults.size)fail('SMART_NO_PAGE_EVIDENCE');
-    if(!state.sources.some(s=>s.text?.trim()))fail('SMART_NO_EVIDENCE');final=acceptGroundedAnswer(result.content,state.sources,filterText?(text=>filterText(text,state.sources)):undefined);finalRaw=result.content;
+    if(!state.sources.some(s=>s.text?.trim()))fail('SMART_NO_EVIDENCE');
+    finalRaw=result.content;
+    const proposed=state.synthesis&&state.readResults.size?expandPaperSynthesis(finalRaw,state.sources):finalRaw;
+    final=acceptGroundedAnswer(proposed,state.sources,filterText?(text=>filterText(text,state.sources)):undefined);
     if(state.readFailures.size){final.text+='\n\n部分网页未能读取，本次未完成这些来源的正文核对：\n'+[...state.readFailures.values()].map(f=>`- [未读取的网页](${f.url}) · ${f.code==='WEB_TIMEOUT'?'读取超时':f.code==='SMART_NO_RECORD'?'本次未获得可核对的题录':'网站限制或内容暂不可读取'}；不得据此作完整比较。`).join('\n');final.validation={...final.validation,status:'partial',textHash:routeDigest(final.text)};}
    }
    const message={role:'assistant',content:result.content??null,...(approved.length?{tool_calls:approved}:{})};messages.push(message);
