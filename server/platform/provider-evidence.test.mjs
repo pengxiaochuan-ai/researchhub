@@ -23,7 +23,7 @@ test('provider records must match all known usage and request ids',()=>{
  }
  assert.throws(()=>validateStatement(row,proof,statement(row,false)),{code:'PROVIDER_INVALID'});
 });
-for(const charged of [true,false])test('independent supplier registration and '+(charged?'settlement':'release'),async()=>{
+for(const charged of [true,false])test('independent supplier registration and '+(charged?'settlement':'release'),{skip:!process.env.HUB_FIXTURE_WORKSPACE},async()=>{
  await withPlatformFixture(async({transaction,load})=>{
   const rollback=Error('rollback');
   await assert.rejects(transaction(async tx=>{

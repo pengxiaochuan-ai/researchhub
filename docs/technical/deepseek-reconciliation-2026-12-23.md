@@ -6,3 +6,17 @@
 2. 在平台「待对账」核对页显示逐笔证据状态、已知部分用量、是否有完整回执、后续处理建议。供应商余额仅供可用性参考，不用余额差推导单次消费。外部记录须通过受控运维核验原件和归属，不能凭任意编号或前端手填数量释放。
 3. 无完整回执的历史异常保留原预留和真实消费口径。独立记录获准的临时额度补足及对应冲回，未经明确授权不调整生产额度。补足不得被重复执行，不提高每日上限，不绕过身份、租户或权限限制。
 4. 实测生产前后原单状态、平台与账号可用量、审计和重复操作保护。未取得的凭据明确留待对账，不对外宣称已结清。
+
+## 逐笔查证
+
+1. 在平台「待对账」按租户和原单检查。请求和响应编号只向核销角色展示。时间、金额、部分用量均不得单独作为核销依据。DeepSeek [生成对话补全](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion) 返回单次用量。[账户余额](https://api-docs.deepseek.com/zh-cn/api/get-user-balance/) 不能证明某一笔消费。
+2. 若原单缺少完整回执，由具名运维人员在可信渠道核验供应商逐次明细或工单。检查来源、租户、调用人、发起时间、模型和全部尝试。保留原件于受限存储。缺失、错配或原件无法确认时停止登记。系统校验摘要与字段一致性，原件来源和内容仍需人工核实。
+3. 仅受控后端可运行 `node ops/provider-reconcile.mjs`，单笔 JSON 经标准输入传递。不要把凭证或原件放在命令行、仓库、工单评论或应用日志里。登记项为 action=register、tenantId、id、reviewer、attestation=CHECKED_PROVIDER_ORIGINAL、originalBase64、sourceDigest 和 statement。摘要为原件字节的 SHA-256 小写十六进制。每笔使用独立原件，输入小于 2 MiB。
+4. statement 需提供 provider=deepseek、reference、与原单一致的 UTC 创建时间 createdAt、model、coverage=ALL_ATTEMPTS、disposition 和 entries。每次尝试提供 requestId、model、promptTokens、completionTokens、totalTokens。总数等于输入与输出之和。存在已知用量时不能报未计费。无从匹配的尝试保留待查。
+5. 登记只增加审核凭据。由原调用人和登记人以外的授权平台管理员在页面核对。charged 按已核实用量结算，no_charge 时凭原证明编号确认释放。原单变化、本人处理、重复凭据、状态冲突均停止。原生报告问答 402 单独校验路径保留。G02 仅处理已有完整原生回执的结算。
+
+## 临时额度
+
+1. 单独授权后在受控事务内核对原单集合和逐笔金额。保留原预留和审计，按原单增加租户临时额度，对受限账号同步补足。账号日上限不变。每笔按租户和原单防重复，不能把该动作当作已清算或充值。
+2. 原单经平台或 G02 核销后核对冲回分录与原垫付是否匹配。若可安全收回的额度不足，原核销有效，保留待收回记录，禁止强行扣负。
+3. 待收回时按原单检查余额后，受控命令使用 action=preview_recovery、tenantId、id、actorId 和 reason 预览，再以 action=recover、相同字段、原 fingerprint 和新 UUID v4 操作号 key 提交。同一操作中断后先回查，必要时使用原参数和原操作号。该命令不提供新增垫付选项。
