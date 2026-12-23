@@ -42,11 +42,14 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  const runner=`python3 - <<'PY'
 import json,subprocess,re
 def run(args,data=None):
- return subprocess.run(args, input=data,capture_output=True,text=True,timeout=48,check=True).stdout
+ return subprocess.run(args, input=data,stdout=subprocess.PIPE,stderr=subprocess.PIPE,universal_newlines=True,timeout=48,check=True).stdout
+stage='CONTAINER'
 try:
  ids=run(['docker','ps','-q','--filter','label=com.docker.compose.project=researchhub-backend','--filter','label=com.docker.compose.service=researchhub-api']).split()
  assert len(ids)==1 and re.fullmatch('[0-9a-f]{12,64}',ids[0])
+ stage='EXEC'
  output=run(['docker','exec','-i',ids[0],'node','--input-type=module','-'],${JSON.stringify(body)})
+ stage='RECEIPT'
  receipt=json.loads(output.splitlines()[-1])
  if re.fullmatch('[A-Z0-9_]{2,40}',receipt.get('failure','')):
   print('STOP_'+receipt['failure']+'_'+str(int(receipt['line'])))
@@ -57,7 +60,7 @@ except subprocess.CalledProcessError as e:
  print('STOP_NODE' if e.returncode!=0 else 'STOP_PROCESS')
  raise SystemExit(1)
 except Exception:
- print('CHECK_ORIGINAL_RECEIPT')
+ print('STOP_'+stage+'_CHECK_RECEIPT')
  raise SystemExit(1)
 PY
 `;
