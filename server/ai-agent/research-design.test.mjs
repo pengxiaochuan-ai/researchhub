@@ -168,3 +168,33 @@ test('paired changes can be discussed jointly without authorizing counts or resu
   assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[],q),/INVALID:quantity/);
  }
 });
+
+test('only exact follow-up and timed instrument references from the cohort question can become neutral labels',()=>{
+ const q='我们在同一批受试者训练前和第4周各测了一次2分钟平衡测试和耐力评分。有的人第4周只测一项。数据该怎么整理和分析？';
+ const sample='同一批受试者在训练前和第4周各测一次2分钟平衡测试和耐力评分，属于按人配对的纵向观察。';
+ const check=(phrase,query=q)=>{
+  const v=output();Object.assign(v.options[0],{designId:'cohort',methodIds:['M6'],fit:phrase});
+  return acceptDesignOutput(JSON.stringify(v),[],query);
+ };
+ const incomplete=check(sample+'仅测一项时，另一项缺测，任一项指标均须独立质控。');
+ assert.match(incomplete.text,/其他指标缺测/);
+ assert.throws(()=>check('仅测一项时，另一项缺测。',q.replace('只测一项','缺测')),/quantity/);
+ const {text}=check(sample);assert.match(text,/复测/);assert.doesNotMatch(text,/第4周|2分钟|各测一次/);
+ for(const phrase of [sample.replace('4周','5周'),sample.replace('2分钟','12分钟'),sample.replace('一次','两次'),sample+'平均改善4分。',sample+'共4例。',sample+'差异为2分钟。',sample+'分为4组。'])assert.throws(()=>check(phrase),/quantity/);
+ assert.throws(()=>check(sample,'训练前后怎么测？'),/quantity/);
+});
+
+test('paired advice distinguishes per-outcome observation sets from joint changes without adding findings',()=>{
+ const proposal=output();
+ Object.assign(proposal.options[0],{designId:'cohort',methodIds:['M6']});
+ const read=q=>acceptDesignOutput(JSON.stringify(proposal),[],q);
+ const a=read('同批参与者基线和第12周重复测量步速及评分，有缺测，数据如何整理并分析？');
+ assert.match(a.text,/保留其他指标的有效配对/);
+ assert.doesNotMatch(a.text,/散点图/);
+ const b=read('训练前后步速增得多，耐力是不是也增得多？前后怎么测、数据怎么配对、该怎么分析？');
+ assert.match(b.text,/各相关指标均有有效配对/);
+ assert.match(b.text,/散点图/);
+ assert.equal(a.validation.proposalHash,b.validation.proposalHash);
+ assert.notEqual(a.validation.outputHash,b.validation.outputHash);
+ assert.doesNotMatch(read('如何比较队列研究与病例对照研究？').text,/配对分析核对/);
+});

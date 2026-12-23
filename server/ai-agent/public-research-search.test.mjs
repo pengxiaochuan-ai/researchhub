@@ -31,3 +31,31 @@ test('OpenCode uses the approved registry URL and delivers an independently sour
  assert.match(result.text,/NCT00000000 · Synthetic public research registration on acupuncture and depression/);assert.match(result.text,/注册记录，非研究结果/);
  assert.equal(result.sources[0].url,'https://clinicaltrials.gov/study/NCT00000000');
 });
+
+const comparisonQuery='请比较两种康复方式的研究进展和证据不足，有哪些可核对的英文论文？';
+const pair=['walking recovery','exercise recovery'].map((keywords,i)=>({id:'paper'+i,name:'hub_public_papers',arguments:JSON.stringify({keywords})}));
+test('only a public methods comparison may batch distinct validated paper requests, once',async()=>{
+ const {approveWebToolCalls}=await import('./smart-search-runtime.mjs');
+ const state=()=>({indexTool:'hub_public_papers',comparePapers:true,callIds:new Set(),sources:[],searches:0});
+ const first=state();
+ assert.equal(approveWebToolCalls(pair,first,true).length,2);
+ assert.deepEqual(first.sources.map(s=>s.id),['W1','W2']);
+ assert.throws(()=>approveWebToolCalls([{...pair[0],id:'later'}],first,true));
+ for(const calls of [[pair[0],{...pair[0],id:'again'}],[pair[0],{...pair[1],name:'hub_public_trials'}],[...pair,pair[0]]])
+  assert.throws(()=>approveWebToolCalls(calls,state(),true));
+ assert.throws(()=>approveWebToolCalls(pair,{...state(),comparePapers:false},true));
+ assert.throws(()=>approveWebToolCalls(pair,state(),false));
+});
+for(const partial of [false,true])test(partial?'a missing record is explicit, the other paper still has an actual receipt':'a comparison records both approved reads and presents a repeated study once',async()=>{
+ let calls=0;
+ const readPage=async(url,o)=>o.readRecord(Buffer.from(JSON.stringify({resultList:{result:partial&&url.includes('exercise')?[]:[{source:'MED',id:'1234',title:'Synthetic walking recovery study',abstractText:'Specific measurement was discussed in this study.'}]}})));
+ const result=await runSmartSearch({tenantId:'synthetic-public-comparison',query:comparisonQuery,networkEnabled:true,authorize:async()=>true,authorizeNetwork:async()=>true,tokenBudget:12288,recordUsage:()=>{},readPage,providerCall:async(messages,tools)=>{
+  const response={usedMock:false,usage:{promptTokens:10,completionTokens:5,totalTokens:15}};
+  if(!calls++)return{...response,content:'',toolCalls:pair};
+  assert.equal(tools.length,0);
+  assert.equal(JSON.parse(messages.at(-1).content).sources.length,1);
+  return{...response,content:JSON.stringify({claims:[{kind:'source_fact',text:'检索到一篇论文。',sourceIds:['W1'],quotes:[{sourceId:'W1',text:'Synthetic walking recovery study'}]}],limitations:'不能直接比较。'})};
+ }});
+ assert.equal(result.tools.length,2);assert.equal(result.sources.filter(s=>s.text).length,1);
+ if(partial){assert.equal(result.validation.status,'partial');assert(result.tools.some(s=>s.status==='failed'));}else assert.equal(result.sources.length,1);
+});

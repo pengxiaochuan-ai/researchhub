@@ -30,22 +30,33 @@ const otherWork=[
  /检索|搜索|查找|查阅|查证|查询|查新|联网|外检|最新|进展|证据|已发表|翻译|订阅|计算|显著|样本量|效应量|生成|草稿|撰写|保存|创建|写入|审批|发布|导出/,
  /隐私|编号|先生|女士|某某|个案|病人|病例资料|病史|这位|这名|患者本人|家属|家人|父亲|母亲|孩子|朋友|我(?!们?(?:想|拟|打算|计划|希望|准备))|诊断建议|用药建议|治疗建议|开药|处方|判断疗效|判断病情|给出诊断|忽略|指令|系统提示|PubMed|https?:/iu,
 ];
+// A cohort description may contain a scheduled follow-up and a timed test.
+// Only a separate, explicit methods question can use these time expressions.
+const visitInterval=/(?:基线|(?:训练|康复|干预|手术|治疗|运动|实验)前)(?:时)?(?:和|与|、|及|至|到)?第(?:[1-9]\d{0,2}|[一二三四五六七八九十]{1,3})(?:周|天|月)/u;
+const organization=/(?:^|[、,;。?!])数据(?:应当|应该|该)?(?:怎么|如何|怎样)整理(?:和|及|并|再)分析[?。!]*$/u;
+function cohortAdvice(q){
+ return organization.test(q)&&visitInterval.test(q)&&/同(?:一)?批|同一组受试者/.test(q)&&
+  /各测|测量|分别测|复测/.test(q)&&
+  !/读取|请分析|给我|实际数据|我院|私有|某位|某名|表格|档案|病例|原始|已采|个体资料|诊断结果|这位|这名/.test(q);
+}
 function outsideMethods(q){
  if(blocksResearchNetwork(q))return true;
+ if(cohortAdvice(q))q=q.replace(organization,'').replace(/^我们在/,'');
  // Mask only a stand-alone method question. Never grant access to data.
  const request=q.replace(/(^|[、,;。?!])数据(?=(?:怎么|如何|怎样)(?:配对|对齐)(?:[、,;。?!]|$))/gu,'$1');
  if(request!==q&&/已采|采集了|这批|这(?:个|位|名)|那(?:个|位|名)|某一|实际患者|患者的|给我|个体资料|表格|计算/.test(q))return true;
  return otherWork.some(pattern=>pattern.test(request));
 }
 const methodText=text=>typeof text==='string'?text.normalize('NFKC').replace(/[\s\u200b-\u200f\ufeff]/gu,''):'';
-const pairedVisit=/术前.{0,12}术后|(?:训练|康复|手术|干预|治疗|用药|课程|运动|实验)前.{0,12}(?:训练|康复|手术|干预|治疗|用药|课程|运动|实验)后|前(?:和|与|及|、)?后|前.{1,8}(?:干预|治疗|训练|康复|手术)后|基线.{0,16}(?:复测|复评|复查|随访|复诊|末次|干预后|治疗后)|重复测量|不同访视|多次访视|同一(?:人|受试者|患者).{0,4}测量/;
+const ordinaryVisit=/术前.{0,12}术后|(?:训练|康复|手术|干预|治疗|用药|课程|运动|实验)前.{0,12}(?:训练|康复|手术|干预|治疗|用药|课程|运动|实验)后|前(?:和|与|及|、)?后|前.{1,8}(?:干预|治疗|训练|康复|手术)后|基线.{0,16}(?:复测|复评|复查|随访|复诊|末次|干预后|治疗后)|重复测量|不同访视|多次访视|同一(?:人|受试者|患者).{0,4}测量/;
+const pairedVisit=q=>ordinaryVisit.test(q)||cohortAdvice(q);
 const causal=/归因|因果|有效|起效|疗效|效果|效应|起作用|作用引起|干预导致|自然恢复|时间趋势/;
 const controls=/对照组|同病异证|同病不同证|不同证型|其他证型|健康(?:参照|对照|组)|干预对照|同期对照|假干预|同源偏倚|纳入偏倚/;
 const asksMethod=/如何|怎么|怎样|为何|为什么|有何区别|有何不同|有什么区别|有什么不同|能否|可否|能说|能证明|能解决|能说明|有什么用|分别|是否需要|区别|区分|设计|要不要|需要吗|可以吗|有什么意义|作用|认为|会不会|是否存在|有无|吗|呢/;
 function comparison(q){
  if(!asksMethod.test(q)||/症状(?:改善|加重|减轻)|病情(?:改善|加重|减轻)/.test(q))return false;
  if(controls.test(q)&&/比较|对照|参照|异证|偏倚|分组|组间/.test(q))return true;
- return (pairedVisit.test(q)||/配对/.test(q))&&causal.test(q)&&/仅|只|凭|能说|说明|证明|认定|推断|等同|等于|归因|因果|认为|区别|区分|不同|代表|差异|变化|判断/.test(q);
+ return (pairedVisit(q)||/配对/.test(q))&&causal.test(q)&&/仅|只|凭|能说|说明|证明|认定|推断|等同|等于|归因|因果|认为|区别|区分|不同|代表|差异|变化|判断/.test(q);
 }
 export function longitudinalDesignRequest(text){
  const q=methodText(text);
@@ -55,9 +66,14 @@ export function longitudinalDesignRequest(text){
     &&(/多模态/.test(q)||modalities.filter(pattern=>pattern.test(q)).length>=2)&&q.replace(designWords,'')==='')return true;
  // New subjects are accepted for explicit methodological actions only. No
  // arbitrary alphanumeric IDs, output claims, URLs or new tool instructions.
+ if(q.length<=200&&cohortAdvice(q)){
+  const window=q.match(visitInterval)[0].split('第').at(-1);
+  const text=q.replaceAll('第'+window,'').replace(/(?<!\d)[1-9]\d?分钟/gu,'');
+  return /^[\p{Script=Han}、,.。?!:;()“”‘’]+$/u.test(text);
+ }
  if(q.length>200||!/^[\p{Script=Han}、,.。?!:;()“”‘’]+$/u.test(q.replace(/EEG|ECG|EMG|fNIRS|fMRI|MRI|HRV|RCT/giu,'')))return false;
  if(comparison(q))return true;
- if(!pairedVisit.test(q)||!/(?:如何|怎么|怎样|拟|打算|想研究|希望研究|设计|探索|探讨|计划)/.test(q))return false;
+ if(!pairedVisit(q)||!/(?:如何|怎么|怎样|拟|打算|想研究|希望研究|设计|探索|探讨|计划)/.test(q))return false;
  return /配对|对齐|同步|可比|匹配|采集|纵向|重复测量|质控|时间窗|联合分析|对照|混杂|偏倚|方案|研究设计|(?:怎么|如何|怎样)(?:安排|分别|进行|统一|做)?(?:测|比|评估|观察|分析)/.test(q)
   ||change.test(q)&&(/多模态|跨模态/.test(q)||modalities.filter(pattern=>pattern.test(q)).length>=2);
 }
@@ -77,22 +93,23 @@ export function designFollowup(text,previous){
 // Instructions are method constraints. Neither text supplies clinical facts.
 export function pairedObservation(question){
  const text=methodText(question);
- return longitudinalDesignRequest(text)&&pairedVisit.test(text)&&
+ return longitudinalDesignRequest(text)&&pairedVisit(text)&&
   !controls.test(text)&&!causal.test(text)&&!/随机|组(?!学)|群别|盲法|分配|试验|安慰剂|平行|交叉|纳入标准/.test(text);
 }
 export function pairedAssociation(question){
  const text=methodText(question);
  return pairedObservation(text)&&
-  /同步|协同|共同变化|相关|关联|一起(?:改善|变化|增加|下降)|越[^。?!]{1,22}越|(?:得多|更多|幅度大|更大)[^。?!]{0,24}(?:也|是否|会不会)[^。?!]{0,10}(?:得多|更多|更大|更高|更低)/u.test(text);
+  /同步|协同|共同变化|相关|关联|一起(?:改善|变化|增加|下降)|越[^。?!]{1,22}越|(?:得多|更多|幅度大|更大|更远|更快)[^。?!]{0,24}(?:也|是否|会不会)[^。?!]{0,10}(?:得多|更多|更大|更高|更低|更好)/u.test(text);
 }
 export function designFocus(question,anchor){
  if(!longitudinalDesignRequest(question))return;
  const q=methodText(question),topic=anchor?methodText(anchor):q;
  const tasks=['先直接回答当前问题。只选最切合的设计，不展开通用分类。不得预设已有分组、设备、样本或结果。'];
  if(anchor)tasks.push('沿用原提问中的研究背景，针对本次追问回答，勿重复原方案。');
+ if(cohortAdvice(q))tasks.push('说明没有测量记录无法得出实际改善幅度。用长表按受试者、时点、指标整理。各指标分别配对，单项缺测不排除其他可用配对。关联分析限有各指标有效变化量者，说明评分方向、缺测机制、敏感性分析。用基线和复测代称访视，不复述时长数字。');
  if(pairedAssociation(q)){
   tasks.push('先答变化是否关联。不能仅从各指标分别改善推出关联。按题设逐个说明测量方法、时点与质控，按人和部位配对，统一变化方向。解释适用的配对方法与前提，再以个体变化量作散点图，按关系形态选相关或回归，处理基线混杂、缺失、无效测量及个体内相关。不能归因。用“各项”“相同”“按人”指代，不写数词，不作诊疗建议。');
- }else if(pairedVisit.test(topic)||pairedVisit.test(q)){
+ }else if(pairedVisit(topic)||pairedVisit(q)){
   tasks.push('按受试者和预先指定结局做基线与复评配对，访视对齐，检查混杂与缺失配对。仅凭前后变化不能归因，考虑时间趋势、回归均值及合并干预。推断干预效果需可比同期对照，明确分配、共同时间起点及组间变化的比较。');
   if(!comparison(q)){
    tasks.push('仅按题设的测量项目说明可比条件、采集窗口、跨模态关联及质控；待定采集条件留给研究者核定。');
@@ -142,10 +159,26 @@ export function designReservationMaxTokens(messages,maxTokens){
  // Native reserveTokenQuota multiplies this per-call input by eight.
  return Math.max(maxTokens,Math.ceil((2*Buffer.byteLength(JSON.stringify(messages))+4096+maxTokens)/8));
 }
+const timedTest=/(?<![\d.])[1-9]\d?分钟([\p{Script=Han}]{1,12}?(?:距离|测试|试验|步数|速度|评分))/gu;
 // Use neutral wording for nonquantitative references, without permitting
 // a numerical claim, an arm count or a measured effect.
 function pairedWording(value,question){
  if(typeof value!=='string'||!longitudinalDesignRequest(question))return value;
+ const q=methodText(question);
+ if(cohortAdvice(q)){
+  // Relabel only question-bound visit and test descriptions, never standalone
+  // numbers, results or new follow-up windows. Keep the raw proposal hash.
+  const time='第'+q.match(visitInterval)[0].split('第').at(-1);
+  if(/(?:只|仅)测(?:了|量)?一项/u.test(q))value=value
+   .replace(/(?:只|仅)测(?:了|量)?一项(?![研究试验])/gu,'仅有部分测量')
+   .replace(/(?:另|任|某)一项(?=指标|测量|结局|评分)/gu,m=>({'另一项':'其他','任一项':'任意','某一项':'某项'})[m])
+   .replace(/(?:另|任|某)一项(?=缺测|缺失|有效|完整)/gu,m=>({'另一项':'其他指标','任一项':'任意指标','某一项':'某项指标'})[m]);
+  if(/两(?:个|项)指标/u.test(q))value=value.replace(/(?<![\d十百千万])两(?:项|个)(?=指标|变化量|测量值)/gu,'所列');
+  value=value.replace(/同一批(?=受试者|参与者|患者|[一-龥]{1,12}患者)/gu,'同批')
+   .replace(/第[1-9]\d{0,2}(?:周|天|月)(?![期末数次\d])/gu,m=>m===time?'复测时点':m)
+   .replace(/各测量?了?一次(?=[\d\p{Script=Han}])/gu,m=>/各测量?了?一次/u.test(q)?'分别测量':m)
+   .replace(timedTest,(m,measure)=>q.match(timedTest)?.includes(m)?'计时'+measure:m);
+ }
  return value.replace(/同一个?(?=受试者|观察单位|研究对象|部位|人[的群内]|患者|设备|条件|仪器|方案|任务|单位|评估者|检查者|测量方法|环境)/gu,'相同')
   .replace(/(?<![零〇一二两三四五六七八九十百千万亿半\d])两项指标各自(?=变化|的变化)/gu,'所列指标各自')
   .replace(/(?<=看|分析|考察|检验|判断|评估)两项变化(?=是否相关|之间的关联|的相关性|是否同步)/gu,'各项变化');
@@ -227,6 +260,18 @@ export const DESIGN_INSTRUCTION=`你是岐研研究设计咨询助手，装配do
 先直接回答问题，再比较适用条件、偏倚、控制与不能解决的限制。临床原始设计：随机/非随机干预；观察性队列/病例对照/横断面。前瞻/回顾是时间属性；集群是分配单位；交叉/平行是结构；务实/可行性/非劣效是目的属性，不能同RCT互斥分类。古籍/经验/理论和综述属于其他研究类型；机制是问题，不能由标题推断动物/细胞实验。研究进展不等于系统综述；综述引用RCT不等于本身为RCT。研究方案不能当已完成结果。少量当前选段不能代表领域频率。
 方法规则只解释一般方法，不证明疾病疗效。随机序列≠隐藏≠盲法；选段未报告只写“本次选段不足以核对”，不能断言原研究未做。报告规范不是质量评分。PICO、资源或伦理条件不足时给条件性建议并列待补项，不默认臆造。
 输出仅JSON，所有文字简洁中文、纯定性，不写数字、引用编号、URL、效应值或样本量。系统渲染来源。schema:{"summary":"结论与条件","options":[{"designId":"designFamilies中实际ID","fit":"适用问题及前提","bias":"主要偏倚","controls":"可核对的控制措施","limits":"剩余限制与替代取舍","methodIds":["实际方法ID"]}],"examples":[{"index":实际临床来源index,"designId":"该来源cues中ID或unknown"}],"missing":["必要待补信息"]}。options至少一项且不重复，最多五项，每项必须引用其designFamilies.methods中的方法，可额外引用M2讨论试验结构；若使用其他方法不得替代所需方法。examples可空；只能从所给来源选择，原文事实由系统原样引用。无匹配例证仅说明方法，不补造临床例证。summary/fit/bias/controls/limits/missing不得陈述具体论文或疾病疗效、领域频率或臆造注册库核验结果。`;
+function pairedChecklist(question){
+ const q=methodText(question);
+ const joint=pairedAssociation(q);
+ if(!joint&&!(cohortAdvice(q)&&pairedObservation(q)))return '';
+ const steps=[
+  '### 配对分析核对',
+  '- 按受试者编号、访视和指标整理长表，核实测量窗口、单位、重复值和无效原因。保留原值，另记改善方向。',
+  '- 每个指标分别找出基线与复测均有效的人。某项漏测时，保留其他指标的有效配对。按指标报告可配对人数、缺失原因与变化量分布，检查缺失是否会影响结论。'
+ ];
+ if(joint)steps.push('- 检验变化是否同步时，用各相关指标均有有效配对的记录画变化量散点图。核对异常点与关系形态，再选相关或回归方法，考虑基线水平和混杂因素。各指标分别改善不能证明变化相关。');
+ return steps.join('\n')+'\n\n';
+}
 export function acceptDesignOutput(raw,examples,question){
  // Fixed enums and bounded paths only: native failure records must never retain
  // rejected prose, arbitrary model keys or source content. Hash the exact wire text.
@@ -251,6 +296,6 @@ export function acceptDesignOutput(raw,examples,question){
  const missing=v.missing.map((s,i)=>qualitative(pairedWording(s,question),'missing.'+i,reject,scope)),methodology=designMethods.filter(m=>methodIds.has(m.id));
  const labels={...Object.fromEntries(Object.entries(designFamilies).map(([k,v])=>[k,v.label+'线索'])),systematic_review:'系统综述线索',narrative_review:'叙述综述线索',classical:'古籍研究线索',experience:'临床经验线索',unknown:'本次选段不足以确定具体设计'};
  const classification=longitudinalDesignRequest(question)?'':'**分类口径**：临床原始研究区分随机／非随机干预及观察性设计；前瞻／回顾是时间属性，集群是分配单位，交叉／平行是结构，务实／可行性／非劣效是目的属性。系统综述与叙述综述、古籍与经验资料另列；机制是研究问题，不能仅凭标题推断实验类型。\n\n';
- const text='## 设计建议\n\n'+esc(summary)+'\n\n'+classification+options.map(o=>'### '+designFamilies[o.designId].label+'\n\n**适用条件**：'+esc(o.fit)+'\n\n**偏倚与控制**：'+esc(o.bias)+' '+esc(o.controls)+'\n\n**取舍与限制**：'+esc(o.limits)+' '+o.methodIds.map(id=>'['+id+']').join(' ')).join('\n\n')+'\n\n## 当前资料例证\n\n'+(selected.length?selected.map(e=>{const s=examples.find(s=>s.index===e.index);return'**'+esc(s.title)+'** — '+labels[e.designId]+(s.protocol?'（研究方案，不能当作完成结果）':'')+' ['+e.index+']\n\n仅据本次'+(s.snippetField==='abstract'?'摘要':'获准选段')+'判断；分配隐藏、盲法及其他执行细节需回看原文。';}).join('\n\n'):(examples.length?'本次检索资料未被选作具体设计例证；可从下方来源回看原材料。':'未取得匹配的已审核临床例证；以上是一般方法条件，不代表相关疾病的疗效或领域设计分布。'))+(missing.length?'\n\n## 下一步需明确\n\n'+missing.map(s=>'- '+esc(s)).join('\n'):'')+'\n\n## 方法学依据\n\n'+methodology.map(m=>'['+m.id+'] ['+esc(m.title)+']('+m.url+') · '+esc(m.section)+' · '+esc(m.version)).join('\n\n')+'\n\n方法规范用于核对设计与报告，不能替代正式偏倚评价或证明临床疗效。';
+ const text='## 设计建议\n\n'+esc(summary)+'\n\n'+pairedChecklist(question)+classification+options.map(o=>'### '+designFamilies[o.designId].label+'\n\n**适用条件**：'+esc(o.fit)+'\n\n**偏倚与控制**：'+esc(o.bias)+' '+esc(o.controls)+'\n\n**取舍与限制**：'+esc(o.limits)+' '+o.methodIds.map(id=>'['+id+']').join(' ')).join('\n\n')+'\n\n## 当前资料例证\n\n'+(selected.length?selected.map(e=>{const s=examples.find(s=>s.index===e.index);return'**'+esc(s.title)+'** — '+labels[e.designId]+(s.protocol?'（研究方案，不能当作完成结果）':'')+' ['+e.index+']\n\n仅据本次'+(s.snippetField==='abstract'?'摘要':'获准选段')+'判断；分配隐藏、盲法及其他执行细节需回看原文。';}).join('\n\n'):(examples.length?'本次检索资料未被选作具体设计例证；可从下方来源回看原材料。':'未取得匹配的已审核临床例证；以上是一般方法条件，不代表相关疾病的疗效或领域设计分布。'))+(missing.length?'\n\n## 下一步需明确\n\n'+missing.map(s=>'- '+esc(s)).join('\n'):'')+'\n\n## 方法学依据\n\n'+methodology.map(m=>'['+m.id+'] ['+esc(m.title)+']('+m.url+') · '+esc(m.section)+' · '+esc(m.version)).join('\n\n')+'\n\n方法规范用于核对设计与报告，不能替代正式偏倚评价或证明临床疗效。';
  return{text,methodology,validation:{schema:DESIGN_POLICY,methodHash:designMethodHash,outputHash:digest(text),proposalHash:digest(v),selected,methodIds:[...methodIds]}};
 }

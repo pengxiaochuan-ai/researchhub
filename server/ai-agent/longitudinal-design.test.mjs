@@ -110,3 +110,22 @@ test('a stand-alone pairing question asks for methods, without authorizing any p
   assert.equal(designRequest(q),false,q);
  }
 });
+
+test('cohort follow-up windows and incomplete observations can describe a method question',async()=>{
+ const {pairedAssociation,designFocus}=await import('./research-design.mjs');
+ const ask='我们在同一批受试者训练前和第4周各测一次2分钟平衡测试和耐力评分，有的人第4周只测一项。想知道平衡改善更多的人耐力是不是也更好，数据该怎么整理和分析？';
+ const other='同批参与者基线和第12周重复测量步速及评分，有缺测，数据如何整理并分析？';
+ for(const q of [ask,other]){
+  const result=route(q,true);
+  assert.equal(result.mode,DESIGN_MODE);
+  assert.equal(result.scope,'read-only-design-fit');
+  assert.equal(result.anchorQuestion,q);
+  assert.deepEqual(result.requiredTools,['hub_source_search']);
+  assert.match(designFocus(q),/分别配对/);
+ }
+ assert(pairedAssociation(ask));
+ for(const bad of ['分析我上传的表格。','查文献。','病历号。','请计算变化量。','这位患者。','私有原始资料。','第125489周。','得分23。','我父亲。','按本课题。','请读取下列数据。','我院病例。']){
+  assert.equal(designRequest(bad+ask),false,bad);
+ }
+ assert.equal(designRequest('患者治疗前和第4周的实际症状，数据如何整理和分析？'),false);
+});
