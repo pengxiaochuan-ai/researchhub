@@ -20,3 +20,35 @@
 
 - [原浏览器](evidence/login-configuration-2026-12-23/before-prod.json) · [主机计时](evidence/login-configuration-2026-12-23/before-host.json) · [操作端计时](evidence/login-configuration-2026-12-23/before-net.jsonl)
 - [正常返回](evidence/login-configuration-2026-12-23/return-local.webm) · [丢响应恢复](evidence/login-configuration-2026-12-23/lost-local.webm) · [配置中断及重查](evidence/login-configuration-2026-12-23/faults.webm)
+
+## 回归与接入链路对照
+
+- [登录与配置](evidence/login-configuration-2026-12-23/tests.log)通过 144 项，[访视与量表](evidence/login-configuration-2026-12-23/instruments.log)通过 204 项。两组分别统计。前后端构建和发布前合成运行检查通过。
+- [同机连接对照](evidence/login-configuration-2026-12-23/warm.jsonl)在生产切换前进行。采用操作系统已配置的代理和命令行默认路径各 3 轮，每轮依次访问匿名会话、静态 S11、匿名会话，同一轮允许复用连接。没有更改网络设置。6 次新连接耗时中位数 6.85 秒，12 次复用连接耗时中位数 1.08 秒，后者仍有一次静态文档用时 7.72 秒。请求组成不同，只用于说明波动，也不能据此认定复用带来固定比例的收益。
+- 记录从登录按钮点击到访问原课题、添加临时访视并搜索 GAD7 的时间。包含用户端网络、文档、页面启动及截图开销，不作服务端耗时或普遍提速承诺。编辑只保留在当前标签页，测试结束关闭，不提交。中断测试只在受控浏览器内丢弃响应，不操作系统网络和生产网关。
+
+## 生产复测结果
+
+[前后端成套发布](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/51350089752)的应用版本为 `174e163`，北京时间 21:59:28 至 22:10:23 完成构建、切换、生产浏览器检查与收尾。没有数据库迁移。以下为灵枢心域科研登录和合成研究验证，独立平台管理员登录未改动。
+
+- 22:05:34 至 22:10:39 在发布前后抽查 35 轮，已登录身份 35 次均与原账号一致，匿名 35 次均为预期的 401。按请求完成时间统计，在 22:07:26 至 22:09:13 的实际切换阶段内有 13 轮，已登录最慢 2.055 秒，匿名最慢 2.803 秒。原始检查无自动重试，未采到 502、503、超时或身份丢失。抽样无法排除采样点以外的异常。[阶段记录](evidence/login-configuration-2026-12-23/release.json) · [逐轮计时](evidence/login-configuration-2026-12-23/continuity.jsonl)
+- [主机侧复测](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/51352337577)固定入口和正式域名各 12 次读取，匿名 401 和静态页面 200 均符合预期。最慢分别为 6 和 31 毫秒。主机检查未提交账号密码，不能替代用户侧实际登录。[原始计时](evidence/login-configuration-2026-12-23/after-host.json)
+- [操作端复测](evidence/login-configuration-2026-12-23/after-net.jsonl)独立建连 16 次，13 次成功，2 次 12 秒内未能建立 TCP，1 次 TCP 已建立但 TLS 握手失败。失败均没有 HTTP 状态码，不能算作登录失败、权限拒绝或服务端响应超时。成功请求的耗时中位数为 4.49 秒，TLS 就绪中位数为 3.61 秒。[本机路径](evidence/login-configuration-2026-12-23/network-context.json)显示系统启用了 HTTPS 代理，IPv4 与 IPv6 路由均经虚拟隧道。现有两处观测不足以归因于具体代理、线路或生产入口。独立建连失败从 2/16 到 3/16，不能判定外网建连已改善。
+
+### Chrome 真实操作
+
+继续使用合成研究 1222。研究账号通过表单提交，按原有准入核验返回同一研究。测试时一开始输入，页面会取消尚未完成的后台身份检查，记录中的首次 me 取消不是会话失效。以下场景都未自动重发密码。登录页文档耗时单列，未计入按钮点击后的用时。
+
+| 场景 | 登录页文档 | 点击登录至配置页完成临时访视搜索 | 实际结果 |
+| --- | ---: | ---: | --- |
+| 旧版基线 | 10.07 秒 | 20.73 秒 | 先到工作台，测试再打开原链接。空闲 18 秒额外读取身份和配置各 2 次 |
+| [正常登录](evidence/login-configuration-2026-12-23/after-prod.webm) | 13.44 秒 | 9.22 秒 | 直达原研究，配置请求 759 毫秒 |
+| [首次配置请求断开](evidence/login-configuration-2026-12-23/glitch-prod.webm) | 7.60 秒 | 11.23 秒 | 首次 GET 被模拟重置，1.75 秒后自动读回真实配置 |
+| [登录回执丢失](evidence/login-configuration-2026-12-23/lost-prod.webm) | 10.35 秒 | 32.31 秒 | 模拟服务已完成登录、浏览器持有会话但未收到成功回执。只读核对后由本人继续。配置页文档返回至身份读完约 20.78 秒，配置接口用时 778 毫秒 |
+| [第二次正常登录](evidence/login-configuration-2026-12-23/again-prod.webm) | 12.46 秒 | 10.95 秒 | 直达原研究，配置请求 1.68 秒。登录页建连阶段用时 11.88 秒 |
+
+四次均只发送 1 次登录请求。18 秒空闲期内，额外身份与配置读取均为 0，聚焦后重新取回配置并保留搜索值。正常样本的点击后用时有所缩短。样本少，网络波动明显。模拟故障使用浏览器拦截，会影响缓存和加载耗时，仅用于验证恢复路径。对应的[第一次正常](evidence/login-configuration-2026-12-23/after-prod.json)、[第二次正常](evidence/login-configuration-2026-12-23/again-prod.json)、[首次读取断开](evidence/login-configuration-2026-12-23/glitch-prod.json)、[登录中断](evidence/login-configuration-2026-12-23/lost-prod.json)计时仅在本机留存。
+
+租户管理员登录后在 S02 打开唯一已有方案，S07 配置和审核状态均返回 200，停留 8 秒无额外检查。S11 编辑临时方案名称后，连续模拟两次配置请求重置。页面显式提示并保留输入，未核对时禁止编辑，点击「重新核对」后恢复可编辑，输入与中断前完全一致。研究写请求数为 0，事前事后方案逐字段一致。[结果](evidence/login-configuration-2026-12-23/admin.json) · [中断时](evidence/login-configuration-2026-12-23/admin-offline.png) · [恢复后](evidence/login-configuration-2026-12-23/admin-recovered.png) · [录屏](evidence/login-configuration-2026-12-23/admin.webm)
+
+本轮业务结论为登录和研究配置中断恢复路径在生产合成研究上通过。仍需另用独立网络对照同一域名的 TCP、TLS 建连和静态文档首包，定位操作端冷启动波动。未变更用户代理、系统路由或生产网络策略。
