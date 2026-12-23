@@ -25,12 +25,17 @@ import{createPmcObjectReader}from'./pmc-storage.mjs';
 import{loadChatAdmission,createChatBudget}from'./chat-budget.mjs';
 import{BOUNDED_CHAT_CORE,KNOWLEDGE_CHAT_CORE}from'./chat-execution.mjs';
 const field=(env,key,pattern)=>{if(!pattern.test(env[key]??''))throw Error('RESEARCH_RUNTIME_CONFIGURATION_REQUIRED:'+key);return env[key];};
-export async function createRuntimeFoundation({config,env,load,require,prisma,jwt,getAgentAnalysis,readPublicContent}){
+export async function verifyRuntimeDeployment({config,env,prisma}){
  if(config.scope.allowedTenantIds.length!==1)throw Error('RESEARCH_RUNTIME_SINGLE_HUB_TENANT_REQUIRED');
  const transactionEnv=bindRuntimeTransactions({prisma,expected:config.identity});
  const schemas=field(env,'HUB_MANAGED_SCHEMAS',/^[a-z][a-z0-9_]*(?:,[a-z][a-z0-9_]*)*$/).split(',');
  await verifyRuntimeSchema(transactionEnv,{schemas,fingerprint:field(env,'HUB_SCHEMA_FINGERPRINT',/^[a-f0-9]{32}$/)});
  const runtimePolicy=deploymentRequestPolicy({origin:config.origin,apiAuthority:field(env,'HUB_API_AUTHORITY',/^[a-zA-Z0-9.:[\]-]{1,260}$/)});
+ return {transactionEnv,runtimePolicy};
+}
+
+export async function createRuntimeFoundation({config,env,load,require,prisma,jwt,getAgentAnalysis,readPublicContent}){
+ const {transactionEnv,runtimePolicy}=await verifyRuntimeDeployment({config,env,prisma});
  const ids=Object.freeze({tenant:config.scope.defaultTenantId,admin:field(env,'HUB_SOURCE_REVIEWER_ACCOUNT_ID',/^[A-Za-z0-9_-]{1,160}$/)});
  if(env!==process.env)throw Error('RESEARCH_RUNTIME_DEDICATED_PROCESS_ENV_REQUIRED');
  const embeddingMode=field(env,'HUB_EMBEDDING_MODE',/^(?:service|keyword-only)$/);

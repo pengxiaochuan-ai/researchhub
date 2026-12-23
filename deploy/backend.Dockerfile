@@ -32,7 +32,7 @@ RUN sed -i "s#http://deb.debian.org#${DEBIAN_MIRROR}#g" /etc/apt/sources.list.d/
  && ldconfig && install -d -o node -g node -m 0700 /var/lib/researchhub-media
 ENV RH_EEGLAB_PYTHON=/usr/local/bin/python3.12 HUB_MEDIA_CHUNK_DIR=/var/lib/researchhub-media PYTHONDONTWRITEBYTECODE=1
 ARG HUB_SOURCE_SHA
-LABEL org.opencontainers.image.revision=${HUB_SOURCE_SHA}
+LABEL org.opencontainers.image.revision=${HUB_SOURCE_SHA} researchhub.session-handoff="1"
 WORKDIR /opt/researchhub
 COPY --from=dependencies --chown=node:node /opt/researchhub/core ./core
 COPY --from=private_agent --chown=node:node /opt/researchhub/bin ./bin

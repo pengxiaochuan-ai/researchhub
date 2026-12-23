@@ -108,4 +108,64 @@ class PairTests(unittest.TestCase):
    with self.assertRaises(m.Stop):p.check_environments({},dict(safe,**{key:value}),saved)
   for key in ('DATABASE_URL','JWT_SECRET','S3_ACCESS_KEY'):
    with self.assertRaises(m.Stop):p.check_environments({key:'secret'},safe,saved)
+class SessionHandoffTests(unittest.TestCase):
+ def setUp(self):
+  self.gate=p.Handoff()
+  self.old={'images':{'backend':{'id':'old'}}}
+  self.new={'images':{'backend':{'id':'new'}}}
+  self.api={'Image':'old','State':{'Running':True},'Config':{'Labels':{'com.docker.compose.project':'researchhub-backend','com.docker.compose.service':'researchhub-api'},'Env':[k+'=fixture-only' for k in p.SESSION_KEYS]+['SMTP_PASS=excluded','DEEPSEEK_API_KEY=excluded']}}
+ def test_image_selection_private_environment_and_network(self):
+  gate=self.gate;gate.bridge='b'*64
+  with patch.object(m,'command',return_value=json.dumps([{'Id':'new','Config':{'Labels':{'researchhub.session-handoff':'1'}}}])):
+   gate.prepare_sessions([self.api],self.old,self.new)
+  self.assertEqual(set(gate.session_env),set(p.SESSION_KEYS))
+  self.assertIn('HUB_API_UPSTREAM=http://127.0.0.1:19612',gate.args('standby','front'))
+  self.assertNotIn('JWT_SECRET',str(gate.args('standby','front')))
+  with patch.object(m,'command',side_effect=['a'*64,'','']) as command,patch.object(gate,'session_control',return_value={'mode':'drain','reads':2}):
+   gate.start_sessions()
+  args,kwargs=command.call_args_list[0]
+  argv=args[0]
+  self.assertIn('container:'+gate.bridge,argv);self.assertNotIn('-p',argv)
+  self.assertNotIn('fixture-only',str(argv));self.assertIn('JWT_SECRET',argv)
+  self.assertEqual(kwargs['env']['JWT_SECRET'],'fixture-only')
+  self.assertIn('HUB_EXECUTION_PROFILE=disabled',argv);self.assertIn('ENABLED_WORKER_KINDS=',argv)
+  self.assertIn('new',argv);self.assertIn('startSessionHandoff(createEntry)',argv[-1])
+ def test_rollback_and_source_guards(self):
+  gate=self.gate
+  with patch.object(m,'command',side_effect=[json.dumps([{'Id':'new','Config':{}}]),json.dumps([{'Id':'old','Config':{'Labels':{'researchhub.session-handoff':'1'}}}])]):
+   gate.prepare_sessions([self.api],self.old,self.new)
+  self.assertEqual(gate.session_image,'old')
+  with self.assertRaisesRegex(m.Stop,'SOURCE_MISMATCH'):gate.prepare_sessions([],self.old,self.new)
+  self.api['Config']['Env'].pop(0)
+  with self.assertRaisesRegex(m.Stop,'CONFIGURATION_MISSING'):gate.prepare_sessions([self.api],self.old,self.new)
+ def test_no_adoption_of_unrelated_container(self):
+  with patch.object(m,'containers',return_value=[{'Name':'/'+self.gate.session_name}]),patch.object(m,'command') as run:
+   with self.assertRaisesRegex(m.Stop,'PREVIOUS_TRANSITION'):self.gate.begin({},'front',False)
+   run.assert_not_called()
+ def test_start_failure_cleans_only_own_resources_without_redirect(self):
+  gate=self.gate;gate.session_image='new'
+  def fail():
+   gate.session='private'
+   raise m.Stop('not ready')
+  with patch.object(m,'containers',return_value=[{'Name':'/'+gate.name}]),patch.object(gate,'owned',return_value='entry'),patch.object(gate,'create',return_value='standby'),patch.object(gate,'probe'),patch.object(gate,'start_sessions',side_effect=fail),patch.object(m,'command') as run:
+   with self.assertRaisesRegex(m.Stop,'not ready'):gate.begin({},'front',False)
+   self.assertEqual([c[0][0] for c in run.call_args_list],[['docker','start','standby'],['docker','rm','-f','private'],['docker','rm','-f','standby']])
+   self.assertFalse(gate.started);self.assertIsNone(gate.bridge);self.assertIsNone(gate.session)
+ def test_waiting_posts_released_only_after_verified_front(self):
+  gate=self.gate;gate.session='private';gate.bridge='standby';gate.started=True
+  order=[]
+  def command(op):
+   order.append('private/'+op)
+   return dict(mode='live',reads=8,renewals=1,primary=0,waiting=0)
+  with patch.object(gate,'control',side_effect=lambda op:order.append('public/'+op)),patch.object(gate,'session_control',side_effect=command),patch.object(gate,'wait_empty',side_effect=order.append),patch.object(gate,'probe',side_effect=lambda *args:order.append('healthy')),patch.object(m,'command',side_effect=lambda args:order.append(args[-1])):
+   gate.redirect(False)
+   gate.finish()
+   self.assertEqual(order,['private/drain','public/bridge','primary','private/status','healthy','public/live','private/live','standby','private/status','private','standby'])
+   self.assertFalse(gate.started)
+ def test_same_backend_does_not_interpose_session_helper(self):
+  gate=self.gate
+  self.assertIn('HUB_API_UPSTREAM=http://researchhub-api:19612',gate.args('standby','front'))
+  with patch.object(gate,'control') as control,patch.object(gate,'wait_empty'),patch.object(gate,'session_control') as helper:
+   gate.redirect(True);control.assert_called_once_with('bridge');helper.assert_not_called()
+
 if __name__=='__main__':unittest.main()

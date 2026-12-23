@@ -20,7 +20,7 @@ import {createRuntimeMaterials} from './materials.mjs';
 
 // PrismaService captures its URLs synchronously in field initializers. Limit the
 // inherited process-env bridge to construction; async lifecycle uses the clients.
-function createPrisma(config,load){
+export function createPrisma(config,load){
  const previous={DATABASE_URL:process.env.DATABASE_URL,DIRECT_URL:process.env.DIRECT_URL};
  try{
   process.env.DATABASE_URL=config.databaseUrl;process.env.DIRECT_URL=config.directUrl;
@@ -82,19 +82,36 @@ export function installRuntimeErrorFilter(app,HttpException){
  }});
 }
 
-export async function bootResearchRuntime(env=process.env,options={}){
- const config=readResearchRuntimeConfig(env);
- const {require,load}=runtimeDependencies(config.core);
- const {Module,ValidationPipe}=require('@nestjs/common');
- const {NestFactory,Reflector}=require('@nestjs/core'),{JwtService}=require('@nestjs/jwt');
- let app,prisma,closing,foundation,accounts,methodProcess;
- const close=()=>closing??=closeRuntimeResources({foundation,accounts,app,prisma}).finally(()=>methodProcess?.close());
- try{
-  prisma=options.prisma??createPrisma(config,load);
+// The temporary session listener shares these policies with the full API.
+// No application workers or business controllers are started by either helper.
+export async function runtimeAuth({prisma,config,require,load}){
+  const {JwtService}=require('@nestjs/jwt');
   const jwt=new JwtService({secret:config.jwtSecret,signOptions:{expiresIn:'12h'}});
   const profileProjection=config.profile==='full'?(await import('./profile.mjs')).runtimeProfileProjection({prisma,scope:config.scope,lockAuthorization:load('common/worker-publication','lockAuthorizationMutation')}):undefined;
   const hubAuth=createHubAuth({require,load,jwt,prisma,scope:config.scope,cookieName:config.cookieName,origin:config.origin,secureCookie:()=>config.secureCookie,profileProjection});
   const admission=assembleAdmission({prisma,scope:config.scope,require,load,origin:config.origin});
+  return {jwt,hubAuth,admission};
+}
+
+export function installRuntimeGuards({app,config,require,load,foundation,hubAuth,admission,prisma}){
+  const {ValidationPipe}=require('@nestjs/common'),{Reflector}=require('@nestjs/core');
+  app.setGlobalPrefix('api');
+  installHttpPolicy(app,config,require,foundation);
+  app.useGlobalPipes(new ValidationPipe({whitelist:true,transform:true,forbidNonWhitelisted:true}));
+  const reflector=new Reflector();
+  app.useGlobalGuards(hubAuth.guard(reflector),admission.guard(reflector),new(load('common/guards/roles.guard','RolesGuard'))(reflector,prisma),createHubStudyScopeGuard({native:new(load('common/guards/study-group.guard','StudyGroupGuard'))(reflector,prisma),reflector,prisma,load,allowedTenantIds:config.scope.allowedTenantIds}));
+}
+
+export async function bootResearchRuntime(env=process.env,options={}){
+ const config=readResearchRuntimeConfig(env);
+ const {require,load}=runtimeDependencies(config.core);
+ const {Module}=require('@nestjs/common');
+ const {NestFactory}=require('@nestjs/core');
+ let app,prisma,closing,foundation,accounts,methodProcess;
+ const close=()=>closing??=closeRuntimeResources({foundation,accounts,app,prisma}).finally(()=>methodProcess?.close());
+ try{
+  prisma=options.prisma??createPrisma(config,load);
+  const {jwt,hubAuth,admission}=await runtimeAuth({prisma,config,require,load});
   const academic=assembleAcademicContent({prisma,scope:config.scope,require,load,origin:config.origin});
   if(config.profile==='full')foundation=await (await import('./foundation.mjs')).createRuntimeFoundation({config,env,load,require,prisma,jwt,getAgentAnalysis:()=>analysis.getAgentAnalysis(),readPublicContent:academic.service.publicActivitySources});
   if(foundation)accounts=await (await import('./accounts.mjs')).createRuntimeAccounts({env,config,transactionEnv:foundation.transactionEnv,runtimePolicy:foundation.runtimePolicy,admission:admission.service,require,load});
@@ -112,11 +129,7 @@ export async function bootResearchRuntime(env=process.env,options={}){
   class ResearchRuntimeModule{}
   Module({controllers:[...(foundation?[createHubDiscoveryController({env:foundation.transactionEnv,ids:foundation.ids,require,origin:config.origin,readPrincipal:req=>hubAuth.session.authenticate(readSessionToken(req,config.cookieName))})]:[]),hubAuth.Controller,admission.Controller,...academic.Controllers,StudiesController,...(uploads?.Controllers??[]),...(assets?.Controllers??[]),...(HubAssetsController?[HubAssetsController]:[]),...(materials?[materials.Controller]:[]),...(foundation?.Controllers??[]),...(accounts?.Controllers??[])],providers:foundation?.providers??[{provide:load('prisma/prisma.service','PrismaService'),useValue:prisma}]})(ResearchRuntimeModule);
   app=await NestFactory.create(ResearchRuntimeModule,{logger:false,bodyParser:false,abortOnError:false});
-  app.setGlobalPrefix('api');
-  installHttpPolicy(app,config,require,foundation);
-  app.useGlobalPipes(new ValidationPipe({whitelist:true,transform:true,forbidNonWhitelisted:true}));
-  const reflector=new Reflector();
-  app.useGlobalGuards(hubAuth.guard(reflector),admission.guard(reflector),new(load('common/guards/roles.guard','RolesGuard'))(reflector,prisma),createHubStudyScopeGuard({native:new(load('common/guards/study-group.guard','StudyGroupGuard'))(reflector,prisma),reflector,prisma,load,allowedTenantIds:config.scope.allowedTenantIds}));
+  installRuntimeGuards({app,config,require,load,foundation,hubAuth,admission,prisma});
   if(foundation){foundation.bindWorkers(app);load('common/worker-consumer-assembly','assertWorkerConsumerAssembly')(app);foundation.start();}
   if(options.listen===false)await app.init();else await app.listen(config.port,config.host);
   return {app,address:app.getHttpServer().address(),close,onMethodFailure:methodProcess?.onFailure};

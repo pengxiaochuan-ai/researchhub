@@ -210,11 +210,26 @@ Promise.all(checks.map(async ([path,status])=>{
 })).catch(()=>process.exit(1))
 """
 
+# Only the separate, loopback-only backend receives these values. Docker
+# takes names on argv and inherits the values directly from the child env.
+SESSION_KEYS=('DATABASE_URL','DIRECT_URL','JWT_SECRET','AUTH_COOKIE_NAME','DEPLOYMENT_PRODUCT','DEPLOYMENT_ID',
+ 'DEFAULT_TENANT_ID','ALLOWED_TENANT_IDS','HUB_DATABASE_NAME','HUB_DATABASE_APP_ROLE','HUB_DATABASE_OWNER_ROLE',
+ 'HUB_DATABASE_MARKER_SHA256','HUB_SCHEMA_FINGERPRINT','HUB_MANAGED_SCHEMAS','HUB_APP_ORIGIN','HUB_AUTH_COOKIE_SECURE','HUB_API_AUTHORITY')
+SESSION_PROBE="""
+(async()=>{
+ for(const headers of [{},{authorization:'Bearer invalid'}]){
+  const r=await fetch('http://127.0.0.1:3000/api/auth/me',{redirect:'manual',headers,signal:AbortSignal.timeout(2500)})
+  if(r.status!==401||r.headers.get('cache-control')!=='no-store'||(await r.json()).code!=='AUTH_SESSION_EXPIRED')throw Error('session')
+ }
+})().catch(()=>process.exit(1))
+"""
+
 class Handoff:
- """Own only the Hub entry and one temporary, secret-free static server."""
+ """Keep the public listener and all frontend containers credential-free."""
  network='researchhub_default'
  name='researchhub-entry'
  backup='researchhub-handoff'
+ session_name='researchhub-session-handoff'
  public='8083:3000'
  extra=[]
  def __init__(self):
@@ -223,6 +238,84 @@ class Handoff:
   self.entry=None
   self.bridge=None
   self.started=False
+  self.session=None
+  self.session_image=None
+  self.session_env=None
+  self.preflight_reads=0
+ def prepare_sessions(self,items,previous,release):
+  # For a rollback to a pre-handoff image the currently deployed backend
+  # can still run the helper. Never boot a second business API or worker.
+  api=[r for r in items if (r['Config'].get('Labels') or {}).get('com.docker.compose.service')=='researchhub-api'
+       and r['Config']['Labels'].get('com.docker.compose.project')=='researchhub-backend']
+  need(len(api)==1 and api[0]['State']['Running'] and api[0]['Image'] in
+       (previous['images']['backend']['id'],release['images']['backend']['id']),'HUB_SESSION_SOURCE_MISMATCH')
+  values=dict(line.split('=',1) for line in api[0]['Config']['Env'] if '=' in line)
+  need(all(values.get(k) for k in SESSION_KEYS),'HUB_SESSION_CONFIGURATION_MISSING')
+  self.session_env={k:values[k] for k in SESSION_KEYS}
+  for candidate in (release,previous):
+   image=candidate['images']['backend']['id']
+   row=json.loads(m.command(['docker','image','inspect',image]))[0]
+   if row['Id']==image and (row['Config'].get('Labels') or {}).get('researchhub.session-handoff')=='1':
+    self.session_image=image
+    return
+  raise m.Stop('HUB_SESSION_IMAGE_REQUIRED')
+ def session_control(self,op):
+  return json.loads(m.command(['docker','exec',self.session,'node','-e',ENTRY_CLIENT,op],8))
+ def start_sessions(self):
+  # Join only the standby network namespace. Both containers have distinct
+  # private filesystems; no socket, DB or signing secret enters the frontend.
+  args=['docker','create','--name',self.session_name,'--network','container:'+self.bridge,
+   '--user','node','--init','--read-only','--tmpfs','/tmp:size=32m,mode=1777','--cap-drop','ALL',
+   '--security-opt','no-new-privileges:true','--memory','512m','--pids-limit','128','--cpus','0.5',
+   '--label','researchhub.entry=session','--label','researchhub.entry.digest='+self.digest,
+   '--log-opt','max-size=2m','--log-opt','max-file=1','--entrypoint','node',
+   '-e','HUB_RUNTIME_PROFILE=full','-e','HUB_EXECUTION_PROFILE=disabled','-e','HUB_PAID_AI_ENABLED=false',
+   '-e','CONTROL_PLANE_ENABLED=false','-e','ENABLED_WORKER_KINDS=','-e','OFFICIAL_JOB_KINDS=']
+  for key in SESSION_KEYS:args+=['-e',key]
+  program=ENTRY_SCRIPT.read_text()+"\nawait (await import('./server/research-runtime/session-handoff.mjs')).startSessionHandoff(createEntry);"
+  cid=m.command(args+[self.session_image,'--input-type=module','-e',program],env=dict(os.environ,**self.session_env)).strip()
+  need(re.fullmatch('[a-f0-9]{64}',cid),'HUB_SESSION_CREATE_FAILED')
+  self.session=cid
+  m.command(['docker','start',cid])
+  for _ in range(36):
+   try:
+    m.command(['docker','exec',self.bridge,'node','-e',SESSION_PROBE],7)
+    state=self.session_control('status')
+    need(state['mode']=='drain' and state['reads']>=2,'HUB_SESSION_ROUTE_MISMATCH')
+    self.preflight_reads=state['reads']
+    print(json.dumps({'status':'hub-session-ready','at':time.time()}))
+    return
+   except (m.Stop,subprocess.TimeoutExpired):
+    need(m.command(['docker','inspect','-f','{{.State.Running}}',cid]).strip()=='true','HUB_SESSION_START_FAILED')
+    time.sleep(.5)
+  raise m.Stop('HUB_SESSION_NOT_READY')
+ def redirect(self,keep_backend):
+  if self.session:self.session_control('drain')
+  self.control('bridge' if keep_backend or self.session else 'drain')
+  if self.session:print(json.dumps({'status':'hub-session-routed','at':time.time()}))
+  self.wait_empty('primary')
+  if self.session:
+   for _ in range(48):
+    if self.session_control('status')['primary']==0:return
+    time.sleep(.4)
+   raise m.Stop('HUB_SESSION_DRAIN_TIMEOUT')
+ def resume(self):
+  self.control('live')
+  switched=time.time()
+  if self.session:
+   try:self.session_control('live')
+   except (m.Stop,subprocess.TimeoutExpired):
+    # The primary is already serving. A terminated helper has no requests
+    # left to release. Do not stop the primary again to replace that helper.
+    if m.command(['docker','inspect','-f','{{.State.Running}}',self.session]).strip()!='false':raise
+    print(json.dumps({'status':'hub-session-exited','at':switched}))
+    self.wait_empty('standby')
+    return
+  self.wait_empty('standby')
+  if self.session:
+   state=self.session_control('status')
+   need(state['mode']=='live' and state['waiting']==0,'HUB_SESSION_NOT_DRAINED')
+   print(json.dumps({'status':'hub-session-served','reads':state['reads']-self.preflight_reads,'renewals':state['renewals'],'at':switched}))
  def args(self,role,image):
   base=['docker','create','--name',self.name if role=='entry' else self.backup,'--network',self.network,
    '--label','researchhub.entry='+role,'--label','researchhub.entry.digest='+self.digest,
@@ -232,7 +325,7 @@ class Handoff:
   if role=='entry':
    return base+['--restart','unless-stopped','-p',self.public,'--entrypoint','node',image,'--input-type=module','-e',self.js]
   return base+['--network-alias','researchhub-handoff','-e','HOST=0.0.0.0','-e','PORT=3000',
-    '-e','HUB_API_UPSTREAM=http://researchhub-api:19612','-e','HUB_API_AUTHORITY=hub.pengxc.com',image]
+    '-e','HUB_API_UPSTREAM=http://'+('127.0.0.1' if self.session_image else 'researchhub-api')+':19612','-e','HUB_API_AUTHORITY=hub.pengxc.com',image]
  def owned(self,row,role):
   cfg=row['Config'];labels=cfg.get('Labels') or {}
   need(labels.get('researchhub.entry')==role and labels.get('researchhub.entry.digest')==self.digest
@@ -289,44 +382,47 @@ class Handoff:
    # must re-establish the maintenance route before restoring the old pair.
    backup=rows.get('/'+self.backup)
    need(backup is not None and self.owned(backup,'standby')==self.bridge,'HUB_ENTRY_BACKUP_CHANGED')
-   self.control('bridge' if keep_backend else 'drain')
-   self.wait_empty('primary')
+   self.redirect(keep_backend)
    return
   entry=rows.get('/'+self.name);backup=rows.get('/'+self.backup)
   if entry:self.entry=self.owned(entry,'entry')
-  need(not backup,'HUB_ENTRY_PREVIOUS_TRANSITION_NEEDS_REVIEW')
+  need(not backup and '/'+self.session_name not in rows,'HUB_ENTRY_PREVIOUS_TRANSITION_NEEDS_REVIEW')
   # Never stop a good listener unless its replacement already serves real assets.
+  routed=False
   self.bridge=self.create('standby',image)
   try:
    m.command(['docker','start',self.bridge])
    self.probe(self.bridge,'127.0.0.1',False)
+   if self.session_image:self.start_sessions()
    if not self.entry:self.adopt(current,image)
-   self.control('bridge' if keep_backend else 'drain')
-   self.wait_empty('primary')
+   routed=True
+   self.redirect(keep_backend)
    self.started=True
   except BaseException:
-   if self.entry:
+   if self.entry and routed:
     if not entry:
      # Bootstrap succeeded. Preserve the only ready route for the restore.
      self.started=True
      raise
-    self.control('live');self.wait_empty('standby')
+    self.resume()
    self.remove_bridge()
    raise
  def remove_bridge(self):
+  if self.session:
+   m.command(['docker','rm','-f',self.session])
+   self.session=None
   if self.bridge:
    m.command(['docker','rm','-f',self.bridge])
    self.bridge=None
  def finish(self):
   self.probe(self.entry,'researchhub',True)
-  self.control('live')
-  self.wait_empty('standby')
+  self.resume()
   self.remove_bridge()
   self.started=False
   print(json.dumps({'status':'hub-entry-live','drained':True}))
  def verify(self,items):
   entry=next((r for r in items if r['Name']=='/'+self.name),None)
-  need(entry is not None and not any(r['Name']=='/'+self.backup for r in items),'HUB_ENTRY_NOT_STABLE')
+  need(entry is not None and not any(r['Name'] in ('/'+self.backup,'/'+self.session_name) for r in items),'HUB_ENTRY_NOT_STABLE')
   self.entry=self.owned(entry,'entry')
   need(self.control('status')['mode']=='live','HUB_ENTRY_NOT_LIVE')
 
@@ -427,6 +523,8 @@ def run(action,sha):
   if keep_backend:need(backend_snapshot(m.containers(),release,target)==preserved,'HUB_PAIR_REUSED_BACKEND_CHANGED')
  gate=Handoff()
  def replace(replacement,template=None,backend_template=None):
+  if standard_snapshot and not keep_backend and not gate.session_image:
+   gate.prepare_sessions(items,previous,release)
   def prepare_entry():
    if gate.started:
     gate.begin(None,previous['frontendImage'],keep_backend)
