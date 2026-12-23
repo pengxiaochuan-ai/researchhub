@@ -129,3 +129,28 @@ test('cohort follow-up windows and incomplete observations can describe a method
  }
  assert.equal(designRequest('患者治疗前和第4周的实际症状，数据如何整理和分析？'),false);
 });
+
+test('daily lagged methods distinguish within-person effects from two-visit changes and do not authorize values',async()=>{
+ const {designFocus,pairedObservation,acceptDesignOutput}=await import('./research-design.mjs');
+ for(const q of ['每天随访运动时长和次日疲劳，个体内的关联怎么分析？','我们每日评估休息时间，第二天给精力评分（1分最差，9分最佳），同一个人比平时休息更多，如何分析？']){
+  assert.equal(route(q).mode,DESIGN_MODE);
+  assert.equal(pairedObservation(q),true);
+  assert.match(designFocus(q),/次日.*个人均值/u);
+  assert.doesNotMatch(designFocus(q),/基线与复评/);
+  assert.throws(()=>acceptDesignOutput(JSON.stringify({summary:'变化了9分',options:[{}],examples:[],missing:[]}),[],q),/summary/);
+ }
+ for(const prefix of ['我院','我们病例','患者编号：','我们每天上传数据，','根据我的症状，','给我算一下，','招募50人，','编号A97，','仅在当前领域查，']){
+  assert.equal(designRequest(prefix+'每日运动时长和次日疲劳，个体内怎么分析？'),false,prefix);
+ }
+});
+
+test('the supplied scale direction is rendered in order even when a model omits it',async()=>{
+ const {acceptDesignOutput}=await import('./research-design.mjs');
+ const input={summary:'检查受试者内关联。',options:[{designId:'cohort',fit:'前一天的活动与第二天评分按同一个体配对。',bias:'当日状态可能影响行为。',controls:'控制时间趋势。',limits:'不能归因。',methodIds:['M6']}],examples:[],missing:[]};
+ for(const legend of ['评分（1分最差、9分最佳）','评分（9分最佳，1分最差）']){
+  const q='每日监测活动量和次日精力'+legend+'，个体内如何建模？';
+  assert.match(acceptDesignOutput(JSON.stringify(input),[],q).text,/趋低.*最差.*趋高.*最佳/u);
+  for(const summary of ['评分下降了9分','随访两天','增加两组','第二天测量了3次'])
+   assert.throws(()=>acceptDesignOutput(JSON.stringify({...input,summary}),[],q),/DESIGN_OUTPUT_INVALID/);
+ }
+});

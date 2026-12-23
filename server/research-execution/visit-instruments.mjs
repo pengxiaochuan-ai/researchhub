@@ -56,6 +56,25 @@ function selectors(ctx){
 function matches(row,item){
  return row.name===item.name&&row.versionNumber===1&&requestHash([row.schema,row.scoring??null])===requestHash([item.schema,item.scoring]);
 }
+
+// Read projection only. A scoped, fixed catalogue binding proves identity;
+// matching a name, a scoring algorithm or copied metadata alone does not.
+export function fixedVisitScaleIds(project,forms){
+ const ids=new Set();
+ const direct=forms.filter(f=>isBuiltin(f.id));
+ if(!direct.length)return ids;
+ const ctx={tenantId:project.tenantId,studyGroupId:project.studyGroupId,executionProjectId:project.researchProjectId};
+ const catalogue=new Map(selectors(ctx).map(f=>[f.id,f]));
+ for(const f of direct){
+  const item=catalogue.get(f.id);
+  if(!item||f.status!=='locked'||!f.lockedAt||f.templateId!==item.templateId||f.template.key!==item.templateKey||
+   !matches({...f,name:f.template.name},item))return null;
+  const category=item.schema.visitInstrument.category;
+  if(item.scoring&&(category==='电子量表'||category==='原表逐项录入'))ids.add(f.id);
+ }
+ return ids;
+}
+
 export function withVisitInstruments(candidates,ctx){
  if(!ctx.capabilities?.canConfigure)return candidates;
  const forms=candidates.forms.map(f=>{

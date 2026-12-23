@@ -49,7 +49,27 @@ function outsideMethods(q){
 }
 const methodText=text=>typeof text==='string'?text.normalize('NFKC').replace(/[\s\u200b-\u200f\ufeff]/gu,''):'';
 const ordinaryVisit=/术前.{0,12}术后|(?:训练|康复|手术|干预|治疗|用药|课程|运动|实验)前.{0,12}(?:训练|康复|手术|干预|治疗|用药|课程|运动|实验)后|前(?:和|与|及|、)?后|前.{1,8}(?:干预|治疗|训练|康复|手术)后|基线.{0,16}(?:复测|复评|复查|随访|复诊|末次|干预后|治疗后)|重复测量|不同访视|多次访视|同一(?:人|受试者|患者).{0,4}测量/;
-const pairedVisit=q=>ordinaryVisit.test(q)||cohortAdvice(q);
+// A daily diary is a repeated exposure/outcome pair, not a change score.
+// Only a labelled scale legend may contain digits in this methods route.
+const dailyLag=q=>/(?:每天|每日|逐日|按天|日记|按日)/u.test(q)&&
+ /(?:次日|翌日|隔天|第二天|次晨|翌晨|隔日|前一天)/u.test(q)&&
+ /(?:同一(?:个)?(?:人|受试者|参与者|患者)|个体内|个人内|比平时|相对平时|自身平常)/u.test(q)&&
+ /(?:如何|怎么|怎样)(?:整理和|进行|做|建模和)?(?:分析|建模|对齐|配对|比较)/u.test(q);
+const scaleLegend=/(?:评分|打分|计分|量表)\((\d{1,3})分([\p{Script=Han}]{1,8})[、,;](\d{1,3})分([\p{Script=Han}]{1,8})\)/u;
+function outcomeDirection(q){
+ const legend=q.match(scaleLegend);
+ if(!legend||Number(legend[1])===Number(legend[3])||legend[2]===legend[4])return '核实评分方向后再解释关联。';
+ // Echo only the end labels from the question. No estimated effects.
+ const [low,high]=Number(legend[1])<Number(legend[3])?[legend[2],legend[4]]:[legend[4],legend[2]];
+ return '按题设，暴露高于本人平时时，若次日评分趋低，方向靠近「'+low+'」；若趋高，方向靠近「'+high+'」。这是判读方法，实际方向待检验。';
+}
+function dailyAdvice(q){
+ if(!dailyLag(q)||/我院|我们(?:病例|病人|科室)|某位|病历|给我|请算|这名|这位|实际结果|患者的|帮我|我们自己|本人的/u.test(q))return false;
+ const methods=q.replace(/^我们(?=每日|每天|逐日|按日|按天)/u,'')
+  .replace(scaleLegend,'评分');
+ return /^[\p{Script=Han}、,.。?!:;()“”‘’]+$/u.test(methods)&&!outsideMethods(methods);
+}
+const pairedVisit=q=>ordinaryVisit.test(q)||cohortAdvice(q)||dailyLag(q);
 const causal=/归因|因果|有效|起效|疗效|效果|效应|起作用|作用引起|干预导致|自然恢复|时间趋势/;
 const controls=/对照组|同病异证|同病不同证|不同证型|其他证型|健康(?:参照|对照|组)|干预对照|同期对照|假干预|同源偏倚|纳入偏倚/;
 const asksMethod=/如何|怎么|怎样|为何|为什么|有何区别|有何不同|有什么区别|有什么不同|能否|可否|能说|能证明|能解决|能说明|有什么用|分别|是否需要|区别|区分|设计|要不要|需要吗|可以吗|有什么意义|作用|认为|会不会|是否存在|有无|吗|呢/;
@@ -60,7 +80,9 @@ function comparison(q){
 }
 export function longitudinalDesignRequest(text){
  const q=methodText(text);
- if(!q||outsideMethods(q))return false;
+ if(!q||blocksResearchNetwork(q))return false;
+ if(q.length<=200&&dailyLag(q))return dailyAdvice(q);
+ if(outsideMethods(q))return false;
  // Original tightly bounded proposal grammar.
  if(proposal.test(q)&&change.test(q)&&/(?:干预|治疗|针灸|针刺|电针|艾灸)前(?:和|与|及|、)?后/.test(q)
     &&(/多模态/.test(q)||modalities.filter(pattern=>pattern.test(q)).length>=2)&&q.replace(designWords,'')==='')return true;
@@ -107,6 +129,7 @@ export function designFocus(question,anchor){
  const tasks=['先直接回答当前问题。只选最切合的设计，不展开通用分类。不得预设已有分组、设备、样本或结果。'];
  if(anchor)tasks.push('沿用原提问中的研究背景，针对本次追问回答，勿重复原方案。');
  if(cohortAdvice(q))tasks.push('说明没有测量记录无法得出实际改善幅度。用长表按受试者、时点、指标整理。各指标分别配对，单项缺测不排除其他可用配对。关联分析限有各指标有效变化量者，说明评分方向、缺测机制、敏感性分析。用基线和复测代称访视，不复述时长数字。');
+ if(dailyLag(q))return '逐人按日期配当天暴露和次日结局，按题设解释高低分及关联方向。区分偏离个人均值的当天暴露和个人均值，处理重复测量、趋势、既往症状、漏测及反向影响。只讲方法，不写数词，不能归因。';
  if(pairedAssociation(q)){
   tasks.push('先答变化是否关联。不能仅从各指标分别改善推出关联。按题设逐个说明测量方法、时点与质控，按人和部位配对，统一变化方向。解释适用的配对方法与前提，再以个体变化量作散点图，按关系形态选相关或回归，处理基线混杂、缺失、无效测量及个体内相关。不能归因。用“各项”“相同”“按人”指代，不写数词，不作诊疗建议。');
  }else if(pairedVisit(topic)||pairedVisit(q)){
@@ -165,6 +188,10 @@ const timedTest=/(?<![\d.])[1-9]\d?分钟([\p{Script=Han}]{1,12}?(?:距离|测�
 function pairedWording(value,question){
  if(typeof value!=='string'||!longitudinalDesignRequest(question))return value;
  const q=methodText(question);
+ if(dailyLag(q))value=value
+  .replace(/前一天(?=的|暴露|活动|测量|水平|记录|数值|状态|评分)/gu,'前日')
+  .replace(/第二天(?=的|结局|早|晨|评分|记录|测量|状态)/gu,'次日')
+  .replace(/同一个?(?=人|受试者|参与者|患者|个体)/gu,'同');
  if(cohortAdvice(q)){
   // Relabel only question-bound visit and test descriptions, never standalone
   // numbers, results or new follow-up windows. Keep the raw proposal hash.
@@ -262,6 +289,12 @@ export const DESIGN_INSTRUCTION=`你是岐研研究设计咨询助手，装配do
 输出仅JSON，所有文字简洁中文、纯定性，不写数字、引用编号、URL、效应值或样本量。系统渲染来源。schema:{"summary":"结论与条件","options":[{"designId":"designFamilies中实际ID","fit":"适用问题及前提","bias":"主要偏倚","controls":"可核对的控制措施","limits":"剩余限制与替代取舍","methodIds":["实际方法ID"]}],"examples":[{"index":实际临床来源index,"designId":"该来源cues中ID或unknown"}],"missing":["必要待补信息"]}。options至少一项且不重复，最多五项，每项必须引用其designFamilies.methods中的方法，可额外引用M2讨论试验结构；若使用其他方法不得替代所需方法。examples可空；只能从所给来源选择，原文事实由系统原样引用。无匹配例证仅说明方法，不补造临床例证。summary/fit/bias/controls/limits/missing不得陈述具体论文或疾病疗效、领域频率或臆造注册库核验结果。`;
 function pairedChecklist(question){
  const q=methodText(question);
+ if(dailyLag(q)&&pairedObservation(q))return [
+  '### 跨日配对核对',
+  '- 按人和日期匹配当天暴露与次日结局，缺日不能直接用下一行补位。保留原始分值。'+outcomeDirection(q),
+  '- 用当天暴露偏离本人平均水平的差值回答“比平时”的问题。把个人均值另列入模型，区分人与人之间的差异。',
+  '- 根据结局类型选择混合效应模型或广义估计方程，考虑同人重复测量及相邻日期相关。检查有效配对和缺失原因，比较不同缺失假设下的结论。时间先后不足以证明因果。',
+ ].join('\n')+'\n\n';
  const joint=pairedAssociation(q);
  if(!joint&&!(cohortAdvice(q)&&pairedObservation(q)))return '';
  const steps=[

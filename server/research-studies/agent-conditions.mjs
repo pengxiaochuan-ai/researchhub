@@ -1,4 +1,5 @@
 import {subjectPermissionsInTx} from '../research-execution/subjects.mjs';
+import {fixedVisitScaleIds} from '../research-execution/visit-instruments.mjs';
 import {allowedModes} from '../research-capture/forms.mjs';
 import {HAMD17_SIMULATION_ALGORITHM} from '../research-capture/hamd17-simulation-policy.mjs';
 import {hasSimulationPolicy} from '../research-simulation/policy.mjs';
@@ -64,7 +65,7 @@ async function collectRequirements(tx,s,p,policy,load){
  const formIds=refs('form_response','formVersionId'),scaleIds=refs('scale','scaleVersionId');
  const forms=formIds.length?await tx.formVersion.findMany({
   where:{...s,id:{in:formIds},status:{in:['published','locked']},lockedAt:{not:null},template:{...s,status:'active'}},
-  select:{id:true,versionNumber:true,schema:true,scoring:true,template:{select:{name:true}}},
+  select:{id:true,templateId:true,status:true,lockedAt:true,versionNumber:true,schema:true,scoring:true,template:{select:{name:true,key:true}}},
  }):[];
  const tenant={OR:[{tenantId:s.tenantId},{tenantId:null}]};
  const scales=scaleIds.length?await tx.scaleVersion.findMany({
@@ -74,9 +75,12 @@ async function collectRequirements(tx,s,p,policy,load){
  const formMap=new Map(forms.map(f=>[f.id,f])),scaleMap=new Map(scales.map(f=>[f.id,f]));
  if(formIds.some(id=>!formMap.has(id))||scaleIds.some(id=>!scaleMap.has(id)))return null;
  if(scales.some(f=>f.accessLevel==='C'&&(f.licenseStatus!=='licensed'||!f.itemTextComplete)))return null;
+ // A fixed electronic scale still uses form_response for capture and visit indexes.
+ const embeddedScaleIds=fixedVisitScaleIds(s,forms);
+ if(!embeddedScaleIds)return null;
  const instruments=[
   ...scaleIds.map(id=>{const f=scaleMap.get(id);return {kind:'scale',name:f.definition.name,version:f.versionNumber,simulationOnly:false};}),
-  ...formIds.map(id=>{const f=formMap.get(id);return {kind:'form_response',name:f.template.name,version:f.versionNumber,simulationOnly:f.scoring?.algorithm===HAMD17_SIMULATION_ALGORITHM};}),
+  ...formIds.map(id=>{const f=formMap.get(id);return {kind:embeddedScaleIds.has(id)?'scale':'form_response',name:f.template.name,version:f.versionNumber,simulationOnly:f.scoring?.algorithm===HAMD17_SIMULATION_ALGORITHM};}),
  ];
  // These positions refer only to this projection's approved instruments.
  // Names can collide across versions, and source IDs must never leave the server.

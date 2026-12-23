@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {runtimeDependencies} from '../research-runtime/dependencies.mjs';
 import {normalizePolicySections} from '../research-execution/policy-input.mjs';
 import {HAMD17_SIMULATION_ALGORITHM} from '../research-capture/hamd17-simulation-policy.mjs';
+import {withVisitInstruments} from '../research-execution/visit-instruments.mjs';
+import {studySummary} from '../../src/agent-study-conditions.js';
 import {readAgentConditions} from './agent-conditions.mjs';
 
 const {load}=runtimeDependencies();
@@ -154,6 +156,58 @@ test('published scale needs frozen scoring materials and version approval, repea
 
  state.item.maxScore=7;assert.equal((await read()).protocol.status,'unavailable');
  state.item.maxScore=1;state.scale.tenantId='other';assert.equal((await read()).protocol.status,'unavailable');
+});
+
+const catalogue=withVisitInstruments({forms:[]},{...s,executionProjectId:s.researchProjectId,capabilities:{canConfigure:true}}).forms;
+function fixedInstrument(item=catalogue.find(f=>f.schema.visitInstrument.key==='phq9-zh-CN-v1')){
+ const f=fixture(),{form,protocol,requirement,outcome}=f.state;
+ const {id,templateId,versionNumber,schema,scoring,name,templateKey}=structuredClone(item);
+ Object.assign(form,{id,templateId,versionNumber,schema,scoring:scoring??null,template:{name,key:templateKey}});
+ Object.assign(requirement.config,{formVersionId:id,allowedCaptureModes:item.allowedCaptureModes});
+ outcome.dataFieldKey=schema.fields[0].key;
+ protocol.status='approved';
+ return f;
+}
+
+test('approved built-in PHQ-9 stays a form response in capture and a single versioned scale in the study answer',async()=>{
+ const {state,read}=fixedInstrument();
+ state.protocol.visitPlans.push({...state.plan,code:'V2',sequence:2,targetDayOffset:14});
+ const answer=await read();
+ assert.equal(answer.protocol.status,'approved');
+ assert.deepEqual(answer.protocol.forms,[{kind:'scale',name:'PHQ-9（简体中文·中国大陆）',version:1,simulationOnly:false}]);
+ assert.deepEqual(answer.protocol.visits.map(v=>v.formIndexes),[[0],[0]]);
+ assert.equal(state.requirement.kind,'form_response');
+ assert.equal(answer.samples.eligible,null);
+ assert.doesNotMatch(JSON.stringify(answer),/rhvi_|phq9_q|sha256|numeric-sum|visitInstrument/);
+ const summary=studySummary({...answer,equipment:{state:'verified'},priority:'change'});
+ assert.match(summary.forms,/量表「PHQ-9.*」v1/);
+ assert.match(summary.topic,/脑电变化与同期量表「PHQ-9/);
+ assert.match(summary.protocol,/已批准，未启用/);
+ state.protocol.status='draft';
+ assert.deepEqual((await read()).protocol.forms,[]);
+});
+
+test('only scored questionnaire and rating instruments count, not external score records or CRFs',async()=>{
+ for(const item of catalogue){
+  const {protocol}=await fixedInstrument(item).read();
+  assert.equal(protocol.status,'approved',item.name);
+  assert.equal(protocol.forms[0].kind,item.scoring?'scale':'form_response',item.name);
+ }
+});
+
+test('invalid direct catalogue bindings fail closed, and a copied ordinary form cannot claim scale status',async()=>{
+ for(const alter of [
+  f=>f.versionNumber++,f=>f.template.name+='!',f=>f.template.key+='!',f=>f.templateId+='!',f=>f.status='published',
+  f=>f.scoring.algorithm='other',f=>f.schema.visitInstrument.source.sha256='changed',f=>f.schema.fields[0].label='changed',
+  f=>f.id='rhvi_foreign_project'
+ ]){
+  const {state,read}=fixedInstrument();
+  alter(state.form);state.requirement.config.formVersionId=state.form.id;
+  assert.equal((await read()).protocol.status,'unavailable',String(alter));
+ }
+ const {state,read}=fixedInstrument();
+ state.requirement.config.formVersionId=state.form.id='ordinary';
+ assert.equal((await read()).protocol.forms[0].kind,'form_response');
 });
 
 test('simulation-only forms cannot use H5 and feature-only requirements cannot imply device availability',async()=>{
