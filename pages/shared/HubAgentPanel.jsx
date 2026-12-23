@@ -17,7 +17,7 @@ import {useAgentMedia} from './AgentMedia.jsx';
 import ResearchDataPreview,{useResearchData} from './ResearchDataPreview.jsx';
 import './SmartSearch.css';
 import {agentQuestionError,agentQuestionLength,AGENT_QUESTION_MAX_CHARACTERS} from '../../src/agent-question.js';
-import {resolveHubAgentAvailability} from '../../src/hub-agent-availability.js';
+import {resolveHubAgentAvailability,mergeSessionQuota} from '../../src/hub-agent-availability.js';
 
 const hubKey='lingshu-xinyu';
 const displayError=error=>error?.message||'服务暂时不可用，请刷新核对。';
@@ -66,7 +66,7 @@ export default function HubAgentPanel({user,scope=resolveHubAiScope(user),explic
       const result=await client.get(`/sessions/${id}/knowledge-state?limit=60${before?'&before='+encodeURIComponent(before):''}`,{poll});
       if(turn===active.current)setJobs(old=>before?[...new Map([...(result.jobs??[]),...old].map(j=>[j.id,j])).values()]:result.jobs??[]);
       if(result.hubContext?.kind!=='hub'||result.hubContext.sessionId!==id)throw Object.assign(Error('该会话不属于 Hub 问答，请从历史列表重新进入。'),{status:409});
-      if(turn===active.current){setMessages(old=>before?[...new Map([...(result.messages??[]),...old].map(m=>[m.id,m])).values()]:result.messages??[]);setNextCursor(result.nextCursor);setRunning(result.jobs?.some(j=>['queued','processing'].includes(j.status))??false);setAnswer(result.messages?.filter(message=>message.role==='assistant').at(-1)??null);setState(previous=>({...previous,quota:result.quota}));}return result;
+      if(turn===active.current){setMessages(old=>before?[...new Map([...(result.messages??[]),...old].map(m=>[m.id,m])).values()]:result.messages??[]);setNextCursor(result.nextCursor);setRunning(result.jobs?.some(j=>['queued','processing'].includes(j.status))??false);setAnswer(result.messages?.filter(message=>message.role==='assistant').at(-1)??null);setState(previous=>mergeSessionQuota(previous,result.quota));}return result;
     }catch(reason){
       if(turn===active.current&&[401,403,404,409].includes(reason.status)){
         ++active.current;selectedId.current=null;setSession(null);setAnswer(null);setMessages([]);setJobs([]);setNextCursor(null);setRunning(false);setBusy(false);setState({kind:'restricted'});setError(displayError(reason));

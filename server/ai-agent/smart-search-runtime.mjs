@@ -186,7 +186,7 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
       try{page=await readIssuerPage(input.url,{signal});}
       catch{await check(true);}
      }
-     page??=await readPage(input.url,{authorize:async()=>{await check(true);return true;},signal,maxCharacters:4500,...state.indexTool&&{readRecord:body=>researchRecord(state.indexTool,body,input.url)}});
+     page??=await readPage(input.url,{authorize:async()=>{await check(true);return true;},signal,maxCharacters:4500,versionReview:state.guide,...state.synthesis&&{timeoutMs:25000},...state.indexTool&&{readRecord:body=>researchRecord(state.indexTool,body,input.url)}});
      if(state.recoveryUrls&&issuerOverview(page.url)!==issuerOverview(input.url))fail('WEB_PAGE_UNAVAILABLE');
     }
     catch(error){

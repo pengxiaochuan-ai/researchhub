@@ -22,3 +22,12 @@ test('older local status without an enabled field still resolves the authorized 
 test('an unknown explicitly disabled status cannot unlock a stale agent',()=>{
  assert.equal(availability([{id:'old',type:'research'}],{enabled:false,code:'TEMPORARILY_UNAVAILABLE',reasons:null}).kind,'unavailable');
 });
+
+test('reading a normal session with no quota projection cannot clear the previous model gate',async()=>{
+ const {mergeSessionQuota}=await import('../src/hub-agent-availability.js');
+ const gated={kind:'ready',quota:{blocked:true,studyConditionsOnly:true}};
+ for(const value of [undefined,null])assert.equal(mergeSessionQuota(gated,value),gated);
+ const campaign={blocked:true,message:'只允许回看'};
+ assert.deepEqual(mergeSessionQuota(gated,campaign),{kind:'ready',quota:campaign});
+ assert.deepEqual(mergeSessionQuota(gated,{blocked:false}),{kind:'ready',quota:{blocked:false}});
+});

@@ -11,3 +11,9 @@ export function resolveHubAgentAvailability(agents,status){
     ? {kind:'ready',agentId:agent.id,quota:status?.quota,materialUpload:status?.materialUpload}
     : {kind:'restricted'};
 }
+
+// A regular knowledge-state response has no campaign quota. Only an
+// explicit projection can supersede the readiness check for this scope.
+export function mergeSessionQuota(previous,quota){
+  return quota==null?previous:{...previous,quota};
+}

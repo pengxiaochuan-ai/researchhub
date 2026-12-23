@@ -15,6 +15,20 @@ function attributionIssue(text,selected){
 }
 const quoteDisplay=text=>text.replace(/https?:\/\/[^\s)]+/gu,'（链接见来源）').replace(/[\[\]]/gu,c=>c==='['?'［':'］').replace(/[\\`*_<>]/gu,'').replace(/\s+/gu,' ').trim();
 
+// When translating a date would introduce an unsourced numeric month,
+// keep the exact date from this claim's verified quotation. Never exempt a
+// date or any of its components from the normal number and data filters.
+const months='January February March April May June July August September October November December'.split(' ');
+function quotedDates(claim,quotes){
+ if(claim.kind!=='source_fact'||claim.sourceIds.length!==1)return claim.text;
+ return claim.text.replace(/(?<!\d)((?:19|20)\d{2})\s*年\s*(0?[1-9]|1[012])\s*月\s*(0?[1-9]|[12]\d|3[01])\s*日/gu,(date,y,m,d)=>{
+  const literal=Number(d)+' '+months[Number(m)-1]+' '+y;
+  if(new Date(Date.UTC(+y,+m-1,+d)).getUTCDate()!==+d)return date;
+  const match=new RegExp('\\b'+literal+'\\b','u');
+  return quotes.some(q=>match.test(normalize(q.text)))?literal:date;
+ });
+}
+
 // Exact excerpt matching establishes provenance, not general semantic entailment.
 // Narrow blinding/authorization checks cover the two observed attribution bugs.
 export function acceptGroundedAnswer(raw,sources,filterText=text=>text){
@@ -37,7 +51,7 @@ export function acceptGroundedAnswer(raw,sources,filterText=text=>text){
   receipt.push({...claim,status:reason?'withheld':'delivered',...(reason?{reason}:{})});
   if(reason)continue;
   claim.sourceIds.forEach(id=>cited.add(id));
-  const text=filterText(claim.text);
+  const text=filterText(quotedDates(claim,quotes));
   blocks.push(`**${claim.kind==='source_fact'?'原文事实':'AI推论（非原文结论）'}**：${text} ${claim.sourceIds.map(id=>`[${id}]`).join(' ')}\n\n${quotes.map(q=>`> ${claim.kind==='source_fact'?'原文依据':'推论所依据的原文'}：“${quoteDisplay(q.text)}” [${q.sourceId}]`).join('\n> \n')}`);
  }
  if(!sources.some(s=>s.coverage==='webpage-excerpt'&&s.text?.trim()))return{...webCandidateAnswer(sources),grounding:{schema:'hub-web-grounding.v2',claims:receipt}};

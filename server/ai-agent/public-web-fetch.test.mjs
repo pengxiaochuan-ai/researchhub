@@ -24,3 +24,34 @@ test('HTML parsing preserves substantive text and title but strips scripts, form
  const result=await api.fetchPublicPage('https://public.example/article#part',{authorize:async()=>true,lookup:async()=>[{address:'8.8.8.8',family:4}],request:async()=>({status:200,headers:{'content-type':'text/html; charset=utf-8'},body:Buffer.from(html)})});
  assert.equal(result.title,'Public & Research');assert(result.text.includes('Public research text.'));assert(!/STEAL_KEY|PRIVATE_FORM|HIDDEN_SECRET|CSS_HIDDEN|NAVIGATION/.test(result.text));assert.equal(result.url,'https://public.example/article');assert.match(result.rawHash,/^[a-f0-9]{64}$/);assert.match(result.textHash,/^[a-f0-9]{64}$/);
 });
+
+test('guideline version requests retain a distant update statement without joining disjoint text as a continuous quotation',async()=>{
+ const update='This guideline supersedes the former guideline on prevention. Its separate companion is unchanged.';
+ const payload='Published on the issuer website.\n\n'+('Other recommendations and background.\n\n').repeat(800)+update;
+ const read=versionReview=>api.fetchPublicPage('https://public.example/guidance',{authorize:async()=>true,
+  lookup:async()=>[{address:'8.8.8.8',family:4}],versionReview,maxCharacters:2000,
+  request:async()=>({status:200,headers:{'content-type':'text/plain'},body:Buffer.from(payload)})});
+ const normal=await read(false),review=await read(true);
+ assert.equal(normal.text,payload.slice(0,2000));
+ assert.ok(review.text.includes(update));
+ assert.ok(review.text.startsWith('Published'));
+ assert.equal(review.rawHash,normal.rawHash);
+ assert.notEqual(review.textHash,normal.textHash);
+ assert.equal(review.truncated,true);
+ assert.ok(review.text.length<=2000);
+ for(const [start,end] of review.excerptRanges)assert.ok(review.text.includes(payload.slice(start,end)));
+});
+
+test('record reads request JSON, bound gzip expansion and reject invalid encodings before parsing',async()=>{
+ const {gzipSync}=await import('node:zlib');
+ const call=(body,encoding)=>api.fetchPublicPage('https://public.example/records',{
+  authorize:async()=>true,maxBytes:100,lookup:async()=>[{address:'8.8.8.8',family:4}],
+  request:async(url,opts)=>{assert.equal(opts.json,true);return{status:200,headers:{'content-type':'application/json','content-encoding':encoding},body};},
+  readRecord:buf=>JSON.parse(buf)
+ });
+ assert.equal((await call(gzipSync('{"ok":true}'),'gzip')).ok,true);
+ assert.equal((await call(Buffer.from('{"ok":true}'),'identity')).ok,true);
+ await assert.rejects(call(gzipSync('a'.repeat(101)),'gzip'),/WEB_RESPONSE_TOO_LARGE/);
+ await assert.rejects(call(Buffer.alloc(5),'gzip'),/WEB_CONTENT_ENCODING_REJECTED/);
+ await assert.rejects(call(Buffer.alloc(5),'br'),/WEB_CONTENT_ENCODING_REJECTED/);
+});

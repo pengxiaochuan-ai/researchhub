@@ -30,7 +30,7 @@ function term(s){
 }
 // The model proposes search fields only. OpenCode receives the actual fixed
 // HTTPS read as its tool call. No model-authored hosts, paths or filters.
-const synthesisLimit=45;
+const synthesisLimit=20;
 export function paperKeywords(raw){
  if(typeof raw!=='string'||raw.length>100)reject();
  return term(raw.replace(/\b([a-z]{2,})['’]s(?= |$)/gi,'$1'));

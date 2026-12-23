@@ -64,3 +64,16 @@ test('whitespace padding and a punctuation-only match do not count as a supporti
   const r=accept([fact,{...fact,text:'空依据不得交付。',quotes:[{sourceId:'W1',text}]}]);assert(!r.text.includes('空依据不得交付'));assert.equal(r.grounding.claims[1].status,'withheld');assert.doesNotThrow(()=>api.assertGroundingReceipt(r.validation,[source]));
  }
 });
+
+test('a translated full date keeps its quoted format without loosening number filtering or altering stored claims',()=>{
+ const q='Last reviewed: 30 January 2026';
+ const dated={...source,text:q};
+ const claim={...fact,text:'复审时间为 2026 年 1 月 30 日，样本量 999。',quotes:[{sourceId:'W1',text:q}]};
+ const render=c=>api.acceptGroundedAnswer(raw([c]),[dated],s=>s.replace(/\b(1|999)\b/g,'待核'));
+ const ok=render(claim);
+ assert.match(ok.text,/复审时间为 30 January 2026，样本量 待核/);
+ assert.equal(ok.grounding.claims[0].text,claim.text);
+ api.assertGroundingReceipt(ok.validation,[dated]);
+ assert.match(render({...claim,text:'2026 年 1 月 29 日'}).text,/待核 月 29 日/);
+ assert.match(render({...claim,kind:'ai_inference'}).text,/待核 月 30 日/);
+});
