@@ -10,6 +10,7 @@ NODE = r"""
 import{readResearchRuntimeConfig}from'./server/research-runtime/config.mjs';
 import{runtimeDependencies}from'./server/research-runtime/dependencies.mjs';
 import{bindRuntimeTransactions,withDeploymentTransaction}from'./server/database/transactions.mjs';
+// REPORT_PREVIEW_SOURCE
 const c=readResearchRuntimeConfig(process.env),tenantId='rh-kb-local-b0e2af9d-tenant',accountId=tenantId.replace(/-tenant$/,'-admin');
 if(c.identity.database!=='researchhub'||c.identity.tenantId!==tenantId)throw Error('TARGET');
 const {load}=runtimeDependencies(c.core),p=new(load('prisma/prisma.service','PrismaService'))();
@@ -66,7 +67,11 @@ try{
  const single=candidates.length===1?candidates[0]:null;
  const receiptCount=single?await tx.auditLog.count({where:{tenantId,target:single.id,action:'token_quota_reconciliation_released',
   meta:{path:['reservationId'],equals:single.id}}}):null;
- return {attempts,reportUsageRows:usage.length,pool:pool[0],hourly,hasPlatformOperator,receiptCount};
+ let preview=null;
+ if(single?.status==='reconciliation_required'&&typeof inspectPaired==='function'){
+  try{preview=(await inspectPaired(tx,tenantId)).preview}catch{preview='unverified'}
+ }
+ return {attempts,reportUsageRows:usage.length,pool:pool[0],hourly,hasPlatformOperator,receiptCount,preview};
  },{readOnly:true});
  for(const role of ['DATABASE_URL','DIRECT_URL']){
   const params=new URL(process.env[role]).searchParams;
