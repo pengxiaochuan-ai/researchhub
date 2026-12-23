@@ -172,10 +172,46 @@ test('existing measurements can be reopened without retroactively adding a direc
  const r=await simulate();
  const v=r.validation;
  delete v.review.direction;
+ delete v.review.linked;
  v.reviewHash=r.runtimeEvidence.reviewHash=routeDigest(v.review);
  v.policy=routeDigest(measurementInstruction);
  const previous=renderMeasurements(v.review);
  assert.doesNotMatch(previous,/候选创新方向/);
  v.textHash=routeDigest(previous);
  assertReviewOutput(v,{runtime:r.runtimeEvidence,sources:r.sources});
+});
+test('the same abstract can describe the clinical groups and actual measurement in separate sentences',async()=>{
+ const grouping='Patients with major depressive disorder were classified into liver qi stagnation and heart and spleen deficiency subtypes.';
+ const dti='White matter connectivity was assessed with diffusion tensor imaging.';
+ const metabolome='Serum metabolomics was measured across the clinical subtypes.';
+ const sources=[make(grouping+' '+dti,35),make(grouping+' '+metabolome,36),make('We will record EEG for patients with liver qi stagnation syndrome.',37)];
+ const r=await simulate({search:async()=>({sources,receipts:[{status:'complete',index:'pubmed'}]}),
+  synthesize:async({text})=>{
+   const s=JSON.parse(text).sources;
+   assert.equal(s.length,2);
+   assert(s.every(x=>x.population===grouping));
+   return {text:JSON.stringify({items:[{id:'W1',key:'S1'},{id:'W2',key:'S1'}],question:{focus:'external',ids:['W1','W2']}}),runtimeEvidence:{providerCalls:1}};
+  }});
+ const data=assertReviewOutput(r.validation,{runtime:r.runtimeEvidence,sources:r.sources});
+ assert.match(r.text,/弥散张量成像/);assert.match(r.text,/代谢组学/);
+ assert.match(r.text,/同病异证/);assert.doesNotMatch(r.text,/已证实|首次|全球首创/);
+ const field=data.rows[0].fields.find(x=>x.field==='证候分组');
+ assert.equal(field.quote,grouping);assert.equal(field.offset,0);
+ field.quote='invented';
+ r.validation.reviewHash=r.runtimeEvidence.reviewHash=routeDigest(data);
+ assert.throws(()=>assertReviewOutput(r.validation,{runtime:r.runtimeEvidence,sources:r.sources}),/HUB_WEB_CONTEXT_CHANGED/);
+});
+test('a measured metabolite is not merely a proposed metabolomic hypothesis',async()=>{
+ const grouping='Patients with a depressive episode were classified into liver qi stagnation and heart and spleen deficiency subtypes.';
+ const sentence='Serum metabolites were identified in patients and healthy controls.';
+ const out=await simulate({search:async()=>({sources:[make(grouping+' '+sentence,51)],receipts:[{status:'complete',index:'pubmed'}]})},[{id:'W1',key:'S1'}]);
+ assert.match(out.text,/代谢物检测/);
+ assert.doesNotMatch(out.text,/诊断效度已|准确率|治愈/);
+ assertReviewOutput(out.validation,{runtime:out.runtimeEvidence,sources:out.sources});
+});
+test('the two topics do not depend on exact trigger words or export exclusions',()=>{
+ for(const text of ['肝郁气滞证有哪些可量化的辨证指标，证据够吗？','肝郁气滞证客观化研究的证据充分吗？']){
+  assert.equal(route(text)?.taskPlan?.plan.topic,route(q).taskPlan.plan.topic);
+  assert.equal(offer('仅限本领域，'+text),undefined);
+ }
 });

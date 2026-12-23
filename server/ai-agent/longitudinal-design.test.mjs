@@ -35,3 +35,9 @@ test('do not turn personal data, article interpretation, search, calculations or
  assert.notEqual(route(question,false,{context:{kind:'article'}}).mode,DESIGN_MODE);
  assert.notEqual(route(question,false,{researchDesignEnabled:false}).mode,DESIGN_MODE);
 });
+test('longitudinal research proposals include alignment and pairing without an explicit change keyword',()=>{
+ for(const text of ['比较针刺前后的舌图、录音和脑电，怎样设计一项配对研究？','失眠干预前后声音和脑电怎么对齐？']){
+  assert.equal(route(text)?.mode,DESIGN_MODE);
+  assert.notEqual(route('分析上传的被试数据，'+text)?.mode,DESIGN_MODE);
+ }
+});

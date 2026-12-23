@@ -4,12 +4,12 @@ const measures=['biomarker','biomarkers','metabolomics','metabolomic','proteomic
 export const syndromeFocus='syndrome-measures';
 const syndrome='肝郁气滞证';
 export const isSyndromeTopic=text=>text.includes(syndrome)&&!!text.match(objective);
-const objective=/客观化|客观指标|客观辨识|客观诊断|客观标志物|生物标志物/gu;
+const objective=/客观化|客观指标|客观辨识|客观诊断|客观标志物|生物标志物|可量化(?:的|\s+)?辨证指标/gu;
 
 export function syndromeTopic(words,dictionary){
  if(!isSyndromeTopic(words))return null;
  // Parse complete phrases only. Any unsupported restriction stays in the residue.
- const residue=words.replace(syndrome,' ').replace(objective,' ').replace(/国内外|国内\s+国外|(?:发展|进行)?到(?:什么|何种)程度了?|发展水平|(?:进行|发展)?到哪一步了?|如何|(?:发展得?)?怎么样了?|怎样了?/gu,' ');
+ const residue=words.replace(syndrome,' ').replace(objective,' ').replace(/国内外|国内\s+国外|(?:发展|进行)?到(?:什么|何种)程度了?|发展水平|(?:进行|发展)?到哪一步了?|如何|(?:发展得?)?怎么样了?|怎样了?|够吗|充分吗/gu,' ');
  const depression=residue.includes('抑郁症');
  if(residue.replace('抑郁症','').trim())return null;
  const groups=[

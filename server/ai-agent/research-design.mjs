@@ -10,13 +10,13 @@ const fail=code=>{throw Object.assign(Error(code),{code,status:409});};
 
 // A proposal about repeated measurements is answerable from the methods
 // catalogue alone. Never infer a request to process an existing participant.
-const modalities=[/舌象|舌图|舌像/,/语音|声音|声学/,/脑电图?|EEG/i,/面象|面色/,/脉象|脉图/,/神经影像|脑影像|fMRI|fNIRS/i];
+const modalities=[/舌象|舌图|舌像/,/语音|声音|声学|录音/,/脑电图?|EEG/i,/面象|面色/,/脉象|脉图/,/神经影像|脑影像|fMRI|fNIRS/i];
 const proposal=/探索|探讨|探究|考察|观察|如何|怎样|怎么|拟研究|计划研究|希望研究|想研究/;
-const change=/变化|改变|差异|关联/;
+const change=/变化|改变|差异|关联|配对|对齐/;
 const designWords=new RegExp([
  proposal,change,...modalities,
  /请问|请|我们想|我想|能否|可以|计划|希望|想|拟|结合|基于|通过|利用|综合|根据|从/,
- /对比|比较|评估|研究|分析|设计|纵向|配对|重复测量|同一受试者/,
+ /对比|比较|评估|研究|分析|设计|纵向|一项|重复测量|同一受试者/,
  /肝郁气滞证?|抑郁症?|焦虑|失眠|中医|辨证|辨识|证候|证型|判定|结果|分型|分层|评分|量表/,
  /针灸|针刺|电针|艾灸|干预|治疗|前后|前|后|多模态|融合|跨模态|特征|指标|参数|关系|趋势|规律|情况/,
  /及其|以及|和|与|及|等|在|对|的|[、,.。?!]/,
