@@ -50,7 +50,7 @@ export async function knowledgeEntryAvailability(authorize){
 // failure checking the optional destination must not hide a verified answer.
 export async function withReviewPlanAccess(messages,user,drafts){
  const review=m=>m.role==='assistant'&&m.meta?.sourceStatus==='snapshot'&&
-  m.meta.provenance?.webOutput?.review?.rows?.some(row=>row.summary&&row.quote);
+  !m.meta.provenance?.webOutput?.review?.evidenceFocus&&m.meta.provenance?.webOutput?.review?.rows?.some(row=>row.summary&&row.quote);
  if(!messages.some(review))return messages;
  let allowed=false;
  if(user.studyGroupId&&user.researchProjectId&&drafts){
@@ -127,7 +127,7 @@ export async function createRuntimeChat({getAgentAnalysis,drafts,config,env,tran
   if(local&&(input.networkIntent?.enabled||result.payload?.studyLookup||!/脑电|EEG|设备/i.test(input.text))&&await stageLocalConditions(tx,user,result,input,agentId))return;
   if(!await smartSearch.stageInTx(tx,user,result,input)){
    if(local&&await stageLocalConditions(tx,user,result,input,agentId))return;
-   await researchDesign.stageInTx(tx,user,result);
+   await researchDesign.stageInTx(tx,user,result,input);
   }
   if(chatBudget){const job=await tx.knowledgeChatJob.findFirst({where:{id:result.id,tenantId:user.tenantId,accountId:user.accountId}});if(!job)invalid();chatBudget.admitJob(user.accountId,job);}
  },drafts?.transaction);
@@ -186,11 +186,11 @@ export async function createRuntimeChat({getAgentAnalysis,drafts,config,env,tran
   if(!offers.size)return messages;
   const routing=await researchDesign.ready;
   const keys=await read(user,tx=>routing.reviewSkills(tx,user));
-  if(!keys.search)return messages;
   return messages.map(m=>{
    const plan=offers.get(m.id);
-   if(!plan||plan.indexes.includes('pubmed')&&!keys.pubmed)return m;
-   return {...m,meta:{...m.meta,reviewOffer:{topic:plan.topic,terms:plan.terms,scope:plan.indexes,date:plan.date,...plan.expanded&&{expanded:plan.expanded}}}};
+   if(plan?.design)return keys.design?{...m,meta:{...m.meta,reviewOffer:{design:true}}}:m;
+   if(!plan||!keys.search||plan.indexes.includes('pubmed')&&!keys.pubmed)return m;
+   return {...m,meta:{...m.meta,reviewOffer:{topic:plan.topic,...plan.retry&&{retry:true},...plan.evidenceFocus&&{evidenceFocus:plan.evidenceFocus},terms:plan.terms,scope:plan.indexes,date:plan.date,...plan.expanded&&{expanded:plan.expanded}}}};
   });
  }
  return{...runtime,studyLookup,paired,discovery,monitor,readResearchResult,draftIngestion:services.ingestion,draftStatus:status,draftSearch:(u,i)=>services.knowledge.search(u,i),generateReport,sessions,knowledge,article,privateMaterials,projectHub,status:entryStatus,requireReady,agentId,current,read,queueFence:{prisma:withQueueBranches(queueFence.prisma,[article?.queueFence,privateMaterials?.queueFence]),bind:queue=>{queueFence.bind(queue);drafts?.bind(queue);privateMaterials?.bindQueue(queue);return queue;}},chatBudget,withSessionAdmission,historyAction,researchDesign};

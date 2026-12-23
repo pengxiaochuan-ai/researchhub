@@ -1,3 +1,4 @@
+import {isSyndromeTopic,syndromeTopic} from './syndrome-topic.mjs';
 import dictionary from '../hub-sources/search-dictionary-v1.json' with { type: 'json' };
 import {compileHubQuery} from '../hub-sources/search-query-plan.mjs';
 import {AGENT_QUESTION_MAX_CHARACTERS,agentQuestionError} from '../../src/agent-question.js';
@@ -101,7 +102,7 @@ function parse(text,asOf,source,localScope,previous){
  if(otherTask.test(q)||privateText.test(q)||(!localScope&&blocksResearchNetwork(q)))return null;
  const cleaned = localScope?q.replace(/(?:只|仅)(?:用|限|查|从|在|检索|查询)*(?:本领域|当前领域|本库|本站|站内|本地|Hub)|(?:不要|禁止|不)联网/giu,' '):q;
  const dict=topicDictionary(source);
- const hasTopic=intervention.test(q)||dict.terms.some(t=>t.zh.length>=2&&q.includes(t.zh));
+ const hasTopic=isSyndromeTopic(q)||intervention.test(q)||dict.terms.some(t=>t.zh.length>=2&&q.includes(t.zh));
  if(!hasTopic)return null;
  const time=windowFor(cleaned,asOf);
  if(time.clarification)return time;
@@ -131,6 +132,14 @@ function parse(text,asOf,source,localScope,previous){
   .replace(registration,' ').replace(rct,' ').replace(systematic,' ')
   .replace(/(针灸|针刺|电针|艾灸)治(?=抑郁|失眠|焦虑)/gu,'$1 '));
  if(topicWords.length<2)return null;
+ if(isSyndromeTopic(q)){
+  const focus=syndromeTopic(topicWords,dict);
+  if(!focus||registrationQuery)return termsQuestion;
+  if(!epmc&&!pubmed&&/国内(?:外|[及和与]国外)/.test(cleaned))indexes.push('pubmed');
+  const same=previous?.topic===focus.topic&&date?previous:null;
+  return {...focus,date,asOf,indexes:same&&!pubmed&&!epmc?same.indexes:indexes,
+   designs:same&&!designs.length?same.designs:designs,limit:limits[0]??same?.limit??10};
+ }
  const p=compileHubQuery(topicWords,dict,{maxCharacters:AGENT_QUESTION_MAX_CHARACTERS});
  if(p.mode!=='mapped')return intervention.test(q)&&/抑郁|失眠|焦虑/.test(q)?termsQuestion:null;
  const groups=p.conceptGroups;
@@ -175,5 +184,5 @@ export function compileTopicReview(query,source){
  });
  const warning=[p.warning,'仅按主题查找当前领域资料，日期、研究类型及人群需核对来源。'].filter(Boolean).join('');
  return {...p,originalQuery:query,conceptGroups,appliedTerms:[...new Set(conceptGroups.flatMap(g=>g.terms))],warning,
-  agentTaskPlan:{schema:'hub-agent-question-plan.v1',task:'research_topic_review',topicQuery:topic,originalQuestion:query,date,designs,limit}};
+  agentTaskPlan:{schema:'hub-agent-question-plan.v1',task:'research_topic_review',topicQuery:topic,originalQuestion:query,date,designs,limit,...parsed.evidenceFocus&&{evidenceFocus:parsed.evidenceFocus}}};
 }

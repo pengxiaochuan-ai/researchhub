@@ -1,3 +1,4 @@
+import {longitudinalDesignRequest} from './research-design.mjs';
 import {researchQuestion,blocksResearchNetwork,reviewTimeChange} from './research-question.mjs';
 import {effectiveNetworkIntent,isLocalOnlyRequest} from './network-intent.mjs';
 
@@ -47,7 +48,9 @@ export function reviewRoute({text,previous,asOf,networkIntent,skillKey}) {
 // is immutable. Context for an expansion must come from a verified answer.
 export function reviewOffers(messages,jobs){
  const eligible=new Set(jobs.filter(j=>j.status==='completed'||j.status==='failed'&&['HUB_AGENT_NO_EVIDENCE','HUB_TOPIC_EMPTY'].includes(j.errorMessage)).map(j=>j.userMessageId));
- const offers=new Map();
+ const failedLocal=new Set(jobs.filter(j=>j.status==='failed'&&j.errorMessage==='HUB_TOPIC_EMPTY').map(j=>j.userMessageId));
+ const retryable=new Set(jobs.filter(j=>j.status==='failed'&&j.errorMessage==='RESEARCH_INDEX_UNAVAILABLE').map(j=>j.userMessageId));
+ const offers=new Map(),designs=new Map();
  let parent,pending;
  for(const m of messages){
   if(m.role==='assistant'){
@@ -61,10 +64,25 @@ export function reviewOffers(messages,jobs){
    continue;
   }
   if(m.role!=='user')continue;
+  if(longitudinalDesignRequest(m.content)){
+   // Only legacy empty answers may be retried. A newer turn replaces the offer.
+   offers.delete(designs.get(m.content));
+   if(failedLocal.has(m.id)){
+    designs.set(m.content,m.id);
+    offers.set(m.id,{design:true,command:m.content});
+   }
+   continue;
+  }
   const {plan,inherited,expand}=requestedReview(m.content,parent);
   pending={plan};
-  if(m.meta?.hubCommand?.networkIntent?.enabled){
-   for(const [id,plan] of offers)if(plan.command===m.content)offers.delete(id);
+  // A failed read leaves no snapshot, so projection can omit the intent.
+  // The server job identifies the failed turn, never authorizes another one.
+  if(retryable.has(m.id)||m.meta?.hubCommand?.networkIntent?.enabled){
+   for(const [id,offer] of offers)if(offer.command===m.content)offers.delete(id);
+   // A failed index read has no usable snapshot. Only a complete standalone
+   // question may be retried, and only by a fresh, explicit user action.
+   if(retryable.has(m.id)&&plan?.terms&&!inherited&&!blocksResearchNetwork(m.content)&&!sensitive.test(m.content))
+    offers.set(m.id,{...plan,command:m.content,retry:true});
    continue;
   }
   if(!eligible.has(m.id)||blocksResearchNetwork(m.content))continue;

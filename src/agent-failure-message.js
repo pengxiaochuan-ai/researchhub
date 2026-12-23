@@ -27,7 +27,7 @@ export function agentFailureMessage(job){
   if(job.errorMessage==='RESEARCH_INDEX_UNAVAILABLE')return '本次论文索引读取失败，未核实检索结果。问题已保留，可稍后重新检索。';
   if(job.errorMessage==='RESEARCH_DATE_UNVERIFIED')return '未能核对指定时间内的题录。请检查日期范围。';
   if(job.errorMessage==='RESEARCH_FILTER_EMPTY')return '上一批资料中没有符合筛选条件的可读摘要。原清单已保留，未重新联网。';
-  if(job.errorMessage==='RESEARCH_NO_ABSTRACT')return '取得的资料不足以核对干预方案。未调用模型，请补充原文或调整检索范围。';
+  if(job.errorMessage==='RESEARCH_NO_ABSTRACT')return '本次未取得足以回答问题的论文摘要。未调用模型，请补充原文或调整检索范围。';
   if(job.errorMessage==='SMART_NO_RECORD')return '本次公开检索未找到可核对的记录。请核对检索词或提供原站链接。';
   if(/^SMART_(?:SEARCH_UNAVAILABLE|READER_UNAVAILABLE|READ_NOT_EXECUTED|NO_PAGE_EVIDENCE|EXECUTION_FAILED)$/.test(job.errorMessage))return '本次未取得可核对的网页依据。可以提供公开原站链接再试。已调用的模型可能产生用量，不会自动重试。';
  }

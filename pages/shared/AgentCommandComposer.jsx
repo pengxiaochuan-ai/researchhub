@@ -21,9 +21,9 @@ export default function AgentCommandComposer({reviewRef,client,sessionId,paused=
  const questionError=agentQuestionLength(question)>AGENT_QUESTION_MAX_CHARACTERS?agentQuestionError(question):'';
  const editError=agentQuestionLength(editText)>AGENT_QUESTION_MAX_CHARACTERS?agentQuestionError(editText):'';
  const cannotSend=blocked||Boolean(quota?.blocked)||commands.sending||commands.uncertain||Boolean(agentQuestionError(question));
- React.useImperativeHandle(reviewRef,()=>async original=>{
+ React.useImperativeHandle(reviewRef,()=>async (original,enabled=true)=>{
   if(blocked||quota?.blocked||commands.sending||commands.uncertain||running||!sessionId)return false;
-  return commands.submit(original,getSession,confirmed=>recordHistory?.(confirmed),{enabled:true});
+  return commands.submit(original,getSession,confirmed=>recordHistory?.(confirmed),{enabled});
  });
  const submit=async event=>{event.preventDefault();if(cannotSend)return;const original=question;await commands.submit(original,getSession,confirmed=>{if(currentQuestion.current===original)setQuestion('');recordHistory?.(confirmed);},networkIntent);};
  const keyDown=event=>{

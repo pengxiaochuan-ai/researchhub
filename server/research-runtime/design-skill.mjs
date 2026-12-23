@@ -7,7 +7,8 @@ import {createHubDefaultSkills} from '../ai-agent/default-skills.mjs';
 import {loadSkillCatalog,verifySkillSnapshot} from '../ai-agent/skill-catalog.mjs';
 import {createSessionSkillRouting,routeReceipt} from '../ai-agent/session-skill-routing.mjs';
 import {routeDigest} from '../ai-agent/skill-routing.mjs';
-import {DESIGN_MODE,DESIGN_SKILL,DESIGN_POLICY,DESIGN_INSTRUCTION,designMethodHash,designMethods,designFamilies,designRequest,designExamples,acceptDesignOutput} from '../ai-agent/research-design.mjs';
+import {DESIGN_MODE,DESIGN_SKILL,DESIGN_POLICY,DESIGN_INSTRUCTION,designMethodHash,designMethods,designFamilies,designRequest,longitudinalDesignRequest,designExamples,acceptDesignOutput} from '../ai-agent/research-design.mjs';
+import {normalizeNetworkIntent} from '../ai-agent/network-intent.mjs';
 import {isHubConversation} from '../../scripts/hub-agent-contract.mjs';
 import {normalizeHubCostCap,readHubModelBudget} from './hub-model-budget.mjs';
 
@@ -83,7 +84,7 @@ export function createDesignSkillAdapter({config,prisma,load,agentId,routing:pro
    }catch(e){if(e.code?.startsWith('HUB_DIAGNOSTIC_'))throw e;const status=e.status??e.getStatus?.();throw Object.assign(Error(status===403?'HUB_DIAGNOSTIC_ACCESS_DENIED':'HUB_DIAGNOSTIC_CONTEXT_CHANGED'),{code:status===403?'HUB_DIAGNOSTIC_ACCESS_DENIED':'HUB_DIAGNOSTIC_CONTEXT_CHANGED',status:status===403?403:409});}
   },
   async bindPending(job){if(job.payload?.hubSkillRoute?.decision?.mode!==DESIGN_MODE)return job;return{...job,payload:await mark(job.payload)};},
-  async stageInTx(tx,u,result){
+  async stageInTx(tx,u,result,input){
    const job=await tx.knowledgeChatJob.findFirst({where:{id:result.id,tenantId,accountId:u.accountId}});
    if(!job)fail();
    const session=await tx.session.findFirst({where:{id:job.sessionId,tenantId,accountId:u.accountId,studyGroupId:u.studyGroupId,researchProjectId:u.researchProjectId,agentId,status:'active',deletedAt:null}});
@@ -96,7 +97,12 @@ export function createDesignSkillAdapter({config,prisma,load,agentId,routing:pro
     if(job.payload.hubSkillRoute?.decision?.mode!==DESIGN_MODE||job.payload.hubSkillRoute?.inputHash!==routeDigest(job.text.trim())||routeDigest(expected)!==routeDigest(job.payload.hubDesignExecution))fail();return;
    }
    if(job.status!=='queued'||job.attempts!==0)fail();
-   const routing=await ready,payload=await mark(await routing.stagePendingInTx(tx,u,job));
+   let pending=job;
+   if(longitudinalDesignRequest(job.text)){
+    if(job.payload?.kbIds?.length||job.payload?.attachments?.length||input?.kbIds?.length||job.payload?.hubSkillRoute)fail();
+    pending={...job,payload:{...job.payload,requestedNetworkEnabled:normalizeNetworkIntent(input?.networkIntent).enabled,networkIntent:normalizeNetworkIntent()}};
+   }
+   const routing=await ready,payload=await mark(await routing.stagePendingInTx(tx,u,pending));
    if(payload.hubSkillRoute.decision.mode!==DESIGN_MODE)fail();
    const changed=await tx.knowledgeChatJob.updateMany({where:{id:job.id,...own(u,job.sessionId),status:'queued',attempts:0,payload:{equals:job.payload}},data:{payload}});if(changed.count!==1)fail();
   },
@@ -104,7 +110,10 @@ export function createDesignSkillAdapter({config,prisma,load,agentId,routing:pro
   input(prepared,question,retrieval){
    if(prepared?.marker?.methodHash!==designMethodHash||typeof question!=='string'||prepared.route?.inputHash!==routeDigest(question.trim()))fail();
    const examples=designExamples(retrieval.meta.sources,retrieval.meta.sourceTexts);
-   return{examples,messages:[{role:'system',content:prepared.instruction},{role:'user',content:JSON.stringify({question,mode:'design_fit',methodHash:designMethodHash,designFamilies,methods:designMethods,examples,scope:'固定方法规则与当前获准选段；未匹配资料不代表领域缺乏研究；不执行联网或数值计算。比较设计沿用题设的对象和指标，所有字段均称“组间”或“各组”，避免复述组数。题设未提供分组时请列为待确认。只说明方法、混杂与局限，不新增分组、人数、次数、比例或结果，不写数词、序号或文献代号。方法编号仅放入 methodIds。'})}]};
+   const focus=longitudinalDesignRequest(question)
+    ?'这是拟议的纵向研究。先说明同一受试者干预前后配对观察，不能单凭前后变化归因。仅对问题明确的模态展开，若涉及辨证、舌象、语音、脑电，分别写明判定及复评、光照和色彩校准、录音任务、EEG采集状态与伪迹控制。说明访视对齐、单模态变化与跨模态关联、混杂、缺失配对和待确认的对照及主结局。没有对照时勿假定已有。只展开与问题最相关的纵向设计，方法学术语用中文“时间起点”，不要出现英文数词。'
+    :undefined;
+   return{examples,messages:[{role:'system',content:prepared.instruction},{role:'user',content:JSON.stringify({question,mode:'design_fit',methodHash:designMethodHash,designFamilies,methods:designMethods,examples,focus,scope:'固定方法规则与当前获准选段；未匹配资料不代表领域缺乏研究；不执行联网或数值计算。比较设计沿用题设的对象和指标，所有字段均称“组间”或“各组”，避免复述组数。题设未提供分组时请列为待确认。只说明方法、混杂与局限，不新增分组、人数、次数、比例或结果，不写数词、序号或文献代号。方法编号仅放入 methodIds。'})}]};
   },
   accept:acceptDesignOutput,
   provenance(prepared,input,accepted){return{schema:DESIGN_POLICY,skill:prepared.receipt,marker:prepared.marker,examples:input.examples,methodology:accepted.methodology,validation:accepted.validation};},

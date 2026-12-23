@@ -5,18 +5,19 @@ import {projectProof,projectAudit} from '../server/governance-audit/contract.mjs
 import {researchQuestion} from '../server/ai-agent/research-question.mjs';
 import {runResearchReview} from '../server/ai-agent/research-review.mjs';
 const pw=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
-const root='http://127.0.0.1:19501',out='.tmp/research-review/browser';
+const measures=process.argv.includes('--measures');
+const root='http://127.0.0.1:19501',out=measures?'.tmp/research-review/measures':'.tmp/research-review/browser';
 mkdirSync(out,{recursive:true});
-const question='最新的针灸 领域 关于治疗抑郁症有那些方案';
+const question=measures?'国内外关于肝郁气滞证的客观化研究发展到什么程度了？':'最新的针灸 领域 关于治疗抑郁症有那些方案';
 const plan=researchQuestion(question);
-const excerpt='Participants were assigned to electroacupuncture or sham acupuncture. Electroacupuncture was delivered at 5 Hz twice weekly.';
-const source={id:'MED-synthetic',date:plan.asOf,title:'Electroacupuncture for depression: randomized controlled trial (synthetic example)',coverage:'abstract',text:excerpt,url:'https://example.org/research',index:'europepmc'};
+const excerpt=measures?'Blood metabolomics was assessed in patients with liver qi stagnation syndrome.':'Participants were assigned to electroacupuncture or sham acupuncture. Electroacupuncture was delivered at 5 Hz twice weekly.';
+const source={id:'MED-synthetic',date:plan.asOf,title:measures?'Metabolomics study of liver qi stagnation syndrome (synthetic example)':'Electroacupuncture for depression: randomized controlled trial (synthetic example)',coverage:'abstract',text:excerpt,url:'https://example.org/research',index:'europepmc'};
 const result=await runResearchReview({taskPlan:{plan,frozen:false},networkEnabled:true,query:question,tokenBudget:24576,
  authorize:async()=>true,authorizeNetwork:async()=>true,recordUsage:()=>{},
  search:async()=>({sources:[source],receipts:[{index:'europepmc',status:'complete',returned:1,total:1,queries:['synthetic query'],retrievedAt:new Date().toISOString()}]}),
- synthesize:async()=>({text:JSON.stringify({items:[{id:'W1',summary:'本合成示例比较电针与假针。',quote:excerpt.split('. ')[0]+'.'}]}),runtimeEvidence:{}})});
+ synthesize:async()=>({text:JSON.stringify({items:[{id:'W1',summary:'本合成示例比较电针与假针。',quote:measures?excerpt:excerpt.split('. ')[0]+'.'}]}),runtimeEvidence:{}})});
 const user={accountId:'researcher',tenantId:'t',username:'synthetic',displayName:'合成验收',studyGroups:[{id:'g',name:'合成研究组',researchProjects:[{id:'p',name:'合成研究'}]}]};
-const local={id:'u',role:'user',content:question,meta:{reviewOffer:{topic:plan.topic,scope:plan.indexes,terms:plan.terms,date:plan.date}}};
+const local={id:'u',role:'user',content:question,meta:{reviewOffer:{evidenceFocus:plan.evidenceFocus,topic:plan.topic,scope:plan.indexes,terms:plan.terms,date:plan.date}}};
 const message={id:'a',role:'assistant',content:result.text,meta:{sourceStatus:'snapshot',provenance:{webOutput:{...result.validation,version:'a'.repeat(64)},webEvidence:{sources:result.sources,tools:[]}}}};
 const browser=await (pw.chromium??pw.default.chromium).launch({headless:true,channel:'chrome'});
 const metrics=[];
@@ -70,15 +71,20 @@ for(const width of [1440,390]){
   assert.equal(await page.getByRole('button',{name:'智能搜索'}).getAttribute('aria-pressed'),'false');
   assert.equal(await panel.locator('a').getAttribute('href'),source.url);
   await panel.getByText('核对原文与研究条件').click();
-  await panel.getByText(/5 Hz/).first().waitFor();
-  await panel.getByText('形成课题草稿').waitFor();
-  assert.equal(await panel.getByText('核对方案依据').count(),width===1440?1:0);
+  const original=panel.getByText(measures?/Blood metabolomics/:/5 Hz/).first();
+  await original.waitFor();
+  if(measures){
+   await panel.getByText(/摘要提及代谢组学/).waitFor();
+   assert.equal(await panel.getByText('形成课题草稿').count(),0);
+   assert(!(await panel.innerText()).includes('比较干预'));
+  }else await panel.getByText('形成课题草稿').waitFor();
+  assert.equal(await panel.getByText('核对方案依据').count(),!measures&&width===1440?1:0);
   await panel.locator('a').evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
   await panel.locator('a').click({trial:true});
   await page.screenshot({path:out+'/result-'+width+'.png'});
-  await panel.getByText(/5 Hz/).first().click({trial:true});
+  await original.click({trial:true});
   await page.screenshot({path:out+'/quote-'+width+'.png'});
-  await panel.getByText('形成课题草稿').click({trial:true});
+  if(!measures)await panel.getByText('形成课题草稿').click({trial:true});
   const sizes=await panel.evaluate(el=>({panel:el.offsetWidth,overflow:el.scrollWidth-el.clientWidth,page:document.documentElement.scrollWidth}));
   assert(sizes.panel>100&&sizes.overflow<=2&&sizes.page<=width+1);
   await page.reload();await panel.waitFor();

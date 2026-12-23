@@ -7,7 +7,32 @@ export const DESIGN_POLICY='hub-design-fit.v1';
 export const DESIGN_SKILL='doubao-medical-protocol-design';
 const digest=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const fail=code=>{throw Object.assign(Error(code),{code,status:409});};
+
+// A proposal about repeated measurements is answerable from the methods
+// catalogue alone. Never infer a request to process an existing participant.
+const modalities=[/舌象|舌图|舌像/,/语音|声音|声学/,/脑电图?|EEG/i,/面象|面色/,/脉象|脉图/,/神经影像|脑影像|fMRI|fNIRS/i];
+const proposal=/探索|探讨|探究|考察|观察|如何|怎样|怎么|拟研究|计划研究|希望研究|想研究/;
+const change=/变化|改变|差异|关联/;
+const designWords=new RegExp([
+ proposal,change,...modalities,
+ /请问|请|我们想|我想|能否|可以|计划|希望|想|拟|结合|基于|通过|利用|综合|根据|从/,
+ /对比|比较|评估|研究|分析|设计|纵向|配对|重复测量|同一受试者/,
+ /肝郁气滞证?|抑郁症?|焦虑|失眠|中医|辨证|辨识|证候|证型|判定|结果|分型|分层|评分|量表/,
+ /针灸|针刺|电针|艾灸|干预|治疗|前后|前|后|多模态|融合|跨模态|特征|指标|参数|关系|趋势|规律|情况/,
+ /及其|以及|和|与|及|等|在|对|的|[、,.。?!]/,
+].map(pattern=>pattern.source).join('|'),'giu');
+export function longitudinalDesignRequest(text){
+ if(typeof text!=='string')return false;
+ const q=text.normalize('NFKC').replace(/\s+/gu,'');
+ if(!proposal.test(q)||!change.test(q)||
+    !/(?:干预|治疗|针灸|针刺|电针|艾灸)前(?:和|与|及|、)?后/.test(q)||
+    !/多模态/.test(q)&&modalities.filter(pattern=>pattern.test(q)).length<2)return false;
+ // Only admit method vocabulary. An unknown qualifier, identifier, attachment,
+ // instruction to search, or clinical request keeps its original routing.
+ return q.replace(designWords,'')==='';
+}
 export function designRequest(text){
+ if(longitudinalDesignRequest(text))return true;
  const q=String(text??'');
  return /研究设计|设计分类|设计类型|(?:队列|病例对照|横断面|RCT|随机对照).{0,24}(?:适用|偏倚|比较|选择)|(?:适用|偏倚|比较|选择).{0,24}(?:队列|病例对照|横断面|RCT|随机对照)/i.test(q)
   &&! /这篇|本文|上述|上轮|这些|继续|翻译|订阅|联网|全网|最新|PubMed|https?:|计算|样本量|效应量|生成|撰写|保存|创建|写入|审批|导出|发布/i.test(q);
@@ -41,7 +66,7 @@ const esc=s=>String(s).replace(/([\\`*_{}\[\]()#+!|<>])/g,'\\$1');
 // have been validated. The original proposal remains unchanged for its digest.
 function boundOptionText(value,methodIds){
  if(typeof value!=='string'||value.length>700)return value;
- if(methodIds.includes('M6'))value=value.replace(/\btime[ \t]+zero\b(?=、基线窗口)/gi,'时间起点');
+ if(methodIds.includes('M6'))value=value.replace(/\btime[ \t]+zero\b(?=、基线窗口|[与及、和]随访)/gi,'时间起点');
  const tail=/[；;]\s*(?:参考|参见)\s*(M[1-6](?:\s*[、,，]\s*M[1-6])*)[。.]?\s*$/.exec(value);
  return tail&&tail[1].split(/\s*[、,，]\s*/).every(id=>methodIds.includes(id))?value.slice(0,tail.index):value;
 }

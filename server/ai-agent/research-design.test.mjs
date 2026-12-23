@@ -84,7 +84,9 @@ test('method tail normalization never repairs foreign, unbound or embedded refer
 test('the bound M6 time zero term becomes a Chinese time origin without admitting numerical claims',()=>{
  const cohort=text=>{const v=output();v.options=[{...v.options[0],designId:'cohort',methodIds:['M6'],controls:text}];return v;};
  const r=acceptDesignOutput(JSON.stringify(cohort('可核对time zero、基线窗口、暴露与结局测量、随访和删失规则；参考M6。')),[]);assert.match(r.text,/时间起点、基线窗口/);assert(!r.text.includes('time zero'));assert.deepEqual(r.validation.methodIds,['M6']);
- for(const text of ['time zero后随访两年。','time zero纳入一百例。','time zero评分降低两分。','time zero0。','time zero%。','time zero例。','time zero events。','zero事件。','atime zero。'])assert.throws(()=>acceptDesignOutput(JSON.stringify(cohort(text)),[]),/HUB_DESIGN_OUTPUT_INVALID:quantity:/);
+ const followup=acceptDesignOutput(JSON.stringify(cohort('需明确time zero与随访。')),[]);
+ assert.match(followup.text,/需明确时间起点与随访/);
+ for(const text of ['time zero与随访两年。','time zero后随访两年。','time zero纳入一百例。','time zero评分降低两分。','time zero0。','time zero%。','time zero例。','time zero events。','zero事件。','atime zero。'])assert.throws(()=>acceptDesignOutput(JSON.stringify(cohort(text)),[]),/HUB_DESIGN_OUTPUT_INVALID:quantity:/);
  const v=output();v.options[0].controls='可核对time zero。';assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[]),/HUB_DESIGN_OUTPUT_INVALID:quantity:/);
 });
 

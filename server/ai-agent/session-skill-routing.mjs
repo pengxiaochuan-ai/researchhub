@@ -6,7 +6,7 @@ import {VIDEO_MODE} from './video-chat-contract.mjs';
 import {GENERAL_MODE} from './general-conversation-policy.mjs';
 import {isLiteratureRequest} from './natural-literature-plan.mjs';
 import {normalizeNetworkIntent,effectiveNetworkIntent} from './network-intent.mjs';
-import {DESIGN_MODE} from './research-design.mjs';
+import {DESIGN_MODE,DESIGN_SKILL} from './research-design.mjs';
 const failure=(code,message,status=409)=>{throw Object.assign(Error(code),{code,publicMessage:message,status});};
 export function routeReceipt(route){return{schema:route.schema,snapshotHash:route.snapshotHash,skill:route.skill,adapter:route.decision.mode,scope:route.decision.scope,runtime:[GENERAL_MODE,DESIGN_MODE,'hub-literature-search','hub-literature-interpretation','hub-smart-search','hub-private-materials','hub-research-data',VIDEO_MODE].includes(route.decision.mode)?'hub-opencode':'existing-hub-kb-adapter',...(route.decision.previousJobId?{previousJobId:route.decision.previousJobId}:{})};}
 
@@ -80,7 +80,7 @@ export function createSessionSkillRouting({tenantId,agentId,catalog,contextOf,tr
   },
   async reviewSkills(tx,user){
    const {items}=await effectiveInTx(tx,user);
-   return {search:items.some(s=>s.key==='doubao-medical-literature-search'),pubmed:items.some(s=>s.key==='pubmed-medical-literature')};
+   return {design:items.some(s=>s.key===DESIGN_SKILL),search:items.some(s=>s.key==='doubao-medical-literature-search'),pubmed:items.some(s=>s.key==='pubmed-medical-literature')};
   },
   async stagePendingInTx(tx,user,job){const session=await own(tx,user,job.sessionId);return{...job.payload,hubSkillRoute:await bind(tx,user,session,job.text,job.payload)};},
   withRequest:(user,session,input,next)=>request.run({user,session,input},next),

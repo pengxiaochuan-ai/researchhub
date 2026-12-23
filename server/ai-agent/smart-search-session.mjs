@@ -68,6 +68,7 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
    if(!message?.meta?.provenance?.webEvidence?.runtime?.reviewHash)fail();
    const evidence=await verifyMessage(tx,user,{id:sessionId},message);
    const review=message.meta.provenance.webOutput.review;
+   if(review.evidenceFocus)fail();
    // Keep history readable but recheck comparisons before using an older answer for a new draft.
    const included=new Map(review.rows.filter(r=>supportedComparison(evidence.sources.find(s=>s.id===r.id),r.quote,r.summary)).map(r=>[r.id,r.quote]));
    if(!included.size)fail();

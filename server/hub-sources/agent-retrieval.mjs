@@ -4,6 +4,8 @@ import { retrieveForAi, getCurrentAiHit } from './visible-repository.mjs';
 import { retrieveExternalForAi, getCurrentExternalAiHit } from './external-visible.mjs';
 import { retrievePmcForAi, getCurrentPmcAiHit } from './pmc-visible.mjs';
 import {prepareAgentHubQuery} from './search-projection.mjs';
+import {supportsLocalMeasurement} from '../ai-agent/syndrome-measures.mjs';
+import {syndromeFocus} from '../ai-agent/syndrome-topic.mjs';
 import {agentQuestionError} from '../../src/agent-question.js';
 
 const snippetHash = text => createHash('sha256').update(text).digest('hex');
@@ -133,7 +135,9 @@ export async function runHubSourceSearch({ db, principal, tenantId, hubKey, quer
   const hits=await retrieveForAi(args),external=await retrieveExternalForAi(args),pmc=await retrievePmcForAi(args);
   const selected = [...pmc.map(hit => ({ kind: 'pmc', hit })),
     ...hits.map(hit => ({ kind: 'publication', hit })),
-    ...external.map(hit => ({ kind: 'external', hit }))].sort((a,b)=>(a.hit.searchRank??0)-(b.hit.searchRank??0)).slice(0, Math.min(20, limit));
+    ...external.map(hit => ({ kind: 'external', hit }))]
+    .filter(({hit})=>queryPlan?.agentTaskPlan?.evidenceFocus!==syndromeFocus||supportsLocalMeasurement(hit))
+    .sort((a,b)=>(a.hit.searchRank??0)-(b.hit.searchRank??0)).slice(0, Math.min(20, limit));
   const sources = selected.map(({ kind, hit }, index) => kind === 'pmc' ? ({
     index: index + 1, pmcRecordId: hit.id, rawSha256: hit.rawSha256,
     articleVersion: hit.articleVersion, reviewVersion: hit.reviewVersion,

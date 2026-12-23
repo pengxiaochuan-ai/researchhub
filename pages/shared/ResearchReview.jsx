@@ -21,14 +21,18 @@ export function ReviewOffer({message,action,disabled}){
  const offer=message.meta?.reviewOffer;
  const [used,setUsed]=useState(false);
  if(!offer||!action)return null;
+ const design=offer.design===true;
+ const focus=offer.evidenceFocus==='syndrome-measures';
  const titles={europepmc:'Europe PMC',pubmed:'PubMed',trials:'临床试验登记'};
  return <div className="research-review review-offer">
-  <p>{offer.expanded?'扩大“'+offer.topic+'”的检索范围至':'查询近期研究可用'} {offer.scope.map(key=>titles[key]).join('、')}，可能产生模型用量。</p>
+  <p>{design?'可按原问题讨论配对设计，无需联网。':<>
+   {offer.expanded?'扩大“'+offer.topic+'”的检索范围至':focus?'可查':offer.date?'查询指定时段的研究可用':'查询公开研究可用'} {offer.scope.map(key=>titles[key]).join('、')}。{focus&&'不含中文专库。'}
+  </>}可能消耗额度。</p>
   <div className="review-actions">
   <Button primary disabled={used||disabled} onClick={async()=>{
-   if(await action(offer.expanded||message.content))setUsed(true);
-  }}>{used?'已提交公开检索':'仅本次检索公开资料'}</Button>
-  <details><summary>查看检索词</summary>{offer.date&&<p>{offer.date.start} 至 {offer.date.end}</p>}{offer.terms.map((g,i)=><p key={i}>{g.join(' / ')}</p>)}</details>
+   if(await action(offer.expanded||message.content,!design))setUsed(true);
+  }}>{design?(used?'已提交设计咨询':'按原问题咨询研究设计'):(used?'已提交公开检索':offer.retry?'重试本次公开检索':'仅本次检索公开资料')}</Button>
+  {!design&&<details><summary>查看检索词</summary>{offer.date&&<p>{offer.date.start} 至 {offer.date.end}</p>}{offer.terms.map((g,i)=><p key={i}>{g.join(' / ')}</p>)}</details>}
   </div>
  </div>;
 }
@@ -71,7 +75,8 @@ export function ResearchReview({message,context}){
  const [error,setError]=useState(''),[busy,setBusy]=useState(false);
  if(!review||message.meta?.sourceStatus!=='snapshot')return null;
  const fields=review.requestedFields??[];
- const canTransfer=context?.sessionId&&review.rows.some(r=>r.summary);
+ const measurements=review.evidenceFocus==='syndrome-measures';
+ const canTransfer=!measurements&&context?.sessionId&&review.rows.some(r=>r.summary);
  const transfer=async plan=>{
   if(busy)return;
   setBusy(true);setError('');
@@ -83,7 +88,7 @@ export function ResearchReview({message,context}){
   <details open>
    <summary>文献比较与依据（{review.rows.length} 条）</summary>
    <div className="review-scroll" role="region" aria-label="文献比较表" tabIndex={0}>
-    <table><thead><tr><th>文献与阅读范围</th><th>{fields.length?'条件原句与分组':'研究方案与原文'}</th></tr></thead>
+    <table><thead><tr><th>文献与阅读范围</th><th>{measurements?'测量方法与原文':fields.length?'条件原句与分组':'研究方案与原文'}</th></tr></thead>
      <tbody>{review.rows.map(row=>{
       const s=webEvidence.sources.find(r=>r.id===row.id);
       if(!s)return null;
@@ -93,7 +98,7 @@ export function ResearchReview({message,context}){
        <div>{[row.design,row.population,row.preprint?'预印本':''].filter(Boolean).join(' · ')} · {s.coverage==='registry'?'仅登记':s.coverage==='metadata'?'仅题录':'摘要选段'}</div>
       </td><td>{fields.length>0&&s.coverage==='abstract'
         ?<RequestedConditions row={row} fields={fields}/>
-        :row.summary||'仅作候选，尚不能据此比较干预结果。'}
+        :row.summary||(measurements?'仅作候选，未核实目标证候的测量方法。':'仅作候选，尚不能据此比较干预结果。')}
        {s.coverage==='abstract'&&<SourceFields row={row}/>}
       </td></tr>;
      })}</tbody>
@@ -108,7 +113,7 @@ export function ResearchReview({message,context}){
    </div>)}
    <p>本批未列入 {review.excluded} 条。{Object.entries(review.exclusions??{}).map(([k,n])=>k+' '+n+' 条').join('，')} 数量按记录计算，同一试验可能有多篇论文。</p>
   </details>}
-  <ReviewDiscovery context={context} message={message}/>
+  {!measurements&&<ReviewDiscovery context={context} message={message}/>}
   {canTransfer&&<div className="review-actions">
    <Button primary onClick={()=>transfer(false)} disabled={busy||context.disabled}>形成课题草稿</Button>
    {message.meta.reviewPlanAllowed===true&&<Button onClick={()=>transfer(true)} disabled={busy||context.disabled}>核对方案依据</Button>}

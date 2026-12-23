@@ -1,3 +1,4 @@
+import {isSyndromeTopic} from '../ai-agent/syndrome-topic.mjs';
 import {compileTopicReview} from '../ai-agent/research-question.mjs';
 import {compileHubQuery} from './search-query-plan.mjs';
 import {AGENT_QUESTION_MAX_CHARACTERS} from '../../src/agent-question.js';
@@ -17,6 +18,6 @@ export function compileAgentQuestion(query,dictionary){
  const exact=overview&&topic.includes('抑郁症')&&!dictionary.terms.some(t=>t.zh==='抑郁症'||t.zh==='抑郁'&&!t.enabled);
  const terms=exact?[...dictionary.terms,{id:'literal:抑郁症',zh:'抑郁症',en:[],enabled:true}]:dictionary.terms;
  const plan=compileHubQuery(topic,{...dictionary,terms},{maxCharacters:AGENT_QUESTION_MAX_CHARACTERS});
- if(plan.mode!=='mapped')return original;
+ if(plan.mode!=='mapped')return isSyndromeTopic(query)?compileTopicReview(query,dictionary)??original:original;
  return {...plan,originalQuery:query,agentTaskPlan:{schema:'hub-agent-question-plan.v1',task:design?'research_design_overview':'research_topic_overview',topicQuery:topic,originalQuestion:query}};
 }

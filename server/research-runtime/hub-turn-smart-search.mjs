@@ -1,4 +1,5 @@
 import {reviewFollowup} from '../ai-agent/research-review-route.mjs';
+import {longitudinalDesignRequest} from '../ai-agent/research-design.mjs';
 import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import {isHubConversation} from '../../scripts/hub-agent-contract.mjs';
@@ -38,7 +39,14 @@ export function createSmartSearchAdapter({config,prisma,load,researchDesign,run,
   async stageInTx(tx,user,result,input){
    const intent=normalizeNetworkIntent(input.networkIntent);
    const enabled=effectiveNetworkIntent(intent,input.text).enabled;
+   // The search toggle permits network use, it does not require a search.
+   // Preserve the requested setting on the design job for duplicate checks.
+   if(!result.idempotent&&longitudinalDesignRequest(input.text))return false;
    if(result.idempotent){
+    if(result.payload?.hubDesignExecution&&typeof result.payload.requestedNetworkEnabled==='boolean'){
+     if(isWeb(result.payload)||result.payload.requestedNetworkEnabled!==intent.enabled||normalizeNetworkIntent(result.payload.networkIntent).enabled)fail('KNOWLEDGE_REQUEST_KEY_CONFLICT');
+     return false;
+    }
     if(normalizeNetworkIntent(result.payload?.networkIntent).enabled!==(isWeb(result.payload)?intent.enabled:enabled))fail('KNOWLEDGE_REQUEST_KEY_CONFLICT');
     return isWeb(result.payload);
    }
