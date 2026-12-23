@@ -1,0 +1,54 @@
+import {readFileSync} from 'node:fs';
+import {program} from './report-command.mjs';
+import {authority} from './once-402.mjs';
+import {pathToFileURL} from 'node:url';
+const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
+export function source(){
+ const shared=read('report-reconcile.mjs');
+ const locked=shared.slice(shared.indexOf('export async function locks('),shared.indexOf('// Reauthenticate'));
+ const once=read('once-402.mjs').replace(/^import .*?;$/gm,'');
+ return [program('preview'),locked,once].join('\n');
+}
+export function payload(info){
+ authority(info);
+ return source()+`
+import {readResearchRuntimeConfig} from './server/research-runtime/config.mjs';
+import {runtimeDependencies} from './server/research-runtime/dependencies.mjs';
+import {bindRuntimeTransactions,withDeploymentTransaction} from './server/database/transactions.mjs';
+const config=readResearchRuntimeConfig();
+const {load}=runtimeDependencies(config.core);
+ensure(config.identity.database==='researchhub'&&config.identity.tenantId===config.scope.defaultTenantId&&config.scope.allowedTenantIds.length===1);
+const prisma=new(load('prisma/prisma.service','PrismaService'))();
+try{
+ const db=bindRuntimeTransactions({prisma,expected:config.identity});
+ const result=await withDeploymentTransaction(db,'direct',tx=>applyOnce(tx,config.identity.tenantId,${JSON.stringify(info)}));
+ console.log(JSON.stringify(result));
+}finally{await Promise.all([prisma.app.$disconnect(),prisma.elevated.$disconnect()]);}
+`;
+}
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
+ const e=process.env;
+ const info={repo:e.GITHUB_REPOSITORY,repositoryId:e.GITHUB_REPOSITORY_ID,ref:e.GITHUB_REF,actor:e.GITHUB_ACTOR,
+  trigger:e.GITHUB_TRIGGERING_ACTOR,actorId:e.GITHUB_ACTOR_ID,permission:e.VERIFIED_PERMISSION,event:e.GITHUB_EVENT_NAME,
+  confirm:e.PREVIEW_DIGEST,attempt:e.GITHUB_RUN_ATTEMPT,run:e.GITHUB_RUN_ID,sha:e.GITHUB_SHA};
+ const body=payload(info);
+ const runner=`python3 - <<'PY'
+import json,subprocess,re
+def run(args,data=None):
+ return subprocess.run(args, input=data,capture_output=True,text=True,timeout=48,check=True).stdout
+try:
+ ids=run(['docker','ps','-q','--filter','label=com.docker.compose.project=researchhub-backend','--filter','label=com.docker.compose.service=researchhub-api']).split()
+ assert len(ids)==1 and re.fullmatch('[0-9a-f]{12,64}',ids[0])
+ output=run(['docker','exec','-i',ids[0],'node','--input-type=module','-'],${JSON.stringify(body)})
+ receipt=json.loads(output.splitlines()[-1])
+ assert receipt['state']=='released' and receipt['amount']=='8480' and receipt['actual']=='0' and receipt['audits']==1 and receipt['historicalPending']==3
+ print('SINGLE_REPORT_RELEASE_VERIFIED')
+except Exception:
+ print('CHECK_ORIGINAL_RECEIPT')
+ raise SystemExit(1)
+PY
+`;
+ const encoded=Buffer.from(runner).toString('base64');
+ if(encoded.length>24000)throw Error('COMMAND_SIZE');
+ process.stdout.write(encoded);
+}
