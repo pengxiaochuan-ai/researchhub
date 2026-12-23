@@ -95,7 +95,7 @@ export function validateGrants(tenants) {
 }
 
 export async function changeIdentity(input, { dir = process.env.HUB_PLATFORM_AUTH_DIR } = {}) {
-  const { action, account, name, actor, reason, password, secret } = input ?? {};
+  const { action, account, name, actor, reason, password } = input ?? {};
   requireField(['grant','scope','rotate','revoke'].includes(action) && validAccount(account) &&
     validText(actor, 128) && validText(reason, 512), '请核对办理类型、具名账号、授权人与原因。');
   if (action === 'grant') requireField(validText(name, 100), '缺少姓名。');
@@ -103,13 +103,13 @@ export async function changeIdentity(input, { dir = process.env.HUB_PLATFORM_AUT
   const credentials = ['grant','rotate'].includes(action);
   let salt, hash;
   if (credentials) {
-    requireField(typeof password === 'string' && password.trim().length >= 14 && password.length <= 256 &&
-      typeof secret === 'string' && /^[A-Z2-7]{32}$/.test(secret), '请核对密码长度和验证器密钥。');
+    requireField(typeof password === 'string' && password.trim().length >= 14 && password.length <= 256, '密码长度应为 14 至 256 个字符。');
+    requireField(!Object.hasOwn(input,'secret'), '开通和重置仅需密码，请移除旧验证器参数。');
     salt = randomBytes(16);
     hash = await verifier(password, salt);
   }
   return withIdentityStore(dir, db => {
-    const old = db.prepare('SELECT * FROM identities WHERE account=?').get(account);
+    const old = db.prepare('SELECT active,grants,version FROM identities WHERE account=?').get(account);
     requireField(action === 'grant' ? !old?.active : old?.active, '账号当前状态不允许此操作。');
     const before = old?.active ? JSON.parse(old.grants) : [];
     const after = action === 'revoke' ? [] : updated ?? before;
@@ -124,14 +124,13 @@ export async function changeIdentity(input, { dir = process.env.HUB_PLATFORM_AUT
     }
     if (action === 'grant') {
       db.prepare(`INSERT OR REPLACE INTO identities
-        (account,name,grants,salt,verifier,secret,version,active) VALUES (?,?,?,?,?,?,?,1)`)
-        .run(account, name.trim(), JSON.stringify(after), salt, hash, secret, version);
+        (account,name,grants,salt,verifier,version,active) VALUES (?,?,?,?,?,?,1)`)
+        .run(account, name.trim(), JSON.stringify(after), salt, hash, version);
     } else if (action === 'scope') {
       db.prepare('UPDATE identities SET grants=?,version=? WHERE account=?').run(JSON.stringify(after), version, account);
     } else if (action === 'rotate') {
-      requireField(secret !== old.secret, '请使用新的验证器密钥。');
-      db.prepare('UPDATE identities SET salt=?,verifier=?,secret=?,lastStep=-1,version=? WHERE account=?')
-        .run(salt, hash, secret, version, account);
+      db.prepare('UPDATE identities SET salt=?,verifier=?,secret=NULL,lastStep=-1,version=? WHERE account=?')
+        .run(salt, hash, version, account);
     } else {
       db.prepare("UPDATE identities SET grants='[]',salt=NULL,verifier=NULL,secret=NULL,active=0,version=? WHERE account=?")
         .run(version, account);

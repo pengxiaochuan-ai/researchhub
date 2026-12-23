@@ -18,7 +18,7 @@ function Login({onLogin}) {
     event.preventDefault();
     if (busy) return;
     const form = event.currentTarget;
-    const body = Object.fromEntries(new FormData(form));
+    const body = {account:form.elements.account.value.trim(), password:form.elements.password.value};
     setBusy(true);
     setError('');
     try {
@@ -27,8 +27,10 @@ function Login({onLogin}) {
       onLogin(user);
     } catch (e) {
       setError(e.message);
-      form.elements.code.value='';
-      form.elements.code.focus();
+      if (e.status===401) {
+        form.elements.password.value='';
+        form.elements.password.focus();
+      }
     } finally { setBusy(false); }
   }
   return <div className="pt-login"><PublicLayout page="p003">
@@ -39,7 +41,6 @@ function Login({onLogin}) {
         <form onSubmit={submit}>
           <label>管理员账号<input name="account" autoComplete="username" maxLength="160" required/></label>
           <label>密码<input type="password" name="password" autoComplete="current-password" maxLength="256" required/></label>
-          <label>动态验证码<input name="code" autoComplete="one-time-code" inputMode="numeric" required pattern="[0-9]{6}" maxLength="6" placeholder="输入身份验证器中的 6 位数字"/></label>
           {error && <p className="pt-error" role="alert">{error}</p>}
           <Button type="submit" primary className="ls-primary" disabled={busy}>{busy?'正在验证…':'登录平台管理后台'}</Button>
         </form>

@@ -20,7 +20,7 @@ export async function request(path, body) {
     const result = await response.json().catch(() => null);
     if (!response.ok || !result) {
       const message = response.status === 403 ? '当前账号没有此操作权限。' :
-        response.status === 401 && path === '/login' ? '账号、密码或动态验证码不正确。' :
+        response.status === 401 && path === '/login' ? '管理员账号或密码不正确，请核对账号并重新输入密码。' :
         response.status >= 500 || !result ? '服务暂不可用，请稍后重试。' :
         result.message || '请求未完成，请重新核对。';
       throw Object.assign(new Error(message),{status:response.status});
