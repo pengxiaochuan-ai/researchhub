@@ -17,6 +17,7 @@ import {createHubReportSourceVerifier} from '../hub-assets/report-source-verifie
 import {createHubCopyWorkspace} from '../hub-assets/draft-workspace.mjs';
 import {withDeploymentTransaction} from '../database/transactions.mjs';
 import {createRuntimeMaterials} from './materials.mjs';
+import {platformMiddleware} from '../platform/gateway.mjs';
 
 // PrismaService captures its URLs synchronously in field initializers. Limit the
 // inherited process-env bridge to construction; async lifecycle uses the clients.
@@ -130,6 +131,11 @@ export async function bootResearchRuntime(env=process.env,options={}){
   Module({controllers:[...(foundation?[createHubDiscoveryController({env:foundation.transactionEnv,ids:foundation.ids,require,origin:config.origin,readPrincipal:req=>hubAuth.session.authenticate(readSessionToken(req,config.cookieName))})]:[]),hubAuth.Controller,admission.Controller,...academic.Controllers,StudiesController,...(uploads?.Controllers??[]),...(assets?.Controllers??[]),...(HubAssetsController?[HubAssetsController]:[]),...(materials?[materials.Controller]:[]),...(foundation?.Controllers??[]),...(accounts?.Controllers??[])],providers:foundation?.providers??[{provide:load('prisma/prisma.service','PrismaService'),useValue:prisma}]})(ResearchRuntimeModule);
   app=await NestFactory.create(ResearchRuntimeModule,{logger:false,bodyParser:false,abortOnError:false});
   installRuntimeGuards({app,config,require,load,foundation,hubAuth,admission,prisma});
+  if(foundation) app.use('/api/platform',platformMiddleware({
+    origin:config.origin,tenantId:foundation.ids.tenant,
+    transaction:(work,options)=>withDeploymentTransaction(foundation.transactionEnv,'direct',work,options),
+    Billing:load('billing/billing.service','BillingService')
+  }));
   if(foundation){foundation.bindWorkers(app);load('common/worker-consumer-assembly','assertWorkerConsumerAssembly')(app);foundation.start();}
   if(options.listen===false)await app.init();else await app.listen(config.port,config.host);
   return {app,address:app.getHttpServer().address(),close,onMethodFailure:methodProcess?.onFailure};

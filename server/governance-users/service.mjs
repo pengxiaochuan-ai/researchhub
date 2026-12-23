@@ -1,3 +1,4 @@
+import {withoutPlatformOperators} from '../platform/operator-scope.mjs';
 import {createHash} from 'node:crypto';
 import {setContext} from '../research-studies/repository.mjs';
 import {changeAccountStatus} from './account-status.mjs';
@@ -36,11 +37,11 @@ export function createGovernanceUsers({transact,legacyUpdate,legacyChangeMember,
   accounts:(p,q={})=>transact(p,async tx=>{
    const actor=await current(tx,p,true);if(Object.keys(q).some(k=>!['q','page','status'].includes(k))||q.q!==undefined&&(typeof q.q!=='string'||q.q.length>200)||q.status&&!['active','disabled'].includes(q.status))fail(400,'HUB_USERS_QUERY_INVALID','查询条件无效。');
    const page=Number(q.page??1);if(!Number.isSafeInteger(page)||page<1||page>100000)fail(400,'HUB_USERS_QUERY_INVALID','页码无效。');
-   const where={tenantId:p.tenantId,...(q.status?{status:q.status}:{}),...(q.q?{OR:[{displayName:{contains:q.q,mode:'insensitive'}},{username:{contains:q.q,mode:'insensitive'}}]}:{})};
+   const where={tenantId:p.tenantId,...withoutPlatformOperators,...(q.status?{status:q.status}:{}),...(q.q?{OR:[{displayName:{contains:q.q,mode:'insensitive'}},{username:{contains:q.q,mode:'insensitive'}}]}:{})};
    const [items,total]=await Promise.all([tx.account.findMany({where,select:columns,orderBy:[{displayName:'asc'},{id:'asc'}],skip:(page-1)*20,take:20}),tx.account.count({where})]);
    return{items:await identities(tx,p,items.map(a=>present(a,actor))),page,total};
   }),
-  detail:(p,accountId)=>transact(p,async tx=>{const actor=await current(tx,p,true);if(!id(accountId))fail(400,'HUB_USERS_INPUT_INVALID','账号标识无效。');const a=await tx.account.findFirst({where:{id:accountId,tenantId:p.tenantId},select:columns});if(!a)fail(404,'HUB_ACCOUNT_NOT_FOUND','账号不存在。');const view=(await identities(tx,p,[present(a,actor)]))[0];return{...view,disableBlockers:view.canChangeStatus&&a.status==='active'?await inspectAccountBlockers(tx,p,a):[]};}),
+  detail:(p,accountId)=>transact(p,async tx=>{const actor=await current(tx,p,true);if(!id(accountId))fail(400,'HUB_USERS_INPUT_INVALID','账号标识无效。');const a=await tx.account.findFirst({where:{id:accountId,tenantId:p.tenantId,...withoutPlatformOperators},select:columns});if(!a)fail(404,'HUB_ACCOUNT_NOT_FOUND','账号不存在。');const view=(await identities(tx,p,[present(a,actor)]))[0];return{...view,disableBlockers:view.canChangeStatus&&a.status==='active'?await inspectAccountBlockers(tx,p,a):[]};}),
   status:(p,input)=>transact(p,async tx=>{await assertMutationScope('account',input.targetAccountId);return changeAccountStatus({db:tx,principal:p,input,legacyUpdate,inspectBlockers:inspectAccountBlockers});}),
   receipt:(p,requestKey)=>transact(p,async tx=>{await current(tx,p,true);const result=await readAccountReceipt({db:tx,principal:p,requestKey});if(!result)fail(404,'HUB_ACCOUNT_RECEIPT_NOT_FOUND','未查到原操作结果，请核对后重试原操作。');return result;}),
   studies:p=>transact(p,async tx=>{
@@ -50,7 +51,7 @@ export function createGovernanceUsers({transact,legacyUpdate,legacyChangeMember,
   }),
   members:(p,gid,pid)=>transact(p,async tx=>{
    const b=await boundary(tx,p,gid,pid);
-   const groups=await tx.studyGroupMembership.findMany({where:{tenantId:p.tenantId,studyGroupId:gid,status:'active',account:{status:'active'},role:{status:'active'}},select:{accountId:true,account:{select:{displayName:true,username:true}}},take:1001});if(groups.length>1000)throw Error('HUB_USERS_SCOPE_LIMIT');
+   const groups=await tx.studyGroupMembership.findMany({where:{tenantId:p.tenantId,studyGroupId:gid,status:'active',account:{status:'active',...withoutPlatformOperators},role:{status:'active'}},select:{accountId:true,account:{select:{displayName:true,username:true}}},take:1001});if(groups.length>1000)throw Error('HUB_USERS_SCOPE_LIMIT');
    const rows=await tx.researchProjectMembership.findMany({where:{tenantId:p.tenantId,studyGroupId:gid,researchProjectId:pid},take:1001});if(rows.length>1000)throw Error('HUB_USERS_SCOPE_LIMIT');const byId=new Map(rows.map(r=>[r.accountId,r]));
    return{group:b.group,project:b.project,canMaintain:canMutate('member',pid),items:groups.map(g=>{const m=byId.get(g.accountId);return{accountId:g.accountId,displayName:g.account.displayName,email:g.account.username,roleKey:m?.roleKey??'researcher',status:m?.status??'not_assigned',version:m?.updatedAt.toISOString()??null};}),roleOptions:['project_manager','researcher','data_manager']};
   }),

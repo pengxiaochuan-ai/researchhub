@@ -272,12 +272,13 @@ function findLegacySidebar() {
   ].join(', '));
 }
 
-function createSidebar(pageId) {
+function createSidebar(pageId, adminHome) {
   const selected = isResearchProjectRoute(pageId,location.search)?'我的工作台':pageContexts[pageId]?.workspace || (pageId === 'p01' ? '我的工作台' : '领域研究');
   const aside = document.createElement('aside');
   aside.className = 'qiyan-platform-sidebar';
   aside.dataset.platformSidebar = 'true';
-  const items = WORKSPACES.map(([label, page]) => `
+  const workspaces = adminHome ? WORKSPACES.filter(([, id]) => id === 'g02') : WORKSPACES;
+  const items = workspaces.map(([label, page]) => `
     <button class="qiyan-nav-item${selected === label ? ' active' : ''}" type="button" data-page="${page}">
       ${WORKSPACE_ICONS[label]}<span>${label}</span>
     </button>`).join('');
@@ -287,6 +288,14 @@ function createSidebar(pageId) {
       <button type="button" data-shell-action="collapse">‹　收起菜单</button>
     </div>
     <button class="qiyan-sidebar-ai" type="button" data-page="ai01"><b>岐研 AI 助手</b><small>随时为您的研究工作提供支持</small><span>›</span></button>`;
+  if (adminHome) {
+    aside.querySelector('.qiyan-sidebar-tools').remove();
+    aside.querySelector('.qiyan-sidebar-ai').remove();
+    const home=aside.querySelector('[data-page]');
+    home.removeAttribute('data-page');
+    home.addEventListener('click',adminHome);
+    return aside;
+  }
   aside.querySelectorAll('[data-page]').forEach((button) => button.addEventListener('click', (event) => {
     event.stopPropagation();
     goToWorkspace(button.dataset.page);
@@ -325,6 +334,7 @@ export function createBreadcrumb(crumbs,pageId) {
     if (studyHref) node.dataset.studyHref = studyHref;
     if (page) node.addEventListener('click', event => {
       if (event.defaultPrevented) return;
+      if (typeof page === 'function') { page(); return; }
       if (studyHref) { window.location.assign(studyHref); return; }
       const assetReturn=catalogBreadcrumbReturn(pageId,location.search,page);if(assetReturn){window.location.assign(assetReturn);return;}
       if(['g01','g02'].includes(page)&&location.pathname==='/pages/s07/'){
@@ -362,6 +372,24 @@ function createContextHeader(config, pageId) {
   config=catalogAssetHeader(config,pageId,location.search);
   if(pageId==='a01'&&!document.querySelector('#root > main.real-workspace-entry')&&!isAssetApplicabilityRoute(pageId,location.search)&&!isAssetDraftRoute(pageId,location.search)&&!isCrfMethodAssetsRoute(pageId,location.search)&&import.meta.env.VITE_AUTH_TENANT_SLUG)config={...config,actions:[...config.actions,['我的资产候选']]};
   if(pageId==='q01'&&new URLSearchParams(location.search).has('researchPlanId'))config={...config,crumbs:[['科研资产','a01'],['知识资料','k01'],['研究课题']],description:'从已审核资料确认PICO，形成可追溯的研究方案候选草稿。',meta:"来源：当前授权知识资料 · 方案候选",nav:undefined};
+  return renderContextHeader(config, pageId, demoMode);
+}
+
+// Platform administrators never receive research links or study navigation context.
+export function createTokenManagementShell({active, pending, onSelect, detail}) {
+  const tabs = ['租户额度', pending ? '待对账（' + pending + '）' : '待对账', '操作记录'];
+  const home = () => onSelect(0);
+  const crumbs = [['管理与治理', home], ['平台 Token 管理', detail ? home : null]];
+  if (detail) crumbs.push(['租户详情']);
+  const context = renderContextHeader({
+    workspace:'管理与治理',title:'平台 Token 管理',crumbs,
+    description:'管理租户额度，核对预留与实际用量。',
+    nav:tabs.map((label,index) => [label, () => onSelect(index)]), active:tabs[active],
+  }, 'platform-tokens', false);
+  return {context, sidebar:createSidebar('g02',home)};
+}
+
+function renderContextHeader(config, pageId, demoMode) {
   const section = document.createElement('section');
   section.className = 'qiyan-page-context';
   section.dataset.pageContext = pageId;
@@ -411,6 +439,7 @@ function createContextHeader(config, pageId) {
       if (config.active === label) button.setAttribute('aria-current', 'page');
       button.textContent = label;
       button.addEventListener('click', () => {
+        if(typeof targetPage==='function'){targetPage();return;}
         if(realIdentityMode&&config.nav===HUB_NAV&&label==='科研资产')window.location.assign('/pages/h01/?hubKey=lingshu-xinyu&section=assets');
         else if(realIdentityMode&&(isStudyOverviewRoute(pageId,location.search)||isStudyTaskRoute(pageId,location.search))){
           let scopeSearch=location.search;

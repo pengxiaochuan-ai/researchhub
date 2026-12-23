@@ -1,3 +1,4 @@
+import {withoutPlatformOperators} from '../platform/operator-scope.mjs';
 import {randomUUID} from 'node:crypto';
 
 const actionName = 'hub.token.account_quota_changed';
@@ -28,7 +29,7 @@ export function createAccountQuotaAdmin({transaction,actor,billing}) {
  async function target(tx,user,id) {
   await actor(tx,user,true);
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'aisci-token-quota:'+user.tenantId},0))`;
-  const account=await tx.account.findFirst({where:{tenantId:user.tenantId,id,status:'active'},select:{id:true}});
+  const account=await tx.account.findFirst({where:{tenantId:user.tenantId,id,status:'active',...withoutPlatformOperators},select:{id:true}});
   if(!account)fail(404,'HUB_ACCOUNT_QUOTA_NOT_FOUND','当前账号不存在或不可管理。');
  }
 

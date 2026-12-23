@@ -44,7 +44,7 @@ export function attachSessionActivityDocument(target){if(target&&sessionActivity
 const sessionClient=createAuthClient({tenantSlug:import.meta.env.VITE_AUTH_TENANT_SLUG});
 let redirecting=false;
 const expired=()=>{if(!redirecting&&isProtectedPage(location.pathname)){redirecting=true;location.replace('/pages/p003/?'+new URLSearchParams({returnTo:safeAuthenticatedReturnTo(reportQaLoginCandidate(location))}));}};
-export const platformAuth=realIdentityMode?createPlatformAuth({client:sessionClient,setUser:setPlatformUser,onExpired:expired,resolveScope:resolveStudyIdentityScope,readScope:()=>{const p=new URLSearchParams(location.search);return readStudyIdentityRoute(location.pathname,location.search)??frameScope??{studyGroupId:p.get('studyGroupId'),researchProjectId:p.get('researchProjectId')};}}):null;
+export const platformAuth=realIdentityMode&&!location.pathname.startsWith('/platform/')?createPlatformAuth({client:sessionClient,setUser:setPlatformUser,onExpired:expired,resolveScope:resolveStudyIdentityScope,readScope:()=>{const p=new URLSearchParams(location.search);return readStudyIdentityRoute(location.pathname,location.search)??frameScope??{studyGroupId:p.get('studyGroupId'),researchProjectId:p.get('researchProjectId')};}}):null;
 if(platformAuth){
  let pending;
  const refresh=()=>{clearTimeout(pending);pending=setTimeout(()=>void platformAuth.refresh(),30);};

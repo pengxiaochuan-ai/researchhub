@@ -29,7 +29,7 @@ RUN sed -i "s#http://deb.debian.org#${DEBIAN_MIRROR}#g" /etc/apt/sources.list.d/
  && apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update \
  && apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends openssl ca-certificates ffmpeg unzip procps libgomp1 libexpat1 \
  && rm -rf /var/lib/apt/lists/* \
- && ldconfig && install -d -o node -g node -m 0700 /var/lib/researchhub-media
+ && ldconfig && install -d -o node -g node -m 0700 /var/lib/researchhub-media /var/lib/researchhub-platform
 ENV RH_EEGLAB_PYTHON=/usr/local/bin/python3.12 HUB_MEDIA_CHUNK_DIR=/var/lib/researchhub-media PYTHONDONTWRITEBYTECODE=1
 ARG HUB_SOURCE_SHA
 LABEL org.opencontainers.image.revision=${HUB_SOURCE_SHA} researchhub.session-handoff="1"

@@ -1,3 +1,4 @@
+import {withoutPlatformOperators} from '../platform/operator-scope.mjs';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {strictInput,normalizeEmail,validatePassword,requestKey,tokenHash,displayName,digest,fault} from './policy.mjs';
 import {registrationEmail,registrationSmtpMode} from './mailer.mjs';
@@ -65,14 +66,14 @@ export function createAccountAccess({config,db,mailer,bcrypt,secret,registerAdmi
    if(c.consumedAt){if(c.confirmationKey===key&&c.confirmationHash===confirmationHash)return c.result;return bad(tx,ctx);}
    let accountId;
    if(purpose==='register'){
-    const tenant=await tx.tenant.findUnique({where:{id:tenantId},select:{quotaSeats:true}}),used=await tx.account.count({where:{tenantId}});
+    const tenant=await tx.tenant.findUnique({where:{id:tenantId},select:{quotaSeats:true}}),used=await tx.account.count({where:{tenantId,...withoutPlatformOperators}});
     if(used>=tenant.quotaSeats)throw fault('WP02_SEATS_FULL','当前租户席位已满，请联系管理员。',409);
     const conflict=await tx.$queryRawUnsafe('SELECT id FROM account WHERE "tenantId"=$1 AND (lower(username)=$2 OR "emailNormalized"=$2)',tenantId,c.email);if(conflict.length)return bad(tx,ctx);
     accountId=randomUUID();
     await tx.$executeRawUnsafe('INSERT INTO account (id,"tenantId",username,"passwordHash","displayName",role,"isTenantAdmin","authVersion",status,"emailNormalized","emailVerifiedAt","createdAt","updatedAt") VALUES ($1,$2,$3,$4,$5,\'researcher\',false,0,\'active\',$3,$6,$6,$6)',accountId,tenantId,c.email,passwordHash,name,date);
     await registerAdmissionInTransaction(tx,{id:accountId,tenantId,displayName:name,emailNormalized:c.email,authVersion:0},key);
    }else{
-    const account=await tx.account.findFirst({where:{id:c.accountId,tenantId,status:'active'},select:{id:true,authVersion:true}});
+    const account=await tx.account.findFirst({where:{id:c.accountId,tenantId,status:'active',...withoutPlatformOperators},select:{id:true,authVersion:true}});
     if(!account||account.authVersion!==c.accountAuthVersion)return bad(tx,ctx);
     const changed=await tx.$queryRawUnsafe('UPDATE account SET "passwordHash"=$4,"authVersion"="authVersion"+1,"updatedAt"=$5 WHERE id=$1 AND "tenantId"=$2 AND "emailNormalized"=$3 AND "emailVerifiedAt" IS NOT NULL AND "authVersion"=$6 RETURNING id',account.id,tenantId,c.email,passwordHash,date,c.accountAuthVersion);if(!changed.length)return bad(tx,ctx);accountId=account.id;
     await tx.$executeRawUnsafe('UPDATE account_action_challenge SET "revokedAt"=$3,"updatedAt"=$3,version=version+1 WHERE "tenantId"=$1 AND "accountId"=$2 AND purpose=\'reset\' AND id<>$4 AND "consumedAt" IS NULL AND "revokedAt" IS NULL',tenantId,accountId,date,c.id);

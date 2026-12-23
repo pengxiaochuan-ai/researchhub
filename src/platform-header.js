@@ -17,7 +17,7 @@ function updateUser(header, user = getPlatformUser()) {
   header.querySelector('[data-user-trigger]').setAttribute('aria-description',identity+'。打开用户菜单查看完整身份。');
 }
 
-function createPlatformHeader() {
+function createPlatformHeader(admin) {
   const header = document.createElement('header');
   header.className = 'global-platform-header';
   header.dataset.platformHeader = 'true';
@@ -39,6 +39,25 @@ function createPlatformHeader() {
     </button>
   `;
 
+  if (admin) {
+    header.dataset.tokenManagement = 'true';
+    const search = header.querySelector('.qiyan-header-search');
+    search.setAttribute('aria-label', '搜索租户');
+    search.querySelector('span').textContent = '搜索租户名称或编号';
+    search.addEventListener('click', admin.onSearch);
+    const bell = header.querySelector('.qiyan-header-notification');
+    bell.setAttribute('aria-label', '待对账');
+    if (!admin.pending) bell.querySelector('i').remove();
+    bell.addEventListener('click', admin.onPending);
+    const trigger = header.querySelector('[data-user-trigger]');
+    trigger.addEventListener('click', admin.onUser);
+    updateUser(header, {displayName:admin.name,roleName:'平台管理员',authenticated:true});
+    trigger.setAttribute('aria-label', admin.name + ' · 平台管理员 · 打开用户菜单');
+    header.querySelector('.qiyan-header-brand').addEventListener('click', admin.onHome);
+    header.querySelector('.qiyan-header-brand').setAttribute('aria-label','返回租户额度');
+    return header;
+  }
+
   header.querySelector('.qiyan-header-brand').addEventListener('click', () => {
     window.location.assign('/pages/p002/#home');
   });
@@ -54,6 +73,10 @@ function createPlatformHeader() {
 
   updateUser(header);
   return header;
+}
+
+export function createTokenManagementHeader(admin) {
+  return createPlatformHeader(admin);
 }
 
 function findExistingHeader() {
@@ -94,5 +117,5 @@ export function mountPlatformHeader(pageId) {
 
 window.addEventListener('qiyan:user-change', (event) => {
   const header = document.querySelector('.global-platform-header');
-  if (header) updateUser(header, event.detail);
+  if (header && !header.dataset.tokenManagement) updateUser(header, event.detail);
 });

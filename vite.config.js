@@ -18,6 +18,7 @@ const pageInputs = Object.fromEntries(
 let runtimeAssetsOutDir = resolve(projectRoot, 'dist');
 function questionnaireRoute(server) {
   server.middlewares.use((req, _res, next) => {
+    if (req.method === 'GET' && /^\/platform\/(?:login|tokens(?:\/(?:records|reconciliation|tenants\/[\w-]+))?)\/?(?:\?.*)?$/.test(req.url ?? '')) req.url = '/pages/platform/index.html';
     if (req.method === 'GET' && /^\/h5\/questionnaire\/[^/?]+(?:\?.*)?$/.test(req.url ?? '')) req.url = '/pages/h5-questionnaire/index.html';
     next();
   });
@@ -54,6 +55,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         platform: resolve(projectRoot, 'index.html'),
+        platformTokens: resolve(projectRoot, 'pages/platform/index.html'),
         knowledgeFrame: resolve(projectRoot, 'pages/k01/frame.html'),
         questionnaire: resolve(projectRoot, 'pages/h5-questionnaire/index.html'),
         ...pageInputs,

@@ -6,6 +6,8 @@ services:
       - /srv/researchhub/ops/.env.prod
     environment:
       CONTROL_PLANE_ENABLED: 'false'
+      HUB_PLATFORM_AUTH_DIR: /var/lib/researchhub-platform
+      HUB_PLATFORM_LINKS_FILE: /var/lib/researchhub-platform/links.json
       ENABLED_WORKER_KINDS: ${ENABLED_WORKER_KINDS:-knowledge-chat,knowledge-import}
       OFFICIAL_JOB_KINDS: ''
       HUB_PAID_AI_ENABLED: ${HUB_PAID_AI_ENABLED:-true}
@@ -24,6 +26,7 @@ services:
     read_only: true
     volumes:
       - study-media-chunks:/var/lib/researchhub-media
+      - platform-identities:/var/lib/researchhub-platform
       - type: bind
         source: /srv/researchhub/ops/chat-runtime/admission
         target: /run/researchhub-admission
@@ -106,3 +109,4 @@ networks:
 
 volumes:
   study-media-chunks:
+  platform-identities:

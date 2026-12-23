@@ -46,6 +46,14 @@ export function runtimeExclusions(root){
  const value=JSON.parse(readFileSync(path,'utf8'));if(value.schema!=='hub-manual-tools-not-runtime.v1'||!Array.isArray(value.paths)||value.paths.some(p=>typeof p!=='string'||!p.startsWith('server/')&&!p.startsWith('scripts/')&&!p.startsWith('deploy/')||p.split('/').includes('..')))throw Error('BACKEND_RUNTIME_EXCLUSIONS_INVALID');
  return new Set(value.paths);
 }
+function copyPlatformTools(root,hub){
+ if(!existsSync(join(root,'server/platform/gateway.mjs')))return;
+ for(const file of ['platform-identity.mjs','platform-operator.mjs']){
+  const path=join(root,'ops',file);
+  if(!lstatSync(path).isFile())throw Error('PLATFORM_CLI_REQUIRED');
+  save(join(hub,'ops',file),readFileSync(path));
+ }
+}
 function copyCode(source,target,root=repository,excluded=runtimeExclusions(root)){
  for(const entry of readdirSync(source,{withFileTypes:true})){
   if(['node_modules','.tmp','.git','evidence','fixtures','__pycache__'].includes(entry.name))continue;
@@ -108,6 +116,7 @@ export function refreshBackendHub({context,source=repository,sourceGit}){
  const monitor=readMonitorAsset(source);
  rmSync(join(context,'hub'),{recursive:true});
  for(const dir of ['server','src','scripts','integrations','skill','deploy'])if(existsSync(join(source,dir)))copyCode(join(source,dir),join(context,'hub',dir),source);
+ copyPlatformTools(source,join(context,'hub'));
  if(monitor)save(join(context,'hub',monitorAsset),monitor,0o400);
  copyKnowledgeServices(source,join(context,'hub'));
  copyResearchServices(source,join(context,'hub'));
@@ -153,6 +162,7 @@ export function prepareBackendPackage({core,expectedDigest,output}){
  for(const item of verified.files)save(join(output,'core',item.path),readFileSync(join(core,item.path)));
  const result=prepareRuntimeCore(core,expectedDigest,output);
  for(const dir of ['server','src','scripts','integrations','skill','deploy'])if(existsSync(join(repository,dir)))copyCode(join(repository,dir),join(output,'hub',dir));
+ copyPlatformTools(repository,join(output,'hub'));
  if(monitor)save(join(output,'hub',monitorAsset),monitor,0o400);
  const resources=['pages/h01/src/china.json','docs/reference/china-administrative-divisions/mca-2024.html','docs/reference/city-map-2026-11-10/manifest.json',...['Q74881-2548806680','Q956-2565775546','Q8686-2554225580'].map(id=>'docs/reference/city-map-2026-11-10/wikidata/'+id+'.json')];
  copyKnowledgeServices(repository,join(output,'hub'));

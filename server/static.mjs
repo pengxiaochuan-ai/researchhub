@@ -61,7 +61,8 @@ const server = createServer(async (request, response) => {
     // Preserve links issued before invitations moved to URL fragments.
     const legacyQuestionnaire = /^\/h5\/questionnaire\/[A-Za-z0-9_-]{32,160}$/.test(pathname);
     const questionnaire = legacyQuestionnaire || /^\/pages\/h5-questionnaire\/(?:index\.html)?$/.test(pathname);
-    let filePath = resolve(distRoot, legacyQuestionnaire ? 'pages/h5-questionnaire/index.html' : `.${pathname}`);
+    const platform = /^\/platform\/(?:login|tokens(?:\/(?:records|reconciliation|tenants\/[\w-]+))?)\/?$/.test(pathname);
+    let filePath = resolve(distRoot, platform ? 'pages/platform/index.html' : legacyQuestionnaire ? 'pages/h5-questionnaire/index.html' : `.${pathname}`);
     if (filePath !== distRoot && !filePath.startsWith(`${distRoot}${sep}`)) {
       response.writeHead(403).end('Forbidden');
       return;
@@ -72,7 +73,7 @@ const server = createServer(async (request, response) => {
     const cacheControl = await p002AssetCacheControl(pathname, filePath, fileStat);
     response.writeHead(200, {
       'Content-Type': contentTypes[extname(filePath)] ?? 'application/octet-stream',
-      ...(questionnaire ? {'Cache-Control':'no-store', 'Referrer-Policy':'no-referrer', 'X-Frame-Options':'DENY'} : {}),
+      ...(questionnaire || platform || pathname.startsWith('/pages/platform/') ? {'Cache-Control':'no-store', 'Referrer-Policy':'no-referrer', 'X-Frame-Options':'DENY'} : {}),
       ...(cacheControl ? { 'Cache-Control': cacheControl } : {}),
     });
     createReadStream(filePath).pipe(response);

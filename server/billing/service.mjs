@@ -23,20 +23,6 @@ export function createHubBilling({scope,transaction,billing}){
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${id},0))`;
   await tx.$queryRaw`SELECT id FROM public.token_quota_reservation WHERE id=${id} AND "tenantId"=${user.tenantId} FOR UPDATE`;
  }
- async function inspect(tx,user,id){
-  const row=await tx.tokenQuotaReservation.findFirst({where:{id,tenantId:user.tenantId},include:{account:{select:{displayName:true}}}});if(!row)notFound();
-  const events=await tx.auditLog.findMany({where:{tenantId:user.tenantId,target:id,action:{in:['hub.token.attempt.started','hub.token.attempt.completed','hub.token.attempt.unknown','hub.token.execution.sealed','hub.token.execution.inconsistent']}},orderBy:[{createdAt:'asc'},{id:'asc'}]});
-  const binding=events[0]?.meta,usage=binding?verifiedUsage(events,binding):null;
-  const job=binding?await tx.knowledgeChatJob.findFirst({where:{id:binding.jobId,tenantId:user.tenantId,accountId:row.accountId,sessionId:binding.sessionId},select:{status:true,leaseExpiresAt:true,assistantMessageId:true,executionToken:true,workerOwner:true,requestKey:true}}):null;
-  const [clock]=await tx.$queryRaw`SELECT clock_timestamp() AS now`;
-  const live=job?.status==='processing'&&job.leaseExpiresAt>clock.now;
-  const pending=row.status==='reconciliation_required'||row.status==='active'&&row.expiresAt.getTime()===PROTECTED_EXPIRY.getTime();
-  const executionMatches=!!(job&&binding.accountId===row.accountId&&binding.reservationId===row.id&&job.executionToken===binding.executionToken&&job.workerOwner===binding.workerOwner&&row.requestKey===`chat:${binding.sessionId}:${job.requestKey}`);
-  const failureReady=!!(pending&&usage&&executionMatches&&!job.assistantMessageId&&job.status!=='completed'&&!row.reconciliationUsageRecordId);
-  const canSettle=failureReady&&!live;
-  const fingerprint=digest([row.id,row.status,row.actualTokens?.toString()??null,events.map(e=>[e.id,e.meta])]);
-  return{row,events,binding,usage,canSettle,failureReady,live,fingerprint};
- }
  function view(d){return{id:d.row.id,accountName:d.row.account.displayName,createdAt:d.row.createdAt,status:d.row.status,reservedTokens:d.row.reservedTokens.toString(),actualTokens:d.row.actualTokens?.toString()??null,usage:d.usage?{promptTokens:d.usage.promptTokens,completionTokens:d.usage.completionTokens,totalTokens:d.usage.totalTokens,callCount:d.usage.callCount,model:d.usage.model}:null,canSettle:d.canSettle,canRelease:false,executing:d.live,fingerprint:d.fingerprint,message:d.row.status==='settled'?'已按实际用量结算。':d.row.status==='released'?'已释放预留。':d.canSettle?'已取得完整用量，可确认结算。':d.live?'任务仍在执行。':'尚缺完整用量凭据，请保留待核实。'};}
  async function detailView(tx,user,d){
   const job=await tx.knowledgeChatJob.findFirst({where:{tenantId:user.tenantId,accountId:d.row.accountId,...(d.binding?{id:d.binding.jobId,sessionId:d.binding.sessionId}:{requestKey:d.row.requestKey.split(':').at(-1)})},select:{text:true,sessionId:true}});
@@ -45,14 +31,6 @@ export function createHubBilling({scope,transaction,billing}){
   const starts=[...new Map(d.events.filter(e=>e.action==='hub.token.attempt.started').map(e=>[e.meta.attemptId,e])).values()];
   const attempts=starts.map((e,i)=>{const end=d.events.find(r=>r.action==='hub.token.attempt.completed'&&r.meta.attemptId===e.meta.attemptId);return{number:i+1,model:e.meta.model,status:end?'known':'unknown',totalTokens:end?.meta?.usage?.totalTokens??null};});
   return{...view(d),taskLabel:job?.text??'历史模型会话（未留存任务说明）',attempts,knownPartialTokens:attempts.reduce((n,x)=>n+(x.totalTokens??0),0),resolution:receipt?{operatorName:operator?.displayName??'历史处理人员',processedAt:receipt.createdAt,actualTokens:d.row.actualTokens?.toString()??null}:null};
- }
- async function commitUsage(tx,actorId,d,requestKey,inputHash){
-  const u=d.usage;if(!u)conflict();
-  const usage=await tx.usageRecord.create({data:{tenantId:d.row.tenantId,accountId:d.row.accountId,sessionId:d.binding.sessionId,provider:'deepseek',model:u.model,promptTokens:u.promptTokens,completionTokens:u.completionTokens,totalTokens:u.totalTokens,callCount:u.callCount,runtime:'hub-provider-reconciliation',mode:'verified-receipts',usedMock:false,byModel:u.byModel}});
-  const changed=await tx.tokenQuotaReservation.updateMany({where:{id:d.row.id,tenantId:d.row.tenantId,status:d.row.status,reconciliationUsageRecordId:null},data:{status:'settled',actualTokens:BigInt(u.totalTokens),usedMock:false,settledAt:new Date(),reconciliationUsageRecordId:usage.id}});if(changed.count!==1)conflict();
-  const result={id:d.row.id,status:'settled',actualTokens:u.totalTokens,usageRecordId:usage.id};
-  await tx.auditLog.create({data:{tenantId:d.row.tenantId,accountId:actorId,action:'hub.token.reconciled',target:d.row.id,meta:{schema:'rh-token-reconciliation.v1',requestKey,inputHash,affectedAccountId:d.row.accountId,receiptHash:u.receiptHash,actualTokens:u.totalTokens,result}}});
-  return result;
  }
  return{
   ...createAccountQuotaAdmin({transaction,actor,billing}),
@@ -87,3 +65,29 @@ export function createHubBilling({scope,transaction,billing}){
   });},
  };
 }
+
+// Internal transaction helpers only. Callers must authenticate and lock before committing.
+export {inspect as inspectHubUsage,commitUsage as commitHubUsage};
+ async function inspect(tx,user,id,{withName=true}={}){
+  const row=await tx.tokenQuotaReservation.findFirst({where:{id,tenantId:user.tenantId},...(withName?{include:{account:{select:{displayName:true}}}}:{})});if(!row)notFound();
+  const events=await tx.auditLog.findMany({where:{tenantId:user.tenantId,target:id,action:{in:['hub.token.attempt.started','hub.token.attempt.completed','hub.token.attempt.unknown','hub.token.execution.sealed','hub.token.execution.inconsistent']}},orderBy:[{createdAt:'asc'},{id:'asc'}]});
+  const binding=events[0]?.meta,usage=binding?verifiedUsage(events,binding):null;
+  const job=binding?await tx.knowledgeChatJob.findFirst({where:{id:binding.jobId,tenantId:user.tenantId,accountId:row.accountId,sessionId:binding.sessionId},select:{status:true,leaseExpiresAt:true,assistantMessageId:true,executionToken:true,workerOwner:true,requestKey:true}}):null;
+  const [clock]=await tx.$queryRaw`SELECT clock_timestamp() AS now`;
+  const live=job?.status==='processing'&&job.leaseExpiresAt>clock.now;
+  const pending=row.status==='reconciliation_required'||row.status==='active'&&row.expiresAt.getTime()===PROTECTED_EXPIRY.getTime();
+  const executionMatches=!!(job&&binding.accountId===row.accountId&&binding.reservationId===row.id&&job.executionToken===binding.executionToken&&job.workerOwner===binding.workerOwner&&row.requestKey===`chat:${binding.sessionId}:${job.requestKey}`);
+  const failureReady=!!(pending&&usage&&executionMatches&&!job.assistantMessageId&&job.status!=='completed'&&!row.reconciliationUsageRecordId);
+  const canSettle=failureReady&&!live;
+  const fingerprint=digest([row.id,row.status,row.actualTokens?.toString()??null,events.map(e=>[e.id,e.meta])]);
+  return{row,events,binding,usage,canSettle,failureReady,live,fingerprint};
+ }
+
+ async function commitUsage(tx,actorId,d,requestKey,inputHash){
+  const u=d.usage;if(!u)conflict();
+  const usage=await tx.usageRecord.create({data:{tenantId:d.row.tenantId,accountId:d.row.accountId,sessionId:d.binding.sessionId,provider:'deepseek',model:u.model,promptTokens:u.promptTokens,completionTokens:u.completionTokens,totalTokens:u.totalTokens,callCount:u.callCount,runtime:'hub-provider-reconciliation',mode:'verified-receipts',usedMock:false,byModel:u.byModel}});
+  const changed=await tx.tokenQuotaReservation.updateMany({where:{id:d.row.id,tenantId:d.row.tenantId,status:d.row.status,reconciliationUsageRecordId:null},data:{status:'settled',actualTokens:BigInt(u.totalTokens),usedMock:false,settledAt:new Date(),reconciliationUsageRecordId:usage.id}});if(changed.count!==1)conflict();
+  const result={id:d.row.id,status:'settled',actualTokens:u.totalTokens,usageRecordId:usage.id};
+  await tx.auditLog.create({data:{tenantId:d.row.tenantId,accountId:actorId,action:'hub.token.reconciled',target:d.row.id,meta:{schema:'rh-token-reconciliation.v1',requestKey,inputHash,affectedAccountId:d.row.accountId,receiptHash:u.receiptHash,actualTokens:u.totalTokens,result}}});
+  return result;
+ }
