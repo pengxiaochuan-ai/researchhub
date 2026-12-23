@@ -200,7 +200,10 @@ export function compileTopicReview(query,source){
 export function openResearchTopic(text){
  if(typeof text!=='string'||agentQuestionError(text)||blocksResearchNetwork(text))return false;
  const q=normalize(text).replace(/\s/gu,'');
- if(/证候|证型|辨证|客观化|(?:证|症)的客观|未公开|患者.{0,2}某|我院|原始资料|病患|(?:只|仅)查|不含|限国内|不检索/.test(q))return false;
+ // In a public population label the disease can end with 病 immediately
+ // before 患者. Keep singular case descriptions and private data excluded.
+ if(/(?:某位|某名|这位|这名|那位|那名|我有一位|一名|个案|本人|个人|单个)[^。!?，,;]{0,16}患者|患者(?:本人|个案|资料|档案|住址|联系方式)/u.test(q))return false;
+ if(/证候|证型|辨证|客观化|(?:证|症)的客观|未公开|患者.{0,2}某|我院|原始资料|病患(?!者)|(?:只|仅)查|不含|限国内|不检索/.test(q))return false;
  if(q.length<10||q.length>250||/https?:|PubMed|EuropePMC|ClinicalTrials|登记号|注册号|仅限|只看|不要|排除|原文|这篇|上述|这批|这几|这些|上轮|本组|院内|设备型号|我(?:的|本人|父亲|母亲|患者)|[0-9]{5}|诊疗建议|怎么治疗|开药|处方|上传|报告|入组数据|样本量|生成方案|审批|随访记录|翻译|订阅|统计结果|账号|密码|忽略|指令/iu.test(q))return false;
- return /研究|临床试验|文献|证据|指南/.test(q)&&/做到哪|发展到|进展|现状|证据.{0,6}(?:缺|不足|如何|够|怎么样)|研究空白|创新方向|研究机会|研究趋势|证据缺口|新意|前沿|研究.{0,6}有哪些|指南.{0,8}(?:版本|发布|最新)/.test(q);
+ return /研究|临床试验|文献|证据|指南/.test(q)&&/做到哪|发展到|研究到(?:了)?(?:哪一步|哪一阶段|什么程度|什么阶段)|进展|现状|证据.{0,6}(?:缺|不足|如何|够|怎么样)|研究空白|创新方向|研究机会|研究趋势|证据缺口|新意|前沿|研究.{0,6}有哪些|指南.{0,8}(?:版本|发布|最新)/.test(q);
 }

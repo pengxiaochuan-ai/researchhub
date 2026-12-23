@@ -1,3 +1,5 @@
+import {asksForConditions,prefersLocalConditions,prioritizesDirections} from '../../src/agent-condition-intent.js';
+export {asksForConditions,prefersLocalConditions};
 import {proximityLevel} from '../ai-agent/syndrome-evidence.mjs';
 import {isHubConversation} from '../../scripts/hub-agent-contract.mjs';
 import {createResearchStudiesService} from '../research-studies/commands.mjs';
@@ -15,24 +17,6 @@ export function requestsPaired(text){
  return /已(?:批准|放行|审核通过)|本(?:课题|研究|项目)/.test(text)&&/配对/.test(text)&&/基线/.test(text)&&/复查|随访/.test(text)
   &&/计算|比较|统计|分析|变化/.test(text)&&!/文献|论文|公开检索|显著性|假设检验|置信区间|回归|配对\s*[tTＴｔ]|P\s*值|推断统计/i.test(text);
 }
-const studyScope=/(?:我们|咱们|本组|课题组|(?:当前|这个|该|本)(?:课题|研究|项目))/;
-function prioritizesDirections(text){
- return studyScope.test(text)&&/方向|选题|优先做|先做哪/.test(text)
-  &&/条件|资源|设备|样本|量表|可行|可做|获批|已批|现有|已有/.test(text)
-  &&/排序|先做|优先|先后|排[个一下序]|最适合|可行|推荐/.test(text);
-}
-export function asksForConditions(text){
- return prioritizesDirections(text)
-  ||studyScope.test(text)&&/设备|可用样本|有效入组|采集条件|(?:获批|已批|已获批|已批准|已审核|已启用|已绑定|可用).{0,6}(?:量表|表单)|(?:量表|表单).{0,6}(?:获批|已批|已启用|可用)/.test(text)
-  ||/(?:我们|本组|本课题|课题组|本研究|咱们).{0,24}(?:脑电|EEG|样本)|(?:现有|已有|可用)(?:的)?(?:脑电|EEG)设备|(?:脑电|EEG).{0,8}(?:设备|采集条件).{0,12}(?:能做|可做|适合|什么研究)/i.test(text);
-}
-// A resource inventory must stay local even if a public review precedes it.
-// Retain the original literature-assisted EEG research question where applicable.
-export function prefersLocalConditions(text){
- return prioritizesDirections(text)||/量表|表单|样本|清单|登记|获批|核验/.test(text)
-  ||!/脑电|EEG|设备/i.test(text)||!/能做|可做|适合|什么研究|研究方向|选题/.test(text);
-}
-
 // A new conversation may have no previous literature snapshot. Complete this
 // strictly local lookup inside the native enqueue transaction. Store only a
 // receipt; conditions are resolved anew for the reader, never into model history.

@@ -29,3 +29,30 @@ test('KB status carries explicit request scope into native authorization without
  for(const headers of[{}, {'x-study-group-id':'group'}, {'x-study-group-id':['group'],'x-research-project-id':'project'}])await assert.rejects(controller.status({user:original,headers},{kbId:'private'}),e=>e.getStatus()===400);
  await controller.status({user:original,headers:{}},{});assert.equal(received,original);
 });
+
+test('restricted local inventory commands never enter another conversation, private dispatch or a mixed request',async()=>{
+ const {HUB_CONTEXT_KEY}=await import('../../scripts/hub-agent-contract.mjs');
+ const req={user:{tenantId:'tenant',accountId:'a',studyGroupId:'g',researchProjectId:'p'}};
+ const quota={blocked:true,canStart:false,businessReady:false,requiredTokens:'12288',effectiveRemainingTokens:'0',studyConditionsOnly:true};
+ const session={id:'sid',agentId:'agent',contextKey:HUB_CONTEXT_KEY},calls=[];
+ const chat={agentId:'agent',studyLookup:async()=>{},requireReady:async()=>{},status:async()=>({enabled:true,quota}),
+  sessions:{assertKnowledgeSession:async()=>session},knowledge:{evidence:{authorize:async()=>{}}},
+  privateMaterials:{belongs:async()=>false,submit:async()=>assert.fail('private submission')}};
+ const queue={enqueue:async(u,id,body)=>{calls.push(body);return {id:'job',status:'completed'};}};
+ const Controller=createRuntimeChatController({require,load,getChat:()=>chat,getQueue:()=>queue}),controller=new Controller();
+ const input={studyConditionsOnly:true,text:'本课题有哪些已核验设备和已批准量表？',kbIds:[],networkIntent:{schema:'hub-network-intent.v1',enabled:false},requestKey:'new-request'};
+ const send=patch=>controller.command(req,'sid',{...input,...patch});
+ assert.equal((await send({})).status,'completed');
+ assert.equal(calls[0].studyConditionsOnly,undefined);
+ assert.equal(calls[0].networkIntent.enabled,false);
+ for(const patch of [{text:'本组设备情况，再查文献'},{text:'请检索指南'},{text:'本课题基线复查配对分析'},{kbIds:['private']},
+  {studyConditionsOnly:false},{maxCostMicroCny:10},{networkIntent:{...input.networkIntent,enabled:true}}])await assert.rejects(send(patch),{status:400});
+ session.contextKey='kb:private';await assert.rejects(send({}),{status:400});
+ session.contextKey=HUB_CONTEXT_KEY;chat.privateMaterials.belongs=async()=>true;
+ await assert.rejects(send({}),{status:400});
+ chat.privateMaterials.belongs=async()=>false;chat.chatBudget={};
+ await assert.rejects(send({}),{status:400});chat.chatBudget=null;
+ quota.studyConditionsOnly=false;await assert.rejects(send({}),{status:503});
+ quota.studyConditionsOnly=true;chat.status=async()=>({enabled:false,quota});await assert.rejects(send({}),{status:503});
+ assert.equal(calls.length,1);
+});

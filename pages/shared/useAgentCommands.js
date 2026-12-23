@@ -61,12 +61,12 @@ export default function useAgentCommands({client,sessionId,paused,onRefresh}){
   };
   void poll();return()=>{active=false;clearTimeout(timer);};
  },[client,sid,paused]);
- const submit=async(text,getSession,onAccepted,networkIntent)=>{
+ const submit=async(text,getSession,onAccepted,networkIntent,studyConditionsOnly=false)=>{
   if(paused||posting.current)return false;
   const inputError=agentQuestionError(text);if(inputError){setError(inputError);return false;}
   if(pending.current&&pending.current.text!==text.trim()){setError('上一条发送结果尚未确认，请先核对原指令。当前输入已保留。');return false;}
   posting.current=true;setSending(true);setUncertain(false);setError('');setClarify(null);const turn=epoch.current;
-  if(!pending.current){pending.current={text:text.trim(),requestKey:'hub-command-'+crypto.randomUUID(),kbIds:[],networkIntent:{schema:'hub-network-intent.v1',enabled:networkIntent?.enabled===true}};resolver.current=getSession;}accepted.current=onAccepted;
+  if(!pending.current){pending.current={text:text.trim(),requestKey:'hub-command-'+crypto.randomUUID(),kbIds:[],...studyConditionsOnly&&{studyConditionsOnly:true},networkIntent:{schema:'hub-network-intent.v1',enabled:networkIntent?.enabled===true}};resolver.current=getSession;}accepted.current=onAccepted;
   const operation=pending.current;let target;
   // Loading a new session's materials can pause polling during a write.
   // Only reconcile its response in the original client and session.

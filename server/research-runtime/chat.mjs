@@ -1,6 +1,7 @@
 import {createDiscoveryService} from './review-discovery.mjs';
 import {createLiteratureMonitor,createDueReader} from './monitor.mjs';
 import {createAgentPaired} from './agent-paired.mjs';
+import {belowGenerationReserve,isConditionLookupOnly} from '../../src/agent-condition-intent.js';
 import {createStudyLookup,projectStudyConditions,stageLocalConditions,asksForConditions,prefersLocalConditions,requestsPaired} from './study-conditions.mjs';
 import {reviewOffers} from '../ai-agent/research-review-route.mjs';
 import {projectDesignFailures} from './design-failure-feedback.mjs';
@@ -157,7 +158,10 @@ export async function createRuntimeChat({getAgentAnalysis,drafts,config,env,tran
  }});
  const entryStatus=async(user,query={})=>{
   if(Object.keys(query).some(k=>k!=='kbId'))invalid();const result=await status(user);
-  if(!query.kbId)return result;
+  if(!query.kbId){
+   if(!studyLookup||!result.enabled||!belowGenerationReserve(result.quota))return result;
+   return {...result,quota:{...result.quota,studyConditionsOnly:true}};
+  }
   if(knowledge?.status)return{...await knowledge.status(user,query.kbId),researchPlans:{enabled:await drafts?.enabled(user)??false}};
   if(!knowledge)return{...result,enabled:false,code:'KNOWLEDGE_AI_NOT_CONFIGURED',message:'当前知识库尚未开放资料问答。',quota:{blocked:true}};
   const available=await knowledgeEntryAvailability(()=>knowledge.evidence.authorize(user,query.kbId));
@@ -301,7 +305,7 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
     messages=await projectStudyConditions({user:req.user,session,raw:result.messages,messages,jobs,lookup:chat.studyLookup});
    }
    return{...result,jobs,...chat.chatBudget&&{quota:chat.chatBudget.isAdmittedSession(req.user.accountId,id)?chat.chatBudget.quota(req.user.accountId,session.contextKey):{blocked:true,message:'此历史会话仅供查看，请使用新对话提问。'}},messages,hubContext:{kind:hub?'hub':'knowledge',sessionId:id,...kbId&&{kbId}}};}
-  async send(req,id,input){const chat=getChat();body(input,['text','requestKey','kbIds','networkIntent','maxCostMicroCny']);normalizeHubCostCap(input.maxCostMicroCny);await chat.requireReady(req.user);const session=await own(chat,req.user,id);if(Object.hasOwn(input,'maxCostMicroCny')&&!isHubConversation(session.contextKey))invalid();if(parseArticleContext(session.contextKey)){if(input.networkIntent&&(input.networkIntent.enabled!==false||Object.keys(input.networkIntent).some(k=>k!=='enabled')))invalid();return chat.article.enqueue(req.user,id,input,getQueue());}if(isPrivateMaterialSession(session))throw Object.assign(Error('请使用当前会话的发送入口。'),{code:'HUB_PRIVATE_COMMAND_REQUIRED',status:409});const hub=isHubConversation(session.contextKey),kbId=hub?null:knowledgeContextId(session.contextKey);
+  async send(req,id,input,conditionsOnly=false){const chat=getChat();body(input,['text','requestKey','kbIds','networkIntent','maxCostMicroCny']);normalizeHubCostCap(input.maxCostMicroCny);await chat.requireReady(req.user);const session=await own(chat,req.user,id);if(conditionsOnly&&!isHubConversation(session.contextKey))invalid();if(Object.hasOwn(input,'maxCostMicroCny')&&!isHubConversation(session.contextKey))invalid();if(parseArticleContext(session.contextKey)){if(input.networkIntent&&(input.networkIntent.enabled!==false||Object.keys(input.networkIntent).some(k=>k!=='enabled')))invalid();return chat.article.enqueue(req.user,id,input,getQueue());}if(isPrivateMaterialSession(session))throw Object.assign(Error('请使用当前会话的发送入口。'),{code:'HUB_PRIVATE_COMMAND_REQUIRED',status:409});const hub=isHubConversation(session.contextKey),kbId=hub?null:knowledgeContextId(session.contextKey);
     if(chat.chatBudget){chat.chatBudget.assertAdmittedSession(req.user.accountId,id);chat.chatBudget.assertCanEnqueue(req.user.accountId,{sessionId:id,requestKey:input.requestKey});}
    if(agentQuestionError(input.text)||!/^[A-Za-z0-9_-]{8,160}$/.test(input.requestKey??'')||!Array.isArray(input.kbIds)||(hub?input.kbIds.length:input.kbIds.length!==1||input.kbIds[0]!==kbId))invalid();
    const intent=input.networkIntent?.enabled===false&&Object.keys(input.networkIntent).length===1
@@ -316,12 +320,25 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
    const items=state.jobs.map(j=>({id:j.id,sessionId:id,status:j.status,version:1,requestKey:messages.get(j.userMessageId)?.meta?.requestKey,text:messages.get(j.userMessageId)?.content??'',createdAt:j.createdAt,...j.designFailure&&{designFailure:j.designFailure}}));
    return{items,recent:items.filter(j=>['completed','failed'].includes(j.status)),paused:false};
   }
-  async command(req,id,input){
-   body(input,['text','requestKey','kbIds','networkIntent','maxCostMicroCny']);
+  async command(req,id,bodyInput){
+   const {studyConditionsOnly,...input}=body(bodyInput,['text','requestKey','kbIds','networkIntent','maxCostMicroCny','studyConditionsOnly']);
    normalizeHubCostCap(input.maxCostMicroCny);
-   const chat=getChat();await chat.requireReady(req.user);if(chat.privateMaterials&&await chat.privateMaterials.belongs(req.user,id)){if(Object.hasOwn(input,'maxCostMicroCny'))invalid();return chat.privateMaterials.submit(req.user,id,input);}
+   const chat=getChat();
+   // This marker can only narrow admission. Recheck readiness and scope on
+   // the server; never route a restricted submission to private or paid work.
+   if(studyConditionsOnly!==undefined){
+    if(studyConditionsOnly!==true||!chat.studyLookup||chat.chatBudget||!req.user.studyGroupId||!req.user.researchProjectId||
+     input.networkIntent?.enabled!==false||!Array.isArray(input.kbIds)||input.kbIds.length||Object.hasOwn(input,'maxCostMicroCny')||
+     !isConditionLookupOnly(input.text))invalid();
+    const status=await chat.status(req.user);
+    if(!status.enabled||!status.quota?.studyConditionsOnly||!belowGenerationReserve(status.quota))unavailable();
+   }else await chat.requireReady(req.user);
+   if(chat.privateMaterials&&await chat.privateMaterials.belongs(req.user,id)){
+    if(studyConditionsOnly||Object.hasOwn(input,'maxCostMicroCny'))invalid();
+    return chat.privateMaterials.submit(req.user,id,input);
+   }
    const intent=normalizeNetworkIntent(input.networkIntent);
-   const result=await this.send(req,id,{...input,networkIntent:intent.enabled?intent:{enabled:false}});
+   const result=await this.send(req,id,{...input,networkIntent:intent.enabled?intent:{enabled:false}},studyConditionsOnly);
    return{id:result.id,sessionId:id,status:result.status,version:1,requestKey:input.requestKey};
   }
   async source(req,id,messageId,index){const chat=getChat();await chat.requireReady(req.user);const session=await own(chat,req.user,id);const n=Number(index);const privateMessage=await chat.read(req.user,db=>db.message.findFirst({where:{id:messageId,sessionId:id,tenantId:req.user.tenantId,role:'assistant'}}));if(privateMessage?.meta?.provenance?.privateMaterials){if(!chat.privateMaterials)unavailable();return chat.privateMaterials.analysis.source(req.user,session,privateMessage,n);}if(parseArticleContext(session.contextKey)){if(n!==1)invalid();const message=await chat.read(req.user,db=>db.message.findFirst({where:{id:messageId,sessionId:id,tenantId:req.user.tenantId,role:'assistant'}}));if(!message)invalid();return chat.article.source(req.user,session,message);}const hub=isHubConversation(session.contextKey);if(!Number.isSafeInteger(n)||n<1)invalid();const source=await chat.read(req.user,async db=>{const message=await db.message.findFirst({where:{id:messageId,sessionId:id,tenantId:req.user.tenantId,role:'assistant'}}),sources=message?.meta?.provenance?.[hub?'hubSources':'knowledgeSources'];if(!Array.isArray(sources)||!sources[n-1])invalid();if(hub)await assertCurrentAiSources({db,principal:req.user,tenantId:req.user.tenantId,hubKey:'lingshu-xinyu',sources:[sources[n-1]]});return sources[n-1];});const status=hub?'current':await chat.knowledge.evidence.status(req.user,knowledgeContextId(session.contextKey),source);if(status==='restricted')throw Object.assign(Error('当前来源不可查看，请刷新核对。'),{status:403,code:'KNOWLEDGE_SOURCE_RESTRICTED'});return{...source,index:n,status};}

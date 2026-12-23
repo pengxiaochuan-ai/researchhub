@@ -27,3 +27,17 @@ test('the actual OpenCode MCP search receipt must match the subsequent page and 
  const bad=structuredClone(run.runtimeEvidence.trace);bad.find(t=>t.tool==='hub_public_websearch').outputHash='forged';
  assert.throws(()=>assertWebTrace(run.tools,bad),/SMART_TOOL_TRACE_MISSING/);
 });
+
+test('only a document returned for the exact public issuer may be used for version review',async()=>{
+ const {parseIssuerPage,readIssuerPage}=await import('./public-search-provider.mjs');
+ const link='https://www.nice.org.uk/guidance/ng314';
+ const page='# Example\nNICE guideline\nReference number: NG314\nPublished: 7 March 2023\nThis guideline covers the specified population.';
+ const response=text=>JSON.stringify({id:1,jsonrpc:'2.0',result:{content:[{type:'text',text}]}});
+ for(const raw of [response(page),'data: '+response('URL: '+link+'\n'+page)+'\n\n']){
+  const item=parseIssuerPage(raw,link);
+  assert.equal(item.via,'web_fetch_exa');assert.equal(item.url,link);assert.equal(item.coverage,'webpage-excerpt');assert.match(item.text,/NG314/);
+ }
+ for(const bad of [frame,'{}',response('Highlights: '+page),response(page.replace('NG314','NG111')),response('URL: https://example.org/\n'+page),response('Access Denied\n'+page),response('NICE guidance NG314')])
+  assert.throws(()=>parseIssuerPage(bad,link));
+ for(const url of ['http://www.nice.org.uk/guidance/ng314',link+'?token=hidden',link+'#fragment',link+'/chapter/a','https://example.org/guidance/ng314'])await assert.rejects(readIssuerPage(url));
+});

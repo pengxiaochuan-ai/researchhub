@@ -59,3 +59,49 @@ for(const partial of [false,true])test(partial?'a missing record is explicit, th
  assert.equal(result.tools.length,2);assert.equal(result.sources.filter(s=>s.text).length,1);
  if(partial){assert.equal(result.validation.status,'partial');assert(result.tools.some(s=>s.status==='failed'));}else assert.equal(result.sources.length,1);
 });
+
+test('open progress plus testable research directions select papers only outside restricted searches',async()=>{
+ const {prefersPaperSynthesis}=await import('./public-research-search.mjs');
+ for(const text of ['门诊远程康复国内外研究还有哪些问题没说清？有什么新思路值得验证？','照护者支持研究到哪一步了？还有什么有新意、可验证的研究方向？']){
+  assert.equal(prefersPaperSynthesis(text),true);
+  assert.equal(researchTool(text).function.name,'hub_public_papers');
+  for(const p of ['查指南，','仅查本库，','我院病历，','不要联网，','用知网，','查网站，','只查近三年，','查一篇，','请检索试验登记，','https://example.org/ '])assert.equal(prefersPaperSynthesis(p+text),false,p);
+ }
+ assert.equal(prefersPaperSynthesis('请比较几种方法的研究进展和证据不足。'),false);
+});
+
+test('evidence queries are server scoped, exclude unsafe terms, and prioritise different reading goals',()=>{
+ const tool='hub_public_papers',args={keywords:'team support fatigue'},query=slot=>researchRequest(tool,args,{synthesis:true,slot});
+ assert.notEqual(query(0),query(1));
+ for(const slot of [-1,2,undefined,'0'])assert.throws(()=>query(slot));
+ for(const keywords of ['NAME:reader','patient id','https://site/','topic OR study','作者名','caffeine AND sleep','secret account','x '.repeat(55)])assert.throws(()=>researchRequest(tool,{keywords},{synthesis:true,slot:0}));
+ for(const slot of [0,1]){
+  const u=new URL(query(slot));
+  assert.equal(u.origin,'https://www.ebi.ac.uk');
+  assert.match(u.searchParams.get('query'),/HAS_ABSTRACT:Y/);
+  assert.match(u.searchParams.get('query'),/SRC:MED/);
+  assert.equal(u.searchParams.get('resultType'),'core');
+ }
+ const result=(rows,slot=0)=>researchRecord(tool,Buffer.from(JSON.stringify({resultList:{result:rows}})),query(slot));
+ const observation={source:'MED',id:'123',title:'Team support and fatigue',abstractText:'<h4>Methods</h4><p>We observed staff.</p><h4>Results</h4>Fatigue varied.'};
+ const trial={...observation,id:'124',pubTypeList:{pubType:['Randomized Controlled Trial']},title:'Team <i>support</i> and fatigue',abstractText:'<h4>Background</h4>'+('Long context. '.repeat(180))+'<h4>Methods</h4>We randomized staff.<h4>Results</h4>Fatigue did not differ.'};
+ const review={...observation,id:'125',pubTypeList:{pubType:['Systematic Review']}};
+ for(const bad of [{...trial,title:'Retraction: team support and fatigue'},{...trial,pubTypeList:{pubType:['Retracted Publication']}},{...trial,title:'Team support and fatigue: study protocol'},{...trial,abstractText:''},{...trial,title:'Different topic',abstractText:'Not relevant.'}]){
+  assert.throws(()=>result([bad]),/SMART_NO_RECORD/);
+ }
+ const chosen=result([observation,review,trial]);
+ assert.equal(chosen.url,'https://europepmc.org/article/MED/124');
+ assert.match(chosen.text,/We randomized staff/);
+ assert.match(chosen.text,/Fatigue did not differ/);
+ assert.doesNotMatch(chosen.text,/<\/?[ih]/);
+ assert.match(chosen.scope,/摘要/);
+ assert.equal(result([trial,review],1).url,'https://europepmc.org/article/MED/125');
+ assert.equal(result([observation],0).url,'https://europepmc.org/article/MED/123');
+});
+test('only a final English possessive can be normalised on a synthesis request',()=>{
+ const search=keywords=>researchRequest('hub_public_papers',{keywords},{synthesis:true,slot:0});
+ assert.equal(search("Baker's syndrome study"),search('Baker syndrome study'));
+ assert.equal(search('Baker’s syndrome study'),search('Baker syndrome study'));
+ for(const q of ["Baker'syndrome trial","Baker' or 'foo","patient's study","Baker's site:example.com","O'Brien trials","abc' study","Baker's's study"])assert.throws(()=>search(q));
+ assert.throws(()=>researchRequest('hub_public_papers',{keywords:"Baker's syndrome"}));
+});

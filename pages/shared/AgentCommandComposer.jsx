@@ -3,9 +3,10 @@ import AgentQuestion from './AgentQuestion.jsx';
 import {Button} from './Components.jsx';
 import useAgentCommands from './useAgentCommands.js';
 import {useRecordAgentHistory} from './AgentHistory.jsx';
+import {belowGenerationReserve,isConditionLookupOnly} from '../../src/agent-condition-intent.js';
 import {agentCommandView} from '../../src/agent-command-view.js';
 import {agentQuestionError,agentQuestionLength,AGENT_QUESTION_MAX_CHARACTERS} from '../../src/agent-question.js';
-export default function AgentCommandComposer({reviewRef,client,sessionId,paused=false,unavailable=false,inputUnavailable=unavailable,running=false,onRefresh,getSession,onPendingChange,onDirtyChange,initialQuestion='',label='研究问题',inputId='hub-agent-question',quota,networkIntent}){
+export default function AgentCommandComposer({reviewRef,client,sessionId,paused=false,unavailable=false,inputUnavailable=unavailable,running=false,onRefresh,getSession,onPendingChange,onDirtyChange,initialQuestion='',label='研究问题',inputId='hub-agent-question',quota,networkIntent,studyOnlyContext=false}){
  const [question,setQuestion]=useState(initialQuestion),[editing,setEditing]=useState(null),[editText,setEditText]=useState(''),[mutating,setMutating]=useState(false);
  useEffect(()=>{onDirtyChange?.(Boolean(question.trim()||editing));},[question,editing,onDirtyChange]);
  useEffect(()=>()=>onDirtyChange?.(false),[onDirtyChange]);
@@ -20,12 +21,14 @@ export default function AgentCommandComposer({reviewRef,client,sessionId,paused=
  const counts=[['等待执行',pending.length],['需要补充',clarifying.length],['已暂停',stopped.length]].filter(([,count])=>count>0);
  const questionError=agentQuestionLength(question)>AGENT_QUESTION_MAX_CHARACTERS?agentQuestionError(question):'';
  const editError=agentQuestionLength(editText)>AGENT_QUESTION_MAX_CHARACTERS?agentQuestionError(editText):'';
- const cannotSend=blocked||Boolean(quota?.blocked)||commands.sending||commands.uncertain||Boolean(agentQuestionError(question));
+ const studyConditionsOnly=studyOnlyContext&&networkIntent?.enabled===false&&quota?.studyConditionsOnly===true&&
+  belowGenerationReserve(quota)&&!running&&!editing&&!waiting.length&&isConditionLookupOnly(question);
+ const cannotSend=blocked||Boolean(quota?.blocked&&!studyConditionsOnly)||commands.sending||commands.uncertain||Boolean(agentQuestionError(question));
  React.useImperativeHandle(reviewRef,()=>async (original,enabled=true)=>{
   if(blocked||quota?.blocked||commands.sending||commands.uncertain||running||!sessionId)return false;
   return commands.submit(original,getSession,confirmed=>recordHistory?.(confirmed),{enabled});
  });
- const submit=async event=>{event.preventDefault();if(cannotSend)return;const original=question;await commands.submit(original,getSession,confirmed=>{if(currentQuestion.current===original)setQuestion('');recordHistory?.(confirmed);},networkIntent);};
+ const submit=async event=>{event.preventDefault();if(cannotSend)return;const original=question;await commands.submit(original,getSession,confirmed=>{if(currentQuestion.current===original)setQuestion('');recordHistory?.(confirmed);},networkIntent,studyConditionsOnly);};
  const keyDown=event=>{
   if(event.key!=='Enter'||event.shiftKey||composing.current||event.nativeEvent.isComposing||event.keyCode===229)return;
   event.preventDefault();if(!event.repeat&&!cannotSend)event.currentTarget.form.requestSubmit();
@@ -52,7 +55,7 @@ export default function AgentCommandComposer({reviewRef,client,sessionId,paused=
    {questionError&&<p id={inputId+'-error'} role="alert">{questionError}</p>}
    <Button type="submit" primary disabled={cannotSend}>{commands.sending?'正在确认提交…':'发送'}</Button>
   </form>
-  {commands.uncertain&&!commands.restricted&&<p role="status">发送结果尚未确认，问题已保留，不会自动重发。<Button onClick={commands.refresh} disabled={paused||unavailable}>重新获取状态</Button><Button onClick={commands.retryOriginal} disabled={paused||unavailable||commands.sending}>用原编号重试</Button></p>}
-  {quota?.blocked&&<p role="status">{quota.message}</p>}
+  {commands.uncertain&&!commands.restricted&&<p role="status">发送结果尚未确认，问题已保留，不会自动重发。<Button onClick={commands.refresh} disabled={paused||unavailable}>重新获取状态</Button><Button onClick={commands.retryOriginal} disabled={paused||unavailable||commands.sending||quota?.blocked}>用原编号重试</Button></p>}
+  {quota?.blocked&&<p role="status">{studyConditionsOnly?'生成回答的额度不足。可以核对当前课题条件，不联网、不调用模型。':quota.message}</p>}
  </>;
 }

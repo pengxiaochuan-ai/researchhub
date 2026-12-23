@@ -170,3 +170,16 @@ test('discovery stays inside the same reservation for two search results pages, 
  const read=JSON.parse(final.at(-1).content).sources;
  assert.deepEqual(read.map(s=>s.id),['W1','W2']);assert(read.every(s=>s.truncated&&s.text&&sources.find(x=>x.id===s.id).text.startsWith(s.text)));
 });
+
+test('two article slots cannot enlarge a single synthesis request into repeats',()=>{
+ const prepare=()=>({indexTool:'hub_public_papers',synthesis:true,comparePapers:true,sources:[],reads:0,searches:0,callIds:new Set()});
+ const request=(keywords,id)=>({id,name:'hub_public_papers',arguments:JSON.stringify({keywords})});
+ const calls=[request('physical activity rehabilitation','one'),request('Physical Activity Rehabilitation','two')];
+ assert.throws(()=>approveWebToolCalls(calls,prepare(),true),/SMART_TOOL_DENIED/);
+ const state=prepare(),pair=approveWebToolCalls([calls[0],request('exercise daily function','three')],state,true);
+ assert.equal(pair.length,2);
+ assert.throws(()=>approveWebToolCalls([request('exercise daily function','more')],state,true));
+ const final=smartModelStep('运动对健康的研究现状如何？能提出什么创新方向？',[],{...state,readResults:new Map([['a',{}]])},true);
+ assert.deepEqual(final.tools,[]);
+ assert.match(final.messages[0].content,/推翻假设/);
+});

@@ -1,7 +1,7 @@
 import {openResearchTopic} from './research-question.mjs';
 import {issuerOverview,versionQuestion,withIssuerOverviews,guideSearchHint,guideReadHint} from './guideline-source.mjs';
-import {searchPublicWeb} from './public-search-provider.mjs';
-import {researchTool,researchRequest,researchRecord} from './public-research-search.mjs';
+import {searchPublicWeb,readIssuerPage} from './public-search-provider.mjs';
+import {researchTool,researchRequest,researchRecord,prefersPaperSynthesis,paperKeywords} from './public-research-search.mjs';
 import {createServer} from 'node:http';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {mkdtemp,realpath,rm,writeFile} from 'node:fs/promises';
@@ -33,9 +33,11 @@ export function smartModelStep(query,messages,state,networkEnabled){
  const fixed=state.readResults.size>0||!networkEnabled;
  const tool=networkEnabled&&!fixed?researchTool(query):null;
  const guide=networkEnabled&&!tool&&versionQuestion(query)&&!state.indexTool;
+ if(tool&&state.synthesis)return{tools:[tool],messages:messages.map(m=>m.role==='system'?{...m,content:m.content+'\n按问题提炼公开检索词。一次提交两个不同的短英文查询，先检索直接比较的原始研究，再检索综合证据。每组仅用核心疾病、干预和直接结局的二至九个英文单词，以空格分隔，可用同义词。不加作者、研究类型、标点、撇号或布尔式，不用 patient。'}:m)};
  if(tool&&state.comparePapers)return {tools:[tool],messages:messages.map(m=>m.role==='system'?{...m,content:m.content+'\n比较研究方法时，同时提出至多两组不同的简短英文关键词，各检索一次。优先原始研究。不要发起额外检索。'}:m)};
  const inquiry=networkEnabled&&!tool&&!guide&&openResearchTopic(query);
  const inquiryHint='明确区分直接比较与跨研究推测、早期预测与同期识别。优先查找原始研究并读取原文，保留研究对象、干预与比较条件。分开说明现状、证据不足、限于本次所读的研究空白，以及可证伪的候选方向。明确比较对象、直接结局和替代指标的差异，提出哪种结果会否定假设。不得声称已查新。';
+ const focus=state.synthesis?'按实际读到的论文逐篇写原文事实，核对人群、比较条件和直接结局。另起AI推论分别写“证据不足”“研究空白”“候选方向”。候选方向须有可执行的对照、主要结局及能推翻假设的观察结果。不要把替代结局当疗效，不要把缺检当作全球空白。每段重用其所依据事实的短引，连续照抄原文约六至十二个英文单词，不能改写、用省略号或省略 quotes。未核实地区的研究不区分国内外。':'';
  const official=guide&&state.sources.some(s=>s.coverage==='publisher-link');
  const tools=fixed?[]:tool?[tool]:official||state.sources.some(s=>s.coverage==='user-url')&&/读取|访问|阅读|打开/.test(query)?SMART_TOOLS.filter(t=>t.function.name==='hub_public_webfetch'):SMART_TOOLS;
  if(!fixed&&guide&&state.recoveryUrls){
@@ -52,7 +54,7 @@ export function smartModelStep(query,messages,state,networkEnabled){
    {role:'user',content:JSON.stringify({question:query,sources})}]};
  }
  if(!fixed&&(guide||inquiry))return{tools,messages:messages.map(m=>m.role==='system'?{...m,content:m.content+'\n'+(guide?guideSearchHint:inquiryHint)}:m)};
- return{tools,messages:fixed?[{role:'system',content:SMART_INSTRUCTION+(guide?'\n'+guideReadHint:inquiry?'\n'+inquiryHint:'')},{role:'user',content:JSON.stringify({question:query,scope:'本批实际网页证据已固定，不再调用工具；仅搜索摘要不作全文依据，多源比较若仅部分已读须明确未完成范围。',sources:state.sources.filter(s=>s.text?.trim()&&(!(guide||inquiry)||!state.readResults.size||s.coverage==='webpage-excerpt')),unavailableSources:[...(state.readFailures?.values()??[])]})}]:messages};
+ return{tools,messages:fixed?[{role:'system',content:SMART_INSTRUCTION+(guide?'\n'+guideReadHint:focus?'\n'+focus:inquiry?'\n'+inquiryHint:'')},{role:'user',content:JSON.stringify({question:query,scope:'本批实际网页证据已固定，不再调用工具；仅搜索摘要不作全文依据，多源比较若仅部分已读须明确未完成范围。',sources:state.sources.filter(s=>s.text?.trim()&&(!(guide||inquiry)||!state.readResults.size||s.coverage==='webpage-excerpt')),unavailableSources:[...(state.readFailures?.values()??[])]})}]:messages};
 }
 export function assertWebTrace(tools,trace){
  for(const tool of tools){
@@ -83,7 +85,7 @@ export function fitModelTranscript(messages,tools,knownTokens,budget){
 }
 export function approveWebToolCalls(calls,state,networkEnabled){
  if(!networkEnabled||!Array.isArray(calls)||!calls.length||calls.length>2)fail('SMART_TOOL_DENIED');
- const approved=[];
+ const approved=[],planned=new Set();
  if(state.indexTool&&(state.sources.length||calls.length>1&&!(state.indexTool==='hub_public_papers'&&state.comparePapers)))fail('SMART_TOOL_DENIED');
  for(const call of calls){
   if(typeof call.id!=='string'||!/^[\w-]{1,160}$/.test(call.id)||state.callIds.has(call.id))fail('SMART_TOOL_DENIED');
@@ -91,7 +93,12 @@ export function approveWebToolCalls(calls,state,networkEnabled){
   if(!args||Array.isArray(args)||typeof args!=='object')fail('SMART_TOOL_INPUT');
   if(state.indexTool){
    if(call.name!==state.indexTool)fail('SMART_TOOL_DENIED');
-   const url=researchRequest(call.name,args);
+   const url=researchRequest(call.name,args,{synthesis:state.synthesis,slot:state.searches});
+   if(state.synthesis){
+    const terms=paperKeywords(args.keywords).trim().toLowerCase().replace(/\s+/g,' ');
+    if(planned.has(terms)||state.searches>=2)fail('SMART_TOOL_DENIED');
+    planned.add(terms);
+   }
    if(state.sources.some(s=>s.url.toLowerCase()===url.toLowerCase()))fail('SMART_TOOL_DENIED');
    state.sources.push({id:'W'+(state.sources.length+1),url,title:url,text:'',coverage:'search-request'});
    state.callIds.add(call.id);state.searches++;
@@ -146,7 +153,8 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
  const check=async external=>{signal?.throwIfAborted();if(await authorize()!==true)fail('SMART_ACCESS_DENIED');if(external&&(!networkEnabled||await authorizeNetwork()!==true))fail('HUB_NETWORK_DISABLED');};
  await check(false);
  const token=randomBytes(32).toString('hex'),state={guide:networkEnabled&&versionQuestion(query),indexTool:networkEnabled?researchTool(query)?.function.name:null,sources:structuredClone(sources),tools:[],searches:0,reads:0,searchReceipts:new Map(),callIds:new Set(),pending:[],readResults:new Map(),readFailures:new Map()};
- state.comparePapers=state.indexTool==='hub_public_papers'&&openResearchTopic(query)&&
+ state.synthesis=state.indexTool==='hub_public_papers'&&prefersPaperSynthesis(query);
+ state.comparePapers=state.synthesis||state.indexTool==='hub_public_papers'&&openResearchTopic(query)&&
   /比较|相比|两种|两类|两者|分别研究|联合验证/.test(query)&&!/单篇|单个|(?:只|仅|限)(?:查找|检索|找|查|看|要|读取|读)?(?:一|1)(?:篇|次|项)|(?:一|1)篇/.test(query);
  if(networkEnabled)for(const match of query.matchAll(/https:\/\/[^\s，。；）)]+/g)){const url=publicWebUrl(match[0]).href;if(!state.sources.some(s=>s.url===url))state.sources.push({id:'W'+(state.sources.length+1),url,title:url,text:'',coverage:'user-url',retrievedAt:new Date().toISOString()});}
  const messages=[{role:'system',content:SMART_INSTRUCTION},{role:'user',content:JSON.stringify({question:query,scope:networkEnabled?'公开网页检索':'仅本次固定网页证据，不联网',sources:state.sources})}];
@@ -171,7 +179,14 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
     const pending=state.pending.find(c=>c.name==='hub_public_webfetch'&&JSON.parse(c.arguments).url===input.url&&!state.readResults.has(c.id));if(!pending||Object.keys(input).join(',')!=='url')fail('SMART_READ_NOT_REQUESTED');
     let page;
     try{
-     page=await readPage(input.url,{authorize:async()=>{await check(true);return true;},signal,maxCharacters:4500,...state.indexTool&&{readRecord:body=>researchRecord(state.indexTool,body,input.url)}});
+     // A public issuer overview can be read by the existing search provider.
+     // No redirects or parameters from the question are forwarded to it.
+     if(state.guide&&readPage===fetchPublicPage&&issuerOverview(input.url)===input.url){
+      await check(true);
+      try{page=await readIssuerPage(input.url,{signal});}
+      catch{await check(true);}
+     }
+     page??=await readPage(input.url,{authorize:async()=>{await check(true);return true;},signal,maxCharacters:4500,...state.indexTool&&{readRecord:body=>researchRecord(state.indexTool,body,input.url)}});
      if(state.recoveryUrls&&issuerOverview(page.url)!==issuerOverview(input.url))fail('WEB_PAGE_UNAVAILABLE');
     }
     catch(error){
@@ -184,7 +199,7 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
     await check(true);
     const original=state.sources.find(s=>s.url===input.url);if(!original)fail('SMART_SOURCE_NOT_DISCOVERED');
     const source={...page,id:original.id,discoveredUrl:original.url};Object.assign(original,source);state.readResults.set(pending.id,source);
-    state.tools.push({tool:'hub_public_webfetch',callId:pending.id,status:'completed',at:new Date().toISOString(),url:source.url,requestedUrl:input.url,textHash:source.textHash,...state.indexTool&&{search:state.indexTool}});
+    state.tools.push({tool:'hub_public_webfetch',callId:pending.id,status:'completed',at:new Date().toISOString(),url:source.url,requestedUrl:input.url,textHash:source.textHash,...source.via&&{provider:source.via},...state.indexTool&&{search:state.indexTool}});
     res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({source}));return;
    }
    if(active||final||calls>=5||!Array.isArray(input.messages))fail('SMART_NO_AUTOMATIC_RETRY');active=true;

@@ -1,4 +1,5 @@
 import {safePublicQuery} from './smart-search-contract.mjs';
+import {openResearchTopic} from './research-question.mjs';
 import {createHash} from 'node:crypto';
 
 const registry='https://clinicaltrials.gov/api/v2/studies';
@@ -8,10 +9,18 @@ const tool=(name,description,fields)=>({type:'function',function:{name,descripti
 }}});
 const trials=tool('hub_public_trials','在 ClinicalTrials.gov 查找相关注册记录。仅提取公开疾病和干预的英文检索词，未指定的一项用空串。',['condition','intervention']);
 const article=tool('hub_public_papers','在 Europe PMC 查找相关论文。仅传公开的简短英文关键词，不传问题全文。',['keywords']);
+// This selects an index, never network permission. The caller checks consent.
+export function prefersPaperSynthesis(query){
+ if(!openResearchTopic(query))return false;
+ const q=query.normalize('NFKC').replace(/\s+/gu,'');
+ if(/指南|共识|官网|官方网站|网站|网页|全网|注册|登记|单篇|[一1]篇|仅|只[查看读检需]|限于|近[一二三四五六七八九十\d]+年|(?:19|20)\d{2}年|知网|万方|维普|数据库|Cochrane|CNKI|ChiCTR|Embase|WebofScience|Scopus|MEDLINE|ICTRP|WHO|NICE|全文|指定|仅限|只要|中文|期刊名|最新|实时/iu.test(q))return false;
+ return /现状|进展|发展到|做到哪|研究到|没说清|不足|局限|还缺|证据缺口|研究空白/u.test(q)&&
+  /新意|创新|新思路|选题|研究机会|研究方向|新方向|值得.{0,8}验证|下一步.{0,10}(?:验证|研究|设计)|可(?:验证|检验|证伪)/u.test(q);
+}
 export function researchTool(query){
  if(/https?:|官网|官方网站|ChiCTR|中国临床试验注册|WHO ICTRP/i.test(query))return null;
  if(/临床(?:试验|研究)?(?:注册|登记)|注册(?:号|记录|试验)|ClinicalTrials\.gov|trial registr/i.test(query))return trials;
- if(/论文|文献|期刊|Europe PMC/i.test(query))return article;
+ if(/论文|文献|期刊|Europe PMC/i.test(query)||prefersPaperSynthesis(query))return article;
  return null;
 }
 const reject=(code='SMART_TOOL_INPUT')=>{throw Object.assign(Error(code),{code});};
@@ -21,7 +30,21 @@ function term(s){
 }
 // The model proposes search fields only. OpenCode receives the actual fixed
 // HTTPS read as its tool call. No model-authored hosts, paths or filters.
-export function researchRequest(name,args){
+const synthesisLimit=45;
+export function paperKeywords(raw){
+ if(typeof raw!=='string'||raw.length>100)reject();
+ return term(raw.replace(/\b([a-z]{2,})['’]s(?= |$)/gi,'$1'));
+}
+function paperQuery(keywords,slot){
+ const words=keywords.toLowerCase().split(/ +/u);
+ if(![0,1].includes(slot)||words.length<2||words.length>9||
+    words.some(w=>!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(w)||/^(?:and|or|not|near|next)$/.test(w)))reject();
+ const terms=words.map(w=>'TITLE_ABS:'+(w.includes('-')?'"'+w+'"':w.length<4?w:w.replace(/(?<=[a-z]{4})s$/u,'')+'*'));
+ // The first pass favours well indexed original studies, the second leaves
+ // reviews eligible. Neither citation count nor sort order is evidence grade.
+ return terms.join(' AND ')+' AND SRC:MED AND HAS_ABSTRACT:Y'+(slot===0?' NOT PUB_TYPE:"Review" sort_cited:y':'');
+}
+export function researchRequest(name,args,{synthesis=false,slot}={}){
  if(name==='hub_public_trials'&&Object.keys(args).sort().join(',')==='condition,intervention'){
   const url=new URL(registry);
   if(args.condition!=='')url.searchParams.set('query.cond',term(args.condition));
@@ -31,10 +54,50 @@ export function researchRequest(name,args){
  }
  if(name==='hub_public_papers'&&Object.keys(args).join(',')==='keywords'){
   const url=new URL(papers);
-  url.searchParams.set('query',term(args.keywords));url.searchParams.set('format','json');
-  url.searchParams.set('pageSize','1');url.searchParams.set('resultType','core');return url.href;
+  const keywords=synthesis?paperKeywords(args.keywords):term(args.keywords);
+  url.searchParams.set('query',synthesis?paperQuery(keywords,slot):keywords);url.searchParams.set('format','json');
+  url.searchParams.set('pageSize',synthesis?String(synthesisLimit):'1');url.searchParams.set('resultType','core');return url.href;
  }
  reject();
+}
+// Preserve comparisons such as "p < 0.05" when removing inline markup.
+const plain=s=>typeof s==='string'?s.replace(/&lt;(\/?[a-z][^&<>]{0,60})&gt;/gi,'<$1>')
+ .replace(/<\/?[a-z][\w:-]*(?:\s[^<>]{0,500})?\/?>/gi,' ').replace(/\s+/gu,' ').trim():'';
+function paperSelection(rows,query){
+ if(!Array.isArray(rows))reject('SMART_NO_RECORD');
+ const primary=query.endsWith(' sort_cited:y');
+ const terms=[...query.matchAll(/TITLE_ABS:"?([a-z0-9-]+)/g)].map(m=>m[1]);
+ if(!terms.length)reject('SMART_NO_RECORD');
+ let best,top=-1;
+ for(const r of rows.slice(0,synthesisLimit)){
+  const title=plain(r?.title),abstract=plain(r?.abstractText);
+  if(r?.source!=='MED'||!/^[1-9]\d{0,9}$/.test(r.id)||!abstract||!title||title.length>750||/https?:\/\//i.test(title))continue;
+  const types=Array.isArray(r.pubTypeList?.pubType)?r.pubTypeList.pubType.join(' '):'';
+  if(r.isRetracted==='Y'||/retract|withdrawn|protocol|correction|erratum|expression of concern/i.test(title+' '+types))continue;
+  const has=(text,word)=>new RegExp('\\b'+word.replaceAll('-','[ -]'),'i').test(text);
+  if(!terms.every(t=>has(title+' '+abstract,t)))continue;
+  const hits=terms.filter(t=>has(title,t)).length;
+  const review=/review|meta.analysis/i.test(types+' '+title);
+  const controlled=!review&&/randomi[zs]ed|controlled trial|comparative study/i.test(types+' '+title);
+  const comparison=/with (?:and|or) without|(?:vs\.?|versus) |(?:as an )?add[ -]on|effect of adding|compared with/i.test(title);
+  const ancillary=/cost.effectiveness|economic evaluation|secondary analysis|post.hoc|subgroup analysis|trial design|rationale and design/i.test(title);
+  const score=hits/terms.length*10+(primary?controlled?5:review?0:2:review?5:controlled?2:0)+
+   (primary&&comparison?2:0)-(ancillary?5:0);
+  if(score>top){best={...r,title,abstractText:abstract};top=score;}
+ }
+ if(!best)reject('SMART_NO_RECORD');
+ return best;
+}
+function excerpt(text){
+ if(text.length<=2200)return text;
+ // Keep separate, verbatim stretches. Do not join across omitted material.
+ const methods=text.search(/\b(?:Methods|METHODS|Design|DESIGN|Participants|PARTICIPANTS)\b/);
+ const results=text.search(/\b(?:Main results|Results|Findings|RESULTS|FINDINGS)\b/);
+ const start=methods>=0&&(methods<text.length/2||results>methods)?methods:0;
+ if(text.length-start<=2200)return text.slice(start);
+ const tail=results>start?results:text.length-1400;
+ if(tail-start<=700)return text.slice(start,start+2200);
+ return text.slice(start,start+700)+'\n[…]\n'+text.slice(tail,tail+1400);
 }
 export function researchRecord(name,body,requestUrl){
  const r=JSON.parse(body.toString('utf8'));
@@ -52,11 +115,14 @@ export function researchRecord(name,body,requestUrl){
   url='https://clinicaltrials.gov/study/'+nctId;title=nctId+' · '+briefTitle;
   text='ClinicalTrials.gov registration: '+nctId+'\nBrief title: '+briefTitle;scope='注册记录，非研究结果';
  }else if(name==='hub_public_papers'){
-  const {source,id,title:t,abstractText}=r?.resultList?.result?.[0]??{};
+  const params=requestUrl?new URL(requestUrl).searchParams:null;
+  const synthesis=params?.get('pageSize')===String(synthesisLimit);
+  const rows=r?.resultList?.result;
+  const {source,id,title:t,abstractText}=synthesis?paperSelection(rows,params.get('query')??''):rows?.[0]??{};
   if(!/^[A-Z]{2,6}$/.test(source)||!/^[-a-zA-Z0-9_]{1,90}$/.test(id)||typeof t!=='string'||!t.trim())reject('SMART_NO_RECORD');
   url='https://europepmc.org/article/'+source+'/'+id;title=t;
-  const abstract=typeof abstractText==='string'?abstractText.replace(/<[^>]*>/gu,'').slice(0,2200):'';
-  text=t+(abstract?'\n'+abstract:'');scope=abstract?'题名与摘要选段':'仅题名';
+  const abstract=synthesis?excerpt(abstractText):typeof abstractText==='string'?abstractText.replace(/<[^>]*>/gu,'').slice(0,2200):'';
+  text=t+(abstract?'\n'+abstract:'');scope=synthesis?'Europe PMC 题名与摘要选段，未读全文':abstract?'题名与摘要选段':'仅题名';
  }else reject();
  if(title.length>750||/https?:\/\/|[\r\n]/i.test(title))reject('SMART_NO_RECORD');
  return{kind:'public-research-record',url,title,text,scope,coverage:'webpage-excerpt',retrievedAt:new Date().toISOString(),textHash:hash(text),rawHash:hash(body)};

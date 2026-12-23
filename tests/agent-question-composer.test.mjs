@@ -13,3 +13,21 @@ test('composer keeps over-limit input with an associated error instead of native
  const recovering=renderToStaticMarkup(React.createElement(Composer,{client:{},initialQuestion:'保留问题',unavailable:true,inputUnavailable:false}));assert(!recovering.match(/<textarea[^>]*disabled/));assert.match(recovering,/<button[^>]*disabled[^>]*>发送/);
  const denied=renderToStaticMarkup(React.createElement(Composer,{client:{},paused:true,unavailable:true,inputUnavailable:false}));assert.match(denied,/<textarea[^>]*disabled/);
 });
+
+test('low generation balance allows only local study inventory and ranking in a clean explicit project',async()=>{
+ const {default:Composer}=await vite.ssrLoadModule('/pages/shared/AgentCommandComposer.jsx');
+ const quota={blocked:true,canStart:false,businessReady:false,requiredTokens:'12288',effectiveRemainingTokens:'100',studyConditionsOnly:true,message:'余额不足'};
+ const render=(initialQuestion,extra={})=>renderToStaticMarkup(React.createElement(Composer,{
+  client:{},studyOnlyContext:true,initialQuestion,networkIntent:{enabled:false},quota,...extra
+ }));
+ const blocked=/<button[^>]*disabled[^>]*>发送/;
+ const inventory='本课题有哪些已核验设备和已批准量表？';
+ for(const q of [inventory,'请结合本课题获批条件排序候选方向','本研究可用样本有多少？','依据本研究可用量表，哪个选题最可行？']){
+  assert.doesNotMatch(render(q),blocked,q);assert.match(render(q),/不联网、不调用模型/);
+ }
+ for(const q of ['结合我们课题组已有脑电设备能做什么研究？','本课题按基线和复查计算配对分析',inventory+'再查文献',
+  '请按本课题条件排序方向并生成研究方案','本课题已批准量表，解释上传数据','我们的样本能否入组？','本课题设备，调用模型','本研究设备上传到知识库','请登记本课题设备','请批准本课题量表和设备'])assert.match(render(q),blocked,q);
+ for(const extra of [{paused:true},{unavailable:true},{running:true},{networkIntent:{enabled:true}},{studyOnlyContext:false},
+  {quota:{...quota,studyConditionsOnly:undefined}},{quota:{...quota,requiredTokens:'0'}},{quota:{...quota,effectiveRemainingTokens:'13000'}},
+  {quota:{...quota,businessReady:true}},{quota:{blocked:true}}])assert.match(render(inventory,extra),blocked);
+});

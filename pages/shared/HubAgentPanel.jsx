@@ -22,7 +22,7 @@ import {resolveHubAgentAvailability} from '../../src/hub-agent-availability.js';
 const hubKey='lingshu-xinyu';
 const displayError=error=>error?.message||'服务暂时不可用，请刷新核对。';
 
-export default function HubAgentPanel({user,scope=resolveHubAiScope(user),layout,paused=false,sessionId,onSessionCreated,uploadStudyId,acquisitionContext,contextNotice}){
+export default function HubAgentPanel({user,scope=resolveHubAiScope(user),explicitProject=false,layout,paused=false,sessionId,onSessionCreated,uploadStudyId,acquisitionContext,contextNotice}){
   // The browser auth profile deliberately omits permission arrays. The real
   // controller and AgentAccess check decide capability, not a UI role guess.
   const allowed=Boolean(scope);
@@ -125,6 +125,8 @@ export default function HubAgentPanel({user,scope=resolveHubAiScope(user),layout
     window.addEventListener('qiyan:page-action',create);
     return()=>window.removeEventListener('qiyan:page-action',create);
   });
+  const studyOnlyContext=explicitProject&&!uploadStudyId&&!acquisitionContext&&!materials.hasMaterials&&!materials.dataSelection&&
+    !researchData.hasData&&!media.hasMedia&&!media.checkingUploads&&!media.uploading&&!media.pending.length&&!media.error;
   if(layout==='workbench')return <div className="workspace" ref={leaveGuard.fallback}>{leaveGuard.dialog}
     <section className="conversationList" aria-label="会话列表"><button type="button" className="newChat" onClick={begin} disabled={paused||busy||state.kind!=='ready'}>{busy?'正在处理…':'＋ 新建对话'}</button>
       {['unavailable','restricted','error'].includes(state.kind)?<div className="dateLabel">本人历史会话</div>:<AgentHistory client={client} paused={paused||!allowed||state.kind!=='ready'} selectedId={session?.id} refreshKey={historyVersion}/>}</section>
@@ -138,7 +140,7 @@ export default function HubAgentPanel({user,scope=resolveHubAiScope(user),layout
         search:(text,enabled)=>reviewRef.current?.(text,enabled)}}/>}{!paused&&!busy&&state.kind==='ready'&&<AgentPendingMessage command={pendingCommand} messages={messages}/>}{running&&!jobs.some(j=>['queued','processing'].includes(j.status)&&messages.some(m=>m.id===j.userMessageId))&&<p role="status">正在处理，可继续输入下一条指令。</p>}
       {error&&<p role="alert">{error} {session&&<button type="button" onClick={()=>load(session.id).then(()=>setError('')).catch(reason=>setError(displayError(reason)))}>重新获取状态</button>}</p>}
       {!paused&&state.kind==='ready'&&<ResearchDataPreview data={researchData}/>}</div>
-      <div className="composer"><AgentMaterialsView materials={materials} scope={scope} analysisReady={state.materialUpload?.analysisReady===true}/>{networkEnabled&&(materials.hasMaterials||researchData.hasData)&&<p role="status">请先关闭“智能搜索”再分析本会话资料；私有资料不会用于联网搜索。</p>}<AgentCommandComposer reviewRef={reviewRef} key={composerEpoch} client={client} sessionId={session?.id} paused={paused} inputUnavailable={busy||state.kind!=='ready'||Boolean(selectedId.current&&!session)} unavailable={busy||state.kind!=='ready'||Boolean(selectedId.current&&!session)||materials.blocksAnalysis||researchData.blocksAnalysis||networkEnabled&&(materials.hasMaterials||researchData.hasData)} running={running} onRefresh={()=>selectedId.current?load(selectedId.current,active.current,undefined,true):null} getSession={ensureQueueSession} onPendingChange={setPendingCommand} onDirtyChange={setComposerDirty} quota={state.quota} networkIntent={{schema:'hub-network-intent.v1',enabled:networkEnabled}}/>
+      <div className="composer"><AgentMaterialsView materials={materials} scope={scope} analysisReady={state.materialUpload?.analysisReady===true}/>{networkEnabled&&(materials.hasMaterials||researchData.hasData)&&<p role="status">请先关闭“智能搜索”再分析本会话资料；私有资料不会用于联网搜索。</p>}<AgentCommandComposer studyOnlyContext={studyOnlyContext} reviewRef={reviewRef} key={composerEpoch} client={client} sessionId={session?.id} paused={paused} inputUnavailable={busy||state.kind!=='ready'||Boolean(selectedId.current&&!session)} unavailable={busy||state.kind!=='ready'||Boolean(selectedId.current&&!session)||materials.blocksAnalysis||researchData.blocksAnalysis||networkEnabled&&(materials.hasMaterials||researchData.hasData)} running={running} onRefresh={()=>selectedId.current?load(selectedId.current,active.current,undefined,true):null} getSession={ensureQueueSession} onPendingChange={setPendingCommand} onDirtyChange={setComposerDirty} quota={state.quota} networkIntent={{schema:'hub-network-intent.v1',enabled:networkEnabled}}/>
         <div className="composerTools"><button type="button" onClick={materials.pick} disabled={paused||busy||state.kind!=='ready'||Boolean(selectedId.current&&!session)||state.materialUpload?.enabled!==true||materials.uploading||media.uploading}>上传文件</button><button type="button" disabled>深度分析</button><button type="button" aria-pressed={networkEnabled} disabled={paused||state.kind!=='ready'} onClick={()=>setNetworkEnabled(value=>!value)}>智能搜索</button></div>
       </div></section></div>;
   return <section className="real-entry-card hub-agent-panel" aria-labelledby="hub-agent-title">

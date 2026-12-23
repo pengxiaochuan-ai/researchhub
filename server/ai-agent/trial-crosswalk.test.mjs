@@ -112,3 +112,15 @@ test('a typed results publication takes precedence over an equally readable auto
  assert.equal(rows[0].pmid,'123');
  assert.equal(trialCrosswalk(rows).groups[0].links[0].ref,'RESULT');
 });
+
+test('a population ending in 病 before 患者 does not denote private records',()=>{
+ const route=(text,enabled)=>routeSkillTask({context:{kind:'hub'},text,networkIntent:{schema:'hub-network-intent.v1',enabled},smartSearchEnabled:true,researchDesignEnabled:true,researchReviewEnabled:true});
+ for(const term of ['慢性肾脏病患者的生活质量研究到哪一步了？','牙周病患者的长期复诊研究现状如何？','糖尿病患者运动干预研究到了什么程度？']){
+  assert.equal(openResearchTopic(term),true,term);
+  assert.equal(route(term,true).mode,'hub-smart-search');
+  assert.notEqual(route(term,false).mode,'hub-smart-search');
+  for(const p of ['患者张某，','某位糖尿病患者，','糖尿病患者的病历，','本院病患','我的患者','仅用本库','我院','不要联网','病患者编号，','病患王某，','这位病患者，']){
+   assert.equal(openResearchTopic(p+term),false,p);
+  }
+ }
+});
