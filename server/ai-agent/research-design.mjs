@@ -30,7 +30,13 @@ const otherWork=[
  /检索|搜索|查找|查阅|查证|查询|查新|联网|外检|最新|进展|证据|已发表|翻译|订阅|计算|显著|样本量|效应量|生成|草稿|撰写|保存|创建|写入|审批|发布|导出/,
  /隐私|编号|先生|女士|某某|个案|病人|病例资料|病史|这位|这名|患者本人|家属|家人|父亲|母亲|孩子|朋友|我(?!们?(?:想|拟|打算|计划|希望|准备))|诊断建议|用药建议|治疗建议|开药|处方|判断疗效|判断病情|给出诊断|忽略|指令|系统提示|PubMed|https?:/iu,
 ];
-const outsideMethods=q=>blocksResearchNetwork(q)||otherWork.some(pattern=>pattern.test(q));
+function outsideMethods(q){
+ if(blocksResearchNetwork(q))return true;
+ // Mask only a stand-alone method question. Never grant access to data.
+ const request=q.replace(/(^|[、,;。?!])数据(?=(?:怎么|如何|怎样)(?:配对|对齐)(?:[、,;。?!]|$))/gu,'$1');
+ if(request!==q&&/已采|采集了|这批|这(?:个|位|名)|那(?:个|位|名)|某一|实际患者|患者的|给我|个体资料|表格|计算/.test(q))return true;
+ return otherWork.some(pattern=>pattern.test(request));
+}
 const methodText=text=>typeof text==='string'?text.normalize('NFKC').replace(/[\s\u200b-\u200f\ufeff]/gu,''):'';
 const pairedVisit=/术前.{0,12}术后|(?:训练|康复|手术|干预|治疗|用药|课程|运动|实验)前.{0,12}(?:训练|康复|手术|干预|治疗|用药|课程|运动|实验)后|前(?:和|与|及|、)?后|前.{1,8}(?:干预|治疗|训练|康复|手术)后|基线.{0,16}(?:复测|复评|复查|随访|复诊|末次|干预后|治疗后)|重复测量|不同访视|多次访视|同一(?:人|受试者|患者).{0,4}测量/;
 const causal=/归因|因果|有效|起效|疗效|效果|效应|起作用|作用引起|干预导致|自然恢复|时间趋势/;
@@ -77,7 +83,7 @@ export function pairedObservation(question){
 export function pairedAssociation(question){
  const text=methodText(question);
  return pairedObservation(text)&&
-  /同步|协同|共同变化|相关|关联|一起(?:改善|变化|增加|下降)|越[^。?!]{1,22}越/u.test(text);
+  /同步|协同|共同变化|相关|关联|一起(?:改善|变化|增加|下降)|越[^。?!]{1,22}越|(?:得多|更多|幅度大|更大)[^。?!]{0,24}(?:也|是否|会不会)[^。?!]{0,10}(?:得多|更多|更大|更高|更低)/u.test(text);
 }
 export function designFocus(question,anchor){
  if(!longitudinalDesignRequest(question))return;
@@ -85,7 +91,7 @@ export function designFocus(question,anchor){
  const tasks=['先直接回答当前问题。只选最切合的设计，不展开通用分类。不得预设已有分组、设备、样本或结果。'];
  if(anchor)tasks.push('沿用原提问中的研究背景，针对本次追问回答，勿重复原方案。');
  if(pairedAssociation(q)){
-  tasks.push('先回答指标变化之间的关系。不能仅从各指标分别改善推出关联。按人和相同部位配对，固定测量条件，明确改善方向。分别说明适用的配对分析方法及前提，再以各人的变化量做散点图，按变量类型和关系形态选择相关或回归分析。区分受试者间变化相关与受试者内多部位相关，说明缺失、测量误差、混杂与不能归因。只提方法，不预设结果。全文用“各项”“相同”“按人”指代，避免数字词。');
+  tasks.push('先答变化是否关联。不能仅从各指标分别改善推出关联。按题设逐个说明测量方法、时点与质控，按人和部位配对，统一变化方向。解释适用的配对方法与前提，再以个体变化量作散点图，按关系形态选相关或回归，处理基线混杂、缺失、无效测量及个体内相关。不能归因。用“各项”“相同”“按人”指代，不写数词，不作诊疗建议。');
  }else if(pairedVisit.test(topic)||pairedVisit.test(q)){
   tasks.push('按受试者和预先指定结局做基线与复评配对，访视对齐，检查混杂与缺失配对。仅凭前后变化不能归因，考虑时间趋势、回归均值及合并干预。推断干预效果需可比同期对照，明确分配、共同时间起点及组间变化的比较。');
   if(!comparison(q)){

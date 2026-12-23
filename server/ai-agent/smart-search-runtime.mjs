@@ -1,5 +1,5 @@
 import {openResearchTopic} from './research-question.mjs';
-import {versionQuestion,withIssuerOverviews,guideSearchHint,guideReadHint} from './guideline-source.mjs';
+import {issuerOverview,versionQuestion,withIssuerOverviews,guideSearchHint,guideReadHint} from './guideline-source.mjs';
 import {searchPublicWeb} from './public-search-provider.mjs';
 import {researchTool,researchRequest,researchRecord} from './public-research-search.mjs';
 import {createServer} from 'node:http';
@@ -16,6 +16,19 @@ import {routeDigest} from './skill-routing.mjs';
 import {hubOpenCodeBinary}from'./opencode-installation.mjs';
 const fail=code=>{throw Object.assign(Error(code),{code});};
 export const modelTokenBound=(messages,tools)=>Buffer.byteLength(JSON.stringify({messages,tools}))+2048;
+// Reserve one remaining provider call for final synthesis. Recovery is a
+// single extra read batch, never a new search or a replay of the failed URLs.
+export function guideRecoverySources(state,calls){
+ if(!state.guide||state.indexTool||state.recoveryUrls||calls>=4||state.reads>=4||
+    !state.readFailures.size||state.readResults.size)return [];
+ const discovered=new Set(state.tools.filter(t=>t.status==='completed'&&['websearch','hub_public_websearch'].includes(t.tool)).flatMap(t=>t.urls));
+ const failed=new Set([...state.readFailures.values()].map(f=>f.url));
+ return state.sources.filter(({url})=>{
+  if(!discovered.has(url)||failed.has(url)||!issuerOverview(url))return false;
+  const path=new URL(url).pathname;
+  return /^\/guidance\/[^/]+(?:\/chapter\/[^/.]+)?\/?$/i.test(path);
+ });
+}
 export function smartModelStep(query,messages,state,networkEnabled){
  const fixed=state.readResults.size>0||!networkEnabled;
  const tool=networkEnabled&&!fixed?researchTool(query):null;
@@ -24,8 +37,21 @@ export function smartModelStep(query,messages,state,networkEnabled){
  const inquiryHint='优先查找原始研究并读取原文，保留研究对象、干预与比较条件。分开说明现状、证据不足、限于本次所读的研究空白，以及可证伪的候选方向。明确比较对象、直接结局和替代指标的差异，提出哪种结果会否定假设。不得声称已查新。';
  const official=guide&&state.sources.some(s=>s.coverage==='publisher-link');
  const tools=fixed?[]:tool?[tool]:official||state.sources.some(s=>s.coverage==='user-url')&&/读取|访问|阅读|打开/.test(query)?SMART_TOOLS.filter(t=>t.function.name==='hub_public_webfetch'):SMART_TOOLS;
+ if(!fixed&&guide&&state.recoveryUrls){
+  const sources=state.sources.filter(s=>state.recoveryUrls.has(s.url)).map(s=>({...s,text:''}));
+  return {tools:SMART_TOOLS.filter(t=>t.function.name==='hub_public_webfetch'),messages:[{role:'system',content:SMART_INSTRUCTION+'\n首批网页均未读到。仅从下列已发现的发布方链接选择与问题相符的页面补读一次，最多两页。不匹配时不要读取。'},
+   {role:'user',content:JSON.stringify({question:query,sources})}]};
+ }
+ // Once discovery has run, select pages from the verified candidates only.
+ // Keep the full receipts on state, not in each successive model context.
+ if(!fixed&&(guide||inquiry)&&state.searches&&state.sources.length){
+  const sources=state.sources.filter(s=>s.coverage==='search-snippet'||s.coverage==='publisher-link'||s.coverage==='user-url');
+  if(sources.length)return {tools:SMART_TOOLS.filter(t=>t.function.name==='hub_public_webfetch'),messages:[
+   {role:'system',content:SMART_INSTRUCTION+'\n'+(guide?guideSearchHint:inquiryHint)+'\n从下列候选中选择与问题最相关的原始来源，用阅读工具一次打开一至两页。候选摘要仅供选页。'},
+   {role:'user',content:JSON.stringify({question:query,sources})}]};
+ }
  if(!fixed&&(guide||inquiry))return{tools,messages:messages.map(m=>m.role==='system'?{...m,content:m.content+'\n'+(guide?guideSearchHint:inquiryHint)}:m)};
- return{tools,messages:fixed?[{role:'system',content:SMART_INSTRUCTION+(guide?'\n'+guideReadHint:inquiry?'\n'+inquiryHint:'')},{role:'user',content:JSON.stringify({question:query,scope:'本批实际网页证据已固定，不再调用工具；仅搜索摘要不作全文依据，多源比较若仅部分已读须明确未完成范围。',sources:state.sources.filter(s=>s.text?.trim()&&(!guide||s.coverage==='webpage-excerpt')),unavailableSources:[...(state.readFailures?.values()??[])]})}]:messages};
+ return{tools,messages:fixed?[{role:'system',content:SMART_INSTRUCTION+(guide?'\n'+guideReadHint:inquiry?'\n'+inquiryHint:'')},{role:'user',content:JSON.stringify({question:query,scope:'本批实际网页证据已固定，不再调用工具；仅搜索摘要不作全文依据，多源比较若仅部分已读须明确未完成范围。',sources:state.sources.filter(s=>s.text?.trim()&&(!(guide||inquiry)||!state.readResults.size||s.coverage==='webpage-excerpt')),unavailableSources:[...(state.readFailures?.values()??[])]})}]:messages};
 }
 export function assertWebTrace(tools,trace){
  for(const tool of tools){
@@ -39,8 +65,10 @@ export function assertWebTrace(tools,trace){
 }
 export function fitModelTranscript(messages,tools,knownTokens,budget){
  if(!Number.isSafeInteger(budget))fail('SMART_RESERVATION_LIMIT');
- for(const limit of [3000,2000,1000,512]){
-  const sourceView=s=>({id:s.id,url:s.url,title:s.title,text:s.text.slice(0,s.coverage==='search-snippet'?Math.min(limit,200):limit),coverage:s.coverage,truncated:!!s.truncated||s.text.length>(s.coverage==='search-snippet'?Math.min(limit,200):limit),retrievedAt:s.retrievedAt});
+ for(const limit of [3000,2000,1000,512,320,192]){
+  const sourceView=s=>limit<=512&&tools.length&&['search-snippet','publisher-link','user-url'].includes(s.coverage)?
+   {id:s.id,url:s.url,coverage:s.coverage,title:s.title?.slice(0,limit===512?80:40),text:limit===512?s.text.slice(0,60):'',truncated:true}:
+   ({id:s.id,url:s.url,title:limit<512?s.title?.slice(0,48):s.title,text:s.text.slice(0,s.coverage==='search-snippet'?Math.min(limit,200):limit),coverage:s.coverage,truncated:!!s.truncated||s.text.length>(s.coverage==='search-snippet'?Math.min(limit,200):limit),retrievedAt:s.retrievedAt});
   const result=messages.map(m=>{
    if(!['user','tool'].includes(m.role))return m;
    let value;try{value=JSON.parse(m.content);}catch{return m;}
@@ -67,6 +95,8 @@ export function approveWebToolCalls(calls,state,networkEnabled){
    approved.push({id:call.id,type:'function',function:{name:'hub_public_webfetch',arguments:JSON.stringify({url})}});
    continue;
   }
+  if(state.recoveryUrls&&(call.name!=='hub_public_webfetch'||!state.recoveryUrls.has(args.url)||
+     approved.some(c=>JSON.parse(c.function.arguments).url===args.url)))fail('SMART_TOOL_DENIED');
   if(call.name==='websearch'){
    if(Object.keys(args).some(k=>!['query','numResults'].includes(k))||state.searches>=2||!Number.isInteger(args.numResults??3)||(args.numResults??3)<1||(args.numResults??3)>5)fail('SMART_TOOL_LIMIT');
    args={query:safePublicQuery(args.query),numResults:args.numResults??3};state.searches++;
@@ -135,7 +165,10 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
     }
     const pending=state.pending.find(c=>c.name==='hub_public_webfetch'&&JSON.parse(c.arguments).url===input.url&&!state.readResults.has(c.id));if(!pending||Object.keys(input).join(',')!=='url')fail('SMART_READ_NOT_REQUESTED');
     let page;
-    try{page=await readPage(input.url,{authorize:async()=>{await check(true);return true;},signal,maxCharacters:4500,...state.indexTool&&{readRecord:body=>researchRecord(state.indexTool,body,input.url)}});}
+    try{
+     page=await readPage(input.url,{authorize:async()=>{await check(true);return true;},signal,maxCharacters:4500,...state.indexTool&&{readRecord:body=>researchRecord(state.indexTool,body,input.url)}});
+     if(state.recoveryUrls&&issuerOverview(page.url)!==issuerOverview(input.url))fail('WEB_PAGE_UNAVAILABLE');
+    }
     catch(error){
      await check(true);const code=error.code??error.message;
      if(!/^WEB_(?:HTTP_\d+|PAGE_UNAVAILABLE|CONTENT_TYPE_REJECTED|CONTENT_ENCODING_REJECTED|ENCODING_UNSUPPORTED|RESPONSE_TOO_LARGE)$|^(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|ECONNREFUSED)$/.test(code)&&error.name!=='TimeoutError')throw error;
@@ -152,7 +185,12 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
    if(active||final||calls>=5||!Array.isArray(input.messages))fail('SMART_NO_AUTOMATIC_RETRY');active=true;
    await check(false);
    if(state.pending.length){messages.push(...canonicalToolResults(input.messages,state));state.pending=[];}
-   if(state.readFailures.size&&!state.readResults.size)fail('SMART_NO_PAGE_EVIDENCE');
+   if(state.readFailures.size&&!state.readResults.size){
+    const options=guideRecoverySources(state,calls);
+    if(!options.length)fail('SMART_NO_PAGE_EVIDENCE');
+    await check(true);
+    state.recoveryUrls=new Set(options.map(s=>s.url));
+   }
    const step=smartModelStep(query,messages,state,networkEnabled),bound=fitModelTranscript(step.messages,step.tools,knownTokens,tokenBudget);
    calls++;modelInputs.push({step:calls,hash:routeDigest(bound)});providerPending=providerCall(structuredClone(bound),step.tools);const result=await providerPending;
    if(!result||result.usedMock||!result.usage||typeof result.content!=='string'&&result.content!==null&&result.content!==undefined)fail('SMART_PROVIDER_UNKNOWN');

@@ -94,3 +94,19 @@ test('short comparisons build on the proposal, but personal outcomes do not beco
   assert.equal(designRequest(text),true,text);
  }
 });
+
+test('a stand-alone pairing question asks for methods, without authorizing any processing of records',async()=>{
+ const {pairedAssociation,designFocus}=await import('./research-design.mjs');
+ for(const q of [
+  '训练前后步速增得多，耐力是不是也增得多？前后怎么测、数据怎么配对、该怎么分析？',
+  '康复前后站立时间改善更多的人，平衡评分是否也提高更多？数据如何对齐？',
+ ]){
+  assert.equal(route(q,false).mode,DESIGN_MODE);
+  assert.equal(pairedAssociation(q),true);
+  assert.match(designFocus(q),/各指标.*测量|测量.*各指标/);
+  assert.match(designFocus(q),/基线/);
+ }
+ for(const q of ['患者数据如何配对？','数据怎么配对？','康复前后数据怎么配对？','我上传了表格，训练前后怎么测，数据怎么配对？','分析这个患者的干预前后指标，数据如何对齐？','已采集病例的运动前后记录，数据如何配对？','本课题患者基线与复查，数据如何配对？','训练前后怎么测，数据怎么配对，并计算差异？']){
+  assert.equal(designRequest(q),false,q);
+ }
+});

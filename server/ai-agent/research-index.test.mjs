@@ -61,7 +61,8 @@ test('candidates with invalid or unverified publication dates stay out of date-b
 
 test('a timeout or malformed response does not turn into no results, prior pages remain usable',async()=>{
   let i=0;
-  const {receipts,sources}=await search({...plan,indexes:['europepmc','trials']},{authorize,fetchImpl:async()=>{
+  const {receipts,sources}=await search({...plan,indexes:['europepmc','trials']},{authorize,fetchImpl:async url=>{
+    if(url.includes('clinicaltrials.gov'))return new Response('<html>error</html>',{status:500});
     if(++i===1)return page([article(1)],{hitCount:7,nextCursorMark:'A'});
     if(i===2)throw Error('secret request error');
     return new Response('<html>error</html>',{status:500});
@@ -213,4 +214,91 @@ test('source text keeps comparison operators and ranges between known display ta
     {...article(5),abstractText:'<p>Test < 42 and control > 5 units.</p>'}
   ])});
   assert.equal(sources[0].text,'Test < 42 and control > 5 units.');
+});
+
+const linkedRecord=(id,pmid,type='RESULT')=>({protocolSection:{
+ identificationModule:{nctId:id,briefTitle:'Acupuncture for depression'},
+ statusModule:{studyFirstPostDateStruct:{date:'2024-06-05'}},
+ referencesModule:{references:[{type,pmid}]}
+}});
+const pairPlan={...plan,indexes:['europepmc','trials']};
+test('registration result references lead to a scoped second paper query within the two-page budget',async()=>{
+ const urls=[];
+ const {sources,receipts}=await search(pairPlan,{authorize,fetchImpl:async url=>{
+  const u=new URL(url);urls.push(u);
+  if(u.hostname==='clinicaltrials.gov'){
+   assert.match(u.searchParams.get('filter.advanced'),/2023-01-01, 2025-12-31/);
+   const result=u.searchParams.get('query.term').includes('AREA[ReferenceType]RESULT');
+   return json({totalCount:result?1:40,studies:[result?linkedRecord('NCT12345678','435'):linkedRecord('NCT12345679','333','DERIVED')]});
+  }
+  const q=u.searchParams.get('query');
+  assert.match(q,/FIRST_PDATE:\[2023-01-01 TO 2025-12-31\]/);
+  if(!q.includes('EXT_ID:'))return page([{...article(777),title:'Acupuncture for depression'}],{hitCount:40,nextCursorMark:'A'});
+  assert.match(q,/TITLE_ABS:"acupuncture"/);assert.match(q,/TITLE_ABS:"depression"/);
+  assert.match(q,/SRC:MED AND \(EXT_ID:435 OR EXT_ID:333\)/);
+  return page(['435','333'].map(id=>({...article(id),title:'Acupuncture for depression'})));
+ }});
+ assert.equal(urls.length,4);
+ assert.ok(urls.reduce((n,u)=>n+Number(u.searchParams.get('pageSize')),0)<=40);
+ assert.deepEqual(receipts.map(r=>r.requests.length),[2,2]);
+ assert.ok(receipts.every(r=>r.queries.length===2&&r.pages===2&&r.total===40));
+ assert.ok(sources.some(s=>s.pmid==='435'));
+ assert.ok(sources.some(s=>s.pmid==='333'));
+});
+
+test('a registry reference cannot override the original topic, date, type or PMID',async()=>{
+ const calls=[];
+ const {sources,receipts}=await search({...pairPlan,designs:['rct']},{authorize,fetchImpl:async url=>{
+  const u=new URL(url);calls.push(u);
+  if(u.hostname==='clinicaltrials.gov')return json({totalCount:4,studies:['101','102','103','104'].map(id=>linkedRecord('NCT00000'+id,id))});
+  if(!u.searchParams.get('query').includes('EXT_ID:'))return page([]);
+  const good=id=>({...article(id),title:'Acupuncture for depression'});
+  return page([article(101),{...good(102),firstPublicationDate:'2026-01-01'},
+   {...good(103),pubTypeList:{pubType:['Review']}},good(104),good(105)]);
+ }});
+ assert.equal(calls.length,4);
+ assert.deepEqual(sources.filter(r=>r.index==='europepmc').map(r=>r.pmid),['104']);
+ assert.equal(receipts[0].status,'partial');
+ assert.equal(receipts[0].omitted,4);
+ assert.equal(receipts[1].duplicates,4);
+ assert.equal(receipts[1].returned,4);
+ assert.match(receipts[0].queries[1],/Randomized Controlled Trial/);
+});
+
+test('a failed PMID lookup preserves the original batch and cannot outlive its authorization',async()=>{
+ for(const revoke of [false,true]){
+  let allowed=true,requests=0;
+  const run=search(pairPlan,{authorize:async()=>allowed,fetchImpl:async url=>{
+   requests++;
+   if(url.includes('clinicaltrials.gov'))return json({totalCount:1,studies:[linkedRecord('NCT12345678','435')]});
+   if(new URL(url).searchParams.get('query').includes('EXT_ID:'))return new Response('unavailable',{status:503});
+   if(revoke)allowed=false;
+   return page([{...article(333),title:'Acupuncture for depression'}]);
+  }});
+  if(revoke){
+   await assert.rejects(run,/HUB_NETWORK_DISABLED/);assert.equal(requests,3);
+  }else{
+   const {receipts,sources}=await run;
+   assert.equal(receipts[0].status,'partial');
+   assert.deepEqual(receipts[0].stages.map(r=>r.status),['complete','failed']);
+   assert.equal(receipts[0].requests[1].status,503);
+   assert.equal(sources[0].pmid,'333');
+   assert.equal(requests,4);
+  }
+ }
+});
+
+test('a PubMed-only paper scope checks returned IDs before EFetch and never adds Europe PMC',async()=>{
+ const urls=[];
+ const {receipts}=await search({...plan,indexes:['pubmed','trials']},{authorize,fetchImpl:async url=>{
+  const u=new URL(url);urls.push(u);
+  if(u.hostname==='clinicaltrials.gov')return json({totalCount:1,studies:[linkedRecord('NCT12345678','435')]});
+  const targeted=u.searchParams.get('term')?.includes('435[PMID]');
+  return json({esearchresult:targeted?{count:'1',idlist:['999']}:{count:'0',idlist:[]}});
+ }});
+ assert.equal(urls.length,4);
+ assert.ok(urls.every(u=>u.hostname==='clinicaltrials.gov'||u.hostname==='eutils.ncbi.nlm.nih.gov'&&u.pathname.endsWith('esearch.fcgi')));
+ assert.equal(receipts[0].reason,'RESEARCH_INDEX_ID');
+ assert.match(receipts[0].queries[1],/435\[PMID\]/);
+ assert.match(receipts[0].queries[1],/2023\/01\/01:2025\/12\/31/);
 });

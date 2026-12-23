@@ -22,7 +22,7 @@ export const actualMeasurement=quote=>!planned.test(quote)&&!/\b(?:background|ai
 const negative=/\b(?:not|never|without|no)\b|没有|未(?:采用|设|收集|使用)/i;
 const focuses={
  external:{name:'跨中心外部验证',terms:['external validation','independent cohort','multicenter'],actual:/externally validated|external validation (?:was |has been )?(?:performed|conducted)|validated (?:in|using|on) an independent|在独立(?:样本|中心).{0,18}验证|完成外部验证/i},
- change:{name:'同人纵向变化',terms:['longitudinal','follow-up','before and after'],actual:/were (?:reassessed|remeasured)|follow[- ]up (?:showed|revealed)|(?:before|baseline|pre[- ]?treatment).{0,190}(?:after|follow[- ]up|post[- ]?treatment)|治疗前后|随访发现/i},
+ change:{name:'同人纵向变化',terms:['longitudinal','follow-up','pre-post'],actual:/were (?:reassessed|remeasured)|follow[- ]up (?:showed|revealed)|(?:before|baseline|pre[- ]?treatment).{0,190}(?:after|follow[- ]up|post[- ]?treatment)|治疗前后|随访发现/i},
  repeat:{name:'重复测量稳定性',terms:['reproducibility','test-retest','repeatability'],actual:/test[- ]retest reliability (?:was|showed)|repeatability was|重复测量信度为|重测信度为/i},
  incremental:{name:'联合测量的额外增益',terms:['multimodal','incremental value','combined model'],actual:/combined model (?:showed|outperformed|improved)|incremental value (?:was|of)|联合模型.{0,40}(?:优于|改善|提升)/i}
 };
@@ -97,7 +97,23 @@ export function candidateBasis(view){
  const linked=directionRows(view.rows,direction);
  const methods=[...new Set(linked.flatMap(row=>row.methods))].slice(0,3);
  if(!methods.length||methods.some(m=>!Object.hasOwn(vocabulary,m)))return null;
- return {focus:direction.focus,methods,populations:[...new Set(linked.map(disease).filter(Boolean))]};
+ return {focus:direction.focus,ids:linked.map(row=>row.id).sort(),methods,populations:[...new Set(linked.map(disease).filter(Boolean))]};
+}
+// W identifiers are stable only inside the frozen set. A fresh search must
+// re-establish the population and methods instead of reusing those identifiers.
+export function continuedDirection(rows,basis,frozen){
+ if(!basis?.ids?.length)return null;
+ const ids=rows.filter(row=>
+  (!frozen||basis.ids.includes(row.id))&&
+  row.methods?.some(m=>basis.methods.includes(m))&&
+  (!basis.populations.length||basis.populations.includes(disease(row)))
+ ).map(row=>row.id);
+ const match=candidateBasis({rows,direction:{focus:basis.focus,ids}});
+ if(!match||frozen&&match.ids.length!==basis.ids.length)return null;
+ // A missing measurement cannot be replaced by a new one or turn a
+ // multiple-method proposal into a single-method proposal.
+ if(match.methods.length!==basis.methods.length||!basis.methods.every(m=>match.methods.includes(m)))return null;
+ return {focus:basis.focus,ids:match.ids};
 }
 export function nearestPlan(plan,basis){
  const focus=focuses[basis?.focus];

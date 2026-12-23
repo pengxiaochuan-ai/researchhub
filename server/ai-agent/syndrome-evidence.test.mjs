@@ -120,6 +120,7 @@ test('a natural follow-up binds only the previous verified message for this acto
  turn.web=await service.prepare(turn);
  assert.equal(turn.web.networkEnabled,true);
  assert.equal(turn.web.previous.basis.focus,'external');
+ assert.deepEqual(turn.web.previous.basis.ids,['W1']);
  await service.validate(turn);
  delete job.payload.hubWebContext;
  message.content='tampered';
@@ -182,7 +183,7 @@ test('old and new similarity signals both flag unsupported novelty, never count 
 test('a subtype validation proposal does not cite a second disease or a treatment-only cohort',()=>{
  const row=(id,population,method,subtypes)=>({id,methods:[method],fields:[{field:'研究人群',mentions:[population]},...subtypes?[{field:'证候分组'}]:[]]});
  const rows=[row('A','甲病','代谢组学',false),row('B','乙病','近红外脑成像',false),row('C','乙病','脑电',true),row('D','丙病','代谢组学',true)];
- assert.deepEqual(candidateBasis({rows,direction:{focus:'external',ids:['A','B','C','D']}}),{focus:'external',methods:['脑电'],populations:['乙病']});
+ assert.deepEqual(candidateBasis({rows,direction:{focus:'external',ids:['A','B','C','D']}}),{focus:'external',ids:['C'],methods:['脑电'],populations:['乙病']});
 });
 
 test('nearest search retains the chosen population without replacing an explicit restriction',()=>{
@@ -192,4 +193,64 @@ test('nearest search retains the chosen population without replacing an explicit
  assert.deepEqual(nearestPlan({terms:[...terms,['depression']]},seed).terms[2],['depression']);
  assert.equal(nearestPlan({terms},{...seed,populations:['unapproved']}).terms.length,2);
  assert.equal(terms.length,2);
+});
+
+test('each approved focus compiles to a bounded Europe PMC and PubMed query',()=>{
+ const initial=route('国内外关于肝郁气滞证的客观化研究发展到什么程度了？').taskPlan.plan;
+ for(const focus of ['change','external','incremental','repeat']){
+  const plan=nearestPlan(initial,{focus,methods:['脑电','代谢组学'],populations:['抑郁相关人群']});
+  for(const index of ['europepmc','pubmed']){
+   const q=comparableIndexQuery({...plan,index});
+   assert.match(q,/depressive disorder/);
+   assert.match(q,/liver qi stagnation/);
+   if(focus==='change')assert.match(q,/longitudinal/);
+  }
+ }
+});
+
+test('a fixed comparison cannot replace the original cohort with an earlier paper using the same method',async()=>{
+ const seed='国内外关于肝郁气滞证的客观化研究发展到什么程度了？';
+ const initial={...route(seed),jobId:'seed'};
+ const otherDisease={...make(7,cohort.replace('depression','gallstones')+' '+method),title:'Liver qi stagnation in gallstones'};
+ const prior=await review({taskPlan:initial.taskPlan,query:seed,search:async()=>resultFor([otherDisease,original]),
+  synthesize:async()=>({text:JSON.stringify({items:['W1','W2'].map(id=>({id,key:'S1'})),question:{focus:'external',ids:['W2']}}),runtimeEvidence:{runtime:'hub-opencode'}})});
+ const basis=candidateBasis(prior.validation.review);
+ assert.deepEqual(basis.populations,['抑郁相关人群']);
+ const matrix={...route(compare,false,initial),jobId:'matrix'};
+ const settings={taskPlan:matrix.taskPlan,query:compare,networkEnabled:false,sources:prior.sources,previous:{...prior.runtimeEvidence,basis},
+  search:async()=>assert.fail(),authorizeNetwork:async()=>assert.fail()};
+ const comparison=await review(settings);
+ assert.equal(comparison.validation.review.rows.length,2);
+ assert.deepEqual(comparison.validation.review.direction,prior.validation.review.direction);
+ const retained=candidateBasis(comparison.validation.review);
+ assert.deepEqual(retained,basis);
+ const tampered=structuredClone(comparison.runtimeEvidence);
+ tampered.fixedBasis.ids=['W1'];
+ assert.throws(()=>assertReviewOutput(comparison.validation,{runtime:tampered,sources:comparison.sources}),/HUB_WEB_CONTEXT_CHANGED/);
+ const follow=await review({taskPlan:route(nearest,true,matrix).taskPlan,query:nearest,sources:comparison.sources,
+  previous:{...comparison.runtimeEvidence,basis:retained},search:async plan=>{
+   assert.deepEqual(plan.terms[2],['depression','depressive disorder','MDD']);
+   return resultFor([related]);
+  }});
+ // This is a new batch, so W1 may now be a different article.
+ assert.deepEqual(follow.validation.review.direction,{focus:'external',ids:['W1']});
+ const lost=await review({...settings,synthesize:async()=>({text:JSON.stringify({items:[{id:'W1',key:'S1'}],question:{focus:'external',ids:['W1']}}),runtimeEvidence:{runtime:'hub-opencode'}})});
+ assert.match(lost.text,/逐篇证据核对/);
+ assert.equal(candidateBasis(lost.validation.review),null);
+});
+
+
+test('an earlier matrix and proximity snapshot still verify without the new continuation fields',async()=>{
+ const {linkedInstruction}=await import('./syndrome-measures.mjs');
+ const root=await review();
+ const previous={...root.runtimeEvidence,basis:candidateBasis(root.validation.review)};
+ for(const query of [compare,nearest]){
+  const frozen=query===compare;
+  const taskPlan=route(query,!frozen,parent).taskPlan;
+  const {validation,runtimeEvidence,sources}=await review({query,taskPlan,previous,networkEnabled:!frozen,sources:root.sources});
+  validation.policy=routeDigest({instruction:linkedInstruction,comparison:'source-sentences.v1'});
+  if(frozen)delete runtimeEvidence.fixedBasis;
+  else delete runtimeEvidence.proximity.basis.ids;
+  assertReviewOutput(validation,{runtime:runtimeEvidence,sources});
+ }
 });

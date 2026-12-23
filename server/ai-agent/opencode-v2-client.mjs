@@ -32,10 +32,10 @@ export class HubOpenCodeClient{
  }
  locationPath(path){return path+'?'+new URLSearchParams({'location[directory]':this.directory});}
  async getInfo(){return this.json('/api/info');}
- async getPath(){const result=await this.json(this.locationPath('/api/location'));if(result?.directory!==this.directory)throw Error('HUB_OPENCODE_WRONG_WORKSPACE');return result;}
+ async getPath(){const result=await this.json(this.locationPath('/api/location'),{timeoutMs:20000});if(result?.directory!==this.directory)throw Error('HUB_OPENCODE_WRONG_WORKSPACE');return result;}
  async listAgentNames(){const result=await this.json(this.locationPath('/api/agent'));if(!Array.isArray(result?.data))throw Error('HUB_OPENCODE_AGENTS_INVALID');return result.data.map(a=>a.id);}
  async createSession(title){
-  const result=await this.json('/api/session',{method:'POST',body:{title,agent:'qiyan',model:{providerID:'deepseek',id:'deepseek-v4-pro'},location:{directory:this.directory}}});
+  const result=await this.json('/api/session',{method:'POST',timeoutMs:20000,body:{title,agent:'qiyan',model:{providerID:'deepseek',id:'deepseek-v4-pro'},location:{directory:this.directory}}});
   const session=result?.data;if(!/^[-A-Za-z0-9_]{1,160}$/.test(session?.id??''))throw Error('HUB_OPENCODE_SESSION_INVALID');this.sessions.add(session.id);return session;
  }
  owned(sessionId){if(!this.sessions.has(sessionId))throw Error('HUB_OPENCODE_SESSION_NOT_OWNED');return '/api/session/'+encodeURIComponent(sessionId);}
@@ -52,13 +52,26 @@ export class HubOpenCodeClient{
   // PATCH await and dispatch another prompt for this one-shot session.
   this.sent.add(sessionId);
   try{
-   await this.json(path,{method:'PATCH',body:{permissions},signal});
+   const remaining=()=>{
+    const ms=deadline-Date.now();
+    if(ms<=0)throw Object.assign(Error('HUB_OPENCODE_COMPLETION_TIMEOUT'),{code:'OPENCODE_REQUEST_TIMEOUT'});
+    return Math.min(20000,ms);
+   };
+   await this.json(path,{method:'PATCH',body:{permissions},signal,timeoutMs:remaining()});
    // An uncertain acknowledgement is never resubmitted.
-   const accepted=await this.json(path+'/prompt',{method:'POST',body:{text:options.text},signal});
+   const accepted=await this.json(path+'/prompt',{method:'POST',body:{text:options.text},signal,timeoutMs:remaining()});
    if(accepted?.data?.sessionID!==sessionId)throw Error('HUB_OPENCODE_PROMPT_CHANGED');
+   let checkedAgain=false;
    while(Date.now()<deadline){
     if(signal?.aborted)throw cancelled();
-    const messages=await this.listMessages(sessionId,{signal,timeoutMs:Math.max(1,Math.min(10000,deadline-Date.now()))});
+    let messages;
+    try{messages=await this.listMessages(sessionId,{signal,timeoutMs:Math.min(10000,remaining())});}
+    catch(error){
+     // Only read the persisted state of this already accepted session again.
+     if(checkedAgain||error.code!=='OPENCODE_REQUEST_TIMEOUT'||signal?.aborted||Date.now()>=deadline)throw error;
+     checkedAgain=true;
+     continue;
+    }
     if(complete(messages))return messages;
     const last=messages.filter(m=>m.info.role==='assistant').sort((a,b)=>(a.info.time?.created??0)-(b.info.time?.created??0)).at(-1);
     if(last?.info.error)return messages;

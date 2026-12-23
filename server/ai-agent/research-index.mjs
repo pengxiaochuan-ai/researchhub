@@ -57,6 +57,12 @@ function pmc(row){
   return {id:source+'-'+id,title:row.title,text:row.abstractText,date:row.firstPublicationDate,types:row.pubTypeList?.pubType,
     pmid:source==='MED'?id:row.pmid,doi:row.doi,url:'https://europepmc.org/article/'+source+'/'+id};
 }
+function matchesTerms(fields,terms){
+  return terms.every(group=>group.some(term=>{
+    const pattern=new RegExp('(?:^|[^a-z0-9])'+term.replace(/[ -]+/g,'[ -]+')+'(?:$|[^a-z0-9])','i');
+    return fields.some(value=>pattern.test(value));
+  }));
+}
 function trial(row,terms){
   const section=row?.protocolSection,{nctId,briefTitle}=section?.identificationModule??{};
   if(typeof nctId!=='string'||!/^NCT\d{8}$/.test(nctId))return null;
@@ -64,10 +70,7 @@ function trial(row,terms){
   // intervention and title before treating a registration as a candidate.
   const fields=[briefTitle,...(section.conditionsModule?.conditions??[]),
     ...(section.armsInterventionsModule?.interventions??[]).map(item=>item?.name)].map(clean);
-  if(!terms.every(group=>group.some(term=>{
-    const pattern=new RegExp('(?:^|[^a-z0-9])'+term.replace(/[ -]+/g,'[ -]+')+'(?:$|[^a-z0-9])','i');
-    return fields.some(value=>pattern.test(value));
-  })))return null;
+  if(!matchesTerms(fields,terms))return null;
   const status=section?.statusModule;
   return {id:nctId,title:briefTitle,url:'https://clinicaltrials.gov/study/'+nctId,text:nctId+' '+clean(briefTitle),
     date:status?.studyFirstPostDateStruct?.date,registryStatus:clean(status?.overallStatus).slice(0,80),publications:registryPublications(section),types:[]};
@@ -115,17 +118,18 @@ async function page(plan,request,size,cursor){
   const r=result.esearchresult,ids=r?.idlist;
   if(!Array.isArray(ids)||!/^\d{1,12}$/.test(r.count)||r.errorlist||r.ERROR||
      ids.length>size||ids.length!==new Set(ids).size||ids.some(id=>typeof id!=='string'||!/^[1-9]\d{0,9}$/.test(id)))invalid();
+  if(request.pmids&&ids.some(id=>!request.pmids.includes(id)))invalid('RESEARCH_INDEX_ID');
   if(request.monitor&&String(r.retstart)!==String(offset))invalid('RESEARCH_INDEX_CURSOR');
   receipt.total??=Number(r.count);
   const rows=ids.length?parsePubmedArticles(await get('fetch',{...common,retmode:'xml',id:ids.join(',')}),ids):[];
   return {total:Number(r.count),rows,next:ids.length?offset+ids.length:null};
 }
 
-async function collect(plan,{index,design},budget,{signal,authorize,fetchImpl},mode='review'){
+async function collect(plan,{index,design,singleQuery,pmids},budget,{signal,authorize,fetchImpl},mode='review'){
   const monitor=mode==='monitor';
   const comparablePage=mode==='comparison';
-  const titleOnly=mode==='review'&&index==='europepmc'&&plan.terms.length>1;
-  const query=compileQuery(plan,index,design,titleOnly);
+  const titleOnly=!singleQuery&&mode==='review'&&index==='europepmc'&&plan.terms.length>1;
+  const query=singleQuery??compileQuery(plan,index,design,titleOnly);
   const scope=titleOnly?'title':index==='trials'?'registration':'title-abstract';
   const receipt={index,source:index,sourceName:names[index],design,query,queries:[query],scope,duplicates:0,
     status:'complete',reason:null,pages:0,total:null,returned:0,omitted:0,omissions:{},requests:[],retrievedAt:new Date().toISOString()};
@@ -138,7 +142,7 @@ async function collect(plan,{index,design},budget,{signal,authorize,fetchImpl},m
     signal?.throwIfAborted();
     return true;
   };
-  const request={receipt,check,fetchImpl,signal,monitor};
+  const request={receipt,check,fetchImpl,signal,monitor,pmids};
   const sources=[],seen=new Set();
   // A subscription starts at the newest window every day. A cursor belongs
   // to this read only and must never be carried into the next daily search.
@@ -155,7 +159,9 @@ async function collect(plan,{index,design},budget,{signal,authorize,fetchImpl},m
       }
       receipt.pages++;
       for(const raw of rows){
-        const row=asSource(raw,receipt,plan.date);
+        const verified=!singleQuery||index==='trials'||raw&&matchesTerms([clean(raw.title),clean(raw.text)],plan.terms)&&
+          (!pmids||pmids.includes(raw.pmid)&&(index!=='europepmc'||raw.id==='MED-'+raw.pmid));
+        const row=asSource(verified?raw:null,receipt,plan.date);
         if(!row)continue;
         if(seen.has(row.id)){receipt.duplicates++;continue;}
         seen.add(row.id);sources.push(row);
@@ -163,7 +169,7 @@ async function collect(plan,{index,design},budget,{signal,authorize,fetchImpl},m
       read+=rows.length;
       // Discovery always uses a single bounded title/abstract page, including
       // indexes which do not return a cursor for the last page.
-      if(comparablePage){
+      if(comparablePage||singleQuery){
         if(total&&!read)invalid('RESEARCH_INDEX_RESPONSE');
         break;
       }
@@ -203,6 +209,37 @@ async function collect(plan,{index,design},budget,{signal,authorize,fetchImpl},m
   return {receipt,sources};
 }
 
+// A paired review gets the same two bounded pages as an ordinary index read.
+// One is a subset of the other. Never add the two hit counts together.
+async function collectLinked(plan,task,budget,options,pmids){
+  const {index,design}=task;
+  const broad=compileQuery(plan,index,design);
+  const size=Math.min(10,Math.ceil(budget/2));
+  const ids=pmids.slice(0,budget-size);
+  const linked=index==='trials'?broad+' AND AREA[ReferenceType]RESULT':
+    index==='pubmed'?broad+' AND ('+ids.map(id=>id+'[PMID]').join(' OR ')+')':
+    broad.replace(/ sort_date:y$/,'')+' AND SRC:MED AND ('+ids.map(id=>'EXT_ID:'+id).join(' OR ')+') sort_date:y';
+  const general=await collect(plan,{...task,singleQuery:broad},size,options);
+  const targeted=await collect(plan,{...task,singleQuery:linked,...index!=='trials'&&{pmids:ids}},budget-size,options);
+  const records=new Map(general.sources.map(s=>[s.id,s]));
+  let overlap=0;
+  for(const row of targeted.sources){
+    if(records.has(row.id))overlap++;
+    else records.set(row.id,row);
+  }
+  const [base,extra]=[general.receipt,targeted.receipt];
+  const omissions={...base.omissions};
+  for(const [key,count] of Object.entries(extra.omissions))omissions[key]=(omissions[key]??0)+count;
+  const status=base.status==='complete'&&extra.status==='complete'?'complete':
+    base.status==='failed'&&extra.status==='failed'?'failed':'partial';
+  const receipt={...base,status,reason:[base,extra].find(r=>r.status==='failed')?.reason??base.reason??extra.reason,
+    queries:[broad,linked],requests:[...base.requests,...extra.requests],pages:base.pages+extra.pages,
+    duplicates:base.duplicates+extra.duplicates+overlap,returned:records.size,omissions,omitted:base.omitted+extra.omitted,
+    matchedButUnread:base.total===null?null:Math.max(0,base.total-records.size),
+    stages:[base,extra].map(({status,reason,total,returned,retrievedAt})=>({status,reason,total,returned,retrievedAt}))};
+  return {sources:[...records.values()],receipt};
+}
+
 // Search each named index independently. A registration never substitutes for a
 // failed paper search; publication-type restrictions apply only to papers.
 export async function searchResearchIndexes(plan,{authorize,signal,fetchImpl}={}){
@@ -214,13 +251,24 @@ export async function searchResearchIndexes(plan,{authorize,signal,fetchImpl}={}
   validate(plan);
   const tasks=plan.indexes.flatMap(index=>(index==='trials'||!plan.designs.length?[null]:plan.designs)
     .map(design=>({index,design})));
-  const sources=[],receipts=[];
-  for(const [i,task] of tasks.entries()){
+  const paired=limit>=2&&indexes.includes('trials')&&indexes.length>1;
+  const options={authorize,signal,fetchImpl},results=[];
+  const ordered=[...tasks.keys()];
+  if(paired)ordered.sort((a,b)=>Number(tasks[b].index==='trials')-Number(tasks[a].index==='trials'));
+  let pmids=[];
+  for(const i of ordered){
+    const task=tasks[i],registry=task.index==='trials';
     const budget=Math.min(20,Math.floor(40/tasks.length)+(i<40%tasks.length?1:0));
-    const result=await collect(plan,task,budget,{authorize,signal,fetchImpl});
-    sources.push(...result.sources);receipts.push(result.receipt);
+    const result=paired&&(registry||pmids.length)?await collectLinked(plan,task,budget,options,pmids):
+      await collect(plan,task,budget,options);
+    results[i]=result;
+    if(paired&&registry){
+      const refs=result.sources.flatMap(row=>row.publications);
+      refs.sort((a,b)=>Number(b.type==='RESULT')-Number(a.type==='RESULT'));
+      pmids=[...new Set(refs.map(ref=>ref.pmid))];
+    }
   }
-  return {sources,receipts};
+  return {sources:results.flatMap(r=>r.sources),receipts:results.map(r=>r.receipt)};
 }
 
 // Explicitly separate the comparison policy from the normal title-first review.

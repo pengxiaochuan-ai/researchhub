@@ -75,3 +75,40 @@ test('new public topics require positive network intent; no consent inferred fro
   assert.equal(offer(p+text),undefined,p);
  }
 });
+
+test('a two-record limit retains a verified pair even if papers and registrations arrive in reverse order',async()=>{
+ const {selectPapers}=await import('./research-review.mjs');
+ const paper=pmid=>({...article,id:'paper-'+pmid,index:'europepmc',title:'Acupuncture for depression',url:'https://example.org/'+pmid,text:'Patients received acupuncture or sham acupuncture.',pmid,doi:''});
+ const record=(id,pmid)=>({...registration,id,recordId:id,title:'Acupuncture for depression',url:'https://clinicaltrials.gov/study/'+id,publications:[{type:'RESULT',pmid}]});
+ const rows=[paper('123'),paper('456'),record('NCT01234568','456'),record('NCT01234567','123')];
+ const {sources}=selectPapers(rows,{limit:2,indexes:['europepmc','trials']});
+ const {groups,unlinked}=trialCrosswalk(sources);
+ assert.equal(groups.length,1);
+ assert.equal(groups[0].links.length,1);
+ assert.equal(groups[0].links[0].ref,'RESULT');
+ assert.equal(unlinked.length,0);
+ const withMetadata=[rows[0],{...rows[1],coverage:'metadata'},...rows.slice(2)];
+ const next=selectPapers(withMetadata,{limit:2,indexes:['europepmc','trials']});
+ assert.equal(next.sources[0].coverage,'abstract');
+ assert.equal(trialCrosswalk(next.sources).groups[0].links[0].pmid,'123');
+});
+
+test('a result link without a readable abstract cannot trigger a synthesis',async()=>{
+ const {runResearchReview}=await import('./research-review.mjs');
+ const query='同时查询针灸治疗抑郁症的论文与临床试验，追查相同登记号。';
+ const plan=researchQuestion(query);
+ const sources=[{...article,id:'paper',index:'europepmc',title:'Acupuncture for depression',coverage:'metadata',url:'https://example.org/123'},
+  {...registration,id:registration.recordId,title:'Acupuncture for depression'}];
+ await assert.rejects(runResearchReview({query,taskPlan:{plan,frozen:false},networkEnabled:true,
+  authorize:async()=>true,authorizeNetwork:async()=>true,tokenBudget:24576,
+  search:async()=>({sources,receipts:plan.indexes.map(index=>({index,status:'complete',total:1,returned:1}))}),
+  synthesize:async()=>assert.fail('no model request without an abstract')}),/RESEARCH_NO_ABSTRACT/);
+});
+
+test('a typed results publication takes precedence over an equally readable automatic link',()=>{
+ const paper={...article,pmid:'987',id:'W2',text:'An unrelated citation.'};
+ const rows=[paper,registration,article];
+ prioritizeLinks(rows);
+ assert.equal(rows[0].pmid,'123');
+ assert.equal(trialCrosswalk(rows).groups[0].links[0].ref,'RESULT');
+});

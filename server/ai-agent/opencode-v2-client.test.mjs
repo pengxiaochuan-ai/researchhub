@@ -29,3 +29,23 @@ test('outbound policy denial is not relabeled as an OpenCode network failure',as
  const original=globalThis.fetch,reason=Error('LOCAL_OUTBOUND_HTTP_DENIED');globalThis.fetch=async()=>{throw reason};
  try{const c=new HubOpenCodeClient(33333,{password:'synthetic',directory:'/synthetic'});await assert.rejects(c.getInfo(),e=>e===reason);}finally{globalThis.fetch=original;}
 });
+
+test('one timed out receipt read after accepted prompt is checked once without repeating writes',async()=>{
+ for(const stuck of [false,true]){
+  const client=new HubOpenCodeClient(1234,{password:'synthetic',directory:'/tmp'});
+  let reads=0,sends=0,patches=0;
+  client.sessions.add('owned');
+  client.json=async(path,{method}={})=>{
+   if(method==='PATCH'){patches++;return;}
+   if(path.endsWith('/prompt')){sends++;return {data:{sessionID:'owned'}};}
+   if(path.endsWith('/interrupt'))return;
+   assert(path.endsWith('/message'));
+   if(++reads===1||stuck)throw Object.assign(Error('HUB_OPENCODE_REQUEST_TIMEOUT'),{code:'OPENCODE_REQUEST_TIMEOUT'});
+   return{data:[assistant()]};
+  };
+  const job=client.sendMessage('owned',{agent:'qiyan',providerID:'deepseek',modelID:'deepseek-v4-pro',text:'test',tools:{},timeoutMs:2000});
+  if(stuck)await assert.rejects(job,/HUB_OPENCODE_REQUEST_TIMEOUT/);
+  else assert.equal((await job).info.id,'msg_a');
+  assert.deepEqual([patches,sends,reads],[1,1,2]);
+ }
+});

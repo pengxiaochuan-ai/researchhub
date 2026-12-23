@@ -1,4 +1,4 @@
-import {directionRows,actualMeasurement,comparisonRequested,evidenceFields,nearestPlan,priorIdentifiers,renderMatrix,renderSimilar,similarities} from './syndrome-evidence.mjs';
+import {directionRows,continuedDirection,actualMeasurement,comparisonRequested,evidenceFields,nearestPlan,priorIdentifiers,renderMatrix,renderSimilar,similarities} from './syndrome-evidence.mjs';
 import {prioritizeLinks,trialCrosswalk,renderTrialCrosswalk} from './trial-crosswalk.mjs';
 import {syndromeFocus} from './syndrome-topic.mjs';
 import {linkedInstruction,linkedFields,populationExcerpt,hasMeasurement,measurementInstruction,measurementChoices,measured,synthesisInstruction,analysisDirection,measureItem,renderMeasurements} from './syndrome-measures.mjs';
@@ -15,6 +15,7 @@ const originalInstruction='你是岐研文献研究助手。仅使用本次选�
 const fieldInstruction=originalInstruction+'研究设想只写可验证的问题，以问号结尾，不得概括未逐篇核实的缺陷、频度或样本规模。';
 const instruction=fieldInstruction.replace('长度12至240字符','长度12至500字符，必须包含完整分组比较句及两组干预，保留联合用药，不得只引背景句');
 const registryPolicy=routeDigest({instruction,registry:'linked-registrations.v1'});
+const continuityPolicy=routeDigest({instruction:linkedInstruction,comparison:'source-sentences.v2'});
 const matrixPolicy=routeDigest({instruction:linkedInstruction,comparison:'source-sentences.v1'});
 const linkedPolicy=routeDigest(linkedInstruction);
 const measurementPolicy=routeDigest(measurementInstruction),synthesisPolicy=routeDigest(synthesisInstruction);
@@ -292,7 +293,8 @@ export function assertReviewOutput(out,evidence){
  const data=out?.review;
  const legacy=out?.schema==='hub-research-review-output.v1'&&out.policy===originalPolicy;
  const measures=data?.evidenceFocus===syndromeFocus;
- const expanded=measures&&out.policy===matrixPolicy;
+ const continued=measures&&out.policy===continuityPolicy;
+ const expanded=continued||measures&&out.policy===matrixPolicy;
  const registry=!measures&&out?.policy===registryPolicy;
  if(registry){
   const selected=data.rows.map(row=>evidence.sources.find(s=>s.id===row.id));
@@ -308,7 +310,10 @@ export function assertReviewOutput(out,evidence){
   const rows=data.rows.filter(r=>r.methods?.length);
   if(expanded&&data.direction&&directionRows(rows,data.direction).length!==data.direction.ids.length)fail('HUB_WEB_CONTEXT_CHANGED');
   if(expanded&&routeDigest(evidence.runtime.measureDirection??null)!==routeDigest(data.direction??null))fail('HUB_WEB_CONTEXT_CHANGED');
-  if(!Object.hasOwn(data,'direction')||routeDigest(analysisDirection(rows,data.direction))!==routeDigest(data.direction))fail('HUB_WEB_CONTEXT_CHANGED');
+  const basis=data.frozen?evidence.runtime?.fixedBasis:prior?.basis;
+  if(continued&&(!basis||data.frozen&&!data.matrix))fail('HUB_WEB_CONTEXT_CHANGED');
+  const expected=continued?continuedDirection(rows,basis,data.frozen):analysisDirection(rows,data.direction);
+  if(!Object.hasOwn(data,'direction')||routeDigest(expected)!==routeDigest(data.direction))fail('HUB_WEB_CONTEXT_CHANGED');
  }else if(data&&Object.hasOwn(data,'direction'))fail('HUB_WEB_CONTEXT_CHANGED');
  const current=out?.schema===REVIEW_OUTPUT&&(measures?(enhanced||out.policy===measurementPolicy):[registryPolicy,policy,fieldPolicy].includes(out.policy));
  if(!data||legacy&&measures||(!legacy&&!current)||(legacy?Object.hasOwn(data,'requestedFields'):!Array.isArray(data.requestedFields))||out.reviewHash!==routeDigest(data)||
@@ -394,19 +399,15 @@ export async function runResearchReview({root,tenantId,query,taskPlan,networkEna
  // The numeric guard needs only the source text actually shown to the model.
  const sent=measures?submitted.map(s=>({id:s.id,text:[s.population,...s.choices.map(c=>c.quote)].filter(Boolean).join('\n')})):submitted;
  const accepted=acceptItems(result.text,submitted,t=>filterText?filterText(t,sent):t,measures?{eligible,topic:plan.topic}:null);
- // Rechecking details of one proposal must not silently replace its
- // question with a different one selected by a new model response.
- const original=prior?.basis??(frozen&&comparisonRequested(query)?previous?.basis:null);
- if(measures&&original&&accepted.items.length){
-  const ids=accepted.items.filter(row=>row.methods.some(m=>original.methods.includes(m))).map(row=>row.id);
-  if(ids.length)accepted.direction=analysisDirection(accepted.items,{focus:original.focus,ids});
- }
+ const original=measures&&(prior?.basis??(frozen&&comparisonRequested(query)?previous?.basis:null));
  const review=resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query,prior);
+ // Only the checked fields in the finished rows establish the study population.
+ if(original)review.direction=continuedDirection(review.rows,original,frozen);
  if(frozen&&previous.searchScope)Object.assign(review,previous.searchScope,{partial:review.partial||previous.searchScope.partial});
  const answer=renderReview(review),reviewHash=routeDigest(review);
  const {workspace,...runtime}=result.runtimeEvidence;
  const tools=receipts.map(r=>({tool:'research_index',index:r.index,status:r.status,at:r.retrievedAt,receipt:r}));
- const validation={schema:REVIEW_OUTPUT,policy:measures?matrixPolicy:review.crosswalk?registryPolicy:policy,policyHash:SMART_POLICY_HASH,sourcesHash:routeDigest(sources),textHash:routeDigest(answer),
+ const validation={schema:REVIEW_OUTPUT,policy:original?continuityPolicy:measures?matrixPolicy:review.crosswalk?registryPolicy:policy,policyHash:SMART_POLICY_HASH,sourcesHash:routeDigest(sources),textHash:routeDigest(answer),
   status:accepted.items.length?review.partial?'partial':'complete':'candidate-only',review,reviewHash};
- return {text:answer,validation,sources,tools,runtimeEvidence:{...runtime,reviewHash,...prior&&{proximity:prior},...measures&&{measureDirection:review.direction},selectedIds:selected.map(s=>s.id),omitted,searchScope:{counts:review.counts,exclusions:review.exclusions,excluded:review.excluded,partial:review.partial}}};
+ return {text:answer,validation,sources,tools,runtimeEvidence:{...runtime,reviewHash,...prior&&{proximity:prior},...frozen&&original&&{fixedBasis:original},...measures&&{measureDirection:review.direction},selectedIds:selected.map(s=>s.id),omitted,searchScope:{counts:review.counts,exclusions:review.exclusions,excluded:review.excluded,partial:review.partial}}};
 }

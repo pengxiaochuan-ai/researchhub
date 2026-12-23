@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {approveWebToolCalls,canonicalToolResults,modelTokenBound,fitModelTranscript,smartModelStep,assertWebTrace,runSmartSearch} from './smart-search-runtime.mjs';
+import {guideRecoverySources,approveWebToolCalls,canonicalToolResults,modelTokenBound,fitModelTranscript,smartModelStep,assertWebTrace,runSmartSearch} from './smart-search-runtime.mjs';
 import {readFile} from 'node:fs/promises';import {fileURLToPath} from 'node:url';
 const search=(query='acupuncture depression')=>({id:'search1',name:'websearch',arguments:JSON.stringify({query,numResults:3})});
 test('only bounded public search and discovered HTTPS reads can leave runtime',()=>{
@@ -96,4 +96,77 @@ test('read-only releases use a temporary workspace and remove the bridge even on
   },
  }),/synthetic startup failure/);
  await assert.rejects(readFile(workspace+'/public-bridge.json'),{code:'ENOENT'});
+});
+
+test('a failed first guide batch can read a discovered issuer chapter once and retains both receipts',{timeout:60000},async()=>{
+ const root='https://www.nice.org.uk/guidance/ng4321',chapter=root+'/chapter/Recommendations';
+ const text='This synthetic fixture is a guideline chapter.',recorded=[],reads=[];
+ const candidates=[root,chapter,'https://example.org/unrelated'].map(url=>({url,title:'Synthetic guide',coverage:'search-snippet',text:'Search snippet only'}));
+ const read=(id,url)=>({id,name:'hub_public_webfetch',arguments:JSON.stringify({url})});
+ const result=await runSmartSearch({root:fileURLToPath(new URL('../../',import.meta.url)),tenantId:'synthetic-guidance',
+  query:'检索公开指南的适用范围和替代版本',networkEnabled:true,authorize:async()=>true,authorizeNetwork:async()=>true,
+  tokenBudget:12288,recordUsage:r=>recorded.push(r.usage.totalTokens),search:async()=>candidates,
+  readPage:async(url,options)=>{
+   await options.authorize();reads.push(url);
+   if(url===root)throw Error('WEB_HTTP_503');
+   assert.equal(url,chapter);
+   return {url,title:'Synthetic guide',text,coverage:'webpage-excerpt',textHash:'fixture-hash'};
+  },providerCall:async(messages,tools)=>{
+   const call={content:'',usedMock:false,usage:{promptTokens:10,completionTokens:5,totalTokens:15}};
+   if(recorded.length===0)return {...call,toolCalls:[search('synthetic guidance')]};
+   if(recorded.length===1)return {...call,toolCalls:[read('bad',root)]};
+   if(recorded.length===2){
+    assert.deepEqual(tools.map(t=>t.function.name),['hub_public_webfetch']);
+    assert.deepEqual(JSON.parse(messages.at(-1).content).sources.map(s=>s.url),[chapter]);
+    return {...call,toolCalls:[read('good',chapter)]};
+   }
+   assert.deepEqual(tools,[]);
+   const input=JSON.parse(messages.at(-1).content);
+   assert.deepEqual(input.sources.map(s=>s.url),[chapter]);
+   assert.equal(input.unavailableSources[0].code,'WEB_HTTP_503');
+   const id=input.sources[0].id;
+   return {...call,toolCalls:[],content:JSON.stringify({claims:[{kind:'source_fact',text:'仅核对到章节。',sourceIds:[id],quotes:[{sourceId:id,text}]}],limitations:'概览未读'})};
+  }});
+ assert.deepEqual(reads,[root,chapter]);
+ assert.deepEqual(recorded,[15,15,15,15]);
+ assert.deepEqual(result.tools.map(t=>t.status),['completed','failed','completed']);
+ assert.equal(result.validation.status,'partial');
+});
+
+test('guide recovery keeps only discovered publisher pages and cannot restart or exceed existing limits',()=>{
+ const base='https://www.nice.org.uk/guidance/ng5432',chapter=base+'/chapter/Recommendations';
+ const urls=[base,chapter,base+'/evidence/download.pdf',base.replace('.uk/','.uk.example/')];
+ const state={guide:true,sources:[...urls,base.replace('5432','5433')].map(url=>({url})),reads:1,
+  tools:[{status:'completed',tool:'hub_public_websearch',urls}],callIds:new Set(),
+  readResults:new Map(),readFailures:new Map([['first',{url:base}]])};
+ assert.deepEqual(guideRecoverySources(state,3),[{url:chapter}]);
+ assert.deepEqual(guideRecoverySources(state,4),[]);
+ for(const change of [{guide:false},{reads:4},{recoveryUrls:new Set()},{readResults:new Map([['ok',{}]])},{tools:[]}]){
+  assert.deepEqual(guideRecoverySources({...state,...change},2),[]);
+ }
+ state.recoveryUrls=new Set([chapter]);
+ const call=(url,id='read')=>({id,name:'hub_public_webfetch',arguments:JSON.stringify({url})});
+ for(const calls of [[search()],[call(base)],[call(urls[3])],[call(chapter),call(chapter,'twice')]]){
+  assert.throws(()=>approveWebToolCalls(calls,structuredClone(state),true),/SMART_TOOL_DENIED/);
+ }
+ assert.throws(()=>approveWebToolCalls([call(chapter)],state,false),/SMART_TOOL_DENIED/);
+});
+
+test('discovery stays inside the same reservation for two search results pages, then synthesizes from the actual reads only',()=>{
+ const query='比较两种社区筛查方法，研究进展如何，有哪些证据不足？';
+ const sources=Array.from({length:10},(_,i)=>({id:'W'+(i+1),url:'https://example.org/'+i+'/article',coverage:'search-snippet',title:'公共卫生比较研究'.repeat(12),text:'候选摘要'.repeat(120)}));
+ const state={sources,readResults:new Map(),readFailures:new Map(),searches:2};
+ const original=structuredClone(sources);
+ const step=smartModelStep(query,[{role:'assistant',content:'old tool transcripts'.repeat(560)}],state,true);
+ const messages=fitModelTranscript(step.messages,step.tools,1156,12288), offered=JSON.parse(messages.at(-1).content);
+ assert.deepEqual(step.tools.map(t=>t.function.name),['hub_public_webfetch']);
+ assert.equal(offered.question,query);assert.deepEqual(offered.sources.map(s=>s.url),sources.map(s=>s.url));
+ assert(1156+modelTokenBound(messages,step.tools)<=12288);
+ assert.deepEqual(sources,original);
+ for(const s of sources.slice(0,2)){s.coverage='webpage-excerpt';s.text='实际读到的论文选段。'.repeat(300);state.readResults.set(s.id,s);}
+ const last=smartModelStep(query,messages,state,true);
+ const final=fitModelTranscript(last.messages,last.tools,3810,12288);
+ assert(3810+modelTokenBound(final,[])<=12288);
+ const read=JSON.parse(final.at(-1).content).sources;
+ assert.deepEqual(read.map(s=>s.id),['W1','W2']);assert(read.every(s=>s.truncated&&s.text&&sources.find(x=>x.id===s.id).text.startsWith(s.text)));
 });

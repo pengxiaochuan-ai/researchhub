@@ -11,7 +11,7 @@ export function registryPublications(section){
   if(typeof ref?.pmid!=='string'||!validPmid(ref.pmid)||!['RESULT','DERIVED'].includes(ref.type))continue;
   if(!entries.has(ref.pmid)||ref.type==='RESULT')entries.set(ref.pmid,{pmid:ref.pmid,type:ref.type});
  }
- return [...entries.values()].slice(0,20);
+ return [...entries.values()].sort((a,b)=>Number(b.type==='RESULT')-Number(a.type==='RESULT')).slice(0,20);
 }
 
 function mentions(s){
@@ -28,15 +28,24 @@ export function prioritizeLinks(sources){
  const registrations=sources.filter(registrationId);
  const papers=sources.filter(s=>s.coverage!=='registry');
  const found=new Set();
- for(const r of registrations)for(const p of papers){
-  if(mentions(p).includes(registrationId(r))||r.publications?.some(x=>x.pmid===p.pmid)){
+ let first;
+ // Keep the paper ranking so a metadata-only record cannot displace a readable pair.
+ for(const p of papers)for(const r of registrations){
+  const ref=r.publications?.find(x=>x.pmid===p.pmid);
+  if(ref||mentions(p).includes(registrationId(r))){
+   const priority=(p.coverage==='abstract'?3:0)+(ref?.type==='RESULT'?2:ref?1:0);
+   if(!first||priority>first.priority)first={registration:r,paper:p,priority};
    found.add(r);found.add(p);
   }
  }
  if(!found.size)return;
  for(const isRegistry of [true,false]){
   const group=sources.filter(s=>(s.coverage==='registry')===isRegistry);
-  group.sort((a,b)=>Number(found.has(b))-Number(found.has(a)));
+  // Both queues must start with the same link, even if every record
+  // participates in a different pair and the two indexes sort oppositely.
+  const head=isRegistry?first.registration:first.paper;
+  const rank=row=>row===head?2:Number(found.has(row));
+  group.sort((a,b)=>rank(b)-rank(a));
   let i=0;
   for(const [j,s] of sources.entries())if((s.coverage==='registry')===isRegistry)sources[j]=group[i++];
  }
