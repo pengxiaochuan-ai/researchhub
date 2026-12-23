@@ -138,8 +138,14 @@ export function createLiteratureMonitor({tenantId,transaction,authorize,snapshot
    await validate(tx,user,ref,where,claim);
   }
   const gate=()=>transaction(user,async tx=>{await stillCurrent(tx);return true;});
+  // The read deadline must not cancel the transaction that records its failure.
+  // Shutdown, revision, lease and permissions are still checked before writing.
+  const readSignal=AbortSignal.any([signal,AbortSignal.timeout(100000)]);
   let result;
-  try{result=await cycle({snapshot:source,previous:claim.seen,signal,authorize:gate});}
+  try{
+   result=await cycle({snapshot:source,previous:claim.seen,signal:readSignal,authorize:gate});
+   if(result.status==='complete')readSignal.throwIfAborted();
+  }
   catch(e){
    if(stopped||signal.aborted||e.code==='MONITOR_CHANGED')throw e;
    if([401,403,404,409,422].includes(e.status??e.getStatus?.())){
@@ -148,7 +154,7 @@ export function createLiteratureMonitor({tenantId,transaction,authorize,snapshot
      if(m?.revision===claim.revision)await put(tx,where,{...m,state:'restricted',due:null,seen:null,updates:[],last:null});
     });
    }
-   result={status:'failed',reason:'MONITOR_FETCH_FAILED',receipts:[],added:[]};
+   result={status:'failed',reason:readSignal.aborted?'RESEARCH_INDEX_TIMEOUT':'MONITOR_FETCH_FAILED',receipts:[],added:[]};
   }
   await transaction(user,async tx=>{
    await stillCurrent(tx);
@@ -163,7 +169,7 @@ export function createLiteratureMonitor({tenantId,transaction,authorize,snapshot
  async function tick(signal){
   for(const item of await due()){
    if(signal.aborted||stopped)break;
-   try{await processOne(item,AbortSignal.any([signal,AbortSignal.timeout(100000)]));}
+   try{await processOne(item,signal);}
    catch(e){if(!stopped&&e.code!=='MONITOR_CHANGED')console.warn('RESEARCH_MONITOR_CYCLE_NOT_PUBLISHED');}
   }
  }

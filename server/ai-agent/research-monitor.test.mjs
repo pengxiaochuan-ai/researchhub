@@ -15,14 +15,22 @@ const allow=async()=>true;
 const paper=(id,other={})=>({id:String(id),source:'MED',title:'Synthetic paper '+id,firstPublicationDate:'2026-09-15',
  abstractText:'Do not persist this abstract.',...other});
 const preprint=(id,doi)=>paper(id,{source:'PPR',doi});
-function indexes({rows=[],hits=rows.length,ids=[],calls=[]}={}){
+function indexes({rows=[],hits=rows.length,ids=[],calls=[],cursor='A+B/==',change}={}){
  return async url=>{
   calls.push(url);
   const q=new URL(url).searchParams;
-  if(q.has('query'))return Response.json({hitCount:hits,resultList:{result:rows},nextCursorMark:'forbidden'});
-  if(q.has('term'))return ids===null?new Response('service detail',{status:503}):
-   Response.json({esearchresult:{idlist:ids,count:String(ids.length)}});
-  const records=ids.map(id=>'<PubmedArticle><MedlineCitation><PMID>'+id+'</PMID><Article>'+
+  const substitute=change?.(q);
+  if(substitute)return substitute;
+  if(q.has('query')){
+   const start=q.get('cursorMark')===cursor?5:0;
+   return Response.json({hitCount:hits,resultList:{result:rows.slice(start,start+Number(q.get('pageSize')))},nextCursorMark:cursor});
+  }
+  if(q.has('term')){
+   const start=Number(q.get('retstart'));
+   return ids===null?new Response('service detail',{status:503}):
+    Response.json({esearchresult:{idlist:ids.slice(start,start+Number(q.get('retmax'))),count:String(ids.length),retstart:String(start)}});
+  }
+  const records=q.get('id').split(',').map(id=>'<PubmedArticle><MedlineCitation><PMID>'+id+'</PMID><Article>'+
    '<ArticleTitle>Peer reviewed '+id+'</ArticleTitle></Article></MedlineCitation></PubmedArticle>').join('');
   return new Response('<PubmedArticleSet>'+records+'</PubmedArticleSet>',{headers:{'content-type':'application/xml'}});
  };
@@ -41,8 +49,8 @@ test('preview is catalogued and the only two requests for an empty run use the a
  assert.equal(result.seen.identities.length,3);
  assert.equal(calls.length,2);
  const [first,second]=calls.map(u=>new URL(u).searchParams);
- assert.equal(first.get('query'),preview.queries[0].query);assert.equal(first.get('pageSize'),'10');
- assert.equal(second.get('term'),preview.queries[1].query);assert.equal(second.get('retmax'),'10');
+ assert.equal(first.get('query'),preview.queries[0].query);assert.equal(first.get('pageSize'),'5');
+ assert.equal(second.get('term'),preview.queries[1].query);assert.equal(second.get('retmax'),'5');
  assert.equal(second.get('sort'),'pub date');
 });
 
@@ -70,7 +78,7 @@ test('original identifiers, cross-index matches and later DOI or PMID enrichment
  const first=await run({rows,hits:99,ids:['500','700'],calls});
  assert.equal(first.status,'complete');assert.equal(first.receipts[0].matchedButUnread,89);
  assert.equal(first.receipts[1].crossDuplicates,1);
- assert.equal(calls.length,3);assert.equal(first.added.length,8);
+ assert.equal(calls.length,4);assert.equal(first.added.length,8);
  assert.deepEqual(first.added.map(p=>p.pmid),['500','600','601','602','603','604','605','700']);
  assert.ok(first.receipts.every(r=>r.requests.every(t=>t.at&&t.url&&t.status===200&&t.rawHash)));
  assert.doesNotMatch(JSON.stringify([calls,first]),/private|Do not persist|forbidden|W1/);
@@ -138,5 +146,77 @@ test('identity retention is bounded and never evicts prior records to make room 
    assert.equal(result.status,'complete');seen=result.seen;
    assert.ok(Buffer.byteLength(JSON.stringify(seen))<=65536);
   }
+ }
+});
+
+const windowData=n=>({
+ rows:Array.from({length:n},(_,i)=>paper(800+i)),
+ ids:Array.from({length:n},(_,i)=>String(900+i)),
+});
+test('daily queries use the approved terms, at most two pages per index, and matching PubMed details',async()=>{
+ for(const n of [0,1,5,6,9,10,17]){
+  const calls=[],v=await run({...windowData(n),calls});
+  const expected=Math.min(10,n),pages=n>5?2:1;
+  assert.equal(v.status,'complete');
+  assert.equal(v.added.length,expected*2);
+  const params=calls.map(c=>new URL(c).searchParams);
+  const pmc=params.filter(q=>q.has('query')),search=params.filter(q=>q.has('term')),details=params.filter(q=>q.has('id'));
+  assert.equal(pmc.length,pages);assert.equal(search.length,pages);assert.equal(details.length,n?pages:0);
+  assert.deepEqual(search.map(q=>q.get('retstart')),pages===2?['0','5']:['0']);
+  assert.equal(pmc[0].get('cursorMark'),'*');
+  if(pages===2)assert.equal(pmc[1].get('cursorMark'),'A+B/==');
+  const preview=monitorPreview(review());
+  assert.ok(pmc.every(q=>q.get('pageSize')==='5'&&q.get('query')===preview.queries[0].query));
+  assert.ok(search.every(q=>q.get('retmax')==='5'&&q.get('term')===preview.queries[1].query));
+  assert.deepEqual(details.flatMap(q=>q.get('id').split(',')),windowData(n).ids.slice(0,10));
+  for(const r of v.receipts){
+   assert.equal(r.pages,pages);
+   assert.equal(r.returned,expected);
+   assert.equal(r.matchedButUnread,n-expected);
+  }
+ }
+});
+
+test('second page failures, drift and overlapping records never commit either index, then recover once',async()=>{
+ const prior=await run({rows:[paper(800)],ids:['900']});
+ const before=structuredClone(prior.seen);
+ const second=q=>q.get('cursorMark')==='A+B/==';
+ const page2=(n=10,start=805,count=5)=>Response.json({hitCount:n,resultList:{result:Array.from({length:count},(_,i)=>paper(start+i))}});
+ const pub=(start='5',total='10')=>Response.json({esearchresult:{count:total,retstart:start,idlist:windowData(10).ids.slice(5)}});
+ for(const change of [
+  q=>second(q)&&new Response('',{status:503}),
+  q=>second(q)&&page2(11),
+  q=>second(q)&&page2(10,805,4),
+  q=>second(q)&&page2(10,804),
+  q=>q.get('retstart')==='5'&&pub('0'),
+  q=>q.get('retstart')==='5'&&pub('5','11'),
+  q=>q.get('retstart')==='5'&&new Response('',{status:503}),
+  q=>q.get('id')?.startsWith('905,')&&new Response('',{status:503}),
+  q=>q.get('id')?.startsWith('905,')&&indexes()('https://example.org/?id=905'),
+ ]){
+  const v=await run({...windowData(10),change},prior.seen);
+  assert.equal(v.status,'partial');assert.deepEqual(v.added,[]);assert.deepEqual(v.seen,before);
+  assert.deepEqual(prior.seen,before);
+ }
+ for(const cursor of ['','*',null,'x'.repeat(1025)]){
+  const calls=[],v=await run({...windowData(11),cursor,calls},prior.seen);
+  assert.equal(v.status,'partial');assert.deepEqual(v.seen,before);assert.deepEqual(v.added,[]);
+  assert.equal(calls.filter(c=>new URL(c).searchParams.has('query')).length,1);
+ }
+ const data=windowData(11);
+ data.ids[5]='801';
+ const retry=await run(data,prior.seen);
+ assert.equal(retry.status,'complete');assert.equal(retry.added.length,17);
+ assert.equal(retry.receipts[1].crossDuplicates,1);
+ const again=await run(data,retry.seen);
+ assert.equal(again.status,'complete');assert.deepEqual(again.added,[]);
+ assert.deepEqual(again.seen,retry.seen);
+});
+
+test('access is checked before each next page, including the second PubMed detail request',async()=>{
+ for(const after of [1,2,3,4,5]){
+  const calls=[];
+  await assert.rejects(run({...windowData(11),calls},null,{authorize:async()=>calls.length<after}),{code:'HUB_NETWORK_DISABLED'});
+  assert.equal(calls.length,after);
  }
 });

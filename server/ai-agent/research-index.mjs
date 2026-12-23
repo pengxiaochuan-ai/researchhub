@@ -114,19 +114,22 @@ async function page(plan,request,size,cursor){
   const r=result.esearchresult,ids=r?.idlist;
   if(!Array.isArray(ids)||!/^\d{1,12}$/.test(r.count)||r.errorlist||r.ERROR||
      ids.length>size||ids.length!==new Set(ids).size||ids.some(id=>typeof id!=='string'||!/^[1-9]\d{0,9}$/.test(id)))invalid();
+  if(request.monitor&&String(r.retstart)!==String(offset))invalid('RESEARCH_INDEX_CURSOR');
   receipt.total??=Number(r.count);
   const rows=ids.length?parsePubmedArticles(await get('fetch',{...common,retmode:'xml',id:ids.join(',')}),ids):[];
   return {total:Number(r.count),rows,next:ids.length?offset+ids.length:null};
 }
 
-async function collect(plan,{index,design},budget,{signal,authorize,fetchImpl},comparablePage=false){
-  const titleOnly=!comparablePage&&index==='europepmc'&&plan.terms.length>1;
+async function collect(plan,{index,design},budget,{signal,authorize,fetchImpl},mode='review'){
+  const monitor=mode==='monitor';
+  const comparablePage=mode==='comparison';
+  const titleOnly=mode==='review'&&index==='europepmc'&&plan.terms.length>1;
   const query=compileQuery(plan,index,design,titleOnly);
   const scope=titleOnly?'title':index==='trials'?'registration':'title-abstract';
   const receipt={index,source:index,sourceName:names[index],design,query,queries:[query],scope,duplicates:0,
     status:'complete',reason:null,pages:0,total:null,returned:0,omitted:0,omissions:{},requests:[],retrievedAt:new Date().toISOString()};
   let accessError;
-  const timedOut=()=>comparablePage&&signal?.aborted&&signal.reason?.name==='TimeoutError';
+  const timedOut=()=>mode!=='review'&&signal?.aborted&&signal.reason?.name==='TimeoutError';
   const check=async()=>{
     signal?.throwIfAborted();
     try{if(await authorize({index,operation:'read'})!==true)invalid('HUB_NETWORK_DISABLED');}
@@ -134,16 +137,21 @@ async function collect(plan,{index,design},budget,{signal,authorize,fetchImpl},c
     signal?.throwIfAborted();
     return true;
   };
-  const request={receipt,check,fetchImpl,signal};
+  const request={receipt,check,fetchImpl,signal,monitor};
   const sources=[],seen=new Set();
-  let cursor=null,read=0;
+  // A subscription starts at the newest window every day. A cursor belongs
+  // to this read only and must never be carried into the next daily search.
+  let cursor=monitor&&index==='europepmc'?'*':null,read=0;
   try{
     for(let n=0;n<2&&read<budget;n++){
-      const size=Math.min(10,budget-read);
+      const size=Math.min(monitor?5:10,budget-read);
       const {total,rows,next}=await page(plan,request,size,cursor);
       if(!Number.isSafeInteger(total)||total<0||!Array.isArray(rows)||rows.length>size||total<rows.length)invalid();
       // A wider TITLE_ABS query subsumes title hits. Never sum the hit counts.
-      if(!cursor)receipt.total=total;
+      if(n===0||!cursor)receipt.total=total;
+      if(monitor&&(total!==receipt.total||rows.length!==Math.min(size,total-read))){
+        invalid('RESEARCH_MONITOR_INCOMPLETE');
+      }
       receipt.pages++;
       for(const raw of rows){
         const row=asSource(raw,receipt,plan.date);
@@ -158,6 +166,10 @@ async function collect(plan,{index,design},budget,{signal,authorize,fetchImpl},c
         if(total&&!read)invalid('RESEARCH_INDEX_RESPONSE');
         break;
       }
+      if(monitor&&(receipt.omitted||receipt.duplicates)){
+        invalid(receipt.omitted?'RESEARCH_INDEX_RECORD_OMITTED':'RESEARCH_MONITOR_INCOMPLETE');
+      }
+      if(monitor&&read===budget)break;
       if(read>=total){
         // Use an otherwise unused page only if the title search was exhausted.
         // The second call changes the field, not the topic, dates or study type.
@@ -168,7 +180,8 @@ async function collect(plan,{index,design},budget,{signal,authorize,fetchImpl},c
         }
         break;
       }
-      if(!rows.length||!next||next===cursor||index!=='pubmed'&&(typeof next!=='string'||next.length>1024))invalid('RESEARCH_INDEX_CURSOR');
+      if(!rows.length||!next||next===cursor||index!=='pubmed'&&(typeof next!=='string'||next.length>1024||
+        monitor&&/[\s\u0000-\u001f\u007f]/.test(next)))invalid('RESEARCH_INDEX_CURSOR');
       cursor=next;
     }
     if(receipt.omitted){receipt.status='partial';receipt.reason='RESEARCH_INDEX_RECORD_OMITTED';}
@@ -176,7 +189,7 @@ async function collect(plan,{index,design},budget,{signal,authorize,fetchImpl},c
     if(accessError)throw accessError;
     if(!timedOut())signal?.throwIfAborted();
     receipt.status=sources.length?'partial':'failed';
-    receipt.reason=timedOut()?'RESEARCH_INDEX_TIMEOUT':/^RESEARCH_INDEX_[A-Z_]+$/.test(e?.code)?e.code:'RESEARCH_INDEX_UNAVAILABLE';
+    receipt.reason=timedOut()?'RESEARCH_INDEX_TIMEOUT':/^(?:RESEARCH_INDEX_[A-Z_]+|RESEARCH_MONITOR_INCOMPLETE)$/.test(e?.code)?e.code:'RESEARCH_INDEX_UNAVAILABLE';
   }
   // Preserve completed comparison pages on a caller deadline. Cancellation and
   // revoked access still reject the whole run, including any earlier results.
@@ -220,5 +233,14 @@ export async function readComparableIndex({terms,index,date},options){
   if(typeof options?.authorize!=='function')invalid('HUB_NETWORK_DISABLED');
   const plan=structuredClone({terms,date,designs:[],indexes:[index],limit:10});
   comparableIndexQuery({...plan,index});
-  return collect(plan,{index,design:null},plan.limit,options,true);
+  return collect(plan,{index,design:null},plan.limit,options,'comparison');
+}
+
+// Subscription consent binds the same title/abstract query and first ten hits.
+// A split read must not change the date or search policy of review discovery.
+export async function readMonitorIndex({terms,index},options){
+  if(typeof options?.authorize!=='function')invalid('HUB_NETWORK_DISABLED');
+  const plan=structuredClone({terms,date:null,designs:[],indexes:[index],limit:10});
+  comparableIndexQuery({...plan,index});
+  return collect(plan,{index,design:null},plan.limit,options,'monitor');
 }

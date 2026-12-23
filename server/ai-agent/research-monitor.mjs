@@ -1,5 +1,5 @@
 import {previewReviewDiscovery} from './review-discovery.mjs';
-import {comparableIndexQuery,readComparableIndex} from './research-index.mjs';
+import {comparableIndexQuery,readMonitorIndex} from './research-index.mjs';
 import {digest} from './research-index-http.mjs';
 import {routeDigest} from './skill-routing.mjs';
 
@@ -59,11 +59,11 @@ function restore(previous,version,baseline){
 }
 
 function receiptFor(r){
- const {index,sourceName,query,status,total,returned,omitted,duplicates,matchedButUnread,requests,retrievedAt}=r;
- const receipt={index,sourceName,query,status,reason:r.reason??null,total,returned,omitted,duplicates,
+ const {index,sourceName,query,status,pages,total,returned,omitted,duplicates,matchedButUnread,requests,retrievedAt}=r;
+ const receipt={index,sourceName,query,status,reason:r.reason??null,pages,total,returned,omitted,duplicates,
   matchedButUnread,requests,retrievedAt,identifierConflicts:0,crossDuplicates:0,known:0,metadataOnly:0,undated:0};
- // More hits beyond the agreed first page are expected. Missing records
- // within that page must not become an authoritative empty/short result.
+ // More hits beyond the agreed first ten are expected. Missing records
+ // within that window must not become an authoritative empty/short result.
  if(status==='complete'&&returned!==Math.min(total,10)){
   receipt.status='partial';receipt.reason='RESEARCH_MONITOR_INCOMPLETE';
  }
@@ -75,7 +75,7 @@ export async function monitorCycle({snapshot,previous=null,authorize,signal,fetc
  const identities=restore(previous,version,baseline),prior=new Set(identities);
  const receipts=[],added=[],thisRun=new Map();
  for(const {index} of preview.queries){
-  const batch=await readComparableIndex({terms,index,date:null},{authorize,signal,fetchImpl});
+  const batch=await readMonitorIndex({terms,index},{authorize,signal,fetchImpl});
   const receipt=receiptFor(batch.receipt);
   receipts.push(receipt);
   for(const {title,url,date,doi,pmid,coverage} of batch.sources){
