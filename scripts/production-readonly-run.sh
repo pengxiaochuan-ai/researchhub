@@ -16,7 +16,7 @@ fi
 node --input-type=module > "${task_dir}/payload" <<'JS'
 import{readFileSync}from'node:fs';import{catalogFingerprintSql}from'./deploy/migration-plan.mjs';
 const m=JSON.parse(readFileSync('deploy/migrations/researchhub-production-equivalence-v1/manifest.json'));
-const profiles={catalog:'scripts/production-readonly-probe.py','rds-demo':'scripts/rds-demo-readonly-probe.py','hub-runtime':'scripts/hub-runtime-readonly-probe.py','report-qa':'scripts/report-qa-readonly-probe.py'};
+const profiles={'login-configuration':'scripts/login-configuration-readonly.py',catalog:'scripts/production-readonly-probe.py','rds-demo':'scripts/rds-demo-readonly-probe.py','hub-runtime':'scripts/hub-runtime-readonly-probe.py','report-qa':'scripts/report-qa-readonly-probe.py'};
 const selected=profiles[process.env.HUB_READONLY_PROFILE||'catalog'];if(!selected)throw Error('READONLY_PROFILE_REJECTED');
 let source=readFileSync(selected,'utf8').replace('__FINGERPRINT_SQL_BASE64__',Buffer.from(catalogFingerprintSql(m.managedSchemas)).toString('base64'));
 if(process.env.HUB_READONLY_PROFILE==='report-qa'){

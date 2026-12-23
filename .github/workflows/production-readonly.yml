@@ -5,7 +5,7 @@ on:
       profile:
         description: Readonly inspection profile
         type: choice
-        options: [catalog, rds-demo, hub-runtime, report-qa]
+        options: [catalog, rds-demo, hub-runtime, report-qa, login-configuration]
         default: catalog
 permissions:
   contents: read
