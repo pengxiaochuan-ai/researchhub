@@ -1,3 +1,11 @@
+## 2026-12-23 · 岐研 AI 生产自然提问和跨句证据核对
+
+多模态前后变化问题进入配对设计咨询。肝郁气滞证研究进展先核对已授权资料，未命中时可由研究者选择「仅本次检索公开资料」。补上同篇摘要中分开描述的证候分组与测量方法，新增同义问法识别，保留触发外检前的权限检查和原会话回看。
+
+[首轮构建](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/51361415218)和[来源修复](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/51365399074)已完成生产切换和浏览器检查。业务复核按用例单列。
+
+[完善方案](qiyan-agent-eight-workflows-2026-12-23.md) · [生产记录](../testing/qiyan-agent-eight-acceptance-2026-12-23.md) · [验收清单](../testing/qiyan-agent-eight-cases-2026-12-23.md)
+
 ## 2026-12-23 · 岐研 AI 自然提问与证候客观化（本机验证中）
 
 修复多模态研究设计咨询、肝郁气滞证客观化进展都被当作站内关键词问答的问题。排除仅在选穴理由里提到证型的无关文章，支持历史问题继续咨询、失败后按原题重试。一次公开检索仍由本人发起，回看不重新执行。
