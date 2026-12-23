@@ -256,6 +256,11 @@ class Handoff:
    image=candidate['images']['backend']['id']
    row=json.loads(m.command(['docker','image','inspect',image]))[0]
    if row['Id']==image and (row['Config'].get('Labels') or {}).get('researchhub.session-handoff')=='1':
+    # As for the primary API, verify the packaged core against the
+    # selected pair manifest. The build-time default can predate adaptation.
+    digest=candidate.get('coreDigest')
+    need(isinstance(digest,str) and re.fullmatch('[0-9a-f]{64}',digest),'HUB_SESSION_CORE_DIGEST_REQUIRED')
+    self.session_env['HUB_CORE_MANIFEST_SHA256']=digest
     self.session_image=image
     return
   raise m.Stop('HUB_SESSION_IMAGE_REQUIRED')
@@ -271,8 +276,17 @@ class Handoff:
    '--log-opt','max-size=2m','--log-opt','max-file=1','--entrypoint','node',
    '-e','HUB_RUNTIME_PROFILE=full','-e','HUB_EXECUTION_PROFILE=disabled','-e','HUB_PAID_AI_ENABLED=false',
    '-e','CONTROL_PLANE_ENABLED=false','-e','ENABLED_WORKER_KINDS=','-e','OFFICIAL_JOB_KINDS=']
-  for key in SESSION_KEYS:args+=['-e',key]
-  program=ENTRY_SCRIPT.read_text()+"\nawait (await import('./server/research-runtime/session-handoff.mjs')).startSessionHandoff(createEntry);"
+  for key in SESSION_KEYS+('HUB_CORE_MANIFEST_SHA256',):args+=['-e',key]
+  # Do not surface raw module or database errors through container logs.
+  program=ENTRY_SCRIPT.read_text()+"""
+try {
+ await (await import('./server/research-runtime/session-handoff.mjs')).startSessionHandoff(createEntry);
+} catch(error) {
+ if(error?.message==='CORE_MANIFEST_MISMATCH')process.exit(78);
+ if(error?.message?.startsWith('Invalid research runtime configuration:'))process.exit(79);
+ process.exit(1);
+}
+"""
   cid=m.command(args+[self.session_image,'--input-type=module','-e',program],env=dict(os.environ,**self.session_env)).strip()
   need(re.fullmatch('[a-f0-9]{64}',cid),'HUB_SESSION_CREATE_FAILED')
   self.session=cid
@@ -286,7 +300,10 @@ class Handoff:
     print(json.dumps({'status':'hub-session-ready','at':time.time()}))
     return
    except (m.Stop,subprocess.TimeoutExpired):
-    need(m.command(['docker','inspect','-f','{{.State.Running}}',cid]).strip()=='true','HUB_SESSION_START_FAILED')
+    state=json.loads(m.command(['docker','inspect','-f','{{json .State}}',cid]))
+    if not state.get('Running'):
+     need(not state.get('OOMKilled'),'HUB_SESSION_START_OOM')
+     raise m.Stop({78:'HUB_SESSION_CORE_MISMATCH',79:'HUB_SESSION_CONFIG_INVALID'}.get(state.get('ExitCode'),'HUB_SESSION_START_FAILED'))
     time.sleep(.5)
   raise m.Stop('HUB_SESSION_NOT_READY')
  def redirect(self,keep_backend):

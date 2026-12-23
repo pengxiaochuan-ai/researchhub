@@ -111,14 +111,15 @@ class PairTests(unittest.TestCase):
 class SessionHandoffTests(unittest.TestCase):
  def setUp(self):
   self.gate=p.Handoff()
-  self.old={'images':{'backend':{'id':'old'}}}
-  self.new={'images':{'backend':{'id':'new'}}}
+  self.old={'images':{'backend':{'id':'old'}},'coreDigest':'a'*64}
+  self.new={'images':{'backend':{'id':'new'}},'coreDigest':'b'*64}
   self.api={'Image':'old','State':{'Running':True},'Config':{'Labels':{'com.docker.compose.project':'researchhub-backend','com.docker.compose.service':'researchhub-api'},'Env':[k+'=fixture-only' for k in p.SESSION_KEYS]+['SMTP_PASS=excluded','DEEPSEEK_API_KEY=excluded']}}
  def test_image_selection_private_environment_and_network(self):
   gate=self.gate;gate.bridge='b'*64
   with patch.object(m,'command',return_value=json.dumps([{'Id':'new','Config':{'Labels':{'researchhub.session-handoff':'1'}}}])):
    gate.prepare_sessions([self.api],self.old,self.new)
-  self.assertEqual(set(gate.session_env),set(p.SESSION_KEYS))
+  self.assertEqual(set(gate.session_env),set(p.SESSION_KEYS)|{'HUB_CORE_MANIFEST_SHA256'})
+  self.assertEqual(gate.session_env['HUB_CORE_MANIFEST_SHA256'],'b'*64)
   self.assertIn('HUB_API_UPSTREAM=http://127.0.0.1:19612',gate.args('standby','front'))
   self.assertNotIn('JWT_SECRET',str(gate.args('standby','front')))
   with patch.object(m,'command',side_effect=['a'*64,'','']) as command,patch.object(gate,'session_control',return_value={'mode':'drain','reads':2}):
@@ -128,6 +129,7 @@ class SessionHandoffTests(unittest.TestCase):
   self.assertIn('container:'+gate.bridge,argv);self.assertNotIn('-p',argv)
   self.assertNotIn('fixture-only',str(argv));self.assertIn('JWT_SECRET',argv)
   self.assertEqual(kwargs['env']['JWT_SECRET'],'fixture-only')
+  self.assertIn('HUB_CORE_MANIFEST_SHA256',argv);self.assertEqual(kwargs['env']['HUB_CORE_MANIFEST_SHA256'],'b'*64)
   self.assertIn('HUB_EXECUTION_PROFILE=disabled',argv);self.assertIn('ENABLED_WORKER_KINDS=',argv)
   self.assertIn('new',argv);self.assertIn('startSessionHandoff(createEntry)',argv[-1])
  def test_rollback_and_source_guards(self):
@@ -135,13 +137,27 @@ class SessionHandoffTests(unittest.TestCase):
   with patch.object(m,'command',side_effect=[json.dumps([{'Id':'new','Config':{}}]),json.dumps([{'Id':'old','Config':{'Labels':{'researchhub.session-handoff':'1'}}}])]):
    gate.prepare_sessions([self.api],self.old,self.new)
   self.assertEqual(gate.session_image,'old')
+  self.assertEqual(gate.session_env['HUB_CORE_MANIFEST_SHA256'],'a'*64)
   with self.assertRaisesRegex(m.Stop,'SOURCE_MISMATCH'):gate.prepare_sessions([],self.old,self.new)
   self.api['Config']['Env'].pop(0)
   with self.assertRaisesRegex(m.Stop,'CONFIGURATION_MISSING'):gate.prepare_sessions([self.api],self.old,self.new)
+ def test_reject_unbound_digest_before_starting_helper(self):
+  with patch.object(m,'command',return_value=json.dumps([{'Id':'new','Config':{'Labels':{'researchhub.session-handoff':'1'}}}])):
+   for invalid in [None,'','image-default','d'*63]:
+    self.new['coreDigest']=invalid
+    with self.assertRaisesRegex(m.Stop,'CORE_DIGEST'):self.gate.prepare_sessions([self.api],self.old,self.new)
+    self.assertIsNone(self.gate.session_image)
  def test_no_adoption_of_unrelated_container(self):
   with patch.object(m,'containers',return_value=[{'Name':'/'+self.gate.session_name}]),patch.object(m,'command') as run:
    with self.assertRaisesRegex(m.Stop,'PREVIOUS_TRANSITION'):self.gate.begin({},'front',False)
    run.assert_not_called()
+ def test_preflight_classifies_failure_without_logging_environment_or_errors(self):
+  for code,oom,reason in [(78,False,'CORE_MISMATCH'),(79,False,'CONFIG_INVALID'),(137,True,'START_OOM'),(1,False,'START_FAILED')]:
+   gate=p.Handoff();gate.session_env={};gate.session_image='new';gate.bridge='standby'
+   state=json.dumps({'Running':False,'ExitCode':code,'OOMKilled':oom,'Error':'private error'})
+   with patch.object(m,'command',side_effect=['a'*64,'',m.Stop('probe'),state]) as command:
+    with self.assertRaisesRegex(m.Stop,'^HUB_SESSION_'+reason+'$'):gate.start_sessions()
+    self.assertEqual(command.call_count,4)
  def test_start_failure_cleans_only_own_resources_without_redirect(self):
   gate=self.gate;gate.session_image='new'
   def fail():
