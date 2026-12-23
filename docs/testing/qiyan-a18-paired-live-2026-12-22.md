@@ -37,3 +37,5 @@ A18 仍为部分通过。正式问答完成了固定原文定位，没有生成�
 
 - 修复前两个专项断言失败，Chrome 显示普通失败。修复后专项及扩展中 75 项通过。真实本机 OpenCode 配合隔离供应商拒绝响应，专项分别约 0.74 秒和 1.05 秒结束，只有一次模拟调用。另有 7 项只读核查测试通过。两项旧库测试 attempt-protection-pg、settlement-pg 依赖旧 app/server 的 wp01 夹具，当前工作树缺失，未执行成功。没有为此另建环境或连接生产数据库。
 - 本机 Chrome 159 合成界面复验覆盖长等待、用量只读核对、许可变更、余额不足、保留原文与问题。截图、录屏见本机 `.tmp/a18/browser-20261222-234514/`。生产隔离证据在 `docs/testing/evidence/qiyan-a10-a18-2026-12-22/paired-live/`，含 trace、charge、scoped-ledger-probe、temporary-loan、separate-holds、verified-end、after-revocation 及浏览器录屏。原始凭证、受限截图与请求正文不进入共享文档。
+
+后续见 [12 月 23 日生产复验](qiyan-a18-production-recheck-2026-12-23.md)。余额提示已发布，单笔预留待平台对账，配对解读仍待验。
