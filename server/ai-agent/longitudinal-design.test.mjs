@@ -180,3 +180,24 @@ test('scheduled cohort alignment asks for methods, not access to individual reco
   assert.notEqual(route(q).mode,DESIGN_MODE,q);
  }
 });
+
+test('only a missing prerequisite can be replaced by a fixed, disclosed nonnumeric question',async()=>{
+ const {acceptDesignOutput}=await import('./research-design.mjs');
+ const q='每月随访同批工人的夜班次数，有人漏测，如何将记录对齐，看夜班增加后下月工伤是否更多？';
+ const base={summary:'观察随访中的关联。',options:[{designId:'cohort',fit:'观察暴露后结局。',bias:'注意失访。',controls:'按实际日期对齐。',limits:'不能归因。',methodIds:['M6']}],examples:[],missing:['请核实测量单位。','能否安排每隔12周复查特别指标？','请确认缺测原因。']};
+ const check=(v=base)=>acceptDesignOutput(JSON.stringify(v),[],q);
+ const a=check(),b=check({...base,missing:[base.missing[0],'能否安排每隔24周复查特别指标？',base.missing[2]]});
+ assert.match(a.text,/请核实测量单位。[^]*访视[^]*数量无法核实[^]*请确认缺测原因。/);
+ assert.doesNotMatch(a.text,/12周|特别指标/);
+ assert.equal(a.text,b.text);
+ assert.notEqual(a.validation.proposalHash,b.validation.proposalHash);
+ assert.equal(a.validation.outputHash,b.validation.outputHash);
+ assert.deepEqual(a,check());
+ assert.throws(()=>check({...base,summary:'随访12周。'}),/quantity:summary/);
+ for(const key of ['fit','bias','controls','limits']){
+  assert.throws(()=>check({...base,options:[{...base.options[0],[key]:'随访12周。'}]}),/quantity:options/);
+ }
+ for(const item of ['该研究偏倚风险为低风险，随访12周。','证明有效，随访12周。','随访12周，参考M12。','随访12周 https://example.org/','患者编号：A123。','有效率90%。',null,{},'a'.repeat(701)]){
+  assert.throws(()=>check({...base,missing:[base.missing[1],item]}),/INVALID:[a-z]+:missing.1:/);
+ }
+});

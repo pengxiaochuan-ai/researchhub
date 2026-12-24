@@ -269,14 +269,29 @@ function scanText(value,scope){
  return text.replace(/同一(?=人群|组|时间|时点|来源|标准|总体|时期|方法|批次)/gu,'相同')
   .replace(/统一(?=分类|分配|分组|分层|分析|评分|方法|测量|采集|口径)/gu,'共同');
 }
+// Missing prerequisites alone may be restated as fixed questions. Neither
+// the proposed number nor adjacent model prose is reused or imputed.
+function pendingQuestion(text){
+ if(blocksResearchNetwork(text)||/隐私|编号|电话|联系方式|住址|病史|有效率|风险比|优势比|效应值|显著|已(?:证实|入组|纳入|完成|观察到)|结果显示|改善了|下降了|降低了|升高了/u.test(text))return;
+ const question=/随访|访视|复查|复测|间隔|时点|频率|时间窗|周期/u.test(text)?'请核实访视安排和测量间隔。':
+  /缺失|缺测|漏测|失访/u.test(text)?'请核实缺测情况和处理规则。':
+  /样本|招募|入组|人数|例数/u.test(text)?'请确认可用样本与招募条件。':
+  /指标|结局|测量|阈值|界值/u.test(text)?'请核实测量方法与结局判定标准。':
+  '请对照研究方案核实待补充的设计条件。';
+ return question+'原建议中的数量无法核实，已省略该项原文。';
+}
 function qualitative(value,path,reject,scope){
  if(typeof value!=='string'||!value.trim()||value.length>700)reject('field',path);
  if(/[<>\[\]]|https?:|www\.|\b(?:M|S)\d+\b/i.test(value))reject('format',path);
- const quantityText=scanText(value,scope);
- if(classifyArticleNumbers(quantityText,{fragments:[]},{policy:'qualitative-v5'}).unverified||
-    /(?:效应值|差值|差异|相差|差|比例|比值|组数)(?:约为|等于|为|是|达|约)?[零〇一二两三四五六七八九十百千万亿半]/u.test(quantityText))reject('quantity',path);
  if(/(?:本研究|该研究|此研究).{0,12}(?:低风险|高风险|低偏倚|高偏倚)|(?:偏倚风险|质量评分).{0,8}(?:为|是|属于).{0,3}(?:低|高|\d)/.test(value)
   ||/(?:证实|证明).{0,12}(?:有效|优效|疗效)|领域.{0,12}(?:最常见|最多|占比|首次|唯一)|(?:原文|原研究).{0,8}(?:未做|没有|未实施|未进行)/.test(value))reject('assertion',path);
+ const quantityText=scanText(value,scope);
+ if(classifyArticleNumbers(quantityText,{fragments:[]},{policy:'qualitative-v5'}).unverified||
+    /(?:效应值|差值|差异|相差|差|比例|比值|组数)(?:约为|等于|为|是|达|约)?[零〇一二两三四五六七八九十百千万亿半]/u.test(quantityText)){
+  const pending=path.startsWith('missing.')&&pendingQuestion(quantityText);
+  if(!pending)reject('quantity',path);
+  return pending;
+ }
  return value.trim();
 }
 export function designExamples(sources,texts){

@@ -198,5 +198,9 @@ test('paper synthesis shrinks to complete sentence choices and never sends unsee
  assert(view(compact).truncated&&!view(compact).text);
  assert(view(compact).choices.every(c=>source.text.includes(c.text)&&c.text.endsWith('.')));
  assert.match(step.messages[0].content,/不显著/);
+ assert.match(step.messages[0].content,/简体中文/);
+ assert.match(step.messages[0].content,/禁止换算百分比/);
+ assert.match(step.messages[0].content,/不能断言研究没测/);
+ assert.match(step.messages[0].content,/相对时点/);
  assert.match(step.messages[0].content,/不.*捏造|不得自行.*数值/);
 });
