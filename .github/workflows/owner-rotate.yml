@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 3
       - name: Verify production authority and immutable release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -27,7 +28,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git hash-object ops/owner-rotate/command.sh)" = '2738e36898ff724031c2c7a6dcebc071c9a314ec'
           test "$(git hash-object ops/owner-rotate/apply.sh)" = '288f518c2e9d4ca14a9b796a77fc637bfdf550cb'
-          test "$(git rev-parse HEAD^)" = 'f9e1c24df0c1c2d6eddfa24335f64e588fc77fbb'
+          test "$(git rev-parse HEAD^)" = '25c18db452735e81ac4602170fde58d55a844990'
+          test "$(git rev-parse HEAD^^)" = 'f9e1c24df0c1c2d6eddfa24335f64e588fc77fbb'
           [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
           sed "s/__PT_RUN__/$GITHUB_RUN_ID/" ops/owner-rotate/command.sh | base64 -w0 > "$RUNNER_TEMP/approved-operation"
       - name: Rotate only the verified platform owner credential
