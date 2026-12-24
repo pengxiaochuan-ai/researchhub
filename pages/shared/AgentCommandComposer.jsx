@@ -1,4 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {ArrowUp} from 'lucide-react';
+import './agent-command-composer.css';
 import AgentQuestion from './AgentQuestion.jsx';
 import {Button} from './Components.jsx';
 import useAgentCommands from './useAgentCommands.js';
@@ -6,7 +8,7 @@ import {useRecordAgentHistory} from './AgentHistory.jsx';
 import {belowGenerationReserve,isConditionLookupOnly} from '../../src/agent-condition-intent.js';
 import {agentCommandView} from '../../src/agent-command-view.js';
 import {agentQuestionError,agentQuestionLength,AGENT_QUESTION_MAX_CHARACTERS} from '../../src/agent-question.js';
-export default function AgentCommandComposer({reviewRef,client,sessionId,paused=false,unavailable=false,inputUnavailable=unavailable,running=false,onRefresh,getSession,onPendingChange,onDirtyChange,initialQuestion='',label='研究问题',inputId='hub-agent-question',quota,networkIntent,studyOnlyContext=false}){
+export default function AgentCommandComposer({children,reviewRef,client,sessionId,paused=false,unavailable=false,inputUnavailable=unavailable,running=false,onRefresh,getSession,onPendingChange,onDirtyChange,initialQuestion='',label='研究问题',inputId='hub-agent-question',quota,networkIntent,studyOnlyContext=false}){
  const [question,setQuestion]=useState(initialQuestion),[editing,setEditing]=useState(null),[editText,setEditText]=useState(''),[mutating,setMutating]=useState(false);
  useEffect(()=>{onDirtyChange?.(Boolean(question.trim()||editing));},[question,editing,onDirtyChange]);
  useEffect(()=>()=>onDirtyChange?.(false),[onDirtyChange]);
@@ -23,6 +25,7 @@ export default function AgentCommandComposer({reviewRef,client,sessionId,paused=
  const editError=agentQuestionLength(editText)>AGENT_QUESTION_MAX_CHARACTERS?agentQuestionError(editText):'';
  const studyConditionsOnly=studyOnlyContext&&networkIntent?.enabled===false&&quota?.studyConditionsOnly===true&&
   belowGenerationReserve(quota)&&!running&&!editing&&!waiting.length&&isConditionLookupOnly(question);
+ const description=[questionError&&inputId+'-error',quota?.blocked&&inputId+'-quota'].filter(Boolean).join(' ')||undefined;
  const cannotSend=blocked||Boolean(quota?.blocked&&!studyConditionsOnly)||commands.sending||commands.uncertain||Boolean(agentQuestionError(question));
  React.useImperativeHandle(reviewRef,()=>async (original,enabled=true)=>{
   if(blocked||quota?.blocked||commands.sending||commands.uncertain||running||!sessionId)return false;
@@ -50,12 +53,18 @@ export default function AgentCommandComposer({reviewRef,client,sessionId,paused=
   </section>}
   {commands.clarification&&<p role="alert">{commands.clarification}</p>}
   {commands.error&&(!commands.uncertain||commands.restricted)&&<p role="alert">{commands.error} <Button onClick={commands.refresh} disabled={paused||unavailable}>重新获取状态</Button></p>}
-  <form onSubmit={submit}><label htmlFor={inputId}>{label}</label>
-   <AgentQuestion id={inputId} value={question} aria-invalid={Boolean(questionError)} aria-describedby={questionError?inputId+'-error':undefined} onChange={e=>{commands.clearClarification();setQuestion(e.target.value);}} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}} onKeyDown={keyDown} placeholder="请输入研究问题" disabled={paused||inputUnavailable||commands.restricted}/>
+  <form className="agent-question-form" onSubmit={submit}><label htmlFor={inputId}>{label}</label>
+   <AgentQuestion id={inputId} value={question} aria-invalid={Boolean(questionError)} aria-describedby={description} onChange={e=>{commands.clearClarification();setQuestion(e.target.value);}} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}} onKeyDown={keyDown} placeholder="请输入研究问题" disabled={paused||inputUnavailable||commands.restricted}/>
    {questionError&&<p id={inputId+'-error'} role="alert">{questionError}</p>}
-   <Button type="submit" primary disabled={cannotSend}>{commands.sending?'正在确认提交…':'发送'}</Button>
+   {quota?.blocked&&<p id={inputId+'-quota'} role="status">{studyConditionsOnly?'生成回答的额度不足。可以核对当前课题条件，不联网、不调用模型。':quota.message}</p>}
+   {commands.sending&&<p role="status">正在确认提交…</p>}
+   <div className="agent-question-actions">
+    {children}
+    <Button className="agent-question-submit" type="submit" primary disabled={cannotSend} aria-label="发送" title="发送（Enter），换行（Shift+Enter）" aria-busy={commands.sending}>
+     <ArrowUp aria-hidden="true"/>
+    </Button>
+   </div>
   </form>
   {commands.uncertain&&!commands.restricted&&<p role="status">发送结果尚未确认，问题已保留，不会自动重发。<Button onClick={commands.refresh} disabled={paused||unavailable}>重新获取状态</Button><Button onClick={commands.retryOriginal} disabled={paused||unavailable||commands.sending||quota?.blocked}>用原编号重试</Button></p>}
-  {quota?.blocked&&<p role="status">{studyConditionsOnly?'生成回答的额度不足。可以核对当前课题条件，不联网、不调用模型。':quota.message}</p>}
  </>;
 }

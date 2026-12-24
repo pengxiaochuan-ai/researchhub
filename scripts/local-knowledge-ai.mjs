@@ -55,6 +55,7 @@ import {HUB_CONTEXT_KEY,HUB_TOOL_KB_ID,isHubConversation,isHubSession,assertHubT
 import {createArticleAi} from './local-article-ai.mjs';
 import {parseArticleContext,assertCurrentArticleEvidence,loadArticleEvidence} from '../server/hub-sources/article-evidence.mjs';
 import {articleResponseMessages,articleResponseInputProof,parseArticleResponse,verifyArticleResponse,articleCoreText,restoreArticleCoreResult} from './article-response-policy.mjs';
+import {searchHubHistory} from '../server/ai-agent/history-search.mjs';
 import {hubHistoryQuery,projectHubHistoryPage} from './hub-conversation-history.mjs';
 import {ensureHubConversation} from './hub-conversation-session.mjs';
 import {createLocalDefaultSkills} from './qiyan-default-skills.mjs';
@@ -87,7 +88,7 @@ import {createHubBillingController} from '../server/billing/controller.mjs';
 
 export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPrisma,knowledgePrisma,knowledge,retrieval,grounding,tools,storage,scope,load,require,nativeFetch,researchData,media}){
   const prisma=legacyPrisma;
-  const {Controller,Get,Post,Patch,Req,Body,Param,Query,HttpException,BadRequestException,ForbiddenException}=require('@nestjs/common');
+  const {Controller,Get,Post,Patch,Req,Body,Param,Query,HttpException,HttpCode,BadRequestException,ForbiddenException}=require('@nestjs/common');
   const {RequireStudyGroup,RequireResearchProject,RequireStudyGroupPermission,RequireStudyGroupMenu}=require(coreSourcePath('common/decorators'));
   const {withCurrentKnowledgeRead}=require(coreSourcePath('knowledge/retrieval.service'));
   if(!researchData?.imports?.analysisInTransaction)throw Error('DATA_ANALYSIS_ASSEMBLY_REQUIRED');
@@ -562,10 +563,7 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
     if(source?.sourceRecordId||source?.externalDocumentId||source?.pmcRecordId){try{await hubCurrent(user,[source]);return'current';}catch{return'restricted';}}
     try{const doc=await knowledge.getDoc(user,source.docId);const chunk=await prisma.forTenant(user.tenantId,user.studyGroupId,user.researchProjectId).knowledgeChunk.findUnique({where:{id:source.chunkId}});return sourceState(source,doc,chunk);}catch{return'restricted';}
   }
-  async function state(user,sessionId,query){
-    const session=await own(user,sessionId,{purposeRead:true,hubReadAllowed:true}),isApplicability=session.contextKey?.startsWith('rh-asset-applicability:');const result=await queue.state(user,sessionId,query);
-    result.messages=result.messages.filter(m=>!m.meta?.hubCommand||Boolean(m.meta.hubCommand.jobId));
-    if(isHubSession(session)){
+  async function projectHistoryState(user,session,result){
       if(parseArticleContext(session.contextKey)){const projected=await articleAi.state(user,session,result);projected.messages=await skillRouting.project(user,session,projected.messages);return projected;}
       const legacy=result.messages.filter(m=>!m.meta?.provenance?.hubResearchDesign&&!m.meta?.provenance?.videoContent&&!m.meta?.provenance?.researchData&&!m.meta?.provenance?.privateMaterials&&!m.meta?.provenance?.literatureEvidence&&!m.meta?.provenance?.generalConversation&&!m.meta?.provenance?.webEvidence),projectedLegacy=await hubRead(user,db=>projectHubMessages(legacy,sources=>assertCurrentAiSources({...hubScope(user,db),sources})));
       const byId=new Map(projectedLegacy.map(m=>[m.id,m]));result.messages=await literature.project(user,session,result.messages.map(m=>byId.get(m.id)??m));
@@ -581,6 +579,10 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
         :result.jobs;
       return {...result,jobs,hubContext:{kind:'hub',sessionId:session.id}};
     }
+  async function state(user,sessionId,query){
+    const session=await own(user,sessionId,{purposeRead:true,hubReadAllowed:true}),isApplicability=session.contextKey?.startsWith('rh-asset-applicability:');const result=await queue.state(user,sessionId,query);
+    result.messages=result.messages.filter(m=>!m.meta?.hubCommand||Boolean(m.meta.hubCommand.jobId));
+    if(isHubSession(session))return projectHistoryState(user,session,result);
     result.messages=await Promise.all(result.messages.map(async message=>{
       if(message.role!=='assistant')return message;
       if(isApplicability)return applicability.projectMessage(user,message);
@@ -595,6 +597,13 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
   const historyAction=createHistoryActions({agentId,transaction:(fn,user)=>load('common/worker-publication','withAuthorizationMutation')(prisma,user.tenantId,fn,{studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId}),authorize:async(tx,user,sid)=>{await lockAuthorizationMutation(tx,ids.tenant);const account=await tx.account.findUnique({where:{id:user.accountId}});if(!account||account.authVersion!==user.authVersion)throw new ForbiddenException('当前身份已变化，请重新登录。');return commandAuthorize(tx,user,sid);}});
   class LocalKnowledgeAiController{
     async historyAction(req,sid,body){return historyAction(req.user,sid,body);}
+    async searchHistory(req,input){
+      req.res?.setHeader('Cache-Control','no-store');
+      await sessions.assertAgentAccess(req.user,agentId);
+      return searchHubHistory({user:req.user,agentId,input,read:hubRead,
+        permissions:load('common/permission-catalog','hasRequiredPermissions'),
+        projectAnswers:async(user,session,messages)=>(await projectHistoryState(user,session,{messages,jobs:[]})).messages});
+    }
     async history(req,query){
       req.res?.setHeader('Cache-Control','no-store');
       let args;try{args=hubHistoryQuery(req.user,agentId,query);}catch{throw new BadRequestException('会话分页参数无效');}await sessions.assertAgentAccess(req.user,agentId);await historyAuthorize(req.user);
@@ -655,11 +664,13 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
   Controller()(LocalKnowledgeAiController);RequireStudyGroup()(LocalKnowledgeAiController);RequireResearchProject()(LocalKnowledgeAiController);RequireStudyGroupMenu('workbench')(LocalKnowledgeAiController);RequireStudyGroupPermission('chat.use')(LocalKnowledgeAiController);
   const routes=[['history',Get,'sessions/hub-source/history',[Query()]],['agents',Get,'agents',[]],['status',Get,'knowledge/ai-status',[Query()]],['articleContext',Get,'hub-sources/article-context/:recordId',[Param('recordId'),Query()]],['ensure',Post,'sessions/knowledge',[Body()]],['ensureHub',Post,'sessions/hub-source',[Body()]],['state',Get,'sessions/:id/knowledge-state',[Param('id'),Query()]],['send',Post,'sessions/:id/knowledge-messages',[Param('id'),Body()]],['source',Get,'sessions/:id/knowledge-sources/:messageId/:index',[Param('id'),Param('messageId'),Param('index')]]];
   routes.push(['designDiagnostic',Post,'sessions/:id/research-design-diagnostics/:jobId',[Param('id'),Param('jobId'),Body()]]);
+  routes.push(['searchHistory',Post,'sessions/hub-source/history/search',[Body()]]);
   routes.push(['historyAction',Patch,'sessions/:id/history-action',[Param('id'),Body()]]);
   routes.push(['commandsList',Get,'sessions/:id/commands',[Param('id')]],['commandsSubmit',Post,'sessions/:id/commands',[Param('id'),Body()]],['commandsEdit',Patch,'sessions/:id/commands/:commandId',[Param('id'),Param('commandId'),Body()]],['commandsCancel',Post,'sessions/:id/commands/:commandId/cancellation',[Param('id'),Param('commandId'),Body()]],['commandsResume',Post,'sessions/:id/commands/resumption',[Param('id'),Body()]]);
   for(const[method,verb,path,params]of routes){
     const original=LocalKnowledgeAiController.prototype[method];
     LocalKnowledgeAiController.prototype[method]=async function(...args){try{return await original.apply(this,args);}catch(reason){
+      if(['HUB_HISTORY_INVALID','HUB_HISTORY_FORBIDDEN'].includes(reason?.code))throw error(reason.code,reason.message,reason.status);
       if(reason?.code?.startsWith('HUB_DIAGNOSTIC_'))throw error(reason.code,'当前诊断证据不可用，请核对所属会话、权限与保留时间。',reason.status??409);
       if(reason?.code==='HUB_HISTORY_ACTION_INVALID')throw error(reason.code,reason.publicMessage,reason.status);
       if(reason?.code?.startsWith('HUB_SKILL_'))throw error(reason.code,reason.publicMessage??'当前技能或任务版本无法核对，请重新核对后操作。',reason.status??409);
@@ -674,6 +685,7 @@ export async function createLocalKnowledgeAi({root,dir,env,ids,prisma:legacyPris
       if(reason?.message==='HUB_SOURCE_SCOPE_REJECTED')throw error('ARTICLE_ACCESS_RESTRICTED','当前账号或来源不允许此操作。',403);
       throw reason;
     }};
+    if(method==='searchHistory')HttpCode(200)(LocalKnowledgeAiController.prototype,method,Object.getOwnPropertyDescriptor(LocalKnowledgeAiController.prototype,method));
     verb(path)(LocalKnowledgeAiController.prototype,method,Object.getOwnPropertyDescriptor(LocalKnowledgeAiController.prototype,method));Req()(LocalKnowledgeAiController.prototype,method,0);params.forEach((decorator,i)=>decorator(LocalKnowledgeAiController.prototype,method,i+1));
   }
   async function validateTurnInTx(tx,turn,beforeDispatch=false){

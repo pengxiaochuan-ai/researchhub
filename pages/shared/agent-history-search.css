@@ -1,0 +1,61 @@
+.real-ai-workspace .history-controls {
+ position: sticky;
+ top: -12px;
+ z-index: 2;
+ background: var(--surface,#fff);
+ display: grid;
+ grid-template-columns: minmax(0,1fr);
+ gap: 6px;
+ padding: 12px 0 6px;
+}
+.real-ai-workspace .history-controls-heading {
+ display:flex; justify-content:space-between; align-items:center;
+ min-height:24px; font-size:13px; line-height:20px; font-weight:500; color:var(--text-secondary);
+}
+.real-ai-workspace .history-controls button,
+.real-ai-workspace .history-load-more {
+ background:none; border:0; font-size:14px; line-height:22px; padding:0 4px; color:var(--brand-primary);
+}
+.real-ai-workspace .history-search,.real-ai-workspace .history-filter {
+ position:relative;display:flex;align-items:center;gap:8px;min-width:0;
+ color:var(--text-secondary);border:1px solid var(--border,#dde3ef);border-radius:8px;
+ padding:0 10px;
+}
+.real-ai-workspace .history-controls svg {flex:none;pointer-events:none}
+.real-ai-workspace .history-search input,.real-ai-workspace .history-filter select {
+ width:100%; min-width:0; height:36px; padding:0; color:var(--text-primary);
+ appearance:none; border:0; background:transparent; outline:0; font:inherit; font-size:14px; line-height:22px;
+}
+.real-ai-workspace .history-search:focus-within,.real-ai-workspace .history-filter:focus-within {border-color:var(--brand-primary);box-shadow:0 0 0 1px var(--brand-primary)}
+.real-ai-workspace .history-search input::-webkit-search-cancel-button{appearance:none}
+.real-ai-workspace .history-search button{display:inline-flex;align-items:center;justify-content:center;height:30px;min-width:28px;padding:0;margin-right:-6px;color:var(--text-secondary)}
+.real-ai-workspace .history-filter select {cursor:pointer; text-overflow:ellipsis; white-space:nowrap; padding:0 32px 0 34px}
+.real-ai-workspace .history-filter {padding:0}
+.real-ai-workspace .history-filter svg {position:absolute;left:10px}
+.real-ai-workspace .history-filter svg:last-child {left:auto;right:10px}
+.real-ai-workspace .history-controls+.agent-history-group {margin-top:8px}
+.real-ai-workspace .history-load-more {width:100%;min-height:40px}
+.real-ai-workspace .conversationList .agent-history-row a.conv {gap:2px;padding-top:9px;padding-bottom:9px;scroll-margin-top:146px;}
+.real-ai-workspace .agent-history-row a.conv span {display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.real-ai-workspace .agent-history-row a.conv:hover {background:var(--surface-hover,#f3f4f6)}
+.real-ai-workspace .chat .ai-project-context {margin:0;padding:12px 20px;flex:none;color:var(--text-secondary);font-size:14px;line-height:22px;border-bottom:1px solid var(--border,#dde3ef);overflow-wrap:anywhere;max-height:22%;overflow:auto}
+@media(max-width:760px){
+ .real-ai-workspace .workspace .conversationList {max-height:min(42dvh,310px);height:auto;overflow-y:auto}
+ .real-ai-workspace .workspace .history-controls {grid-template-columns:repeat(2,minmax(0,1fr));padding-top:8px;}
+ .real-ai-workspace .history-controls-heading {grid-column:1/-1}
+ .real-ai-workspace .chat .ai-project-context {padding:8px 12px}
+ .real-ai-workspace .workspace .agent-history-row a.conv {scroll-margin-top:100px}
+}
+@media(max-height:490px){
+ .real-ai-workspace .history-controls {position:static}
+}
+.real-ai-workspace .history-toggle {display:none}
+@media(max-width:760px){
+ .real-ai-workspace .workspace .conversationList:has(.history-toggle) {display:grid;grid-template-columns:1fr 1fr;column-gap:8px;align-items:center}
+ .real-ai-workspace .conversationList:has(.history-toggle)>:not(.newChat,.history-toggle){grid-column:1/-1;min-width:0}
+ .real-ai-workspace .conversationList .history-toggle {height:36px;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--text-primary);background:var(--surface);border:1px solid var(--border);border-radius:6px;font-size:14px}
+ .real-ai-workspace .history-toggle[aria-expanded=true] svg {transform:rotate(180deg)}
+ .real-ai-workspace .conversationList .history-toggle[aria-expanded=false]~:is(.history-controls,.agent-history-group,.history-load-more,[role=status],[role=alert]) {display:none}
+ .real-ai-workspace .workspace .chat {height:auto;min-height:310px;flex:1 0 310px}
+ .real-ai-workspace .workspace {gap:10px;padding:10px}
+}

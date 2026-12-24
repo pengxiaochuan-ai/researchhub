@@ -13,11 +13,13 @@ async function setup({hasMore=false,longHistory=false,historyItems,initialEmpty=
  const login=await ctx.request.post(base+'/api/auth/login',{headers:{Origin:base,Referer:base+'/pages/p003/'},data:{tenantSlug:runtime.ids.tenant,username:'owner@example.org',password:runtime.password}});assert.equal(login.status(),201);
  const stats={history:0,creates:[],messages:0},errors=[];
  let release,releaseHistory;const held=new Promise(resolve=>{release=resolve;}),historyGate=new Promise(resolve=>{releaseHistory=resolve;});const commands=[];
+ await ctx.route('**/api/knowledge/ai-status',route=>route.fulfill({json:{quota:{blocked:false}}}));
  await ctx.route('**/api/sessions/**',async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.pathname.endsWith('/materials'))return route.fulfill({json:{items:[],nextCursor:null}});
-  if(url.pathname==='/api/sessions/hub-source/history'){
-   stats.history++;if(holdHistory)await historyGate;return route.fulfill({json:{items:historyItems??[{id:'switch-fixture-a',kind:'hub',title:'切换测试会话A'},...(longHistory?Array.from({length:18},(_,i)=>({id:'other-'+i,kind:'hub',title:'其他合成历史会话'+i})):[]),{id:'switch-fixture-b',kind:'hub',title:'切换测试会话B'}],page:1,hasMore}});
+  if(url.pathname==='/api/sessions/hub-source/history/search'){
+   assert.equal(req.method(),'POST');
+   stats.history++;if(holdHistory)await historyGate;return route.fulfill({json:{items:(historyItems??[{id:'switch-fixture-a',kind:'hub',title:'切换测试会话A'},...(longHistory?Array.from({length:18},(_,i)=>({id:'other-'+i,kind:'hub',title:'其他合成历史会话'+i})):[]),{id:'switch-fixture-b',kind:'hub',title:'切换测试会话B'}]).map(row=>({...row,studyGroupId:req.headers()['x-study-group-id'],researchProjectId:req.headers()['x-research-project-id']})),page:1,hasMore}});
   }
   if(url.pathname.endsWith('/commands')){
    if(req.method()==='GET')return route.fulfill({json:{items:commands,paused:false}});
@@ -58,7 +60,7 @@ test('history displays exclusive time groups and twelve-character one-line title
   const heading=await h.page.locator('.agent-history-group h3').allTextContents();assert.equal(heading.length,5);assert.match(heading[4],/^\d{4}-\d{2}$/);
   const link=h.page.locator('a.conv').filter({has:h.page.locator('b',{hasText:'一二三四五六七八九十一二'})}).first();assert.equal(await link.locator('b').innerText(),'一二三四五六七八九十一二');
   assert((await link.getAttribute('aria-label')).includes(long));const box=await link.locator('b').evaluate(e=>({height:e.getBoundingClientRect().height,line:getComputedStyle(e).lineHeight,whiteSpace:getComputedStyle(e).whiteSpace}));assert.equal(box.whiteSpace,'nowrap');assert(box.height<=parseFloat(box.line)+1);
-  const requests=h.stats.history;await h.page.getByRole('link',{name:/切换测试会话B/}).click();await h.page.getByText('历史会话B独有问题',{exact:true}).waitFor();assert.equal(h.stats.history,requests);assert.deepEqual(h.errors,[]);
+  const requests=h.stats.history;await h.page.getByRole('link',{name:/切换测试会话B/}).click();await h.page.getByText('历史会话B独有问题',{exact:true}).waitFor();assert.equal(h.stats.history,requests+1);assert.deepEqual(h.errors,[]);
   await h.page.screenshot({path:'.tmp/ai-history-timeline-2026-11-11/grouped-desktop.png'});await h.page.setViewportSize({width:390,height:844});await h.page.screenshot({path:'.tmp/ai-history-timeline-2026-11-11/grouped-390.png'});
  }finally{h.release();await h.ctx.close();}
 });
@@ -84,14 +86,14 @@ test('new conversation clears old messages before creation responds and sends a 
  }finally{h.release();await h.page.screenshot({path:out+'/controlled-new.png'});await h.ctx.close();}
 });
 
-test('history selection retains the document and left list without reloading history',async()=>{
+test('history selection retains the document and revalidates the personal list once',async()=>{
  const h=await setup();
  try{
   const origin=await h.page.evaluate(()=>performance.timeOrigin),reads=h.stats.history;
   await h.page.getByRole('link',{name:/切换测试会话B/}).click();
   await h.page.getByText('历史会话B独有问题',{exact:true}).waitFor();
   assert.equal(await h.page.evaluate(()=>performance.timeOrigin),origin,'history click reloaded the document');
-  assert.equal(h.stats.history,reads,'history list reloaded on selection');
+  assert.equal(h.stats.history,reads+1,'scope must be revalidated once on selection');
   assert.equal(await h.page.getByRole('link',{name:/切换测试会话A/}).count(),1);
   assert.equal(await h.page.getByText('旧会话A独有问题',{exact:true}).count(),0);
   await h.page.goBack();await h.page.getByText('旧会话A独有问题',{exact:true}).waitFor();
@@ -116,7 +118,7 @@ test('switching history during delayed pagination leaves load-more usable',async
  const h=await setup({hasMore:true});let releasePage,started;
  const blocked=new Promise(resolve=>{releasePage=resolve;}),requested=new Promise(resolve=>{started=resolve;});
  try{
-  await h.ctx.route('**/api/sessions/hub-source/history?page=2&limit=20',async route=>{started();await blocked;await route.fulfill({json:{items:[],page:2,hasMore:false}}).catch(()=>{});});
+  await h.ctx.route('**/api/sessions/hub-source/history/search',async route=>{if(route.request().postDataJSON().page!==2)return route.fallback();started();await blocked;await route.fulfill({json:{items:[],page:2,hasMore:false}}).catch(()=>{});});
   await h.page.getByRole('button',{name:'加载更多会话',exact:true}).click();await requested;
   await h.page.getByRole('link',{name:/切换测试会话B/}).click();await h.page.getByText('历史会话B独有问题',{exact:true}).waitFor();
   assert.equal(await h.page.getByRole('button',{name:'加载更多会话',exact:true}).isEnabled(),true);

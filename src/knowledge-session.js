@@ -61,7 +61,7 @@ export function createKnowledgeClient({ scope, fetchImpl = globalThis.fetch, onA
   const pendingMutations = new Map();
   function headers(path, json, method = 'GET') {
     const aiRoute = (method === 'GET' && (path === '/agents' || /^\/sessions\/[A-Za-z0-9_-]+\/study-conditions$/.test(path) || /^\/sessions\/hub-source\/history\?page=[1-9][0-9]*&limit=(?:[1-9]|[1-4][0-9]|50)$/.test(path) || /^\/hub-sources\/article-context\/pmc-PMC[1-9][0-9]{0,10}(?:\?requestKey=[A-Za-z0-9_-]{8,160})?$/.test(path) || /^\/sessions\/[A-Za-z0-9_-]+\/knowledge-state(?:\?[A-Za-z0-9_=&%.-]+)?$/.test(path) || /^\/sessions\/[A-Za-z0-9_-]+\/knowledge-sources\/[A-Za-z0-9_-]+\/[1-9][0-9]*$/.test(path))) ||
-      (method === 'POST' && (path === '/sessions/knowledge' || path === '/sessions/hub-source' || /^\/sessions\/[A-Za-z0-9_-]+\/knowledge-messages$/.test(path)));
+      (method === 'POST' && (path === '/sessions/knowledge' || path === '/sessions/hub-source' || path === '/sessions/hub-source/history/search' || /^\/sessions\/[A-Za-z0-9_-]+\/knowledge-messages$/.test(path)));
     const appraisalRoute = ['GET','POST'].includes(method)&&/^\/research-plan-drafts\/evidence-appraisal\/rh-excerpt-[a-f0-9]{64}(?:\/certainty)?$/.test(path);
     const pairedRoute = ['GET','POST'].includes(method)&&/^\/sessions\/[A-Za-z0-9_-]{1,160}\/paired-analysis\/[A-Za-z0-9_-]{1,160}$/.test(path)
       || method==='GET'&&/^\/sessions\/[A-Za-z0-9_-]{1,160}\/paired-analysis\/[A-Za-z0-9_-]{1,160}\?snapshotId=[A-Za-z0-9_-]{1,160}$/.test(path);

@@ -46,7 +46,7 @@ function ReportResult({route,result,reportKind}){
 export default function ReportQaWorkspace({user,route,paused}){
  const key=JSON.stringify(['report-qa-question',user.tenantId,user.accountId,user.authVersion,route.scope,route.assetId,route.version]);
  // Do not inherit another project's in-memory history from the general chat.
- return <AgentHistoryProvider key={key}><ReportSession storageKey={key} user={user} route={route} paused={paused}/></AgentHistoryProvider>;
+ return <AgentHistoryProvider key={key} user={user}><ReportSession storageKey={key} user={user} route={route} paused={paused}/></AgentHistoryProvider>;
 }
 function ReportSession({storageKey,user,route,paused}){
  const api=useMemo(()=>createAssetCatalogClient({user,scope:route.scope}),[user.accountId,user.authVersion,route.scope.studyGroupId,route.scope.researchProjectId]);

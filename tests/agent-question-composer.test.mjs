@@ -8,9 +8,9 @@ test('composer keeps over-limit input with an associated error instead of native
  const {default:Composer}=await vite.ssrLoadModule('/pages/shared/AgentCommandComposer.jsx');
  const html=renderToStaticMarkup(React.createElement(Composer,{client:{},initialQuestion:'🧪'.repeat(4001)}));
  assert(!html.includes('maxLength=')&&!html.includes('maxlength='));assert(html.includes('🧪'.repeat(4001)));
- assert(html.includes('aria-invalid="true"'));assert(html.includes('aria-describedby="hub-agent-question-error"'));assert(html.includes('role="alert"'));assert(html.includes('4000'));assert.match(html,/<button[^>]*disabled[^>]*>发送/);
- const normal=renderToStaticMarkup(React.createElement(Composer,{client:{},initialQuestion:'科研问题'.repeat(60)}));assert(!normal.includes('role="alert"'));assert(!normal.includes('aria-invalid="true"'));assert(!normal.match(/<button[^>]*disabled[^>]*>发送/));
- const recovering=renderToStaticMarkup(React.createElement(Composer,{client:{},initialQuestion:'保留问题',unavailable:true,inputUnavailable:false}));assert(!recovering.match(/<textarea[^>]*disabled/));assert.match(recovering,/<button[^>]*disabled[^>]*>发送/);
+ assert(html.includes('aria-invalid="true"'));assert(html.includes('aria-describedby="hub-agent-question-error"'));assert(html.includes('role="alert"'));assert(html.includes('4000'));assert.match(html,/<button(?=[^>]*aria-label="发送")[^>]*disabled[^>]*>/);
+ const normal=renderToStaticMarkup(React.createElement(Composer,{client:{},initialQuestion:'科研问题'.repeat(60)}));assert(!normal.includes('role="alert"'));assert(!normal.includes('aria-invalid="true"'));assert(!normal.match(/<button(?=[^>]*aria-label="发送")[^>]*disabled[^>]*>/));
+ const recovering=renderToStaticMarkup(React.createElement(Composer,{client:{},initialQuestion:'保留问题',unavailable:true,inputUnavailable:false}));assert(!recovering.match(/<textarea[^>]*disabled/));assert.match(recovering,/<button(?=[^>]*aria-label="发送")[^>]*disabled[^>]*>/);
  const denied=renderToStaticMarkup(React.createElement(Composer,{client:{},paused:true,unavailable:true,inputUnavailable:false}));assert.match(denied,/<textarea[^>]*disabled/);
 });
 
@@ -20,7 +20,7 @@ test('low generation balance allows only local study inventory and ranking in a 
  const render=(initialQuestion,extra={})=>renderToStaticMarkup(React.createElement(Composer,{
   client:{},studyOnlyContext:true,initialQuestion,networkIntent:{enabled:false},quota,...extra
  }));
- const blocked=/<button[^>]*disabled[^>]*>发送/;
+ const blocked=/<button(?=[^>]*aria-label="发送")[^>]*disabled[^>]*>/;
  const inventory='本课题有哪些已核验设备和已批准量表？';
  for(const q of [inventory,'请结合本课题获批条件排序候选方向','本研究可用样本有多少？','依据本研究可用量表，哪个选题最可行？']){
   assert.doesNotMatch(render(q),blocked,q);assert.match(render(q),/不联网、不调用模型/);

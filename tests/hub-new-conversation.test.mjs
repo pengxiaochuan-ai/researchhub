@@ -30,7 +30,7 @@ test('invalid creation key and revoked access cannot reach the legacy session wr
 test('new Hub context is recognized and projected without exposing its internal key',()=>{
  const contextKey='hub:lingshu-xinyu:conversation:'+first;
  assert.equal(isHubSession({contextKey}),true);
- assert.deepEqual(projectHubHistory({id:'new',title:'新对话',updatedAt:'now',contextKey}),{id:'new',title:'新对话',updatedAt:'now',hasPrompt:false,kind:'hub'});
+ assert.deepEqual(projectHubHistory({id:'new',title:'新对话',updatedAt:'now',contextKey}),{id:'new',title:'新对话',manuallyNamed:false,pinned:false,updatedAt:'now',hasPrompt:false,kind:'hub'});
  assert.equal(isHubSession({contextKey:'hub:lingshu-xinyu:conversation:forged'}),false);
  const q=hubHistoryQuery(user,'agent');
  assert(q.where.OR.some(row=>row.contextKey?.startsWith==='hub:lingshu-xinyu:conversation:'));

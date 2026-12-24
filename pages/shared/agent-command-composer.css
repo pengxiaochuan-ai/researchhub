@@ -1,0 +1,100 @@
+.real-ai-workspace .chat .composer:has(> .agent-question-form) {
+  max-height: 66%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-floating);
+}
+.real-ai-workspace .chat .composer:has(.agent-question-form textarea:focus) {
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+.real-ai-workspace .composer .agent-question-form { container-type: inline-size; gap: 4px; margin: 0; }
+.real-ai-workspace .composer .agent-question-form textarea {
+  color: var(--text-primary);
+  padding: 8px 6px;
+  border: 0;
+  outline: none;
+}
+.real-ai-workspace .composer .agent-question-form textarea::placeholder { color: var(--text-secondary); }
+.real-ai-workspace .composer .agent-question-form > p { margin: 0 6px 4px; }
+.real-ai-workspace .composer .agent-question-form > [role="alert"] { color: var(--danger); }
+.real-ai-workspace .agent-question-actions,
+.real-ai-workspace .agent-question-actions .composerTools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0;
+}
+.real-ai-workspace .agent-question-actions .composerTools button,
+.real-ai-workspace .agent-question-actions .agent-question-submit {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: var(--radius-major);
+  border: 1px solid transparent;
+}
+.real-ai-workspace .agent-question-actions .composerTools span { color: inherit; font: inherit; margin: 0; }
+.real-ai-workspace .agent-question-actions .composerTools svg { width: 18px; height: 18px; }
+.real-ai-workspace .agent-question-actions .composerTools button:enabled:hover { background: var(--canvas); color: var(--text-primary); }
+.real-ai-workspace .agent-question-actions .composerTools button[aria-pressed="true"],
+.real-ai-workspace .agent-question-actions .composerTools button[aria-pressed="true"]:hover {
+  background: var(--brand-soft);
+  color: var(--brand-hover);
+  border-color: currentColor;
+}
+.real-ai-workspace .agent-question-actions .agent-question-submit {
+  background: var(--brand-primary);
+  color: var(--surface);
+  border-radius: 50%;
+  margin-left: auto;
+  width: 40px;
+  padding: 0;
+}
+.real-ai-workspace .agent-question-actions .agent-question-submit:enabled:hover { background: var(--brand-hover); }
+.real-ai-workspace .agent-question-actions .agent-question-submit svg { width: 22px; height: 22px; stroke-width: 2.5; }
+.real-ai-workspace .agent-question-actions button:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
+.real-ai-workspace .agent-composer .agent-question-form > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@container (max-width: 366px) {
+  .real-ai-workspace .agent-question-actions .composerTools button { padding: 0; }
+  .real-ai-workspace .agent-question-actions .composerTools button:not([aria-pressed]) span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@container (min-width: 246px) and (max-width: 366px) {
+  .real-ai-workspace .agent-question-actions .composerTools button[aria-pressed] { padding: 0 8px; }
+}
+@container (max-width: 245px) {
+  .real-ai-workspace .agent-question-actions .composerTools button[aria-pressed] span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 480px) {
+  .real-ai-workspace .chat .composer:has(> .agent-question-form) { margin: 0 8px 8px; padding: 8px; }
+}

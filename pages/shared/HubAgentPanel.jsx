@@ -4,7 +4,8 @@ import useStudyDataLeaveGuard from './useStudyDataLeaveGuard.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createKnowledgeClient} from '../../src/knowledge-session.js';
 import {StudyLookup} from './StudyConditions.jsx';
-import AgentQuestion from './AgentQuestion.jsx';
+import {BrainCircuit,Globe,Paperclip} from 'lucide-react';
+import {Button} from './Components.jsx';
 import AgentHistory from './AgentHistory.jsx';
 import AgentMessages,{useLatestAgentMessage} from './AgentMessages.jsx';
 import {VideoChatAnswer} from './VideoSources.jsx';
@@ -129,8 +130,8 @@ export default function HubAgentPanel({user,scope=resolveHubAiScope(user),explic
     !researchData.hasData&&!media.hasMedia&&!media.checkingUploads&&!media.uploading&&!media.pending.length&&!media.error;
   if(layout==='workbench')return <div className="workspace" ref={leaveGuard.fallback}>{leaveGuard.dialog}
     <section className="conversationList" aria-label="会话列表"><button type="button" className="newChat" onClick={begin} disabled={paused||busy||state.kind!=='ready'}>{busy?'正在处理…':'＋ 新建对话'}</button>
-      {['unavailable','restricted','error'].includes(state.kind)?<div className="dateLabel">本人历史会话</div>:<AgentHistory client={client} paused={paused||!allowed||state.kind!=='ready'} selectedId={session?.id} refreshKey={historyVersion}/>}</section>
-    <section className="chat" aria-label="科研 Agent 对话"><div className="thread" ref={threadRef}>{contextNotice}
+      {!allowed||['unavailable','restricted','error'].includes(state.kind)?<div className="dateLabel">本人历史会话</div>:<AgentHistory client={client} paused={paused||!allowed} selectedId={session?.id} refreshKey={historyVersion}/>}</section>
+    <section className="chat" aria-label="科研 Agent 对话">{!uploadStudyId&&contextNotice}<div className="thread" ref={threadRef}>{uploadStudyId&&contextNotice}
       {state.kind==='loading'?<p role="status">正在加载会话…</p>:state.kind==='unavailable'?<p role="status">{state.message}</p>:state.kind==='restricted'?<p role="status">当前账号没有此会话的使用权限。</p>:state.kind==='error'?<p role="alert">{state.message}</p>:null}
       {!paused&&state.kind==='ready'&&session?.id&&scope?.researchProjectId&&<StudyLookup key={materialIdentity+session.id} sessionId={session.id} client={client}/>}
       {nextCursor&&<button type="button" disabled={paused||busy} onClick={()=>load(session.id,active.current,nextCursor).catch(reason=>setError(displayError(reason)))}>加载更早消息</button>}
@@ -140,8 +141,19 @@ export default function HubAgentPanel({user,scope=resolveHubAiScope(user),explic
         search:(text,enabled)=>reviewRef.current?.(text,enabled)}}/>}{!paused&&!busy&&state.kind==='ready'&&<AgentPendingMessage command={pendingCommand} messages={messages}/>}{running&&!jobs.some(j=>['queued','processing'].includes(j.status)&&messages.some(m=>m.id===j.userMessageId))&&<p role="status">正在处理，可继续输入下一条指令。</p>}
       {error&&<p role="alert">{error} {session&&<button type="button" onClick={()=>load(session.id).then(()=>setError('')).catch(reason=>setError(displayError(reason)))}>重新获取状态</button>}</p>}
       {!paused&&state.kind==='ready'&&<ResearchDataPreview data={researchData}/>}</div>
-      <div className="composer"><AgentMaterialsView materials={materials} scope={scope} analysisReady={state.materialUpload?.analysisReady===true}/>{networkEnabled&&(materials.hasMaterials||researchData.hasData)&&<p role="status">请先关闭“智能搜索”再分析本会话资料；私有资料不会用于联网搜索。</p>}<AgentCommandComposer studyOnlyContext={studyOnlyContext} reviewRef={reviewRef} key={composerEpoch} client={client} sessionId={session?.id} paused={paused} inputUnavailable={busy||state.kind!=='ready'||Boolean(selectedId.current&&!session)} unavailable={busy||state.kind!=='ready'||Boolean(selectedId.current&&!session)||materials.blocksAnalysis||researchData.blocksAnalysis||networkEnabled&&(materials.hasMaterials||researchData.hasData)} running={running} onRefresh={()=>selectedId.current?load(selectedId.current,active.current,undefined,true):null} getSession={ensureQueueSession} onPendingChange={setPendingCommand} onDirtyChange={setComposerDirty} quota={state.quota} networkIntent={{schema:'hub-network-intent.v1',enabled:networkEnabled}}/>
-        <div className="composerTools"><button type="button" onClick={materials.pick} disabled={paused||busy||state.kind!=='ready'||Boolean(selectedId.current&&!session)||state.materialUpload?.enabled!==true||materials.uploading||media.uploading}>上传文件</button><button type="button" disabled>深度分析</button><button type="button" aria-pressed={networkEnabled} disabled={paused||state.kind!=='ready'} onClick={()=>setNetworkEnabled(value=>!value)}>智能搜索</button></div>
+      <div className="composer agent-composer"><AgentMaterialsView materials={materials} scope={scope} analysisReady={state.materialUpload?.analysisReady===true}/>{networkEnabled&&(materials.hasMaterials||researchData.hasData)&&<p role="status">请先关闭“智能搜索”再分析本会话资料；私有资料不会用于联网搜索。</p>}<AgentCommandComposer studyOnlyContext={studyOnlyContext} reviewRef={reviewRef} key={composerEpoch} client={client} sessionId={session?.id} paused={paused} inputUnavailable={busy||state.kind!=='ready'||Boolean(selectedId.current&&!session)} unavailable={busy||state.kind!=='ready'||Boolean(selectedId.current&&!session)||materials.blocksAnalysis||researchData.blocksAnalysis||networkEnabled&&(materials.hasMaterials||researchData.hasData)} running={running} onRefresh={()=>selectedId.current?load(selectedId.current,active.current,undefined,true):null} getSession={ensureQueueSession} onPendingChange={setPendingCommand} onDirtyChange={setComposerDirty} quota={state.quota} networkIntent={{schema:'hub-network-intent.v1',enabled:networkEnabled}}>
+          <div className="composerTools" role="group" aria-label="提问工具">
+            <Button title="上传文件" onClick={materials.pick} disabled={paused||busy||state.kind!=='ready'||Boolean(selectedId.current&&!session)||state.materialUpload?.enabled!==true||materials.uploading||media.uploading}>
+              <Paperclip aria-hidden="true"/><span>上传文件</span>
+            </Button>
+            <Button title="深度分析暂不可用" disabled>
+              <BrainCircuit aria-hidden="true"/><span>深度分析</span>
+            </Button>
+            <Button title="智能搜索" aria-pressed={networkEnabled} disabled={paused||state.kind!=='ready'} onClick={()=>setNetworkEnabled(value=>!value)}>
+              <Globe aria-hidden="true"/><span>智能搜索</span>
+            </Button>
+          </div>
+        </AgentCommandComposer>
       </div></section></div>;
   return <section className="real-entry-card hub-agent-panel" aria-labelledby="hub-agent-title">
     <h2 id="hub-agent-title">Hub 文献检索与问答</h2>

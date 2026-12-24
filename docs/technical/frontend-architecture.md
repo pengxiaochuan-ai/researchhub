@@ -1,3 +1,7 @@
+### 2026-12-24 · 跨课题查找本人会话与提问区优化
+
+AI01 使用 POST /api/sessions/hub-source/history/search 进行只读分页，关键词只在请求体内传输。page 与 limit 默认 1 和 20，keyword 最多 100 字，studyGroupId 与 researchProjectId 成对筛选。服务端按登录用户的实时可见范围查询，返回 items、hasMore 和 page，逐条携带所属课题组与课题。旧 GET 保留原单课题语义。前端按返回归属生成安全路由和操作请求头，筛选条件不决定会话执行上下文。
+
 ## 2026-12-03 · 一级模块与业务上下文分离（生产实测通过）
 
 goToWorkspace仅允许既有五模块，buildPageRoute以空上下文生成无query地址；goToNav、固定/React侧栏及旧side-ai代理统一使用。固定/React事件阻断冒泡避免document代理二次跳转；其他业务AI卡片及goToPage保留readContext和显式覆盖，不改route-context/A01校验或上传来源契约。fa84af69生产两角色12入口净地址且每次1主框架导航，A01真实读取及刷新/后退通过。无后端业务/DB/core差额，原布局不变。[规格](../product/sidebar-navigation-context-2026-12-03.md) · [验收](../testing/sidebar-navigation-context-2026-12-03.md)。

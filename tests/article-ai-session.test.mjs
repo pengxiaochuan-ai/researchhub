@@ -126,3 +126,14 @@ test('article connection failure keeps the question and readonly recovery instea
  const s=setup({recovery:{requestKey,inputHash}});s.setContext({...article(),existingSessionId:'session-1',latestTask:job});s.setResult({articleContext:{binding},jobs:[job],messages:[{id:'u',role:'user',content:question}]});
  await s.machine.open();assert.equal(s.view.phase,'failed');assert.match(s.view.error,/连接中断/);assert.match(s.view.error,/不会自动重试/);assert.equal(s.view.question,question);await s.machine.refresh();assert(s.calls.every(c=>c[0]==='GET'));
 });
+
+test('opening an article from another project never substitutes a different session for the selected one',async()=>{
+ const t=setup({articleSessionId:'requested-history'});
+ t.setContext({...article(),existingSessionId:'wrong-history'});
+ await t.machine.open();
+ assert.equal(t.view.kind,'restricted');
+ assert.equal(t.view.article,null);
+ assert.deepEqual(t.view.messages,[]);
+ assert(!t.calls.some(([,path])=>path.includes('/knowledge-state')));
+ assert(!t.calls.some(([method])=>method==='POST'));
+});

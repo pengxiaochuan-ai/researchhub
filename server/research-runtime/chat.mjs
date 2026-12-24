@@ -28,6 +28,7 @@ import {assertHubAgent} from '../hub-sources/visible-repository.mjs';
 import {runHubSourceSearch,assertCurrentAiSources,assertHubPublicationSources} from '../hub-sources/agent-retrieval.mjs';
 import {ensureHubConversation} from '../../scripts/hub-conversation-session.mjs';
 import {isHubConversation,projectHubMessages} from '../../scripts/hub-agent-contract.mjs';
+import {searchHubHistory} from '../ai-agent/history-search.mjs';
 import {hubHistoryQuery,projectHubHistoryPage} from '../../scripts/hub-conversation-history.mjs';
 import {agentQuestionError} from '../../src/agent-question.js';
 import {createHubTurnRuntime,fenceHubQueue,bindHubTransactionScope} from './hub-turn.mjs';
@@ -227,7 +228,7 @@ function clarificationMessage(error){
 }
 
 export function createRuntimeChatController({require,load,getChat,getQueue}){
- const {Controller,Get,Post,Patch,Req,Body,Param,Query,HttpException}=require('@nestjs/common');
+ const {Controller,Get,Post,Patch,Req,Body,Param,Query,HttpException,HttpCode}=require('@nestjs/common');
  const body=(v,keys)=>{if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!keys.includes(k)))invalid();return v;};
  async function own(chat,user,id){const s=await chat.sessions.assertKnowledgeSession(user,id);if(s.agentId!==chat.agentId)invalid();if(parseArticleContext(s.contextKey)){if(!chat.article)unavailable();return chat.article.authorizeSession(user,id);}if(!isHubConversation(s.contextKey)&&!isPrivateMaterialSession(s)){if(!chat.knowledge)unavailable();await chat.knowledge.evidence.authorize(user,knowledgeContextId(s.contextKey));}return s;}
  const validSnapshot=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
@@ -255,6 +256,19 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
   }
   async ensureKnowledge(req,input){const chat=getChat();body(input,['agentId','kbId','kbName']);await chat.requireReady(req.user);if(input.agentId!==chat.agentId||typeof input.kbId!=='string')invalid();if(!chat.knowledge)unavailable();return chat.knowledge.ensure(req.user,input.kbId);}
    async ensureHub(req,input){const chat=getChat();body(input,['agentId','hubKey','conversationKey','articleBinding']);await chat.requireReady(req.user);if(input.agentId!==chat.agentId||input.hubKey!=='lingshu-xinyu')invalid();if(Object.hasOwn(input,'articleBinding')){if(Object.hasOwn(input,'conversationKey'))invalid();if(!chat.article)unavailable();return chat.article.ensure(req.user,input.articleBinding);}return chat.withSessionAdmission(req.user,input.conversationKey,()=>ensureHubConversation({sessions:chat.sessions,authorize:chat.requireReady,user:req.user,agentId:chat.agentId,conversationKey:input.conversationKey}));}
+  async searchHistory(req,input){
+   req.res?.setHeader('Cache-Control','no-store');
+   const chat=getChat();await chat.requireReady(req.user);
+   return searchHubHistory({user:req.user,agentId:chat.agentId,input,read:chat.read,
+    permissions:load('common/permission-catalog','hasRequiredPermissions'),
+    projectAnswers:async(user,session,messages)=>{
+     if(parseArticleContext(session.contextKey)){
+      if(!chat.article)return [];
+      return (await chat.article.state(user,session,{messages,jobs:[]})).messages;
+     }
+     return chat.projectHub(user,session,messages);
+    }});
+  }
   async history(req,q){const chat=getChat();await chat.requireReady(req.user);const args=hubHistoryQuery(req.user,chat.agentId,q);return chat.read(req.user,async db=>{const rows=await db.session.findMany(args);return{items:await projectHubHistoryPage(rows,req.user,db,Number(q.limit??20)),hasMore:rows.length>Number(q.limit??20),page:Number(q.page??1)};});}
   async inspectDiscovery(req,id,messageId,version,kind,q={}){
    if(Object.keys(q).length)invalid();
@@ -368,6 +382,7 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
  routes.push(['privateCommandEdit',Patch,'sessions/:id/commands/:commandId',[Param('id'),Param('commandId'),Body()]],['privateCommandCancel',Post,'sessions/:id/commands/:commandId/cancellation',[Param('id'),Param('commandId'),Body()]],['privateCommandResume',Post,'sessions/:id/commands/resumption',[Param('id'),Body()]]);
  // Separate contexts must never silently execute as a different evidence scope.
  routes.push(['designDiagnostic',Post,'sessions/:id/research-design-diagnostics/:jobId',[Param('id'),Param('jobId'),Body()]]);
+ routes.push(['searchHistory',Post,'sessions/hub-source/history/search',[Body()]]);
  routes.push(['historyAction',Patch,'sessions/:id/history-action',[Param('id'),Body()]]);
  routes.push(['articleContext',Get,'hub-sources/article-context/:recordId',[Param('recordId'),Query()]]);
  for(const [method,verb,path,params]of routes){
@@ -377,6 +392,7 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
    }
    throw new HttpException({code:e.code??'HUB_CHAT_UNAVAILABLE',message:e.code==='ARTICLE_ORIGINAL_MISSING'?ARTICLE_ORIGINAL_MISSING_MESSAGE:e.status===400?e.message:e.code==='HUB_CHAT_NOT_CONFIGURED'?'科研问答尚未配置，请联系管理员。':e.code==='HUB_CHAT_COMMIT_PENDING'?'前次请求状态待核对，请联系管理员，暂勿重复提交。':e.code==='HUB_CHAT_SESSION_NOT_ADMITTED'?'此历史会话仅供查看，请使用新对话提问。':/^HUB_CHAT_(BUDGET_|SESSION_LIMIT)/.test(e.code??'')?'当前AI使用额度不可用，请联系管理员。':'当前会话或来源暂不可用，请重新核对后重试。'},e.status??503);}};
   const p=HubChatController.prototype;verb(path)(p,method,Object.getOwnPropertyDescriptor(p,method));Req()(p,method,0);params.forEach((d,i)=>d(p,method,i+1));
+  if(method==='searchHistory')HttpCode(200)(p,method,Object.getOwnPropertyDescriptor(p,method));
   if(!['status','agents'].includes(method))for(const decorate of [load('common/decorators','RequireStudyGroup')(),load('common/decorators','RequireResearchProject')(),load('common/decorators','RequireStudyGroupMenu')('workbench'),load('common/decorators','RequireStudyGroupPermission')('chat.use')])decorate(p,method,Object.getOwnPropertyDescriptor(p,method));
  }
  return HubChatController;

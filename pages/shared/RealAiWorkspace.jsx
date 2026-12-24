@@ -45,20 +45,21 @@ export default function RealAiWorkspace() {
   const status = state.kind === 'loading' ? '正在核验当前账号与科研 Agent…' : state.kind === 'signed-out'
     ? '请先登录，注册不自动取得私有 Study 或 Agent 权限。' : state.kind === 'error' ? state.message : '';
   const renderContext = content => content?<aside className="contextRail" aria-label="本次参考资料">{content}</aside>:null;
-  const returnTo=route.kind==='report-qa'?reportQaHref(route.scope,route.assetId,route.version):route.kind==='article'?articleAiHref(route.recordId,route.recovery):route.kind==='hub'?hubAiRouteHref(route):'/pages/ai01/';
+  const returnTo=route.kind==='report-qa'?reportQaHref(route.scope,route.assetId,route.version):route.kind==='article'?articleAiHref(route.recordId,route.recovery,route):route.kind==='hub'?hubAiRouteHref(route):'/pages/ai01/';
   const scope=resolveHubAiScope(state.user,route);
-  const project=route.studyGroupId&&state.user?.studyGroups?.find(g=>g.id===scope?.studyGroupId)?.researchProjects.find(p=>p.id===scope.researchProjectId);
-  const unavailable=state.kind==='ready'&&route.kind==='hub'&&route.studyGroupId&&!scope;
-  const identityKey=[state.user?.tenantId,state.user?.accountId,scope?.studyGroupId,scope?.researchProjectId].join(':');
+  const project=scope&&state.user?.studyGroups?.find(g=>g.id===scope.studyGroupId)?.researchProjects.find(p=>p.id===scope.researchProjectId);
+  const unavailable=state.kind==='ready'&&route.studyGroupId&&!scope;
+  const accountKey=JSON.stringify([state.user?.tenantId,state.user?.accountId,state.user?.authVersion,state.user?.studyGroups?.map(g=>[g.id,g.researchProjects.map(p=>p.id)])]);
+  const identityKey=[accountKey,scope?.studyGroupId,scope?.researchProjectId].join(':');
   const navigate=href=>{history.pushState(null,'',href);setRoute(readRoute());};
   const created=(id,{preserveComposer=false}={})=>{history.replaceState(null,'',hubAiRouteHref(route,id));setHistoryRevision(v=>v+1);setRoute(previous=>({...readArticleAiRoute(location.search),...(preserveComposer?{instanceKey:previous.instanceKey??previous.sessionId??''}:{})}));};
-  return <AgentHistoryProvider key={identityKey} navigate={navigate} refreshKey={historyRevision}><main className="platform-main real-ai-workspace" aria-busy={state.checking||state.kind==='loading'}>
+  return <AgentHistoryProvider key={accountKey} user={state.user} navigate={navigate} refreshKey={historyRevision}><main className="platform-main real-ai-workspace" aria-busy={state.checking||state.kind==='loading'}>
     {state.checking&&<p className="real-ai-revalidation" role={state.message?'alert':'status'}>{state.message||'正在重新核验当前身份；会话与未发送输入保留，核验前暂停提交。'}{state.message&&<button onClick={()=>setAttempt(x=>x+1)}>重新核验</button>}</p>}
     {state.kind === 'ready'&&route.kind!=='invalid'&&!unavailable ? route.kind==='report-qa'
       ? <ReportQaWorkspace key={[state.user.tenantId,state.user.accountId,state.user.authVersion,route.scope.studyGroupId,route.scope.researchProjectId,route.assetId,route.version].join(':')} user={state.user} route={route} paused={state.checking}/>
       : route.kind==='article'
-      ? <ArticleAgentPanel key={identityKey+':'+route.recordId+':'+(route.recovery?.requestKey??'')+':'+(route.recovery?.inputHash??'')} user={state.user} recordId={route.recordId} recovery={route.recovery} paused={state.checking} renderContext={renderContext}/>
-      : <HubAgentPanel scope={scope} explicitProject={Boolean(project)} key={identityKey+':'+(route.instanceKey??route.sessionId??'')} user={state.user} sessionId={route.sessionId} uploadStudyId={dataContext.kind==='ready'?route.uploadStudyId:undefined} acquisitionContext={dataContext.kind==='ready'?dataContext.context:undefined} contextNotice={project?<p>当前研究：{project.name}</p>:<StudyDataAiContext state={dataContext}/>} onSessionCreated={created} paused={state.checking||dataContext.blocked} layout="workbench" /> :
+      ? <ArticleAgentPanel scope={scope} route={route} key={identityKey+':'+(route.articleSessionId??'')+':'+route.recordId+':'+(route.recovery?.requestKey??'')+':'+(route.recovery?.inputHash??'')} user={state.user} recordId={route.recordId} recovery={route.recovery} paused={state.checking} renderContext={renderContext}/>
+      : <HubAgentPanel scope={scope} explicitProject={Boolean(route.studyGroupId&&project)} key={identityKey+':'+(route.instanceKey??route.sessionId??'')} user={state.user} sessionId={route.sessionId} uploadStudyId={dataContext.kind==='ready'?route.uploadStudyId:undefined} acquisitionContext={dataContext.kind==='ready'?dataContext.context:undefined} contextNotice={project&&!route.uploadStudyId?<p className="ai-project-context">当前研究：{project.name}</p>:<StudyDataAiContext state={dataContext}/>} onSessionCreated={created} paused={state.checking||dataContext.blocked} layout="workbench" /> :
       <div className="workspace"><section className="conversationList"><button className="newChat" disabled>＋ 新建对话</button><p>会话将在授权核验后显示。</p></section>
         <section className="chat"><div className="thread">
           <p role={state.kind==='error'||route.kind==='invalid'||unavailable?'alert':'status'}>

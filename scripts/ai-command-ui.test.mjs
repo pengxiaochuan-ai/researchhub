@@ -11,7 +11,7 @@ async function setup(running=false){
  await ctx.route('**/api/**',async route=>{const req=route.request(),p=new URL(req.url()).pathname;
   if(p==='/api/knowledge/ai-status')return route.fulfill({json:{quota:{blocked:false,canStart:true}}});
   if(denied&&(p.endsWith('/knowledge-state')||p.endsWith('/commands')))return route.fulfill({status:403,json:{message:'当前授权已变化。'}});
-  if(p.endsWith('/history'))return route.fulfill({json:{items:[{id:'command-ui-session',kind:'hub',title:'命令队列合成会话'}],page:1,hasMore:false}});
+  if(p.endsWith('/history')||p.endsWith('/history/search'))return route.fulfill({json:{items:[{id:'command-ui-session',kind:'hub',title:'命令队列合成会话',studyGroupId:req.headers()['x-study-group-id'],researchProjectId:req.headers()['x-research-project-id']}],page:1,hasMore:false}});
   if(p.endsWith('/knowledge-state'))return route.fulfill({json:{hubContext:{kind:'hub',sessionId:'command-ui-session'},messages:renderedMessages,jobs:running?[activeJob]:[],quota:{blocked:false}}});
   if(p==='/api/sessions/command-ui-session/commands'){
    if(req.method()==='GET')return route.fulfill({json:{items,paused:items.some(i=>i.status==='paused'&&i.pauseCode!=='HUB_SKILL_CLARIFICATION')} });
@@ -82,9 +82,13 @@ test('article first submission shows a single normal processing state, not a que
  const ctx=await browser.newContext();try{
   assert.equal((await ctx.request.post(base+'/api/auth/login',{headers:{Origin:base,Referer:base+'/pages/p003/'},data:{tenantSlug:ids.tenant,username:'owner@example.org',password}})).status(),201);
   const source=await ctx.request.get(base+'/api/hub-sources/article-context/pmc-PMC13672493',{headers:{'X-Study-Group-Id':ids.group,'X-Research-Project-Id':ids.project}});assert.equal(source.status(),200);
-  const article={...await source.json(),existingSessionId:null,latestTask:null};let items=[];
+  // Test initial submission with a synthetic allowance, independent of local account usage.
+  const quota={blocked:false,canStart:true};
+  const article={...await source.json(),existingSessionId:null,latestTask:null,execution:{canStart:true,quota}};let items=[];
   await ctx.route('**/api/**',async route=>{
    const req=route.request(),p=new URL(req.url()).pathname;
+   if(p==='/api/knowledge/ai-status')return route.fulfill({json:{quota}});
+   if(p.endsWith('/history')||p.endsWith('/history/search'))return route.fulfill({json:{items:[],page:1,hasMore:false}});
    if(p==='/api/hub-sources/article-context/pmc-PMC13672493'){
     return route.fulfill({json:article});
    }
@@ -136,5 +140,34 @@ test('a concurrent text edit never gets silently deleted by the status-only conf
  const h=await setup(true);try{
   await h.page.getByLabel('研究问题',{exact:true}).fill('比较上述两篇论文');await h.page.getByRole('button',{name:'发送',exact:true}).click();await h.page.getByRole('button',{name:'编辑',exact:true}).waitFor();h.conflict(true);
   await h.page.getByRole('button',{name:'删除',exact:true}).click();await h.page.getByText('另一个窗口修改后的指令',{exact:true}).waitFor();assert.equal(await h.page.getByRole('button',{name:'编辑',exact:true}).count(),1);
+ }finally{await h.close();}
+});
+test('Hub composer keeps keyboard-accessible tools and send aligned and permits multi-line drafting on narrow screens',async()=>{
+ const h=await setup(true);
+ try{
+  const input=h.page.getByLabel('研究问题',{exact:true});
+  const send=h.page.getByRole('button',{name:'发送',exact:true});
+  const search=h.page.getByRole('button',{name:'智能搜索',exact:true});
+  assert(await send.isDisabled());
+  assert(await h.page.getByRole('button',{name:'深度分析',exact:true}).isDisabled());
+  await input.fill('将基线和随访配对');
+  assert(await send.isEnabled());
+  for(const width of [1440,768,390,320]){
+   await h.page.setViewportSize({width,height:900});
+   await send.scrollIntoViewIfNeeded();
+   const [s,q]=await Promise.all([send.boundingBox(),search.boundingBox()]);
+   assert(Math.abs(s.y+s.height/2-q.y-q.height/2)<2,'toolbar must stay in a single row at '+width);
+   assert(s.x>=q.x+q.width&&s.width>=40);
+   assert(await input.evaluate(el=>el.form.scrollWidth<=el.form.clientWidth+1));
+  }
+  await search.focus();await h.page.keyboard.press('Space');
+  assert.equal(await search.getAttribute('aria-pressed'),'true');
+  assert.equal(await input.inputValue(),'将基线和随访配对');
+  await input.fill('访视记录\n'.repeat(20));
+  await h.page.waitForFunction(()=>getComputedStyle(document.getElementById('hub-agent-question')).overflowY==='auto');
+  await input.fill('');
+  await h.page.waitForFunction(()=>document.getElementById('hub-agent-question').offsetHeight===60);
+  assert.equal(h.count(),0);
+  assert.deepEqual(h.errors,[]);
  }finally{await h.close();}
 });

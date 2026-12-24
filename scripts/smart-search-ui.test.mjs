@@ -7,9 +7,11 @@ async function setup(){
  const ctx=await browser.newContext({viewport:{width:1440,height:1000},recordVideo:{dir:out+'/video'}});
  assert.equal((await ctx.request.post(base+'/api/auth/login',{headers:{Origin:base,Referer:base+'/pages/p003/'},data:{tenantSlug:ids.tenant,username:'owner@example.org',password}})).status(),201);
  const posts=[],errors=[];let items=[],fail=false;
+ // These controlled queue tests intercept every create / send and do not consume the local user's quota.
+ await ctx.route('**/api/knowledge/ai-status',route=>route.fulfill({json:{quota:{blocked:false,canStart:true}}}));
  await ctx.route('**/api/sessions/**',async route=>{
   const req=route.request(),p=new URL(req.url()).pathname;
-  if(p.endsWith('/history'))return route.fulfill({json:{items:[],page:1,hasMore:false}});
+  if(p.endsWith('/history')||p.endsWith('/history/search'))return route.fulfill({json:{items:[],page:1,hasMore:false}});
   if(p==='/api/sessions/hub-source'&&req.method()==='POST')return route.fulfill({json:{id:'smart-ui-session'}});
   // This synthetic session has no server-side media, files or preflight plan.
   if(req.method()==='GET'&&p.startsWith('/api/sessions/smart-ui-session/')){

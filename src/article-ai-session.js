@@ -8,10 +8,11 @@ const canonical=b=>JSON.stringify(Object.fromEntries(bkeys.map(k=>[k,b?.[k]])));
 export function validArticleBinding(b){return Boolean(b&&Object.keys(b).length===4&&pmc.test(b.recordId??'')&&
   new RegExp('^'+b.recordId.slice(4)+'[.][1-9][0-9]{0,2}$').test(b.articleVersion??'')&&sha.test(b.rawSha256??'')&&/^(?:article:)?[1-9][0-9]{0,18}$/.test(b.reviewVersion??''));}
 const hubContextKeys=['uploadSubjectId','uploadVisitId','studyGroupId','researchProjectId'];
+const articleHistoryKeys=['articleSessionId','studyGroupId','researchProjectId'];
 const hubKeys=['sessionId','uploadStudyId',...hubContextKeys];
 export function readArticleAiRoute(search=''){
   const p=new URLSearchParams(search);if(!p.size)return {kind:'none'};
-  if(hubKeys.some(k=>p.has(k))){
+  if(!p.has('articleId')&&hubKeys.some(k=>p.has(k))){
     const valid=[...p.keys()].every(k=>hubKeys.includes(k)&&p.getAll(k).length===1&&/^[A-Za-z0-9_-]{1,160}$/.test(p.get(k)??''));
     if(!valid||p.has('studyGroupId')!==p.has('researchProjectId')||
        (p.has('studyGroupId')&&p.has('uploadStudyId'))||
@@ -19,9 +20,11 @@ export function readArticleAiRoute(search=''){
        (p.has('uploadVisitId')&&!p.has('uploadSubjectId')))return {kind:'invalid'};
     return {kind:'hub',...Object.fromEntries(p)};
   }
-  if([...p.keys()].some(k=>!['articleId','requestKey','inputHash'].includes(k)||p.getAll(k).length!==1)||!pmc.test(p.get('articleId')??'')||
+  const history=articleHistoryKeys.some(k=>p.has(k));
+  if(history&&!articleHistoryKeys.every(k=>/^[A-Za-z0-9_-]{1,160}$/.test(p.get(k)??'')))return {kind:'invalid'};
+  if([...p.keys()].some(k=>!['articleId','requestKey','inputHash',...articleHistoryKeys].includes(k)||p.getAll(k).length!==1)||!pmc.test(p.get('articleId')??'')||
     (p.has('requestKey')!==p.has('inputHash'))||(p.has('requestKey')&&(!key.test(p.get('requestKey'))||!sha.test(p.get('inputHash')))))return {kind:'invalid'};
-  return {kind:'article',recordId:p.get('articleId'),recovery:p.has('requestKey')?{requestKey:p.get('requestKey'),inputHash:p.get('inputHash')}:null};
+  return {kind:'article',...(history?Object.fromEntries(articleHistoryKeys.map(k=>[k,p.get(k)])):{}),recordId:p.get('articleId'),recovery:p.has('requestKey')?{requestKey:p.get('requestKey'),inputHash:p.get('inputHash')}:null};
 }
 export function hubAiHref(sessionId,uploadStudyId,context={}){
   if(Object.keys(context).some(k=>!hubContextKeys.includes(k)))fail('会话入口无效。');
@@ -43,9 +46,13 @@ export function resolveHubAiScope(user,route={kind:'none'}){
   const project=explicit?group?.researchProjects?.find(p=>p.id===route.researchProjectId):group?.researchProjects?.[0];
   return project?{studyGroupId:group.id,researchProjectId:project.id}:null;
 }
-export function articleAiHref(recordId,recovery=null){
+export function articleAiHref(recordId,recovery=null,route={}){
   if(!pmc.test(recordId??''))fail();const p=new URLSearchParams({articleId:recordId});
   if(recovery){if(!key.test(recovery.requestKey)||!sha.test(recovery.inputHash))fail();p.set('requestKey',recovery.requestKey);p.set('inputHash',recovery.inputHash);}
+  if(route.articleSessionId){
+    for(const k of articleHistoryKeys)p.set(k,route[k]??'');
+    if(readArticleAiRoute(p).kind!=='article')fail();
+  }
   return '/pages/ai01/?'+p;
 }
 export function articleEvidenceHref(binding,fragment){
@@ -86,7 +93,7 @@ function checkedArticle(a,id){
     p.fragments.reduce((n,f)=>n+f.length,0)>6000||typeof a.execution?.canStart!=='boolean')fail();return a;
 }
 const running=t=>['queued','processing'].includes(t?.status);
-export function createArticleAiSession({recordId,client,onChange=()=>{},onRecovery=()=>{},recovery=null,wait=ms=>new Promise(r=>setTimeout(r,ms)),maxPolls=20,pollMs=1500}={}){
+export function createArticleAiSession({recordId,articleSessionId,client,onChange=()=>{},onRecovery=()=>{},recovery=null,wait=ms=>new Promise(r=>setTimeout(r,ms)),maxPolls=20,pollMs=1500}={}){
   if(!pmc.test(recordId??''))fail();
   let epoch=0,disposed=false,pending=recovery?{...recovery,text:null}:null,binding=null,questionDirty=false;
   let view={kind:'loading',article:null,sessionId:null,task:null,answer:null,question:recovery?'':ARTICLE_DEFAULT_QUESTION,phase:'idle',error:'',paused:false};
@@ -120,6 +127,7 @@ export function createArticleAiSession({recordId,client,onChange=()=>{},onRecove
   }
   async function readContext(turn){
     const a=checkedArticle(await client.get(contextPath()),recordId);if(!current(turn))return;
+    if(articleSessionId&&a.existingSessionId!==articleSessionId)fail('原文章会话已不可用，请从历史列表重新核对。',403);
     if(binding&&canonical(binding)!==canonical(a.binding))fail('文章已有新版本或审核决定，请返回原文重新核对。');binding=a.binding;
     if(a.latestTask){
       if(pending&&(a.latestTask.requestKey!==pending.requestKey||a.latestTask.inputHash!==pending.inputHash))fail();

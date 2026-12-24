@@ -42,7 +42,7 @@ export function safeSessionReturn(value){
  if(isSubjectRoute(page,u.search)){try{readSubjectRoute(page,u.search);return u.pathname+u.search+((page==='s03'&&u.hash==='#study-data'||page==='s04'&&u.hash==='#subject-data')?u.hash:'');}catch{return fallback;}}
  if(isFormalRoute(page,u.search)){try{if(u.hash)return fallback;readFormalRoute(page,u.search);return u.pathname+u.search;}catch{return fallback;}}
  if(page==='s01'&&u.searchParams.has('researchStudy')){const p=u.searchParams;if([...p.keys()].some(k=>!['researchStudy','studyId'].includes(k)||p.getAll(k).length!==1)||p.get('researchStudy')!=='1'||!/^[A-Za-z0-9_-]{1,160}$/.test(p.get('studyId')??''))return fallback;return u.pathname+u.search;}
- if(page==='ai01'&&u.search){const qa=readReportQaRoute(u.search);if(qa)return qa.invalid||u.hash?fallback:reportQaHref(qa.scope,qa.assetId,qa.version);const r=readArticleAiRoute(u.search);return r.kind==='article'?articleAiHref(r.recordId,r.recovery):r.kind==='hub'?hubAiRouteHref(r):fallback;}
+ if(page==='ai01'&&u.search){const qa=readReportQaRoute(u.search);if(qa)return qa.invalid||u.hash?fallback:reportQaHref(qa.scope,qa.assetId,qa.version);const r=readArticleAiRoute(u.search);return r.kind==='article'?articleAiHref(r.recordId,r.recovery,r):r.kind==='hub'?hubAiRouteHref(r):fallback;}
  if([...u.searchParams].some(([k,v])=>!keys.includes(k)||u.searchParams.getAll(k).length!==1||!/^[A-Za-z0-9_-]{1,160}$/.test(v)))return fallback;
  // Hashes can contain tokens; don't carry them into a login URL.
  if(page==='p006'&&u.search&&!['research-identity','admission'].includes(u.searchParams.get('section')))return fallback;

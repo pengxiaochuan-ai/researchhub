@@ -2,7 +2,7 @@ import{articleDeliveryStatus,articleReadingText}from'../../src/article-delivery.
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Button} from './Components.jsx';
 import {createKnowledgeClient} from '../../src/knowledge-session.js';
-import {createArticleAiSession,articleAiHref,articleEvidenceHref} from '../../src/article-ai-session.js';
+import {createArticleAiSession,articleAiHref,articleEvidenceHref,hubAiHref} from '../../src/article-ai-session.js';
 import Markdown from '../../src/knowledge-reuse/components/Markdown';
 import AgentQuestion from './AgentQuestion.jsx';
 import AgentHistory from './AgentHistory.jsx';
@@ -62,7 +62,7 @@ function ArticleContext({article,revealRequest}){
     </>}
   </section>;
 }
-export function ArticleWorkspace({view,actions={},contextRail,renderContext,user,client}){
+export function ArticleWorkspace({view,actions={},contextRail,renderContext,user,client,hubHref="/pages/ai01/",projectName}){
   const [selectedEvidence,setSelectedEvidence]=useState(null);
   const [pendingCommand,setPendingCommand]=useState(null);
   const threadRef=useLatestAgentMessage(view.messages,view.paused);
@@ -75,11 +75,11 @@ export function ArticleWorkspace({view,actions={},contextRail,renderContext,user
   const allowed=!unavailable&&article?.execution.canStart&&!view.quota?.blocked;
   return <div className={'workspace article-workspace'+(rail?' workspace-with-context':'')}>
     <section className="conversationList" aria-label="会话列表">
-      <a className="newChat" href="/pages/ai01/">＋ Hub 问答</a>
+      <a className="newChat" href={hubHref}>＋ Hub 问答</a>
       {client&&<AgentHistory client={client} paused={view.paused} selectedId={view.sessionId} refreshKey={view.task?.id}/>}
       <p>{user?.displayName} · 本人会话</p><a href="/pages/e01/">返回研究论文</a>
     </section>
-    <section className="chat" aria-label="单篇文章解读"><div className="thread" ref={threadRef}>
+    <section className="chat" aria-label="单篇文章解读">{projectName&&<p className="ai-project-context">当前研究：{projectName}</p>}<div className="thread" ref={threadRef}>
       <h2>单篇文章 AI 解读</h2>
       {view.kind==='loading'&&<p role="status">正在核对固定文章、当前授权与本篇会话…</p>}
       {article&&<><p><b>{article.title}</b></p><p>{article.coverage.notice}。可先在右侧核对证据，再编辑问题。</p></>}
@@ -100,17 +100,18 @@ export function ArticleWorkspace({view,actions={},contextRail,renderContext,user
     </div><div className="composer"><AgentCommandComposer client={client} sessionId={view.sessionId} paused={view.paused} unavailable={view.kind!=='ready'||!article||article.status==='restricted'} running={busy} label="本篇研究问题" inputId="article-ai-question" initialQuestion={view.question??''} onRefresh={actions.refreshLatest} getSession={actions.ensureForQueue} onPendingChange={setPendingCommand} quota={view.quota}/></div></section>{rail}
   </div>;
 }
-export default function ArticleAgentPanel({user,recordId,recovery,paused,renderContext}){
-  useEffect(()=>{const create=e=>{if(!paused&&e.detail?.pageId==='ai01'&&e.detail?.label==='＋ 新建对话')location.assign('/pages/ai01/');};window.addEventListener('qiyan:page-action',create);return()=>window.removeEventListener('qiyan:page-action',create);},[paused]);
-  const group=user?.studyGroups?.find(x=>x.researchProjects?.length),scope=group?{studyGroupId:group.id,researchProjectId:group.researchProjects[0].id}:null;
+export default function ArticleAgentPanel({user,scope,route,recordId,recovery,paused,renderContext}){
+  const hubHref=route?.articleSessionId?hubAiHref(null,null,scope):'/pages/ai01/';
+  const projectName=user?.studyGroups?.find(g=>g.id===scope?.studyGroupId)?.researchProjects.find(p=>p.id===scope.researchProjectId)?.name;
+  useEffect(()=>{const create=e=>{if(!paused&&e.detail?.pageId==='ai01'&&e.detail?.label==='＋ 新建对话')location.assign(hubHref);};window.addEventListener('qiyan:page-action',create);return()=>window.removeEventListener('qiyan:page-action',create);},[paused,hubHref]);
   const client=useMemo(()=>createKnowledgeClient({scope:()=>scope}),[scope?.studyGroupId,scope?.researchProjectId]);
   const [view,setView]=useState({kind:'loading',phase:'idle',question:''}),machine=useRef(null);
   useEffect(()=>{
-    const current=createArticleAiSession({recordId,client,recovery,onChange:setView,onRecovery:value=>history.replaceState(null,'',articleAiHref(recordId,value))});
+    const current=createArticleAiSession({recordId,articleSessionId:route?.articleSessionId,client,recovery,onChange:setView,onRecovery:value=>history.replaceState(null,'',articleAiHref(recordId,value,route))});
     machine.current=current;if(!paused)current.open();else current.pause();
     return()=>{current.dispose();if(machine.current===current)machine.current=null;};
   },[recordId,client]);
   useEffect(()=>{if(paused)machine.current?.pause();else if(machine.current?.getState().paused)machine.current.open();},[paused]);
   const actions=Object.fromEntries(['refresh','refreshLatest','ensureForQueue','loadOlder','send','retryOriginal','setQuestion'].map(name=>[name,(...args)=>machine.current?.[name](...args)]));
-  return <ArticleWorkspace view={paused?{...view,paused:true,article:null,answer:null,messages:[]}:view} actions={actions} user={user} renderContext={renderContext} client={client}/>;
+  return <ArticleWorkspace hubHref={hubHref} projectName={projectName} view={paused?{...view,paused:true,article:null,answer:null,messages:[]}:view} actions={actions} user={user} renderContext={renderContext} client={client}/>;
 }
