@@ -214,3 +214,19 @@ test('hidden statistics remain present evidence, without exposing their values t
  assert.equal(api.paperNarrative(missing,missing,[{text:'A qualitative study.'}]),missing);
  assert.equal(api.paperNarrative(missing,missing,[{text:a}]),missing);
 });
+
+test('preserve complete observed sentences when index headings run together',()=>{
+ const results='Participants reduced sitting during work hours compared with controls.';
+ const conclusion='Benefit was observed through follow-up.';
+ const application='Additional benefits remain uncertain.';
+ const paper=text=>({kind:'public-research-record',coverage:'webpage-excerpt',id:'W1',text:'Sample\n'+text});
+ for(const gap of ['',' ']){
+  const raw='ObjectiveTo compare interventions.MethodsWe observed two groups.Results'+gap+results+gap+'Conclusions'+gap+conclusion+gap+'Application'+gap+application;
+  const lines=api.paperSentences(paper(raw)).map(x=>x.text);
+  assert(lines.some(x=>x.endsWith(results)));
+  assert(lines.some(x=>x.endsWith(conclusion)));
+  assert(lines.every(x=>raw.includes(x)&&!x.includes(application)));
+ }
+ const ordinary='The application improved adherence. Further research is warranted.';
+ assert.equal(api.paperSentences(paper(ordinary)).length,2);
+});
