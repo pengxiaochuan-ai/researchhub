@@ -10,7 +10,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prepareHubWorkspace,startHubPreflightRuntime} from './opencode-runtime.mjs';
 import {SMART_INSTRUCTION,SMART_TOOLS,safePublicQuery,parseWebCandidates} from './smart-search-contract.mjs';
-import {acceptGroundedAnswer,PAPER_SELECTION_INSTRUCTION,pickPaperSentences,paperOutputFields,PAPER_SYNTHESIS_INSTRUCTION,expandPaperSynthesis,paperSentences,paperPreview,paperNarrative,paperStatisticMarkers} from './smart-search-grounding.mjs';
+import {acceptGroundedAnswer,PAPER_SELECTION_INSTRUCTION,pickPaperSentences,paperOutputFields,PAPER_SYNTHESIS_INSTRUCTION,expandPaperSynthesis,paperSentences,paperPreview,paperNarrative,paperStatisticMarkers,preparePaperWriter} from './smart-search-grounding.mjs';
 import {fetchPublicPage,publicWebUrl} from './public-web-fetch.mjs';
 import {routeDigest} from './skill-routing.mjs';
 import {hubOpenCodeBinary}from'./opencode-installation.mjs';
@@ -246,7 +246,7 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
     await check(false);
     return result;
    };
-   let bound=fitModelTranscript(step.messages,step.tools,knownTokens,tokenBudget);
+   let bound=fitModelTranscript(step.messages,step.tools,knownTokens,tokenBudget),writer,selectedOriginal;
    if(step.messages[0]?.content===PAPER_SYNTHESIS_INSTRUCTION){
     const visible=JSON.parse(bound.at(-1).content);
     // Selection and writing are different calls on the same reserved turn.
@@ -265,7 +265,9 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
      if(!chosen)fail('SMART_OUTPUT_INVALID');
      return {...s,statisticMarkers:paperStatisticMarkers(chosen.text)};
     });
-    bound=fitModelTranscript([bound[0],{role:'user',content:JSON.stringify({question:query,sources:selected,output:paperOutputFields(selected)})}],[],knownTokens,tokenBudget);
+    selectedOriginal=selected;
+    writer=preparePaperWriter(selected);
+    bound=fitModelTranscript([bound[0],{role:'user',content:JSON.stringify({question:query,sources:writer.sources,output:paperOutputFields(selected)})}],[],knownTokens,tokenBudget);
    }
    const result=await invoke(bound,step.tools);
    const approved=result.toolCalls?.length?approveWebToolCalls(result.toolCalls,state,networkEnabled&&step.tools.length>0):[];
@@ -274,7 +276,9 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
     if(!state.sources.some(s=>s.text?.trim()))fail('SMART_NO_EVIDENCE');
     finalRaw=result.content;
     const shown=state.synthesis&&state.readResults.size?JSON.parse(bound.at(-1).content).sources:null;
-    const proposed=shown?expandPaperSynthesis(finalRaw,state.sources,shown):finalRaw;
+    if(writer&&!writer.sources.every((s,i)=>s.id===shown?.[i]?.id&&s.choices.length===1&&
+     s.choices[0].key===shown[i].choices[0]?.key&&s.choices[0].text===shown[i].choices[0]?.text))fail('SMART_OUTPUT_INVALID');
+    const proposed=shown?expandPaperSynthesis(writer?writer.restore(finalRaw):finalRaw,state.sources,selectedOriginal??shown):finalRaw;
     const guard=(text,quotes)=>{
      const filtered=filterText?filterText(text,shown&&quotes?quotes:state.sources):text;
      return shown&&quotes?paperNarrative(text,filtered,quotes):filtered;

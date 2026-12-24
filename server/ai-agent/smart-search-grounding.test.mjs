@@ -230,3 +230,22 @@ test('preserve complete observed sentences when index headings run together',()=
  const ordinary='The application improved adherence. Further research is warranted.';
  assert.equal(api.paperSentences(paper(ordinary)).length,2);
 });
+
+test('writer cannot guess abbreviations or transplant a treatment code from another paper',()=>{
+ const input=['ABC was compared to XYZ and ABC improved.','ABC performed better than QRS.'].map((text,i)=>({id:'W'+(i+1),choices:[{text,key:'W'+(i+1)+'.S1'}]}));
+ const bound=api.preparePaperWriter(input);
+ const visible=bound.sources;
+ assert(!/ABC|XYZ|QRS/.test(JSON.stringify(visible)));
+ assert.equal(visible[0].choices[0].text,'代号甲 was compared to 代号乙 and 代号甲 improved.');
+ assert.equal(visible[1].choices[0].text,'代号丙 performed better than 代号丁.');
+ const draft={W1:'代号甲优于代号乙。',W2:'代号丙优于代号丁。',limits:'不能直接合并。',gap:'代号乙如何？',proposal:'比较代号甲和代号乙。'};
+ const restore=v=>JSON.parse(bound.restore(JSON.stringify({...draft,...v})));
+ assert.equal(restore({}).W1,'ABC优于XYZ。');
+ assert.equal(restore({}).W2,'ABC优于QRS。');
+ assert.equal(restore({}).proposal,'比较ABC和XYZ。');
+ for(const patch of [{W1:'代号丙优于代号乙。'},{W1:'自行扩写两种疗法。'},{gap:'代号庚呢？'},{W2:'代号丙优于代号甲。'}])
+  assert.throws(()=>restore(patch),/SMART_OUTPUT_INVALID/);
+ assert.match(input[0].choices[0].text,/ABC/);
+ const safe=api.preparePaperWriter([{id:'W1',choices:[{text:'A qualitative effect.'}]}]);
+ assert.equal(safe.restore('{"plain":"text"}'),'{"plain":"text"}');
+});
