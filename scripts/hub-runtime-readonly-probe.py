@@ -31,7 +31,7 @@ import re
 def events():
  # Only release roles, actions, time, status. Never emit raw event payloads.
  events=[]
- r=read(['events','--since','2026-12-24T09:53:43Z','--until','2026-12-24T09:55:00Z','--format','{{json .}}'])
+ r=read(['events','--since','12m','--until','1s','--format','{{json .}}'])
  for line in r.stdout.splitlines():
   v=json.loads(line)
   a=v.get('Actor',{}).get('Attributes',{})
@@ -44,5 +44,14 @@ def events():
    role='hub'
   code=a.get('exitCode','')
   events.append([v['time']%3600,role,action,code if re.fullmatch('[0-9]{1,3}',code) else None])
- print(json.dumps({'schema':'hub-events-only','events':events[-50:],'ok':r.returncode==0}))
+ print(json.dumps({'schema':'hub-events-only','events':events[-34:],'count':len(r.stdout.splitlines()),'ok':r.returncode==0}))
 events()
+import time
+report=[]
+proc=subprocess.run(['journalctl','-u','docker.service','-S','-12min','--no-pager','-n','500','-o','cat'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,universal_newlines=True,timeout=8)
+for line in proc.stdout.lower().splitlines():
+ if 'researchhub' not in line:continue
+ label=next((l for l in ['standby','handoff','session','backend','knowledge','entry'] if l in line),'hub')
+ reason=next((l for l in ['no space','not found','no such','not exist','in use','address already','conflict','denied','timeout','memory','network','invalid','failed','error'] if l in line),None)
+ if reason:report.append([label,reason])
+print(json.dumps({'schema':'hub-events-only','journal':report[-18:],'ts':int(time.time())}))
