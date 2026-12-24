@@ -13,7 +13,8 @@ function attributionIssue(text,selected){
  if(new RegExp(official,'iu').test(publisher)&&selected.some(s=>{const h=new URL(s.url).hostname;return h!=='who.int'&&!h.endsWith('.who.int');}))return'publisher-misattributed';
  return null;
 }
-const quoteDisplay=text=>text.replace(/https?:\/\/[^\s)]+/gu,'（链接见来源）').replace(/[\[\]]/gu,c=>c==='['?'［':'］').replace(/[\\`*_<>]/gu,'').replace(/\s+/gu,' ').trim();
+// Keep comparators before numbers without reintroducing angle-bracket markup.
+const quoteDisplay=text=>text.replace(/https?:\/\/[^\s)]+/gu,'（链接见来源）').replace(/[\[\]]/gu,c=>c==='['?'［':'］').replace(/[\\`*_]|[<>](?!=?\s*[+−-]?(?:\d|\.\d))/gu,'').replace(/\s+/gu,' ').trim();
 
 // When translating a date would introduce an unsourced numeric month,
 // keep the exact date from this claim's verified quotation. Never exempt a
@@ -21,9 +22,9 @@ const quoteDisplay=text=>text.replace(/https?:\/\/[^\s)]+/gu,'（链接见来源
 const months='January February March April May June July August September October November December'.split(' ');
 function quotedDates(claim,quotes){
  if(claim.kind!=='source_fact'||claim.sourceIds.length!==1)return claim.text;
- return claim.text.replace(/(?<!\d)((?:19|20)\d{2})\s*年\s*(0?[1-9]|1[012])\s*月\s*(0?[1-9]|[12]\d|3[01])\s*日/gu,(date,y,m,d)=>{
-  const literal=Number(d)+' '+months[Number(m)-1]+' '+y;
-  if(new Date(Date.UTC(+y,+m-1,+d)).getUTCDate()!==+d)return date;
+ return claim.text.replace(/(?<!\d)((?:19|20)\d{2})\s*年\s*(0?[1-9]|1[012])\s*月(?:\s*(0?[1-9]|[12]\d|3[01])\s*日|(?!\s*\d))/gu,(date,y,m,d)=>{
+  const literal=(d?Number(d)+' ':'')+months[Number(m)-1]+' '+y;
+  if(d&&new Date(Date.UTC(+y,+m-1,+d)).getUTCDate()!==+d)return date;
   const match=new RegExp('\\b'+literal+'\\b','u');
   return quotes.some(q=>match.test(normalize(q.text)))?literal:date;
  });

@@ -121,7 +121,7 @@ export function researchRecord(name,body,requestUrl){
   const {source,id,title:t,abstractText}=synthesis?paperSelection(rows,params.get('query')??''):rows?.[0]??{};
   if(!/^[A-Z]{2,6}$/.test(source)||!/^[-a-zA-Z0-9_]{1,90}$/.test(id)||typeof t!=='string'||!t.trim())reject('SMART_NO_RECORD');
   url='https://europepmc.org/article/'+source+'/'+id;title=t;
-  const abstract=synthesis?excerpt(abstractText):typeof abstractText==='string'?abstractText.replace(/<[^>]*>/gu,'').slice(0,2200):'';
+  const abstract=synthesis?excerpt(abstractText):plain(abstractText).slice(0,2200);
   text=t+(abstract?'\n'+abstract:'');scope=synthesis?'Europe PMC 题名与摘要选段，未读全文':abstract?'题名与摘要选段':'仅题名';
  }else reject();
  if(title.length>750||/https?:\/\/|[\r\n]/i.test(title))reject('SMART_NO_RECORD');

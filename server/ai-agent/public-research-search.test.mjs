@@ -131,3 +131,11 @@ test('isolated runtime expands one quote per paper without a new model call or c
  assert.match(result.text,/研究空白/);
  assert.match(result.text,/候选方向/);
 });
+
+test('a direct paper read strips inline headings without removing material between comparisons',()=>{
+ const abstractText='<h4>Results</h4>Primary P < 0.01, secondary P > 0.05.';
+ const body=Buffer.from(JSON.stringify({resultList:{result:[{source:'MED',id:'1234',title:'Synthetic article',abstractText}]}}));
+ const r=researchRecord('hub_public_papers',body);
+ assert.ok(r.text.includes('Primary P < 0.01, secondary P > 0.05.'));
+ assert.doesNotMatch(r.text,/<h4>/);
+});

@@ -95,3 +95,26 @@ test('compact synthesis links each inference to exactly the quoted papers, rejec
  assert.deepEqual(wrong.grounding.claims.map(c=>c.status),['delivered','withheld','withheld','withheld','delivered']);
  assert(!wrong.text.includes('两者缺少直接对比'));
 });
+
+test('verified quotations preserve statistical comparisons while markup remains inert',()=>{
+ const q='Group A (P < 0.01), group B (P > 0.05), N>=12 and x<.5. <b>Reported</b>';
+ const c={...fact,quotes:[{sourceId:'W1',text:q}]},record={...source,text:q};
+ const result=accept([c],[record]);
+ assert.ok(result.text.includes('Group A (P < 0.01), group B (P > 0.05), N>=12 and x<.5.'));
+ assert.doesNotMatch(result.text,/<\/?b>/);
+ assert.equal(result.grounding.claims[0].quotes[0].text,q);
+ api.assertGroundingReceipt(result.validation,[record]);
+});
+
+test('month and year use only the matching short quote and do not salvage an unverified day',()=>{
+ const q='Replaces the earlier guideline (October 2009).';
+ const page={...source,text:q+' Updated November 2009.'};
+ const claim={...fact,text:'原版于 2009 年 10 月发布。',quotes:[{sourceId:'W1',text:q}]};
+ const run=c=>api.acceptGroundedAnswer(raw([c]),[page],t=>t.replace(/1[01]/g,'待核'));
+ const out=run(claim);
+ assert.ok(out.text.includes('原版于 October 2009发布。'));
+ api.assertGroundingReceipt(out.validation,[page]);
+ assert.match(run({...claim,text:'2009 年 11 月'}).text,/待核 月/);
+ assert.match(run({...claim,text:'2009 年 10 月 12 日'}).text,/待核 月 12 日/);
+ assert.match(run({...claim,kind:'ai_inference'}).text,/待核 月/);
+});
