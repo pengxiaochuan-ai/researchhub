@@ -2,6 +2,37 @@ import importlib.util,pathlib,json,hashlib,unittest,tempfile,contextlib
 from unittest.mock import patch,MagicMock
 s=importlib.util.spec_from_file_location('pair',str(pathlib.Path(__file__).with_name('hub-release-pair.py')));p=importlib.util.module_from_spec(s);s.loader.exec_module(p);m=p.m
 class PairTests(unittest.TestCase):
+ def test_missing_previous_frontend_tag_is_repaired_from_the_verified_running_image_only(self):
+  tag='hub-runtime-42632489-51546310443001'
+  ref='ghcr.io/pengxiaochuan-ai/pengxc-researchhub:'+tag
+  expected='sha256:'+'1'*64
+  previous={'tag':tag,'frontendImage':ref,'images':{'frontend':{'id':expected}}}
+  for fault in ('missing','present','conflict','wrong-id','wrong-ref','foreign','stopped','arch','no-local','readback','list-failed'):
+   with self.subTest(fault=fault):
+    live={'Image':expected,'State':{'Running':True},'Config':{'Image':ref,'Labels':{'com.docker.compose.project':'researchhub','com.docker.compose.service':'researchhub'}}}
+    if fault=='wrong-id':live['Image']='sha256:'+'2'*64
+    if fault=='wrong-ref':live['Config']['Image']='unknown'
+    if fault=='foreign':live['Config']['Labels']['com.docker.compose.project']='other'
+    if fault=='stopped':live['State']['Running']=False
+    written=[]
+    def command(args):
+     if args[1:3]==['image','ls']:
+      self.assertEqual(args[-1],ref);self.assertIn('--no-trunc',args)
+      if fault=='list-failed':raise m.Stop('HUB_RUNTIME_COMMAND_FAILED')
+      return (expected if fault=='present' else 'sha256:'+'2'*64 if fault=='conflict' else '')
+     if args[1:3]==['image','inspect']:
+      if fault=='no-local':raise m.Stop('HUB_RUNTIME_COMMAND_FAILED')
+      self.assertIn(args[3],[expected,ref])
+      return json.dumps([{'Id':'invalid' if fault=='readback' and args[3]==ref else expected,
+        'Architecture':'arm64' if fault=='arch' else 'amd64','Config':{'Env':[]}}])
+     if args[1]=='tag':written.append(args[2:]);return ''
+     raise AssertionError('unexpected docker operation')
+    with patch.object(m,'command',side_effect=command):
+     if fault in ('missing','present'):p.ensure_rollback_frontend(previous,live)
+     else:
+      with self.assertRaises(m.Stop):p.ensure_rollback_frontend(previous,live)
+    self.assertEqual(written,[[expected,ref]] if fault in ('missing','readback') else [])
+  for role in ('entry','standby'):self.assertIn('--pull=never',p.Handoff().args(role,ref))
  def test_execution_snapshot_keeps_dependency_refs_and_absence_without_secrets(self):
   saved={'HUB_EXECUTION_PROFILE':'disabled','HUB_KNOWLEDGE_PARSER_IMAGE':'parser:old','DATABASE_URL':'secret'}
   state=p.execution_snapshot(saved)
@@ -75,7 +106,7 @@ class PairTests(unittest.TestCase):
     state['calls'].append(release['tag']);state['tag']=release['tag']
     if release['tag']=='new' and failure=='interrupt':raise SystemExit(130)
     if release['tag']=='new' and failure:raise m.Stop('HUB_PAIR_SIMULATED_API_FAILURE')
-   patches=[patch.object(p,'Handoff'),patch.object(p,'HERE',package),patch.object(p,'FRONT_TEMPLATE',package/'frontend-compose.yml'),patch.object(m,'OPS',ops),patch.object(m.os,'geteuid',return_value=0),patch.object(m,'load_release',return_value=(control,new)),patch.object(m,'helper_module',return_value=helper),patch.object(m,'plan_configuration'),patch.object(m,'containers',return_value=[]),patch.object(m,'baseline',return_value=[]),patch.object(m,'task_snapshot',return_value={'tasks':{'old':'changed' if drift else 'same'}}),patch.object(m,'canonical_image_id',return_value='sha256:'+'2'*64),patch.object(p,'back_args',return_value=['docker','compose','researchhub-api']),patch.object(m,'command',side_effect=lambda args,*a,**k:'researchhub-api' if 'researchhub-api' in args else 'researchhub'),patch.object(p,'validate_templates'),patch.object(p,'preflight_pointer',side_effect=m.Stop('HUB_PAIR_STORAGE_WRITE_NOT_AUTHORIZED') if failure=='storage' else None),patch.object(p,'healthy'),patch.object(p,'publish_pointer',publisher),patch.object(p,'pair_matches',side_effect=matches),patch.object(p,'apply_images',side_effect=apply),patch.object(p,'load_image',return_value={'Config':{'Env':[]}})]
+   patches=[patch.object(p,'ensure_rollback_frontend'),patch.object(p,'Handoff'),patch.object(p,'HERE',package),patch.object(p,'FRONT_TEMPLATE',package/'frontend-compose.yml'),patch.object(m,'OPS',ops),patch.object(m.os,'geteuid',return_value=0),patch.object(m,'load_release',return_value=(control,new)),patch.object(m,'helper_module',return_value=helper),patch.object(m,'plan_configuration'),patch.object(m,'containers',return_value=[]),patch.object(m,'baseline',return_value=[]),patch.object(m,'task_snapshot',return_value={'tasks':{'old':'changed' if drift else 'same'}}),patch.object(m,'canonical_image_id',return_value='sha256:'+'2'*64),patch.object(p,'back_args',return_value=['docker','compose','researchhub-api']),patch.object(m,'command',side_effect=lambda args,*a,**k:'researchhub-api' if 'researchhub-api' in args else 'researchhub'),patch.object(p,'validate_templates'),patch.object(p,'preflight_pointer',side_effect=m.Stop('HUB_PAIR_STORAGE_WRITE_NOT_AUTHORIZED') if failure=='storage' else None),patch.object(p,'healthy'),patch.object(p,'publish_pointer',publisher),patch.object(p,'pair_matches',side_effect=matches),patch.object(p,'apply_images',side_effect=apply),patch.object(p,'load_image',return_value={'Config':{'Env':[]}})]
    for item in patches:stack.enter_context(item)
    if failure or wrong_baseline or drift:
     with self.assertRaises(BaseException):p.run(action,'e'*64)

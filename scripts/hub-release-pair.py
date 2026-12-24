@@ -28,6 +28,28 @@ def pair_matches(items,release,target):
  need(api['Config']['Image']==release['backendImage'] and front['Config']['Image']==release['frontendImage'],'HUB_PAIR_IMAGE_TAG_MISMATCH')
  return api,front
 
+def ensure_rollback_frontend(previous,front):
+ """Under the pair lock, repair only a missing local name for the live image."""
+ ref=previous['frontendImage'];expected=previous['images']['frontend']['id']
+ labels=front['Config'].get('Labels') or {}
+ need(re.fullmatch('hub-runtime-[a-f0-9]{8}-[0-9]+',previous['tag']) and
+      ref=='ghcr.io/pengxiaochuan-ai/pengxc-researchhub:'+previous['tag'] and
+      re.fullmatch('sha256:[a-f0-9]{64}',expected) and front['State']['Running'] and
+      labels.get('com.docker.compose.project')=='researchhub' and labels.get('com.docker.compose.service')=='researchhub' and
+      front['Image']==expected and front['Config']['Image']==ref,'HUB_PAIR_ROLLBACK_FRONTEND_IDENTITY')
+ # A failed listing is not evidence of an absent tag. Never replace a conflicting tag.
+ ids=m.command(['docker','image','ls','--no-trunc','--quiet',ref]).split()
+ need(not ids or ids==[expected],'HUB_PAIR_ROLLBACK_FRONTEND_TAG_CONFLICT')
+ def verify(name):
+  image=json.loads(m.command(['docker','image','inspect',name]))[0]
+  need(image['Id']==expected and image['Architecture']=='amd64','HUB_PAIR_ROLLBACK_FRONTEND_IMAGE_MISMATCH')
+  m.assert_frontend_environment(image)
+ if not ids:
+  verify(expected)
+  m.command(['docker','tag',expected,ref])
+ verify(ref)
+ if not ids:print(json.dumps({'status':'paired-frontend-tag-restored','tag':previous['tag']}))
+
 def backend_unchanged(previous,release):
  def field(value,*path):
   for key in path:
@@ -334,7 +356,7 @@ try {
    need(state['mode']=='live' and state['waiting']==0,'HUB_SESSION_NOT_DRAINED')
    print(json.dumps({'status':'hub-session-served','reads':state['reads']-self.preflight_reads,'renewals':state['renewals'],'at':switched}))
  def args(self,role,image):
-  base=['docker','create','--name',self.name if role=='entry' else self.backup,'--network',self.network,
+  base=['docker','create','--pull=never','--name',self.name if role=='entry' else self.backup,'--network',self.network,
    '--label','researchhub.entry='+role,'--label','researchhub.entry.digest='+self.digest,
    '--user','node','--init','--read-only','--tmpfs','/tmp:size=16m,mode=1777','--cap-drop','ALL',
    '--security-opt','no-new-privileges:true','--pids-limit','128','--memory','256m','--cpus','1',
@@ -567,12 +589,13 @@ def run(action,sha):
   except m.Stop:pass
   owned_pair(items,release);need(previous_template.is_file() and m.file_sha(previous_template)==previous['files']['docker-compose.ecs.yml']['sha256'],'HUB_PAIR_ROLLBACK_TEMPLATE_REQUIRED');replace(previous,previous_template,previous_backend);(m.OPS/'docker-compose.ecs.yml').write_bytes(previous_template.read_bytes());pair_matches(m.containers(),previous,target)
   need(m.baseline(m.containers())==old_services,'HUB_OTHER_SERVICES_CHANGED');check_tasks(states,m.task_snapshot(helper,saved));save(journal,{'status':'rolled-back','tag':previous['tag'],**({'backendPreserved':preserved} if keep_backend else {})});print(json.dumps({'status':'paired-rollback-complete','tag':previous['tag']}));return
- pair_matches(items,previous,target)
+ _,front=pair_matches(items,previous,target)
  preflight_pointer(control,release,previous)
  recorded=helper.read_config(m.OPS/'current.env');need(recorded.get('RESEARCHHUB_IMAGE')==previous['frontendImage'] and saved.get('HUB_BACKEND_IMAGE')==previous['backendImage'],'HUB_PAIR_CURRENT_REFERENCE_MISMATCH')
  compose=m.OPS/'docker-compose.ecs.yml';need(compose.is_file() and not compose.is_symlink() and m.file_sha(compose)==previous['files']['docker-compose.ecs.yml']['sha256'],'HUB_PAIR_PREVIOUS_FRONTEND_TEMPLATE_MISMATCH')
  need(previous_template.is_file() and m.file_sha(previous_template)==previous['files']['docker-compose.ecs.yml']['sha256'],'HUB_PAIR_PREVIOUS_FRONTEND_TEMPLATE_MISMATCH')
  need(m.file_sha(HERE/'frontend-compose.yml')==release['files']['docker-compose.ecs.yml']['sha256'],'HUB_PAIR_FRONTEND_TEMPLATE_DIGEST_MISMATCH')
+ ensure_rollback_frontend(previous,front)
  for kind,name in [('backend','backend-image.tar.gz'),('frontend','researchhub.tar.gz')]:
   if kind=='backend' and keep_backend:continue
   image=load_image(HERE/name,release[kind+'Image'],release['images'][kind]['id'])

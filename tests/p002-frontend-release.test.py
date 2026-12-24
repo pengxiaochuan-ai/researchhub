@@ -82,8 +82,9 @@ class FrontendReleaseTests(unittest.TestCase):
    for file in [ops/'docker-compose.ecs.yml',package/'frontend-compose.yml',package/'previous-frontend-compose.yml']:file.write_bytes(compose)
    for file in [package/'backend-compose.yml',package/'previous-backend-compose.yml']:file.write_bytes(b'backend')
    (ops/'.env.prod').write_text('HUB_BACKEND_IMAGE=researchhub-backend:hub-runtime-aaaaaaaa-1\nSECRET=synthetic\n');initial_env=(ops/'.env.prod').read_bytes()
-   (ops/'current.env').write_text('RESEARCHHUB_IMAGE=front:old\nRESEARCHHUB_PORT=8083\n')
+   (ops/'current.env').write_text('RESEARCHHUB_IMAGE=ghcr.io/pengxiaochuan-ai/pengxc-researchhub:hub-runtime-aaaaaaaa-1\nRESEARCHHUB_PORT=8083\n')
    old=manifest('old','old');new=manifest('new','new')
+   old.update(tag='hub-runtime-aaaaaaaa-1',frontendImage='ghcr.io/pengxiaochuan-ai/pengxc-researchhub:hub-runtime-aaaaaaaa-1')
    for value,char in [(old,'1'),(new,'2')]:
     value['images']['frontend']={'id':'sha256:'+char*64,'configId':'sha256:'+char*64};value['files']['researchhub.tar.gz']={'sha256':'3'*64};value['files']['docker-compose.ecs.yml']={'sha256':hashlib.sha256(compose).hexdigest()}
    raw=json.dumps(old).encode();(package/'previous-release.json').write_bytes(raw)
@@ -98,6 +99,12 @@ class FrontendReleaseTests(unittest.TestCase):
    def command(args,*a,**k):
     nonlocal failed
     commands.append(args)
+    if args[1:3]==['image','ls']:return ''
+    if args[1]=='tag':
+     self.assertEqual(args[2:],[old['images']['frontend']['id'],old['frontendImage']])
+     return ''
+    if args[1:3]==['image','inspect']:
+     return json.dumps([{'Config':{},'Architecture':'amd64','Id':old['images']['frontend']['id']}])
     if 'config' in args:return 'researchhub-api' if 'researchhub-backend' in args else 'researchhub'
     self.assertNotIn('researchhub-api',args);self.assertNotIn('researchhub-backend',args)
     if 'up' in args:
@@ -117,6 +124,7 @@ class FrontendReleaseTests(unittest.TestCase):
      with self.assertRaisesRegex(pair.m.Stop,'BACKEND_BASELINE_CHANGED'):pair.run('pair-finalize','5'*64)
     else:pair.run('pair-finalize','5'*64)
    if explicit_rollback:pair.run('pair-rollback','5'*64)
+   self.assertEqual(sum(args[1]=='tag' for args in commands),1)
    self.assertTrue(gateway.begin.called)
    self.assertTrue(all(c.args[-1] for c in gateway.begin.call_args_list))
    self.assertTrue(gateway.finish.called)
@@ -126,9 +134,9 @@ class FrontendReleaseTests(unittest.TestCase):
  def test_real_pair_control_flow_preserves_backend_and_still_finalizes_pointer(self):
   receipt,published,front,_=self.exercise_pair(finalize=True);self.assertEqual(receipt['status'],'promoted');self.assertEqual(published,1);self.assertEqual(front,'front:new')
  def test_failed_frontend_restores_only_previous_frontend(self):
-  receipt,published,front,_=self.exercise_pair(fail_front=True);self.assertEqual(receipt['status'],'rolled-back');self.assertEqual(published,0);self.assertEqual(front,'front:old')
+  receipt,published,front,_=self.exercise_pair(fail_front=True);self.assertEqual(receipt['status'],'rolled-back');self.assertEqual(published,0);self.assertEqual(front,'ghcr.io/pengxiaochuan-ai/pengxc-researchhub:hub-runtime-aaaaaaaa-1')
  def test_explicit_frontend_rollback_preserves_original_backend(self):
-  receipt,published,front,_=self.exercise_pair(explicit_rollback=True);self.assertEqual(receipt['status'],'rolled-back');self.assertEqual(published,0);self.assertEqual(front,'front:old')
+  receipt,published,front,_=self.exercise_pair(explicit_rollback=True);self.assertEqual(receipt['status'],'rolled-back');self.assertEqual(published,0);self.assertEqual(front,'ghcr.io/pengxiaochuan-ai/pengxc-researchhub:hub-runtime-aaaaaaaa-1')
  def test_backend_restart_during_browser_blocks_pointer_promotion(self):
   receipt,published,_,_=self.exercise_pair(finalize=True,drift=True);self.assertEqual(receipt['status'],'applied');self.assertEqual(published,0)
  def collect_reused(self,tampered=False,mail_mode="smtp-registration"):
