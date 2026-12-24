@@ -165,6 +165,9 @@ test('isolated runtime selects once and binds only displayed keys, metering ever
     assert.deepEqual(s.choices.at(-1),{key:s.id+'.S2',text:i?reports[i]:'Function was assessed at follow-up.'});
     return{id:s.id,text:i?'主要结局是活动能力。':'随访评估了功能。',key:s.choices.at(-1).key};
    });
+   const {output}=JSON.parse(messages.at(-1).content);
+   assert.deepEqual(Object.keys(output),['W1','W2','limits','gap','proposal']);
+   if(!wrong)return {...response,content:JSON.stringify({W1:facts[0].text,W2:facts[1].text,limits:'评估时间不同。',gap:'改善能否维持？',proposal:'通过对照组评估功能变化。'})};
    if(wrong)facts[1].key=facts[0].key;
    return{...response,content:JSON.stringify({facts,limits:{text:'远期影响仍未知。',refs:['W1']},
     gap:{text:'缺少直接比较。',refs:['W1','W2']},proposal:{text:'与常规训练比较随访时活动能力。',refs:['W2']}})};

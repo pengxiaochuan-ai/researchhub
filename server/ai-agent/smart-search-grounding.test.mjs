@@ -169,3 +169,19 @@ test('selection isolates the only visible result per source, without joining nei
  assert.equal(api.paperPreview('It improved (SMD = -0.4, 95% CI -0.6 to -0.2).'),'It improved.');
  assert.match(api.paperPreview('It improved (but not in patients after 12 weeks).'),/not in patients/);
 });
+
+test('compact synthesis binds each response slot to exactly one visible preselected sentence and its article',()=>{
+ const sources=['W1','W2'].map((id,n)=>({id,kind:'public-research-record',coverage:'webpage-excerpt',url:'https://example.org/'+id,
+  title:'Study',text:'Study\nEligibility was recorded. '+(n?'Activity increased in the control group.':'Mobility was measured at discharge.')}));
+ const shown=sources.map(s=>({id:s.id,choices:[api.paperSentences(s)[1]]}));
+ const flat={W1:'出院时测量活动能力。',W2:'对照组活动量增加。',limits:'测量指标不同。',gap:'出院后能否维持？',proposal:'比较两组出院后的活动水平。'};
+ const convert=(answer,s=shown)=>JSON.parse(api.expandPaperSynthesis(JSON.stringify(answer),sources,s)).claims;
+ const c=convert(flat,[shown[1],shown[0]]);
+ assert.deepEqual(c.slice(0,2).map(x=>x.quotes[0].text),['Mobility was measured at discharge.','Activity increased in the control group.']);
+ assert(c.slice(2).every(x=>x.quotes.length===2&&x.sourceIds.join(',')==='W1,W2'));
+ for(const wrong of [{...flat,W1:undefined},{...flat,W3:'额外来源'},{...flat,W2:''},{...flat,limits:{}},{...flat,key:'W1.S1'},{...flat,W2:'[1] 交叉引用'}])assert.throws(()=>convert(wrong),/SMART_OUTPUT_INVALID/);
+ for(const bad of [[],[shown[0],shown[0]],[shown[0],{id:'W2',choices:shown[0].choices}],
+  [shown[1],{id:'W1',choices:api.paperSentences(sources[0])}],[shown[0],{id:'W2',choices:[{...shown[1].choices[0],text:'Altered.'}]}]])assert.throws(()=>convert(flat,bad));
+ const {W2,...one}=flat;
+ assert.equal(JSON.parse(api.expandPaperSynthesis(JSON.stringify(one),sources.slice(0,1),shown.slice(0,1))).claims.length,4);
+});

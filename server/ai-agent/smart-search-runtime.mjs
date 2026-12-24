@@ -10,7 +10,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prepareHubWorkspace,startHubPreflightRuntime} from './opencode-runtime.mjs';
 import {SMART_INSTRUCTION,SMART_TOOLS,safePublicQuery,parseWebCandidates} from './smart-search-contract.mjs';
-import {acceptGroundedAnswer,PAPER_SELECTION_INSTRUCTION,pickPaperSentences,PAPER_SYNTHESIS_INSTRUCTION,expandPaperSynthesis,paperSentences,paperPreview,paperNarrative} from './smart-search-grounding.mjs';
+import {acceptGroundedAnswer,PAPER_SELECTION_INSTRUCTION,pickPaperSentences,paperOutputFields,PAPER_SYNTHESIS_INSTRUCTION,expandPaperSynthesis,paperSentences,paperPreview,paperNarrative} from './smart-search-grounding.mjs';
 import {fetchPublicPage,publicWebUrl} from './public-web-fetch.mjs';
 import {routeDigest} from './skill-routing.mjs';
 import {hubOpenCodeBinary}from'./opencode-installation.mjs';
@@ -259,7 +259,7 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
      if(picks.toolCalls?.length)fail('SMART_TOOL_DENIED');
      selected=pickPaperSentences(picks.content,selected);
     }
-    bound=fitModelTranscript([bound[0],{role:'user',content:JSON.stringify({question:query,sources:selected})}],[],knownTokens,tokenBudget);
+    bound=fitModelTranscript([bound[0],{role:'user',content:JSON.stringify({question:query,sources:selected,output:paperOutputFields(selected)})}],[],knownTokens,tokenBudget);
    }
    const result=await invoke(bound,step.tools);
    const approved=result.toolCalls?.length?approveWebToolCalls(result.toolCalls,state,networkEnabled&&step.tools.length>0):[];
