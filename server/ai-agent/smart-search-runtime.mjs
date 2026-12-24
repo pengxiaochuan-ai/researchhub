@@ -111,7 +111,7 @@ export function approveWebToolCalls(calls,state,networkEnabled){
   if(!args||Array.isArray(args)||typeof args!=='object')fail('SMART_TOOL_INPUT');
   if(state.indexTool){
    if(call.name!==state.indexTool)fail('SMART_TOOL_DENIED');
-   const url=researchRequest(call.name,args,{synthesis:state.synthesis,slot:state.searches});
+   const url=researchRequest(call.name,args,{synthesis:state.synthesis,slot:state.searches,primaryKeywords:planned.values().next().value});
    if(state.synthesis){
     const terms=paperKeywords(args.keywords).trim().toLowerCase().replace(/\s+/g,' ');
     if(planned.has(terms)||state.searches>=2)fail('SMART_TOOL_DENIED');

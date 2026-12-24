@@ -44,16 +44,26 @@ export function paperKeywords(raw){
  if(core.split(' ').length>=9)return core;
  return core+' '+(/review$/i.test(suffix[1])?'review':suffix[1].split(' ')[0]);
 }
-function paperQuery(keywords,slot){
+function topicClause(keywords,forReview){
  const words=keywords.toLowerCase().split(/ +/u);
- if(![0,1].includes(slot)||words.length<2||words.length>9||
+ if(words.length<2||words.length>9||
     words.some(w=>!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(w)||/^(?:and|or|not|near|next)$/.test(w)))reject();
- const terms=words.map(w=>'TITLE_ABS:'+(w.includes('-')?'"'+w+'"':w.length<4?w:w.replace(/(?<=[a-z]{4})s$/u,'')+'*'));
- // The first pass favours well indexed original studies, the second leaves
- // reviews eligible. Neither citation count nor sort order is evidence grade.
- return terms.join(' AND ')+' AND SRC:MED AND HAS_ABSTRACT:Y'+(slot===0?' NOT PUB_TYPE:"Review" sort_cited:y':'');
+ // The review filter is supplied by the service. Only drop trailing
+ // publication descriptors, never an arbitrary part of the clinical topic.
+ const core=keywords.toLowerCase().replace(/ (?:(?:systematic |literature )?review|meta-analysis|randomi[sz]ed(?: controlled)?(?: trial)?|controlled trial|rct)$/u,'').split(/ +/u);
+ const terms=forReview&&core.length>=2?core:words;
+ return terms.map(w=>'TITLE_ABS:'+(w.includes('-')?'"'+w+'"':w.length<4?w:w.replace(/(?<=[a-z]{3}[a-rt-z])s$/u,'')+'*')).join(' AND ');
 }
-export function researchRequest(name,args,{synthesis=false,slot}={}){
+function paperQuery(keywords,slot,primaryKeywords){
+ if(![0,1].includes(slot))reject();
+ const main=topicClause(keywords,slot===1);
+ const scope=' AND SRC:MED AND HAS_ABSTRACT:Y';
+ if(slot===0)return main+scope+' NOT PUB_TYPE:"Review" sort_cited:y';
+ const alternative=primaryKeywords===undefined?main:topicClause(paperKeywords(primaryKeywords),true);
+ const topic=main===alternative?main:'(('+main+') OR ('+alternative+'))';
+ return topic+scope+' AND PUB_TYPE:"Review"';
+}
+export function researchRequest(name,args,{synthesis=false,slot,primaryKeywords}={}){
  if(name==='hub_public_trials'&&Object.keys(args).sort().join(',')==='condition,intervention'){
   const url=new URL(registry);
   if(args.condition!=='')url.searchParams.set('query.cond',term(args.condition));
@@ -64,7 +74,7 @@ export function researchRequest(name,args,{synthesis=false,slot}={}){
  if(name==='hub_public_papers'&&Object.keys(args).join(',')==='keywords'){
   const url=new URL(papers);
   const keywords=synthesis?paperKeywords(args.keywords):term(args.keywords);
-  url.searchParams.set('query',synthesis?paperQuery(keywords,slot):keywords);url.searchParams.set('format','json');
+  url.searchParams.set('query',synthesis?paperQuery(keywords,slot,primaryKeywords):keywords);url.searchParams.set('format','json');
   url.searchParams.set('pageSize',synthesis?String(synthesisLimit):'1');url.searchParams.set('resultType','core');return url.href;
  }
  reject();
@@ -72,11 +82,19 @@ export function researchRequest(name,args,{synthesis=false,slot}={}){
 // Preserve comparisons such as "p < 0.05" when removing inline markup.
 const plain=s=>typeof s==='string'?s.replace(/&lt;(\/?[a-z][^&<>]{0,60})&gt;/gi,'<$1>')
  .replace(/<\/?[a-z][\w:-]*(?:\s[^<>]{0,500})?\/?>/gi,' ').replace(/\s+/gu,' ').trim():'';
+function plannedOnly(abstract){
+ // A trial may have a registration, prospective design or an extension
+ // planned even when primary outcomes have already been reported.
+ const methods=abstract.split(/\bmethods\b/i).at(-1);
+ const planned=/\b(?:study|trial|participants?|patients?|subjects?|interventions?|outcomes?)\b[^.!?]{0,66}\bwill be (?:conducted|recruited|enrolled|randomi[sz]ed|allocated|assessed|measured|evaluated)\b|\bwe (?:plan to|will) (?:conduct|enroll|recruit|randomi[sz]e|allocate)\b/iu;
+ const observed=/\b(?:results|findings)\b[^.!?]{0,150}\b(?:was|were|found|showed|did not|observed|reduced|improved|increased|decreased|no (?:significant )?difference)\b|\b(?:we (?:observed|found)|did not differ|(?:was|were) (?:significantly )?(?:lower|higher|reduced|reported|improved))\b/iu;
+ return planned.test(methods)&&!observed.test(methods);
+}
 function paperSelection(rows,query){
  if(!Array.isArray(rows))reject('SMART_NO_RECORD');
  const primary=query.endsWith(' sort_cited:y');
- const terms=[...query.matchAll(/TITLE_ABS:"?([a-z0-9-]+)/g)].map(m=>m[1]);
- if(!terms.length)reject('SMART_NO_RECORD');
+ const groups=query.split(') OR (').map(group=>[...group.matchAll(/TITLE_ABS:"?([a-z0-9-]+)/g)].map(m=>m[1]));
+ if(groups.some(terms=>!terms.length))reject('SMART_NO_RECORD');
  let best,top=-1;
  for(const r of rows.slice(0,synthesisLimit)){
   const title=plain(r?.title),abstract=plain(r?.abstractText);
@@ -84,13 +102,15 @@ function paperSelection(rows,query){
   const types=Array.isArray(r.pubTypeList?.pubType)?r.pubTypeList.pubType.join(' '):'';
   if(r.isRetracted==='Y'||/retract|withdrawn|protocol|correction|erratum|expression of concern/i.test(title+' '+types))continue;
   const has=(text,word)=>new RegExp('\\b'+word.replaceAll('-','[ -]'),'i').test(text);
-  if(!terms.every(t=>has(title+' '+abstract,t)))continue;
-  const hits=terms.filter(t=>has(title,t)).length;
+  if(plannedOnly(abstract))continue;
+  const matches=groups.filter(terms=>terms.every(t=>has(title+' '+abstract,t)));
+  if(!matches.length)continue;
+  const relevance=Math.max(...matches.map(terms=>terms.filter(t=>has(title,t)).length/terms.length));
   const review=/review|meta.analysis/i.test(types+' '+title);
   const controlled=!review&&/randomi[zs]ed|controlled trial|comparative study/i.test(types+' '+title);
   const comparison=/with (?:and|or) without|(?:vs\.?|versus) |(?:as an )?add[ -]on|effect of adding|compared with/i.test(title);
   const ancillary=/cost.effectiveness|economic evaluation|secondary analysis|post.hoc|subgroup analysis|trial design|rationale and design/i.test(title);
-  const score=hits/terms.length*10+(primary?controlled?5:review?0:2:review?5:controlled?2:0)+
+  const score=relevance*10+(primary?controlled?5:review?0:2:review?5:controlled?2:0)+
    (primary&&comparison?2:0)-(ancillary?5:0);
   if(score>top){best={...r,title,abstractText:abstract};top=score;}
  }

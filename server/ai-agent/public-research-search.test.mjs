@@ -199,6 +199,8 @@ test('a direct paper read strips inline headings without removing material betwe
 
 test('long synthesis queries shorten only a terminal study design and retain all clinical terms',()=>{
  const search=keywords=>researchRequest('hub_public_papers',{keywords},{synthesis:true,slot:0});
+ const stems=new URL(search('work stress symptoms')).searchParams.get('query');
+ assert.match(stems,/TITLE_ABS:stress\* AND TITLE_ABS:symptom\*/);
  const core='chronic shoulder pain adults exercise therapy home monitoring';
  assert.equal(search(core+' systematic review'),search(core+' review'));
  assert.equal(search(core+' randomized controlled trial'),search(core+' randomized'));
@@ -207,4 +209,32 @@ test('long synthesis queries shorten only a terminal study design and retain all
  assert.match(decodeURIComponent(search('hand pain systematic review')),/systematic/);
  for(const s of [core+' mild symptoms',core+' women adult systematic review',core+' OR systematic review',core+' patient systematic review',core+' account systematic review',core+' \nreview',core+' secret controlled trial'])assert.throws(()=>search(s));
  assert.throws(()=>search('verylongword '.repeat(7)+' systematic review'));
+});
+
+test('exclude planned trials by abstract, retain completed studies, null findings and later extension plans',()=>{
+ const tool='hub_public_papers',url=researchRequest(tool,{keywords:'activity pain'},{synthesis:true,slot:0});
+ const row=(id,abstractText)=>({source:'MED',title:'Activity versus usual care for pain: randomized trial',id,abstractText});
+ const planned=row('704','Background Pain is common. Methods The trial will be conducted in a clinic. Participants will be recruited. The primary outcome will be pain. Discussion More work is needed.');
+ const select=rows=>researchRecord(tool,Buffer.from(JSON.stringify({resultList:{result:rows}})),url);
+ assert.throws(()=>select([planned]),/SMART_NO_RECORD/);
+ for(const study of [row('705','Participants were randomized. Pain did not differ between groups. Further studies will be needed.'),
+   row('706','Methods Participants will be recruited for a later extension. Results No significant difference in pain was found between groups.'),
+   row('707','This prospective study found improvement in activity. Further research will be needed.')]){
+  assert.match(select([planned,study]).url,new RegExp(study.id+'$'));
+ }
+});
+
+test('second search uses full alternative topics for reviews without mixing fragments or widening provider access',()=>{
+ const tool='hub_public_papers';
+ const request=first=>researchRequest(tool,{keywords:'walking discomfort systematic review'},{synthesis:true,slot:1,primaryKeywords:first});
+ const url=request('exercise pain randomized trial'),query=new URL(url).searchParams.get('query');
+ assert.match(query,/TITLE_ABS:walking\* AND TITLE_ABS:discomfort\*.* OR .*TITLE_ABS:exercise\* AND TITLE_ABS:pain\*/);
+ assert.match(query,/PUB_TYPE:"Review"/);
+ assert.throws(()=>request('exercise OR secret'));
+ const select=title=>researchRecord(tool,Buffer.from(JSON.stringify({resultList:{result:[
+   {source:'MED',id:'708',title,abstractText:'A systematic review with observed outcomes.'}
+ ]}})),url);
+ assert.match(select('Exercise and pain').url,/708$/);
+ assert.match(select('Walking and discomfort').url,/708$/);
+ assert.throws(()=>select('Exercise and discomfort'),/SMART_NO_RECORD/);
 });
