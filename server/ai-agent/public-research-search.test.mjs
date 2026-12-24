@@ -196,3 +196,15 @@ test('a direct paper read strips inline headings without removing material betwe
  assert.ok(r.text.includes('Primary P < 0.01, secondary P > 0.05.'));
  assert.doesNotMatch(r.text,/<h4>/);
 });
+
+test('long synthesis queries shorten only a terminal study design and retain all clinical terms',()=>{
+ const search=keywords=>researchRequest('hub_public_papers',{keywords},{synthesis:true,slot:0});
+ const core='chronic shoulder pain adults exercise therapy home monitoring';
+ assert.equal(search(core+' systematic review'),search(core+' review'));
+ assert.equal(search(core+' randomized controlled trial'),search(core+' randomized'));
+ assert.equal(search(core+' women systematic review'),search(core+' women'));
+ assert.equal(search('  shoulder pain  exercise   '),search('shoulder pain exercise'));
+ assert.match(decodeURIComponent(search('hand pain systematic review')),/systematic/);
+ for(const s of [core+' mild symptoms',core+' women adult systematic review',core+' OR systematic review',core+' patient systematic review',core+' account systematic review',core+' \nreview',core+' secret controlled trial'])assert.throws(()=>search(s));
+ assert.throws(()=>search('verylongword '.repeat(7)+' systematic review'));
+});

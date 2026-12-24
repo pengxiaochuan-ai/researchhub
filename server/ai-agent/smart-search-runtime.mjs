@@ -33,7 +33,7 @@ export function smartModelStep(query,messages,state,networkEnabled){
  const fixed=state.readResults.size>0||!networkEnabled;
  const tool=networkEnabled&&!fixed?researchTool(query):null;
  const guide=networkEnabled&&!tool&&versionQuestion(query)&&!state.indexTool;
- if(tool&&state.synthesis)return{tools:[tool],messages:messages.map(m=>m.role==='system'?{...m,content:m.content+'\n按问题提炼公开检索词。一次提交两个不同的短英文查询，先检索直接比较的原始研究，再检索综合证据。每组仅用核心疾病、干预和直接结局的二至九个英文单词，以空格分隔，可用同义词。不加作者、研究类型、标点、撇号或布尔式，不用 patient。'}:m)};
+ if(tool&&state.synthesis)return{tools:[tool],messages:messages.map(m=>m.role==='system'?{...m,content:m.content+'\n按问题提炼公开检索词。分别调用两次论文工具。每次只填 keywords，一个空格分隔的短英文词串。两组都要保留核心人群和干预，第一组查直接比较，第二组用同义词查综述。每组只用三至七个词，不能相同。禁用标点、布尔式、作者和 patient。'}:m)};
  if(tool&&state.comparePapers)return {tools:[tool],messages:messages.map(m=>m.role==='system'?{...m,content:m.content+'\n比较研究方法时，同时提出至多两组不同的简短英文关键词，各检索一次。优先原始研究。不要发起额外检索。'}:m)};
  const inquiry=networkEnabled&&!tool&&!guide&&openResearchTopic(query);
  const inquiryHint='明确区分直接比较与跨研究推测、早期预测与同期识别。优先查找原始研究并读取原文，保留研究对象、干预与比较条件。分开说明现状、证据不足、限于本次所读的研究空白，以及可证伪的候选方向。明确比较对象、直接结局和替代指标的差异，提出哪种结果会否定假设。不得声称已查新。';

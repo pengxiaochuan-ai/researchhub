@@ -33,7 +33,16 @@ function term(s){
 const synthesisLimit=20;
 export function paperKeywords(raw){
  if(typeof raw!=='string'||raw.length>100)reject();
- return term(raw.replace(/\b([a-z]{2,})['’]s(?= |$)/gi,'$1'));
+ // Validate the complete input before compacting optional publication
+ // descriptors. Do not truncate a population, intervention or outcome.
+ const input=term(raw.replace(/ +/g,' ').replace(/^ | $/g,'').replace(/\b([a-z]{2,})['’]s(?= |$)/gi,'$1'));
+ const words=input.split(' ');
+ if(words.length<=9)return input;
+ const suffix=/ (systematic review|randomi[sz]ed controlled trial|randomi[sz]ed trial)$/i.exec(input);
+ if(!suffix)return input;
+ const core=input.slice(0,suffix.index);
+ if(core.split(' ').length>=9)return core;
+ return core+' '+(/review$/i.test(suffix[1])?'review':suffix[1].split(' ')[0]);
 }
 function paperQuery(keywords,slot){
  const words=keywords.toLowerCase().split(/ +/u);

@@ -185,3 +185,13 @@ test('compact synthesis binds each response slot to exactly one visible preselec
  const {W2,...one}=flat;
  assert.equal(JSON.parse(api.expandPaperSynthesis(JSON.stringify(one),sources.slice(0,1),shown.slice(0,1))).claims.length,4);
 });
+
+test('qualitative synthesis rejects invented written durations, frequencies and amounts without swallowing relative time',()=>{
+ for(const fragment of ['随访一年','随访半个月','持续三至六周','每周两次','每两周评估','为期十二个月','分配一百名受试者','改善三成','下降百分之五','每组二十例','随访两 年','半小时','共两百人','一年半后复测']){
+  const claim='候选方向（待查新）　'+fragment+'，记录结局。';
+  assert.match(api.paperNarrative(claim,claim),/^候选方向（待查新）　.*已省略/);
+ }
+ for(const t of ['保持同一人前后配对','干预结束和随访时比较两组','统一时间窗口，分组比较','同一天内采用一致标准','进一步核实症状','比较上一次和下一次随访']) {
+  assert.equal(api.paperNarrative(t,t),t);
+ }
+});
