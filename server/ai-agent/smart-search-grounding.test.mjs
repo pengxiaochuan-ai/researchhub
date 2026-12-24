@@ -195,3 +195,22 @@ test('qualitative synthesis rejects invented written durations, frequencies and 
   assert.equal(api.paperNarrative(t,t),t);
  }
 });
+
+test('hidden statistics remain present evidence, without exposing their values to the writer',()=>{
+ const a='Symptoms improved in the ABC group (P < .05).';
+ const b='XYZ ranked first (SMD = 1.11, 95% CI: 0.66-1.57).';
+ assert.deepEqual(api.paperStatisticMarkers(a),['检验值']);
+ assert.deepEqual(api.paperStatisticMarkers(b),['区间','效应估计']);
+ assert.deepEqual(api.paperStatisticMarkers('No effect estimate was found in the follow-up visit.'),[]);
+ for(const bad of ['原句未报告效应量或统计显著性。','缺少置信区间。','统计显著性未提供。']){
+  const t='证据不足　'+bad;
+  const out=api.paperNarrative(t,t,[{text:a},{text:b}]);
+  assert.match(out,/原句含有统计信息/);
+  assert(!out.includes(bad));
+ }
+ const supported='证据不足　未说明随访情况。';
+ assert.equal(api.paperNarrative(supported,supported,[{text:a}]),supported);
+ const missing='证据不足　未报告效应量。';
+ assert.equal(api.paperNarrative(missing,missing,[{text:'A qualitative study.'}]),missing);
+ assert.equal(api.paperNarrative(missing,missing,[{text:a}]),missing);
+});

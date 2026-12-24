@@ -160,6 +160,7 @@ test('isolated runtime selects once and binds only displayed keys, metering ever
    }
    assert(!messages.at(-1).content.includes('baseline assessment'));
    assert(sources.every(s=>s.choices.length===1&&!s.title));
+   assert.deepEqual(sources.map(s=>s.statisticMarkers),[['检验值'],[]]);
    const facts=sources.map((s,i)=>{
     assert.equal(s.text,undefined);
     assert.deepEqual(s.choices.at(-1),{key:s.id+'.S2',text:i?reports[i]:'Function was assessed at follow-up.'});
