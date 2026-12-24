@@ -13,7 +13,11 @@ for k in ('parser','embedding'):
  base=bases[k]['id']
  built='researchhub-knowledge-'+k+':src-'+src
  role='researchhub-'+('doc-parser' if k=='parser' else 'embed')
- resident=image(base)
+ probe=read(['image','inspect','--format','{{.Id}} {{.Architecture}}',base])
+ resident=probe.stdout.strip().split() if probe.returncode==0 else ('missing' if any(t in probe.stderr.lower() for t in ['no such','not found','does not exist','not exist']) else 'inspect_failed',)
+ if len(resident)==1:
+  local=read(['image','ls','--no-trunc','--quiet'])
+  if local.returncode==0:resident=('listed' if base in local.stdout.splitlines() else 'not-listed',)
  layer=image(built)
  running=read(['ps','--filter','label=com.docker.compose.project=researchhub-backend','--filter','label=com.docker.compose.service='+role,'--format','{{.ID}}'])
  ids=running.stdout.strip().splitlines()
