@@ -1,27 +1,31 @@
 import {candidateBasis,comparisonRequested,methodSearchRequested,nearestPlan,proximityRequest} from './syndrome-evidence.mjs';
+import {isNarrativeReview} from './interpretation-plan.mjs';
 import {syndromeFocus} from './syndrome-topic.mjs';
 import {longitudinalDesignRequest} from './research-design.mjs';
-import {researchQuestion,openResearchTopic,blocksResearchNetwork,reviewTimeChange} from './research-question.mjs';
+import {researchQuestion,openResearchTopic,blocksResearchNetwork,reviewTimeChange,expandedReviewPeriod} from './research-question.mjs';
 import {effectiveNetworkIntent,isLocalOnlyRequest} from './network-intent.mjs';
 
 export const REVIEW='hub-evidence-review.v1';
 const sensitive=/住院号|病历号|病案号|患者编号|受试者编号|身份证|私有|附件|私人资料|内部资料|我的数据|我的报告|姓名|手机号|@|\/Users\/|\b\d{11,18}\b|被试数据|课题编号|研究编号|上传的|我的病历/i;
 const follow=/其中|这(?:些|几篇|批)|上(?:述|轮)|只(?:看|保留)|同一批|原清单|全部文献|第.{1,3}篇|^继续|穴位|疗程|频率|电针.{0,12}(?:普通针|手针)|(?:脑电|EEG).{0,10}(?:设备|研究)|(?:我们|现有).{0,10}设备|形成.{0,8}(?:选题|课题)/i;
 const progressFollow=/^(?:请|再|进一步|展开|分析|梳理|说明|总结|有哪些|是什么|和|及|与|[ 、，。？！?,]|研究现状|证据不足|研究空白|创新(?:研究)?方向|创新点|证据缺口)+$/u;
-const fresh=/再查|扩大到|最新|重新(?:查|搜|检索)|(?:近|过去)\s*[一二三四五六七八九十两\d]+\s*个?(?:年|月)/;
+const fresh=/再查|(?:扩大|扩展|放宽)\s*(?:到|至)|最新|重新(?:查|搜|检索)|(?:近|过去)\s*[一二三四五六七八九十两\d]+\s*个?(?:年|月)/;
 export function reviewFollowup(text,includeMatrix=true){
- return (follow.test(text)||includeMatrix&&comparisonRequested(text)||progressFollow.test(text)&&/研究现状|证据不足|研究空白|创新方向|创新研究方向|创新点|证据缺口/.test(text))&&!fresh.test(text)&&!isLocalOnlyRequest(text)&&!sensitive.test(text);
+ return (isNarrativeReview(text)||follow.test(text)||includeMatrix&&comparisonRequested(text)||progressFollow.test(text)&&/研究现状|证据不足|研究空白|创新方向|创新研究方向|创新点|证据缺口/.test(text))&&!fresh.test(text)&&!isLocalOnlyRequest(text)&&!sensitive.test(text);
 }
 
 // Reuse the checked plan, never a new topic-only search reconstructed from it.
 function requestedReview(text,parent,asOf=new Date().toISOString().slice(0,10)){
- const dated=fresh.test(text);
- const previous=dated&&/扩大到|继续|再查|重新/.test(text)?parent:null;
- const plan=researchQuestion(text,{asOf,previous});
+ const expansion=expandedReviewPeriod(text,parent,asOf);
+ const dated=!!expansion||fresh.test(text);
+ const invalid={plan:{clarification:'请明确检索主题和时间范围，保留需要的人群及研究限制。'}};
+ if(expansion&&!expansion.date)return invalid;
+ const previous=dated&&/扩大|扩展|放宽|继续|再查|重新/.test(text)?parent:null;
+ const plan=expansion?null:researchQuestion(text,{asOf,previous});
  if(plan&&(!plan.date||plan.topic!==previous?.topic))return {plan};
- if(!dated||!/方向|扩大到|其中|上轮|继续|这些|再查|重新/.test(text))return {plan};
- const date=plan?.date??reviewTimeChange(text,asOf);
- if(!date||!parent?.terms)return {plan:{clarification:'请明确检索主题和时间范围，保留需要的人群及研究限制。'}};
+ if(!expansion&&(!dated||!/方向|扩大|扩展|放宽|其中|上轮|继续|这些|再查|重新/.test(text)))return {plan};
+ const date=expansion?.date??plan?.date??reviewTimeChange(text,asOf);
+ if(!date||!parent?.terms)return invalid;
  const old=parent.date;
  const expand=!!old&&date.start<=old.start&&date.end>=old.end&&(date.start<old.start||date.end>old.end);
  return {plan:plan??{...parent,date,asOf},inherited:true,expand};
@@ -60,14 +64,18 @@ export function reviewOffers(messages,jobs){
  const failedLocal=new Set(jobs.filter(j=>j.status==='failed'&&j.errorMessage==='HUB_TOPIC_EMPTY').map(j=>j.userMessageId));
  const retryable=new Set(jobs.filter(j=>j.status==='failed'&&j.errorMessage==='RESEARCH_INDEX_UNAVAILABLE').map(j=>j.userMessageId));
  const offers=new Map(),designs=new Map();
- let parent,pending,basis;
+ let parent,pending,basis,checkedParent;
  for(const m of messages){
   if(m.role==='assistant'){
    const review=m.meta?.sourceStatus==='snapshot'?m.meta.provenance?.webOutput?.review:null;
    // A snapshot may follow a fixed-set question. Keep the original filters
    // only while the same topic is still verified in this conversation.
-   const source=review?.frozen?parent:pending?pending.plan:review?.topic&&researchQuestion(review.topic);
-   parent=source?.terms&&source.topic===review?.topic?{...source,date:review.date??source.date}:null;
+   const checked=review&&m.meta.reviewRange?.current;
+   const verified=checked&&checked.topic===review.topic;
+   const prior=review?.frozen?parent:pending?.plan;
+   const source=prior??((verified||!pending&&!review?.frozen)&&review?.topic&&researchQuestion(review.topic));
+   parent=source?.terms&&source.topic===review?.topic?{...source,...verified&&checked,date:review.date??source.date}:null;
+   checkedParent=!!parent&&!!verified;
    basis=parent?.evidenceFocus===syndromeFocus&&review?.direction&&Array.isArray(review.rows)?candidateBasis(review):null;
    pending=null;
    for(const [id,offer] of offers)if(offer.inherited)offers.delete(id);
@@ -99,10 +107,10 @@ export function reviewOffers(messages,jobs){
   // The server job identifies the failed turn, never authorizes another one.
   if(retryable.has(m.id)||m.meta?.hubCommand?.networkIntent?.enabled){
    for(const [id,offer] of offers)if(offer.command===m.content)offers.delete(id);
-   // A failed index read has no usable snapshot. Only a complete standalone
-   // question may be retried, and only by a fresh, explicit user action.
-   if(retryable.has(m.id)&&plan?.terms&&!inherited&&!blocksResearchNetwork(m.content)&&!sensitive.test(m.content))
-    offers.set(m.id,{...plan,command:m.content,retry:true});
+   // A date-only retry needs the verified parent conditions. It is withdrawn
+   // as soon as another answer arrives and never authorizes network I/O.
+   if(retryable.has(m.id)&&plan?.terms&&(!inherited||checkedParent)&&!blocksResearchNetwork(m.content)&&!sensitive.test(m.content))
+    offers.set(m.id,{...plan,command:m.content,retry:true,...inherited&&{inherited:true},...expand&&{expanded:m.content}});
    continue;
   }
   if(!eligible.has(m.id)||blocksResearchNetwork(m.content))continue;

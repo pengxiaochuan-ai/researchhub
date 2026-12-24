@@ -1,3 +1,5 @@
+import {isNarrativeReview} from './interpretation-plan.mjs';
+import {NARRATIVE_INSTRUCTION,NARRATIVE_POLICY,narrativeSources,narrativeInput,acceptNarrative,renderNarrative} from './narrative-review.mjs';
 import {adjacentEvidence} from './adjacent-methods.mjs';
 import {directionRows,continuedDirection,actualMeasurement,comparisonRequested,evidenceFields,nearestPlan,knownPaper,comparisonIdentifiers,methodSearchPlan,methodSearchRequested,priorIdentifiers,renderMatrix,renderSimilar,similarities} from './syndrome-evidence.mjs';
 import {prioritizeLinks,trialCrosswalk,renderTrialCrosswalk} from './trial-crosswalk.mjs';
@@ -300,7 +302,52 @@ function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query
   ...comparisonRequested(query)&&{matrix:true},...prior&&{similar:similarities(rows,selected,prior)}},topic:plan.topic,date:plan.date??null,requestedFields:requestedFields(query),counts,exclusions,excluded:omitted.length,frozen,device,compareNeedling:/电针.{0,10}(?:普通针|手针)/.test(query),partial,rows,hypothesis:accepted.hypothesis};
 }
 
+// Do not turn an outcome sentence into an intervention-comparison receipt.
+// Narrative items have their own locations. The ordinary comparison rows keep
+// their original evidence requirements, including those for draft creation.
+const narrativePolicy=routeDigest({schema:NARRATIVE_POLICY,instruction:NARRATIVE_INSTRUCTION});
+function eligibleReviewSource(s,plan){
+ return !s.comparisonOnly&&eligibleAbstract(s)&&
+  (plan.evidenceFocus!==syndromeFocus||hasMeasurement(s,plan.topic,actualMeasurement));
+}
+function narrativeMaterial(selected,plan){
+ const excluded=[];
+ const inputs=selected.flatMap(s=>{
+  if(eligibleReviewSource(s,plan))return [{id:s.id,title:s.title,pack:{
+   coverage:{notice:s.truncated?'摘要选段，末尾截断':'摘要选段'},
+   fragments:[{id:'abstract',text:s.text,complete:!s.truncated}]
+  }}];
+  const reason=s.coverage==='registry'?'仅登记，不作结果':s.coverage==='metadata'?'仅题录，无摘要':
+   s.comparisonOnly?'仅用于方法查重':'未通过本批人群、测量、设计或撤稿状态核对';
+  excluded.push('〔'+s.id+'〕'+reason);
+  return [];
+ });
+ return {sources:narrativeSources(inputs),excluded};
+}
+function narrativeText(review){
+ const {narrative,excludedSources}=review;
+ return [renderNarrative(narrative),'本次沿用此前选定的材料，未重新联网。',
+  ...(review.partial?['当前仅覆盖原清单部分记录或摘要选段，未读部分不能据此作出判断。']:[]),
+  ...(excludedSources.length?['未纳入观察的来源',...excludedSources]:[])].join('\n\n');
+}
+function verifyNarrative(out,evidence){
+ const data=out.review;
+ try{
+  if(out.schema!==REVIEW_OUTPUT||!data?.frozen||!data.narrative||out.reviewHash!==routeDigest(data)||
+   out.sourcesHash!==routeDigest(evidence.sources)||out.textHash!==routeDigest(narrativeText(data))||
+   evidence.runtime.reviewHash!==out.reviewHash||routeDigest(data.rows.map(r=>r.id))!==routeDigest(evidence.runtime.selectedIds))fail('HUB_WEB_CONTEXT_CHANGED');
+  const selected=data.rows.map(row=>evidence.sources.find(s=>s.id===row.id));
+  if(!selected.every(Boolean)||routeDigest(data.rows)!==routeDigest(selected.map(s=>evidenceRow(s))))fail('HUB_WEB_CONTEXT_CHANGED');
+  const material=narrativeMaterial(selected,data);
+  const checked=acceptNarrative(JSON.stringify(data.narrative),material.sources);
+  if(routeDigest(checked)!==routeDigest(data.narrative)||routeDigest(material.excluded)!==routeDigest(data.excludedSources))fail('HUB_WEB_CONTEXT_CHANGED');
+  return data;
+ }catch{fail('HUB_WEB_CONTEXT_CHANGED');}
+}
+
 export function assertReviewOutput(out,evidence){
+ if(out?.policy===narrativePolicy)return verifyNarrative(out,evidence);
+ if(out?.review?.narrative)fail('HUB_WEB_CONTEXT_CHANGED');
  const data=out?.review;
  const legacy=out?.schema==='hub-research-review-output.v1'&&out.policy===originalPolicy;
  const measures=data?.evidenceFocus===syndromeFocus;
@@ -413,12 +460,46 @@ export async function runResearchReview({root,tenantId,query,taskPlan,networkEna
   /穴位|疗程|频率/.test(query)?'按分组核对穴位、频率与疗程，仅说明原文覆盖与缺失，不转述数值':
   /脑电|EEG|设备/i.test(query)?'仅讨论脑电测量的候选设计及待核实条件，不推断已具备设备':
   /方向|选题|创新|形成.{0,8}课题/.test(query)?'列出干预差异并提出有证据支持的研究方向':'比较各研究实际干预、对照及局限，证据不足请留空';
- const eligible=selected.filter(s=>!s.comparisonOnly&&eligibleAbstract(s)&&(!measures||hasMeasurement(s,plan.topic,actualMeasurement)));
+ const eligible=selected.filter(s=>eligibleReviewSource(s,plan));
  const status=frozen?'snapshot':receipts.every(r=>r.status==='failed')?'failed':
   receipts.every(r=>r.status==='complete')?'complete':'partial';
  await recordStage({schema:'hub-review-stage.v1',status,records:selected.length,abstracts:eligible.length});
  if(status==='failed')fail('RESEARCH_INDEX_UNAVAILABLE');
  if(!sources.length)fail(omitted.length?'RESEARCH_DATE_UNVERIFIED':status==='complete'?'SMART_NO_RECORD':'RESEARCH_INDEX_UNAVAILABLE');
+ if(frozen&&isNarrativeReview(query)){
+  const material=narrativeMaterial(selected,plan);
+  if(!material.sources.length)fail('RESEARCH_FILTER_EMPTY');
+  if(material.sources.length<2||material.sources.some(s=>!s.choices.length))fail('RESEARCH_NO_ABSTRACT');
+  // Fit complete original sentences for every paper, not just the first
+  // papers that fit. Keep the full stored snapshot for replay and ID checks.
+  let text,inputs;
+  const all=narrativeInput(material.sources);
+  for(const cap of [Infinity,8,5,3,2,1]){
+   inputs=all.map(s=>({...s,choices:s.choices.slice(-cap)}));
+   text=JSON.stringify({topic:plan.topic,sources:inputs});
+   if(Buffer.byteLength(text)+Buffer.byteLength(NARRATIVE_INSTRUCTION)+2300<=tokenBudget)break;
+  }
+  if(Buffer.byteLength(text)+Buffer.byteLength(NARRATIVE_INSTRUCTION)+2300>tokenBudget)fail('SMART_INPUT_LIMIT');
+  const result=await synthesize({root,tenantId,instruction:NARRATIVE_INSTRUCTION,text,signal:abort,authorize:check,
+   providerCall:messages=>providerCall(messages,[]),completionMode:'persisted-final'});
+  recordUsage(result);
+  await check();
+  let narrative;
+  try{narrative=acceptNarrative(result.text,material.sources,filterText);}
+  catch(e){if(e.code==='HUB_INTERPRETATION_OUTPUT_INVALID')fail('SMART_OUTPUT_INVALID');throw e;}
+  if(narrative.items.some((item,i)=>!inputs[i].choices.some(c=>c.key===item.key)))fail('SMART_OUTPUT_INVALID');
+  const partial=!!previous.searchScope?.partial||material.excluded.length>0||
+   inputs.some((s,i)=>s.choices.length!==material.sources[i].choices.length);
+  const searchScope={counts:previous.searchScope?.counts??[],exclusions:previous.searchScope?.exclusions??{},
+   excluded:previous.searchScope?.excluded??0,partial};
+  const review={topic:plan.topic,date:plan.date??null,frozen:true,...searchScope,requestedFields:[],rows:selected.map(s=>evidenceRow(s)),
+   ...measures&&{evidenceFocus:syndromeFocus},narrative,excludedSources:material.excluded};
+  const answer=narrativeText(review),reviewHash=routeDigest(review);
+  const {workspace,...runtime}=result.runtimeEvidence;
+  return {text:answer,sources,tools:[],validation:{schema:REVIEW_OUTPUT,policy:narrativePolicy,policyHash:SMART_POLICY_HASH,
+    sourcesHash:routeDigest(sources),textHash:routeDigest(answer),status:partial?'partial':'complete',review,reviewHash},
+   runtimeEvidence:{...runtime,reviewHash,selectedIds:selected.map(s=>s.id),omitted,searchScope}};
+ }
  let text,submitted;
  for(const width of [3200,2200,1500,1000,640,400]){
   submitted=eligible.map(s=>measures?{id:s.id,title:s.title,population:populationExcerpt(s),choices:measurementChoices(s,width,actualMeasurement)}:({id:s.id,title:s.title,text:promptExcerpt(s,width),truncated:!!s.truncated||s.text.length>width}));

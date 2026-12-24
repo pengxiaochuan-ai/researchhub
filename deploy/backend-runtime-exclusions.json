@@ -19,6 +19,8 @@
     "scripts/f06-hub-assets-browser.mjs",
     "scripts/f06-report-fixture.mjs",
     "scripts/f07-knowledge-responsive.mjs",
+    "scripts/qiyan-review-range-browser.mjs",
+    "scripts/qiyan-translation-browser.mjs",
     "server/ai-agent/session-audio-guard.sql",
     "server/ai-agent/session-eeglab-guard.sql",
     "server/ai-agent/session-media-native-target-guard.sql",

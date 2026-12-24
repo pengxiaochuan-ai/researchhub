@@ -85,6 +85,14 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
      await tx.modalityFile.update({where:{id:file.id},data:{meta:{...file.meta,hubTechnicalQuality:{
       ...quality,sourceSha256:row.source_sha256,registration:row.id,auditId:entry.id}}}});
     }
+    if(!saved&&!checkQuality.start&&!checkQuality.write){
+     // Reopening a durable registration must not erase a failed measurement.
+     // A successful remeasurement above always supersedes a prior failure.
+     const failure=await tx.auditLog.findFirst({where:{tenantId:u.tenantId,studyGroupId:c.studyGroupId,
+      researchProjectId:c.executionProjectId,accountId:u.accountId,action:'hub_media_ingest_quality_failed',target:row.id},
+      select:{meta:true}});
+     if(failure?.meta?.sessionId===row.session_id&&failure.meta.studyId===c.studyId)quality.state='unavailable';
+    }
     if(checkQuality.start&&quality.state==='pending')await audit(tx,u,c,row.session_id,'quality_started',row.id);
     if(quality.state==='measured'&&!checkQuality.analysis){
      if(!checkQuality.write)await audit(tx,u,c,row.session_id,'quality_viewed',row.id);

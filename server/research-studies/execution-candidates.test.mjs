@@ -102,3 +102,72 @@ test('supplement offers only absent sections and cannot replace a legacy CRF',()
  assert.deepEqual(combined.form,old.form);assert.deepEqual(combined.visits,old.visits);
  assert.equal(old.collection,undefined);
 });
+
+const four='## 访视计划\nV1 基线（第0周）\nV2 复评（第2周）\nV3 中期（第4周）\nV4 末访（第8周）\n';
+const eeg='静息态 EEG 频带功率变化';
+const candidateFor=(description,o=eeg)=>buildExecutionCandidates(plan(four+'## 采集要求\n'+description,{o})).config;
+
+test('an explicit EEG schedule applies only to that outcome, retaining all study visits and submitted details',async()=>{
+ const {crfChoices,crfSelection}=await import('../../src/crf-submission.js');
+ const body='EEG 仅在 V1、V4 采集。\n舌象在 V1、V3、V4 采集。\n## 结局操作定义\n静息态 EEG 频带功率\n## 结局单位\nμV²\n## 评估工具与版本\n脑电采集协议第 2 版\n## 统计分析计划\n按受试者核对配对数据。\n## 主要时点、方法与参数\n按 V4 减 V1 计算个体差值并作描述统计。\n## 缺失处理\n未完成两次测量时不计入差值。';
+ const c=candidateFor(body);
+ assert.deepEqual(c.visits.map(v=>v.targetDayOffset),[0,14,28,56]);
+ assert.deepEqual(c.mappings[0].visitKeys,['v1','v4']);
+ assert.equal(c.outcomes[0].definition,'静息态 EEG 频带功率');
+ assert.equal(c.form.schema.fields.find(f=>f.key===c.mappings[0].fieldKey).type,'number');
+ assert.equal(c.outcomes[0].unit,'μV²');assert.equal(c.mappings[0].unit,c.outcomes[0].unit);
+ assert.equal(c.collection.instrument,'脑电采集协议第 2 版');
+ assert.equal(c.statistics.method,'按 V4 减 V1 计算个体差值并作描述统计。');
+ assert.equal(c.statistics.missing,'未完成两次测量时不计入差值。');
+ const saved=nextPreparation({config:c,basis:preparationBasis(plan(four+'## 采集要求\n'+body,{o:eeg})),baseVersionNo:5});
+ const [choice]=crfChoices(saved.config);
+ assert.deepEqual(choice.visits.map(v=>v.key),['v1','v4']);
+ assert.equal(crfSelection(choice,'v3'),null);assert.equal(crfSelection(choice,'v4').visitKey,'v4');
+ assert.deepEqual(candidateFor('EEG：V1、V4','PHQ-9 评分变化').mappings[0].visitKeys,['v1','v2','v3','v4']);
+});
+
+test('EEG schedule is bound to explicit slots, not a preset pair or a duration',()=>{
+ for(const [phrase,expected] of [
+  ['- EEG：V1、V4',['v1','v4']],['EEG（主模态）：V1、V4',['v1','v4']],['EEG 仅 V1 和 V4',['v1','v4']],['脑电（EEG）：v1/v3',['v1','v3']],
+  ['V2、V4 采集 EEG',['v2','v4']],['静息态脑电在 V1、V3、V4 采集',['v1','v3','v4']],['EEG 仅在 V3 采集',['v3']]
+ ]){
+  const c=candidateFor(phrase,'脑电频带功率变化');
+  assert.deepEqual(c.mappings[0].visitKeys,expected,phrase);
+  assert.equal(c.collection.instrument,'');assert.equal(c.statistics.method,'');
+  if(expected.length===1)assert.doesNotMatch(c.statistics.comparison,/配对/);
+ }
+});
+
+test('EEG missing or ambiguous visits stay unselected and remain an explicit manual issue',async()=>{
+ const {crfChoices}=await import('../../src/crf-submission.js');
+ for(const [description,o] of [
+  ['EEG：V1、V2','EEG 与 PHQ-9 评分变化'],['EEG：V1 和 V4','舌象、语音及脑电变化'],
+  ['EEG：V1、V4','EEG/fMRI 功能连接'],['EEG：V1、V4 或 V2'],['EEG：V1、V6'],['EEG V1、V1'],['EEG 在 V1 至 V4 采集'],
+  ['EEG：V1、V4（待确认）'],['示例：EEG V1、V4'],['> EEG：V1、V4'],['不安排 EEG V1、V4'],['EEG V1、V4\nEEG V2、V3'],
+  ['EEG V1、V4\n## 数据采集要求\nEEG V2、V3'],['## 参考文献\nEEG V1、V4'],['~~~\nEEG V1、V4\n~~~'],
+  ['EEG、舌图：V1、V4'],['舌象 V1、V4'],['EEG 采集规则以另附说明为准']
+ ]){
+  const c=candidateFor(description,o);
+  assert.deepEqual(c.mappings[0].visitKeys,[],description);
+  assert.match(c.collection.procedure,/待核对/);assert.doesNotMatch(c.statistics.comparison,/配对/);
+  assert(preparationRules(c,'current').findings.some(f=>f.ruleKey==='R03'));
+  assert.deepEqual(crfChoices(c),[]);
+ }
+ const c=buildExecutionCandidates(plan('## 采集要求\nEEG V1、V4',{o:eeg})).config;
+ assert.deepEqual(c.mappings[0].visitKeys,[]);
+});
+
+test('empty, duplicate and unconfirmed detail headings cannot silently settle candidate fields',()=>{
+ const c=candidateFor('EEG V1、V4\n## 结局单位\n单位待确认\n## 评估工具与版本\n甲\n## 评估工具与版本\n乙\n## 主要时点、方法与参数\n例如 V1、V4 做配对分析');
+ assert.equal(c.outcomes[0].unit,'');assert.equal(c.collection.instrument,'');assert.equal(c.statistics.method,'');
+ assert.match(c.statistics.comparison,/V1.*V4/);
+ assert.doesNotMatch(c.statistics.comparison,/多次随访/);
+});
+
+test('a conflicting statistical timepoint never changes the EEG collection schedule or preselects a method',()=>{
+ const c=candidateFor('EEG 采集时点：V1、V4。\n## 主要时点、方法与参数\n以 V2 与 V1 作对照。',eeg+'。');
+ assert.deepEqual(c.mappings[0].visitKeys,['v1','v4']);
+ assert.equal(c.statistics.method,'');
+ assert.match(c.statistics.comparison,/核对结局与访视映射/);
+ assert(preparationRules(c,'current').findings.some(f=>f.ruleKey==='R09'));
+});

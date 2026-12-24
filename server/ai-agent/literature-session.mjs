@@ -7,6 +7,8 @@ import {runOpenCodeSynthesis} from './opencode-synthesis.mjs';
 import {LITERATURE_INSTRUCTION,acceptLiteratureOutput} from './literature-output.mjs';
 import {buildDirectionFacts} from './direction-consistency.mjs';
 import {buildSnapshotPack,assertSnapshotPack} from './interpretation-evidence.mjs';
+import {isNarrativeReview} from './interpretation-plan.mjs';
+import {NARRATIVE_INSTRUCTION,NARRATIVE_POLICY,narrativeSources,narrativeInput} from './narrative-review.mjs';
 import {INTERPRETATION_INSTRUCTION,acceptInterpretationOutput} from './interpretation-output.mjs';
 import {articleResponseMessages} from '../../scripts/article-response-policy.mjs';
 import {isLiteratureRequest,assertLiteratureRequest,literaturePlanInput,acceptLiteraturePlan,NATURAL_PLAN_INSTRUCTION,NATURAL_PLAN_POLICY_HASH} from './natural-literature-plan.mjs';
@@ -16,6 +18,10 @@ export function assertLiteratureEvidence(e){
  const {hash,...body}=e;if(routeDigest(body)!==hash)fail('HUB_LITERATURE_EVIDENCE_CHANGED');return e;
 }
 export function literatureSynthesisInput(turn){
+ if(turn.literature.plan.schema==='hub-interpretation-query.v1'&&isNarrativeReview(turn.literature.plan.question)){
+  for(const {pack} of turn.literature.selected)articleResponseMessages('',turn.query,pack);
+  return JSON.stringify({sources:narrativeInput(narrativeSources(turn.literature.selected))});
+ }
  if(turn.literature.plan.schema==='hub-interpretation-query.v1')return JSON.stringify({question:turn.query,continuation:turn.continuationInstruction??null,scope:'当前固定文献选段／检索时摘要，不是全文审阅，不执行外部检索',articles:turn.literature.selected.map(s=>{
   const data=JSON.parse(articleResponseMessages('',turn.query,s.pack)[1].content);
   return{id:s.id,...data,fragments:data.fragments.map(f=>({...f,id:s.id+':'+f.id})),numericFacts:data.numericFacts.map(f=>({...f,fragmentId:s.id+':'+f.fragmentId}))};
@@ -140,7 +146,8 @@ export function createLiteratureSession({root,tenantId,transaction,routing,hubSe
    const core=interpreting?method.slice(method.indexOf('## 5.'),method.indexOf('## 6.')):method.slice(method.indexOf('### 核心证据准入'),method.indexOf('### 默认证据覆盖量'));
    if(!core.trim())fail('HUB_SKILL_SOURCE_CHANGED');
    const directions=turn.literature.plan.outputs?.includes('directions')?'\n本次还需候选研究方向。JSON追加directions数组，一至三项，每项含direction、rationale、limitation三个简短定性字符串和sourceIds（仅本次真实输入id）。direction只提出下一步可检验的问题，不包装为已证实的新方向。rationale先忠实说明所引摘要实际发现及相反结果，再说明本次材料尚未充分回答的问题；不得由本次少量摘要宣称整个领域缺乏或尚无某类研究。若已有药物/心理/假治疗比较，不能说缺乏这些直接比较，应具体提出尚需扩检确认的比较条件、长期效果或经济性问题。生理指标改善不等于症状/倦怠改善，主要结局阴性或恶化时必须保留，不把相关性写成机制已经证实。limitation明确需要扩检、全文核对或新研究验证；不生成临床建议或计算。各篇reason简短，summary、limitations各简洁一段，勿重复题名。输出前逐项对照sourceIds的原摘要，删去与之相反的表述。':'';
-   const instruction=core+'\n【ResearchHub执行适配，优先于原平台交付要求；本轮只交付受限聊天解读，不创建飞书或全文报告】\n'+(interpreting?INTERPRETATION_INSTRUCTION:LITERATURE_INSTRUCTION)+directions;
+   const interpretation=isNarrativeReview(turn.literature.plan.question)?NARRATIVE_INSTRUCTION:INTERPRETATION_INSTRUCTION;
+   const instruction=core+'\n【ResearchHub执行适配，优先于原平台交付要求；本轮只交付受限聊天解读，不创建飞书或全文报告】\n'+(interpreting?interpretation:LITERATURE_INSTRUCTION)+directions;
    const text=literatureSynthesisInput(turn);
    const result=await runOpenCodeSynthesis({root:rootPath,tenantId,instruction,text,authorize:()=>authorize(turn),signal:turn.signal,providerCall});
    turn.literatureRuntime=result.runtimeEvidence;return result;
@@ -153,6 +160,10 @@ export function createLiteratureSession({root,tenantId,transaction,routing,hubSe
     const job=await transaction(tx=>tx.knowledgeChatJob.findFirst({where:{tenantId,accountId:user.accountId,studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId,sessionId:session.id,assistantMessageId:m.id,status:'completed'}}),user);
     if(!job||assertLiteratureEvidence(job.payload.hubLiteratureEvidence).hash!==e.hash||output?.evidenceHash!==e.hash||output.textHash!==routeDigest(m.content)||m.meta.provenance.literatureRuntime?.runtime!=='hub-opencode')fail('HUB_LITERATURE_RESULT_CHANGED');
     if(isLiteratureRequest(job.payload.hubSkillRoute.decision.taskPlan)&&naturalPlan(job.payload.hubNaturalPlan,job.payload.hubSkillRoute).hash!==e.plan.hash)fail('HUB_LITERATURE_PLAN_CHANGED');
+    if(output?.schema===NARRATIVE_POLICY){
+     const replay=acceptInterpretationOutput(JSON.stringify(output.narrative),e,{policy:NARRATIVE_POLICY});
+     if(routeDigest(replay.validation)!==routeDigest(output)||replay.text!==m.content)fail('HUB_LITERATURE_RESULT_CHANGED');
+    }
     if(isInterpretation(e))await transaction(tx=>checkInterpretation(tx,{user,sessionId:session.id},e),user);
     if(e.hubSources.length)await hubCurrent(user,e.hubSources);return{...m,meta:{...m.meta,sourceStatus:'current'}};
    }catch{return{...m,content:'此回答的来源或访问授权已变化，当前无法交付。',meta:{sourceStatus:'restricted'}};}

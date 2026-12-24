@@ -1,3 +1,7 @@
+### 2026-12-24 · 岐研 AI 从文献核对到研究复算（P1）
+
+在原 AI01 对话、单篇原文、S11 准备和 S06 结果区域接入，无新路由或数据库变更。选段策略 v5 和翻译回执 v13 限指定任务，原阅读保持旧版。范围差异由同账号同研究已验证的两批快照只读生成，综述依赖所选原始材料。原件详情重新核验测量或失败审计。配对图由同一授权响应计算展示坐标，后端数值仍由既有统计工具复核，不传个体记录给模型。详见 qiyan-p1-excerpts、qiyan-p1-range、qiyan-p1-narrative、qiyan-p1-candidate、qiyan-p1-paired 五篇技术记录。
+
 ### 2026-12-24 · 跨课题查找本人会话与提问区优化
 
 AI01 使用 POST /api/sessions/hub-source/history/search 进行只读分页，关键词只在请求体内传输。page 与 limit 默认 1 和 20，keyword 最多 100 字，studyGroupId 与 researchProjectId 成对筛选。服务端按登录用户的实时可见范围查询，返回 items、hasMore 和 page，逐条携带所属课题组与课题。旧 GET 保留原单课题语义。前端按返回归属生成安全路由和操作请求头，筛选条件不决定会话执行上下文。

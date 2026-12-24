@@ -72,8 +72,8 @@ export function RawTechnicalQuality({item,client}){
  if(busy)return <p role="status">{quality?'正在测量采集质量…':'正在核对采集质量…'}</p>;
  if(error)return <p role="alert">{error}</p>;
  if(!quality)return null;
- if(quality.state!=='measured')return <div><p>原件已登记，尚无采集质量测量结果。</p>
-  {client?<Button onClick={measure}>计算采集质量</Button>:<p>请从本次访视的登记记录核对。</p>}</div>;
+ if(quality.state!=='measured')return <div><p>{quality.state==='unavailable'?'原件已登记，采集质量测量未完成。无需重新上传。':'原件已登记，尚无采集质量测量结果。'}</p>
+  {client?<Button onClick={measure}>{quality.state==='unavailable'?'重试采集质量测量':'计算采集质量'}</Button>:<p>请从本次访视的登记记录核对。</p>}</div>;
  return <div><strong>采集质量 · 待人工复核</strong>
   <Measures source={item.source} values={quality.values}/>
   {current.technicalAnalysis?<p>请核对原件与采集参数。 <a className="study-data-link" href={analysisUrl(item.study.id,{

@@ -9,7 +9,7 @@ export function hasArticleQuantity(text){
  return /\p{N}/u.test(text)||/[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟半]+(?:余|多|个)?(?:名|例|人|位|岁|周|天|日|月|年|分|次|成|倍|组|项|类|毫|秒|小时|分钟|星期|礼拜|阶段|疗程|百分|样本)/u.test(text)||/\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|percent|percentage|twice|thrice|double|doubled|doubling|triple|halved|halving|half|(?:two|three|four|five|six|seven|eight|nine|ten)[- ]?fold)\b/i.test(text)||/翻倍|翻番|倍增|加倍|成倍|减半|折半|对半|一半/.test(text);
 }
 export function buildArticleNumericFacts(pack){
- return (pack.fragments??[]).filter(f=>f.complete===true&&(['body','abstract'].includes(f.field)||['rh-article-evidence-v3','rh-article-evidence-v4'].includes(pack.policyVersion)&&f.field==='table'&&f.locator?.kind==='table'&&Array.isArray(f.locator.columns)&&f.locator.columns.length>0)&&typeof f.text==='string'&&f.text.length<=1200&&hasArticleQuantity(f.text)).map(f=>{
+ return (pack.fragments??[]).filter(f=>f.complete===true&&(['body','abstract'].includes(f.field)||['rh-article-evidence-v3','rh-article-evidence-v4','rh-article-evidence-v5'].includes(pack.policyVersion)&&f.field==='table'&&f.locator?.kind==='table'&&Array.isArray(f.locator.columns)&&f.locator.columns.length>0)&&typeof f.text==='string'&&f.text.length<=1200&&hasArticleQuantity(f.text)).map(f=>{
   const data={policyVersion:ARTICLE_NUMERIC_POLICY,binding:pack.binding,packHash:pack.packHash,fragmentId:f.id,field:f.field,offset:f.offset,length:f.text.length,textHash:hash(f.text),text:f.text,...(f.field==='table'?{tableContext:f.locator}:{})};
   return{id:'numeric-'+hash(JSON.stringify(data)).slice(0,24),...data};
  });

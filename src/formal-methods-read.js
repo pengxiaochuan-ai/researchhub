@@ -1,3 +1,5 @@
+import {pairedPlots} from './paired-results.js';
+import {validAnalysisSnapshot} from './formal-analysis-session.js';
 import {methodsBase,validMethodsCapabilities,validMethodsRun,validMethodsList,validDescriptiveOutputs} from './formal-methods-session.js';
 import {createCaptureClient} from './formal-capture-session.js';
 
@@ -12,7 +14,12 @@ export async function readMethodsCurrent({studyId,ids,request,readSource,quiet=f
    const source=await readSource(basis.planId,basis.snapshotId);if(Object.entries(source.basis).some(([k,v])=>basis[k]!==v))throw Error('运行的固定来源与当前快照不匹配。');
    if(run.status!==caps.status||run.reviewStatus!==caps.reviewStatus){const fresh=await request(base+'/runs/'+ids.runId+'/capabilities');if(!validMethodsCapabilities(fresh,studyId,ids.runId)||fresh.status!==run.status||fresh.reviewStatus!==run.reviewStatus)throw Error('运行状态已有变化，请重新读取后核对。');value.capabilities=fresh;}
    const hasResult=['needs_review','completed','needs_input'].includes(run.status);if(hasResult&&!validDescriptiveOutputs(run,source))throw Error('统计值与固定来源或算子证据不一致，已停止展示。');
-   if(quiet&&current?.run?.inputHash&&current.run.inputHash!==run.inputHash)throw Error('本次运行来源已有变化，请重新读取。');value.run=run;value.source=source;value.sourceCurrent=true;value.resultValid=hasResult;
+   if(quiet&&current?.run?.inputHash&&current.run.inputHash!==run.inputHash)throw Error('本次运行来源已有变化，请重新读取。');
+   if(hasResult&&source.manifest.pairedVisitCode){
+    if(!source.plan||!validAnalysisSnapshot(source,source.plan,basis.snapshotId))throw Error('配对计划或放行快照已变化，请核对原始数据。');
+    value.pairedPlots=pairedPlots(source,run);
+   }
+   value.run=run;value.source=source;value.sourceCurrent=true;value.resultValid=hasResult;
   }catch(e){if(e.stale||isMethodsAccessLoss(e))throw e;value.run={id:ids.runId,skillKey:'descriptive-statistics',status:value.capabilities.status,reviewStatus:value.capabilities.reviewStatus,analysisState:'blocked',errorMessage:e.message};value.sourceError=e.message;value.sourceCurrent=false;value.resultValid=false;}
  }else if(ids.snapshotId){try{value.source=await readSource(ids.planId,ids.snapshotId);value.sourceCurrent=true;}catch(e){if(e.stale||isMethodsAccessLoss(e))throw e;value.sourceError=e.message;value.sourceCurrent=false;}}
  return value;

@@ -1,5 +1,6 @@
 import {isHubConversation} from '../../scripts/hub-agent-contract.mjs';
 import {candidateBasis,comparisonRequested,comparisonIdentifiers} from './syndrome-evidence.mjs';
+import {reviewRange} from './review-range.mjs';
 import {REVIEW} from './research-review-route.mjs';
 import {runResearchReview,assertReviewOutput,supportedComparison} from './research-review.mjs';
 import {routeDigest} from './skill-routing.mjs';
@@ -46,7 +47,25 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
   if(turn.webEvidence&&assertWebEvidence(job.payload.hubWebEvidence).hash!==turn.webEvidence.hash)fail();return job;
  }
  const validate=turn=>transaction(tx=>validateInTx(tx,turn),turn.user);
- async function verifyMessage(tx,user,session,message,withPlan=false){
+ // The previous batch can be outside the visible message page. Revalidate
+ // its owner, route, answer and evidence, independently of the new answer.
+ async function projectedRange(tx,user,session,decision,e,review){
+  const task=decision?.taskPlan;
+  if(task?.schema!==REVIEW||!e.runtime.reviewHash||e.policyHash!==SMART_POLICY_HASH||!task.plan||task.nearest)return;
+  const current={plan:task.plan,sources:e.sources,review};
+  if(!decision.previousJobId||task.frozen)return reviewRange(current);
+  try{
+   const job=await tx.knowledgeChatJob.findFirst({where:{...owned(user,session.id),id:decision.previousJobId,status:'completed'},select:{assistantMessageId:true}});
+   if(!job?.assistantMessageId)fail();
+   const message=await tx.message.findFirst({where:{id:job.assistantMessageId,sessionId:session.id,tenantId,role:'assistant'}});
+   const previous=await verifyMessage(tx,user,session,message,'plan');
+   return reviewRange(current,previous);
+  }catch{
+   // Never fall back to unaudited historic text when the old batch is gone.
+   return {...reviewRange(current),unavailable:true};
+  }
+ }
+ async function verifyMessage(tx,user,session,message,projection){
     const p=message.meta?.provenance;
     const job=await tx.knowledgeChatJob.findFirst({where:{...owned(user,session.id),assistantMessageId:message.id,status:'completed'}});if(!job)fail();
     await routing.validateInTx(tx,user,session.id,job.id,job.payload.hubSkillRoute,true);
@@ -66,7 +85,8 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
      else assertGroundingReceipt(p.webOutput,e.sources);
     }
     if(context.parentJobId){const parent=await parentInTx(tx,{user,sessionId:session.id},context.parentJobId);if(parent.hash!==context.parentHash)fail();}
-    if(withPlan){
+    if(projection==='range')return projectedRange(tx,user,session,job.payload.hubSkillRoute.decision,e,p.webOutput.review);
+    if(projection==='plan'){
      const task=job.payload.hubSkillRoute?.decision?.taskPlan;
      if(task?.schema!==REVIEW||!e.runtime.reviewHash||context.policyHash!==SMART_POLICY_HASH||!task.plan)fail();
      return {plan:task.plan,sources:e.sources,review:p.webOutput.review,version:e.hash};
@@ -81,7 +101,7 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
    if(!isHubConversation(session?.contextKey))fail();
    const message=await tx.message.findFirst({where:{id:messageId,sessionId,tenantId,role:'assistant'}});
    if(!message||message.meta?.provenance?.webEvidence?.hash!==version)fail();
-   return verifyMessage(tx,user,session,message,true);
+   return verifyMessage(tx,user,session,message,'plan');
   },
   async readReview(tx,user,{sessionId,messageId}){
    if(user.tenantId!==tenantId)fail();
@@ -139,8 +159,10 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
   provenance(turn,text){return{answerScope:'public-web-snapshot',hubSources:[],hubTools:turn.webEvidence.tools,webEvidence:turn.webEvidence,webOutput:{...turn.webOutput,textHash:routeDigest(text)}};},
   async project(user,session,messages){return Promise.all(messages.map(async message=>{
    const p=message.meta?.provenance;if(!p?.webEvidence)return message;
-   try{await transaction(tx=>verifyMessage(tx,user,session,message),user);
-    return{...message,meta:{...message.meta,sourceStatus:'snapshot'}};
+   try{
+    const range=await transaction(tx=>verifyMessage(tx,user,session,message,'range'),user);
+    const {reviewRange:ignored,...meta}=message.meta;
+    return{...message,meta:{...meta,sourceStatus:'snapshot',...range&&{reviewRange:range}}};
    }catch{return{...message,content:'此回答的访问授权或网页证据快照已变化，当前无法交付。',meta:{sourceStatus:'restricted'}};}
   }));},
  };

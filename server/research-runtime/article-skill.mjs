@@ -2,12 +2,22 @@ import{createHash}from'node:crypto';
 import{fileURLToPath}from'node:url';import{readFile}from'node:fs/promises';import{join}from'node:path';
 import{createHubDefaultSkills}from'../ai-agent/default-skills.mjs';import{loadSkillCatalog,verifySkillSnapshot}from'../ai-agent/skill-catalog.mjs';import{createSessionSkillRouting,routeReceipt}from'../ai-agent/session-skill-routing.mjs';import{routeDigest}from'../ai-agent/skill-routing.mjs';
 export const ARTICLE_SKILL_EXECUTION='hub-article-skill.v1';
+import {TRANSLATION_MODE,TRANSLATION_POLICY,translationInstruction} from '../../scripts/article-translation.mjs';
+import {excerptVersion} from '../hub-sources/article-excerpts.mjs';
+const modern=['rh-article-response.v6','rh-article-response.v7','rh-article-response.v8','rh-article-response.v9','rh-article-response.v10','rh-article-response.v11','rh-article-response.v12'];
 export function assertArticleExecutionJob(job){
  const payload=job?.payload??{},pack=payload.articleEvidence,marker=payload.hubArticleExecution;
- const required=['rh-article-evidence-v3','rh-article-evidence-v4'].includes(pack?.policyVersion)||['rh-article-response.v5','rh-article-response.v6','rh-article-response.v7','rh-article-response.v8','rh-article-response.v9','rh-article-response.v10','rh-article-response.v11','rh-article-response.v12'].includes(payload.articleResponsePolicy);
- if(!marker&&!required)return;
+ const version=pack?.policyVersion,policy=payload.articleResponsePolicy,route=payload.hubSkillRoute;
+ if(!marker&&!['rh-article-evidence-v3','rh-article-evidence-v4',excerptVersion].includes(version)&&
+    !['rh-article-response.v5',...modern,TRANSLATION_POLICY].includes(policy))return;
  const selection=pack?.coverage?.selection,text=job?.text?.trim();
- if(!marker||marker.schema!==ARTICLE_SKILL_EXECUTION||!/^[a-f0-9]{64}$/.test(marker.instructionHash??'')||!payload.hubSkillRoute||!['rh-article-evidence-v3','rh-article-evidence-v4'].includes(pack?.policyVersion)||!['rh-article-response.v5','rh-article-response.v6','rh-article-response.v7','rh-article-response.v8','rh-article-response.v9','rh-article-response.v10','rh-article-response.v11','rh-article-response.v12'].includes(payload.articleResponsePolicy)||!(pack.policyVersion==='rh-article-evidence-v3'&&payload.articleResponsePolicy==='rh-article-response.v5'||pack.policyVersion==='rh-article-evidence-v4'&&['rh-article-response.v6','rh-article-response.v7','rh-article-response.v8','rh-article-response.v9','rh-article-response.v10','rh-article-response.v11','rh-article-response.v12'].includes(payload.articleResponsePolicy))||!text||selection?.question!==text||selection?.questionHash!==createHash('sha256').update(text).digest('hex'))throw Error('HUB_SKILL_ROUTE_CHANGED');
+ const translation=selection?.intent==='translation';
+ const compatible=version==='rh-article-evidence-v3'&&policy==='rh-article-response.v5'||
+  version==='rh-article-evidence-v4'&&modern.includes(policy)||
+  version===excerptVersion&&(translation?policy===TRANSLATION_POLICY&&route?.decision?.mode===TRANSLATION_MODE:
+   policy==='rh-article-response.v12'&&route?.decision?.mode==='existing-fixed-article');
+ if(!marker||marker.schema!==ARTICLE_SKILL_EXECUTION||!/^[a-f0-9]{64}$/.test(marker.instructionHash??'')||!route||!compatible||
+    !text||selection?.question!==text||selection?.questionHash!==createHash('sha256').update(text).digest('hex'))throw Error('HUB_SKILL_ROUTE_CHANGED');
 }
 export function assertArticleSkillReceipt(receipt,expected,pack){
  if(!expected){if(receipt)throw Error('HUB_SKILL_ROUTE_CHANGED');return;}
@@ -22,7 +32,12 @@ export function createArticleSkillAdapter({config,prisma,load,agentId,root=fileU
  return createSessionSkillRouting({tenantId:config.scope.defaultTenantId,agentId,catalog,contextOf:()=>({kind:'article'}),transaction:(fn,u)=>prisma.withTenantTransaction(u.tenantId,u.studyGroupId,u.researchProjectId,fn),effectiveInTx:defaults.listInTransaction,verifySource:source=>verifySkillSnapshot(root,source)});})();
  // Keep assembly synchronous for existing callers; failures surface at admission.
  ready.catch(()=>{});
- async function method(){const source=await readFile(join(root,'skill/doubao-medical-literature-interpretation/SKILL.md'),'utf8'),start=source.indexOf('## 5.'),end=source.indexOf('## 6.',start);if(start<0||end<=start)throw Error('HUB_SKILL_SOURCE_CHANGED');return source.slice(start,end)+'\n【Hub单篇执行适配】仅使用本轮固定原文证据；本任务不创建外部文档、白板、共享或发布。不执行原文件中的平台工具。按问题选取的方法、结果、表格与局限分别核对；只解释所选证据，不能推断未选原文不存在。比较对象、结局方向、来源数值与解释分开。排名不等于效应量或证据确定性；不可把间接比较解释为确定临床优效。系统综述与原试验层级分开，综述不自行给出原文未报告的推荐强度。数值只通过numericFactIds绑定的原文事实展示，text不复述样本量、评分或效应量，不新计算。对结果问题：结论先直接回答比较对象/主要结局及证据强度；依据说明直接/间接比较和出处；局限保留作者报告和无法核对项；参考价值给研究设计建议。禁止用整段英文代替中文解释。返回规定JSON，不要调用其他工具。';}
- return{ready,root,assertReceipt:assertArticleSkillReceipt,async bindInTx(tx,u,job){const routing=await ready,payload=await routing.stagePendingInTx(tx,u,job);if(payload.hubSkillRoute?.decision?.mode!=='existing-fixed-article')throw Error('HUB_SKILL_RUNTIME_UNAVAILABLE');const instruction=await method();return{...payload,hubArticleExecution:{schema:ARTICLE_SKILL_EXECUTION,instructionHash:routeDigest(instruction)}};},
- async prepareInTx(tx,u,job,read=false){assertArticleExecutionJob(job);if(!job.payload?.hubArticleExecution)return null;if(job.payload.hubArticleExecution.schema!==ARTICLE_SKILL_EXECUTION)throw Error('HUB_SKILL_ROUTE_CHANGED');const routing=await ready,route=await routing.validateInTx(tx,u,job.sessionId,job.id,undefined,read),instruction=await method();if(routeDigest(instruction)!==job.payload.hubArticleExecution.instructionHash)throw Error('HUB_SKILL_SOURCE_CHANGED');return{route,instruction,instructionHash:routeDigest(instruction),receipt:routeReceipt(route)};}};
+ const instructionHash=(mode,instruction)=>routeDigest(mode===TRANSLATION_MODE?[instruction,translationInstruction]:instruction);
+ async function method(mode){
+  if(mode===TRANSLATION_MODE)return '只处理已授权论文的本次选段，不调用其他工具，不使用其他材料。';
+  const source=await readFile(join(root,'skill/doubao-medical-literature-interpretation/SKILL.md'),'utf8'),start=source.indexOf('## 5.'),end=source.indexOf('## 6.',start);if(start<0||end<=start)throw Error('HUB_SKILL_SOURCE_CHANGED');return source.slice(start,end)+'\n【Hub单篇执行适配】仅使用本轮固定原文证据；本任务不创建外部文档、白板、共享或发布。不执行原文件中的平台工具。按问题选取的方法、结果、表格与局限分别核对；只解释所选证据，不能推断未选原文不存在。比较对象、结局方向、来源数值与解释分开。排名不等于效应量或证据确定性；不可把间接比较解释为确定临床优效。系统综述与原试验层级分开，综述不自行给出原文未报告的推荐强度。数值只通过numericFactIds绑定的原文事实展示，text不复述样本量、评分或效应量，不新计算。对结果问题：结论先直接回答比较对象/主要结局及证据强度；依据说明直接/间接比较和出处；局限保留作者报告和无法核对项；参考价值给研究设计建议。禁止用整段英文代替中文解释。返回规定JSON，不要调用其他工具。';}
+ return{ready,root,assertReceipt:assertArticleSkillReceipt,async bindInTx(tx,u,job){const routing=await ready,payload=await routing.stagePendingInTx(tx,u,job);const mode=payload.hubSkillRoute?.decision?.mode;
+ if(mode!==(job.payload.articleResponsePolicy===TRANSLATION_POLICY?TRANSLATION_MODE:'existing-fixed-article'))throw Error('HUB_SKILL_RUNTIME_UNAVAILABLE');
+ const instruction=await method(mode);return{...payload,hubArticleExecution:{schema:ARTICLE_SKILL_EXECUTION,instructionHash:instructionHash(mode,instruction)}};},
+ async prepareInTx(tx,u,job,read=false){assertArticleExecutionJob(job);if(!job.payload?.hubArticleExecution)return null;if(job.payload.hubArticleExecution.schema!==ARTICLE_SKILL_EXECUTION)throw Error('HUB_SKILL_ROUTE_CHANGED');const routing=await ready,route=await routing.validateInTx(tx,u,job.sessionId,job.id,undefined,read),instruction=await method(route.decision.mode);if(instructionHash(route.decision.mode,instruction)!==job.payload.hubArticleExecution.instructionHash)throw Error('HUB_SKILL_SOURCE_CHANGED');return{route,instruction,instructionHash:instructionHash(route.decision.mode,instruction),receipt:routeReceipt(route)};}};
 }

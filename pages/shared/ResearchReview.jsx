@@ -17,16 +17,42 @@ function indexSummary(row){
  return parts.join('，');
 }
 
+const indexNames={europepmc:'Europe PMC',pubmed:'PubMed',trials:'临床试验登记'};
+const designNames={rct:'随机对照试验','systematic-review':'系统评价'};
+function BatchConditions({label,plan}){
+ const {date,indexes,designs,limit}=plan;
+ return <p><strong>{label}</strong> {date?date.start+' 至 '+date.end:'不限日期'} · {indexes.map(k=>indexNames[k]).join('、')} · {designs.length?designs.map(k=>designNames[k]).join('、'):'不限研究类型'} · 至多 {limit} 条</p>;
+}
+function BatchIdea({label,idea}){
+ return <p><strong>{label}</strong> {idea?.question??'未形成可核对的研究设想'}
+  {idea?.links.map(link=><a key={link.id} href={link.url} target="_blank" rel="noopener noreferrer"> 〔{link.id}〕{link.title}</a>)}
+ </p>;
+}
+function BatchRange({range}){
+ if(!range?.current)return null;
+ const refs=list=>list.length?'（'+list.join('、')+'）':'';
+ return <>
+  {range.previous&&<BatchConditions label="上次" plan={range.previous}/>}
+  <BatchConditions label="本次" plan={range.current}/>
+  {range.previous&&<p>本批新见 {range.added.length} 条{refs(range.added)}，与上批重复 {range.repeated.length} 条{refs(range.repeated)}
+    {range.conflicting.length>0&&<>，标识冲突待核对 {range.conflicting.length} 条{refs(range.conflicting)}</>}。仅对照两批列出的题录。</p>}
+  {range.candidates&&<details><summary>对照两次待验证的研究设想与依据</summary>
+   <BatchIdea label="上次" idea={range.candidates.before}/>
+   <BatchIdea label="本次" idea={range.candidates.after}/>
+  </details>}
+  {range.unavailable&&<p>暂时无法核对上次检索，保留本次结果。</p>}
+ </>;
+}
+
 export function ReviewOffer({message,action,disabled}){
  const offer=message.meta?.reviewOffer;
  const [used,setUsed]=useState(false);
  if(!offer||!action)return null;
  const design=offer.design===true;
  const focus=offer.evidenceFocus==='syndrome-measures';
- const titles={europepmc:'Europe PMC',pubmed:'PubMed',trials:'临床试验登记'};
  return <div className="research-review review-offer">
   <p>{design?'可按原问题讨论配对设计，无需联网。':offer.webTopic?'仅用公开主题查找网页资料，请先确认问题中没有私人信息。':<>
-   {offer.expanded?'扩大“'+offer.topic+'”的检索范围至':focus?'可查':offer.date?'查询指定时段的研究可用':'查询公开研究可用'} {offer.scope.map(key=>titles[key]).join('、')}。{focus&&'不含中文专库。'}
+   {offer.expanded?'扩大“'+offer.topic+'”的检索范围至':focus?'可查':offer.date?'查询指定时段的研究可用':'查询公开研究可用'} {offer.scope.map(key=>indexNames[key]).join('、')}。{focus&&'不含中文专库。'}
   </>}可能消耗额度。</p>
   <div className="review-actions">
   <Button primary disabled={used||disabled} onClick={async()=>{
@@ -59,11 +85,13 @@ function RequestedConditions({row,fields}){
  </>;
 }
 
-function SourceFields({row}){
+function SourceFields({row,observation}){
+ const quote=observation?.quote??row.quote;
+ const shownInFields=observation&&row.fields.some(field=>field.quote===quote);
  const [open,setOpen]=useState(false);
  return <details open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
   <summary>核对原文与研究条件</summary>
-  {row.quote&&<blockquote>{row.quote}</blockquote>}
+  {quote&&!shownInFields&&<blockquote>{quote}</blockquote>}
   <FieldSentences items={row.fields}/>
   <small>未列出的条件在本次选段中未能核实。请以原文分组和单位为准。</small>
  </details>;
@@ -88,24 +116,26 @@ export function ResearchReview({message,context}){
   <details open>
    <summary>文献比较与依据（{review.rows.length} 条）</summary>
    <div className="review-scroll" role="region" aria-label="文献比较表" tabIndex={0}>
-    <table><thead><tr><th>文献与阅读范围</th><th>{measurements?'测量方法与原文':fields.length?'条件原句与分组':'研究方案与原文'}</th></tr></thead>
+    <table><thead><tr><th>文献与阅读范围</th><th>{review.narrative?'本批观察与原文':measurements?'测量方法与原文':fields.length?'条件原句与分组':'研究方案与原文'}</th></tr></thead>
      <tbody>{review.rows.map(row=>{
       const s=webEvidence.sources.find(r=>r.id===row.id);
       if(!s)return null;
+      const observation=review.narrative?.items.find(item=>item.id===row.id);
       return <tr key={s.id}><td>
        <a href={s.url} target="_blank" rel="noopener noreferrer">〔{s.id}〕{s.title}</a>
        <div>{s.sourceName} · {s.date||'日期待核对'}</div>
        <div>{[row.design,row.population,row.preprint?'预印本':''].filter(Boolean).join(' · ')} · {s.coverage==='registry'?'仅登记':s.coverage==='metadata'?'仅题录':'摘要选段'}</div>
       </td><td>{fields.length>0&&s.coverage==='abstract'
         ?<RequestedConditions row={row} fields={fields}/>
-        :row.summary||(measurements?'仅作候选，未核实目标证候的测量方法。':'仅作候选，尚不能据此比较干预结果。')}
-       {s.coverage==='abstract'&&<SourceFields row={row}/>}
+        :row.summary||observation?.summary||(measurements?'仅作候选，未核实目标证候的测量方法。':'仅作候选，尚不能据此比较干预结果。')}
+       {s.coverage==='abstract'&&<SourceFields row={row} observation={observation}/>}
       </td></tr>;
      })}</tbody>
     </table>
    </div>
   </details>
   {review.counts.length>0&&<details open={review.partial}><summary>检索范围与未读记录</summary>
+   <BatchRange range={message.meta.reviewRange}/>
    {review.counts.map((r,i)=><div key={i}><p>{r.source} {r.design==='rct'?'随机对照试验':r.design==='systematic-review'?'系统评价':''} · {indexSummary(r)}</p>
     {r.queries?.length>0&&<details><summary>核对检索式和检索时间</summary>
      <p>{r.retrievedAt}</p>{r.queries.map((q,j)=><p key={j}>{q}</p>)}

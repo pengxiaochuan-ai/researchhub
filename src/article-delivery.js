@@ -2,6 +2,7 @@
 export function articleDeliveryStatus(message){
  if(message?.meta?.sourceStatus!=='current')return null;
  const v=message.meta.provenance?.articleResponseValidation;
+ if(v?.schema==='rh-article-response.v13'&&v.delivery?.status==='complete'&&Array.isArray(v.sections)&&v.sections.length&&v.sections.every(s=>s?.action==='continue'))return 'complete';
  if(!['rh-article-response.v3','rh-article-response.v4','rh-article-response.v5','rh-article-response.v6','rh-article-response.v7','rh-article-response.v8','rh-article-response.v9','rh-article-response.v10','rh-article-response.v11','rh-article-response.v12'].includes(v?.schema)||!Array.isArray(v.sections))return null;
  const keys=['researchType','observations','limitations','relevance'];if(v.sections.length!==4||keys.some(k=>v.sections.filter(s=>s.key===k).length!==1))return null;
  return v.sections.some(s=>s.action==='withheld'||s.action==='annotated')?'partial':'complete';

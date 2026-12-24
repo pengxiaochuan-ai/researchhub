@@ -1,3 +1,4 @@
+import {validPairOwners,recomputePaired} from '../../src/paired-results.js';
 import {invalid,requestHash,researchError} from '../research-studies/contract.mjs';
 import {validAnalysisDefinition,validAnalysisSnapshot} from '../../src/formal-analysis-session.js';
 import {validAnalysisJob} from '../../src/analysis-job-session.js';
@@ -49,67 +50,6 @@ async function listPlans(analysis,user,studyId){
  return {studyId,plans:plans.sort(newest)};
 }
 
-// A response may supply several fields, but never more than one visit.
-function checkResponseOwners(rows){
- const assignments=new Map(),responses=new Map();
- for(const row of rows){
-  for(const c of row.cells){
-   if(c.key.endsWith('_change'))continue;
-   const visitId=c.key.endsWith('_baseline')?row.visitId:row.followupVisit.visitId;
-   const {assignmentId,responseId}=c.source.ref;
-   for(const [owners,key] of [[assignments,assignmentId],[responses,responseId]]){
-    if(owners.has(key)&&owners.get(key)!==visitId)stale();
-    owners.set(key,visitId);
-   }
-  }
- }
-}
-
-// The native worker uses Python statistics. Recompute from the two original
-// cells, with compensated summation and a scaled norm of centered residuals.
-function mean(values){
- let sum=0,correction=0;
- for(const x of values){
-  const next=sum+x;
-  correction+=Math.abs(sum)>=Math.abs(x)?(sum-next)+x:(x-next)+sum;
-  sum=next;
- }
- return (sum+correction)/values.length;
-}
-function compatible(a,b){
- return a===b||Number.isFinite(a)&&Number.isFinite(b)&&
-  Math.abs(a-b)<=8*Number.EPSILON*Math.max(Math.abs(a),Math.abs(b));
-}
-function verifiedSummary(values,column){
- const sorted=values.filter(x=>x!==null).sort((a,b)=>a-b);
- const n=sorted.length,mid=Math.floor(n/2);
- const center=sorted[mid];
- const deviations=sorted.map(v=>v-center);
- const offset=n?mean(deviations):0;
- const norm=deviations.reduce((acc,v)=>Math.hypot(acc,v-offset),0);
- const stats={observed:n,missing:values.length-n,min:sorted[0]??null,max:sorted.at(-1)??null,
-  mean:n?mean(sorted):null,median:!n?null:n%2?sorted[mid]:mean(sorted.slice(mid-1,mid+1)),
-  sampleStdDev:n>1?norm/Math.sqrt(n-1):null};
- if(Object.entries(stats).some(([key,value])=>!compatible(value,column[key])))mismatch();
- const {observed,missing,mean:average,sampleStdDev}=column;
- return {observed,missing,mean:average,sampleStdDev};
-}
-function recompute(variable,rows,outputs){
- const baseline=[],followup=[],change=[];
- for(const row of rows){
-  const read=role=>{
-   const cell=row.cells.find(c=>c.key===variable.key+'_'+role);
-   return cell.missing===null?cell.value:null;
-  };
-  const a=read('baseline'),b=read('followup');
-  baseline.push(a);
-  followup.push(b);
-  change.push(a===null||b===null?null:b-a);
- }
- const summary=(role,values)=>verifiedSummary(values,outputs.columns[variable.key+'_'+role]);
- return {...describe(variable),baseline:summary('baseline',baseline),followup:summary('followup',followup),change:summary('change',change)};
-}
-
 async function recoverOrStart(jobs,user,studyId,body,action){
  try{return await jobs.receipt(user,studyId,body.requestKey);}
  catch(error){
@@ -135,7 +75,7 @@ export function createAgentPaired({getAgentAnalysis}){
   if(basis?.studyId!==studyId||basis.snapshotId!==snapshotId||!id(basis.planId)||!manifest?.pairedVisitCode)stale();
   const plan=await analysis.readPlan(user,studyId,basis.planId);
   if(plan.studyId!==studyId||!paired(plan.definition)||!validAnalysisSnapshot(source,plan,snapshotId))stale();
-  checkResponseOwners(manifest.rows);
+  if(!validPairOwners(manifest.rows))stale();
   const context={studyId,snapshotId,planId:plan.planId,pairedVisitCode:manifest.pairedVisitCode};
   // Keep the key stable across auth changes. The receipt service will reject
   // an obsolete actor version instead of quietly admitting a second operation.
@@ -160,7 +100,8 @@ export function createAgentPaired({getAgentAnalysis}){
      marker?.version!==1||marker.jobId!==job.id||marker.targetId!=='ordinary'||
      !(run.status==='needs_review'&&run.reviewStatus==='pending_review'||run.status==='completed'&&run.reviewStatus==='confirmed'))stale();
   if(!validDescriptiveOutputs(run,source))mismatch();
-  const results=plan.definition.variables.map(v=>recompute(v,manifest.rows,run.outputs));
+  const results=plan.definition.variables.map(v=>recomputePaired(v,manifest.rows,run.outputs));
+  if(results.some(r=>!r))mismatch();
   return {...state,runId,reviewStatus:run.reviewStatus,results};
  };
 }

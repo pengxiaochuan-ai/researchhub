@@ -387,6 +387,7 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
  routes.push(['articleContext',Get,'hub-sources/article-context/:recordId',[Param('recordId'),Query()]]);
  for(const [method,verb,path,params]of routes){
   const original=HubChatController.prototype[method];HubChatController.prototype[method]=async function(...args){try{return await original.apply(this,args);}catch(e){if(e.getStatus)throw e;
+   if(e.status===422&&e.code==='ARTICLE_EXCERPT_UNAVAILABLE'&&e.publicMessage)throw new HttpException({code:e.code,message:e.publicMessage},422);
    if(e.status===422&&e.code==='HUB_SKILL_CLARIFICATION'){
     throw new HttpException({code:e.code,message:clarificationMessage(e)},422);
    }

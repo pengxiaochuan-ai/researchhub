@@ -42,7 +42,7 @@ function windowFor(text,asOf){
   const y=match==='今年'?year:match==='去年'?year-1:Number(match.slice(0,4));
   dates.push({start:(start??y)+'-01-01',end:Number(end??y)===year?asOf:(end??y)+'-12-31'});
   return ' ';
- }).replace(/(?:扩大到\s*(?:最近|过去|近)?|最近|过去|近)\s*([一二两三四五六七八九十\d]+)\s*个?(年|月)/g,(_,count,unit)=>{
+ }).replace(/(?:(?:扩大|扩展|放宽)\s*(?:到|至)\s*(?:最近|过去|近)?|最近|过去|近)\s*([一二两三四五六七八九十\d]+)\s*个?(年|月)/g,(_,count,unit)=>{
   const months=numberOf(count)*(unit==='年'?12:1);
   dates.push(months>=1&&months<=240?recent(asOf,months):null);
   return ' ';
@@ -50,6 +50,37 @@ function windowFor(text,asOf){
  if(dates.length>1||dates.some(d=>!d||!validDate(d.start)||!validDate(d.end)||d.start>d.end||d.end>asOf)
     ||/\d{4}[-/]|(?:之前|之后|以后|以前|以来|近[一二两三四五六七八九十\d]+(?:天|周))/.test(rest))return dateQuestion;
  return {date:dates[0]??(/最新|近期|最近/.test(rest)?recent(asOf,24):null),rest};
+}
+
+// A comparison of two periods is unambiguous only when the earlier
+// period is explicitly named as the verified batch being widened. The
+// old range must be evaluated on the old date, including leap days.
+export function expandedReviewPeriod(text,parent,asOf){
+ if(agentQuestionError(text)||blocksResearchNetwork(text))return null;
+ const q=normalize(text).replace(/\s+/gu,'')
+  .replace(/^(?:请|帮我)?(?:沿用原(?:检索)?条件,?)?(?:把|将)?(?:(?:上次|上轮|原来)的?)?/u,'')
+  .replace(/(?:,?(?:(?:其他|其余)(?:检索)?条件(?:保持)?不变|沿用原(?:检索)?条件))?[。?!]?$/u,'');
+ const parts=q.split(/(?:扩大|扩展|放宽)(?:到|至)/u);
+ if(parts.length!==2)return null;
+ const source=parts[0].replace(/^(?:检索时间|检索范围|时间范围|时间|范围)?(?:从)?/u,'')
+  .replace(/的(?:检索时间|检索范围|时间范围|时间|范围)$/u,'');
+ const months=phrase=>{
+  const match=/^(?:最近|过去|近)?([一二两三四五六七八九十]|\d{1,3})个?([年月])$/u.exec(phrase);
+  if(!match)return null;
+  const n=numberOf(match[1])*(match[2]==='年'?12:1);
+  return n>0&&n<=240?n:null;
+ };
+ const after=months(parts[1]);
+ if(!after||!validDate(asOf))return null;
+ const date=recent(asOf,after);
+ if(source){
+  const before=months(source);
+  if(!before)return null;
+  const old=parent?.date;
+  if(!old||!validDate(old.end)||recent(old.end,before).start!==old.start||
+     date.start>=old.start||date.end<old.end)return dateQuestion;
+ }
+ return {date};
 }
 
 // A missing topic may be filled in only for a time-only follow-up.

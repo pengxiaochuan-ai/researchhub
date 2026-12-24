@@ -33,7 +33,28 @@ test('real PostgreSQL EEGLAB groups archive atomically, freeze member SHA, downl
    const upload=async item=>{const bytes=await readFile(item.archive),identity=await identifyMediaFile(new File([bytes],'eeglab-originals.eeglab',{type:'application/zip'})),start=await media.initialize(user,sid,{requestKey:'upload-'+randomUUID(),filename:'eeglab-originals.eeglab',mimeType:'application/zip',size:bytes.length,fileIdentity:identity.fileIdentity});await media.chunk(user,sid,start.uploadId,0,Readable.from([bytes]),bytes.length);return{bytes,start,saved:await media.complete(user,sid,start.uploadId)};};
    for(const name of['embedded-struct','external-pair','v73-struct'])await t.test('actual '+name+' group has one receipt and exact original member facts',async()=>{
     const item=fixtures.cases.find(x=>x.id===name),{bytes,start,saved}=await upload(item);assert.equal(saved.modality,'eeg');assert.equal(saved.inspectionState,'complete');assert.deepEqual(saved.inspection,item.inspection);assert.equal((await media.complete(user,sid,start.uploadId)).id,saved.id);
-    const putsBefore=puts,planned=await ingests.prepare(user,sid,saved.id,{requestKey:'register-'+randomUUID(),studyId:target.studyId,subjectId:target.subjectId,subjectVisitId:target.visitId,collectedAt:null}),body={expectedVersion:planned.version,confirmationHash:planned.confirmationHash},registered=await ingests.confirm(user,sid,saved.id,planned.id,body);assert.equal(registered.state,'committed');assert.equal(registered.source.modality,'eeg');assert.equal(registered.visit.id,target.visitId);assert.deepEqual(registered.source.inspection.members,item.inspection.members);assert.deepEqual(await ingests.confirm(user,sid,saved.id,planned.id,body),registered);assert.equal(puts,putsBefore);
+    const putsBefore=puts,planned=await ingests.prepare(user,sid,saved.id,{requestKey:'register-'+randomUUID(),studyId:target.studyId,subjectId:target.subjectId,subjectVisitId:target.visitId,collectedAt:null}),body={expectedVersion:planned.version,confirmationHash:planned.confirmationHash};
+    // Simulate a measurement outage after a successful format inspection.
+    const previous=process.env.RH_EEGLAB_PYTHON;
+    let registered;
+    try{
+     if(name==='external-pair')process.env.RH_EEGLAB_PYTHON=join(directory,'no-reader');
+     registered=await ingests.confirm(user,sid,saved.id,planned.id,body);
+    }finally{
+     if(previous===undefined)delete process.env.RH_EEGLAB_PYTHON;else process.env.RH_EEGLAB_PYTHON=previous;
+    }
+    assert.equal(registered.state,'committed');assert.equal(registered.source.modality,'eeg');assert.equal(registered.visit.id,target.visitId);assert.deepEqual(registered.source.inspection.members,item.inspection.members);assert.deepEqual(await ingests.confirm(user,sid,saved.id,planned.id,body),registered);assert.equal(puts,putsBefore);
+    if(name==='external-pair'){
+     assert.equal(registered.quality.state,'unavailable');
+     const before=await ingests.subjectGet(user,target.studyId,target.subjectId,planned.id);
+     assert.equal(before.quality.state,'unavailable');
+     const measured=await ingests.quality(user,target.studyId,target.subjectId,planned.id,{sourceSha256:registered.source.sha256});
+     assert.equal(measured.quality.state,'measured');
+     const again=await ingests.confirm(user,sid,saved.id,planned.id,body);
+     assert.deepEqual(again.receipt,registered.receipt);
+     assert.deepEqual(again.quality,measured.quality);
+     assert.equal(puts,putsBefore);
+    }
     const file=await tx.modalityFile.findUnique({where:{id:registered.receipt.modalityFileId}});assert.equal(file.modality,'eeg');assert.equal(file.kind,'raw');assert.equal(file.status,'needs_review');assert.equal(file.meta.sha256,item.archiveSha256);assert.deepEqual(file.meta.hubMediaIngest.inspection.members,item.inspection.members);assert.equal(file.meta.hubMediaIngest.featuresGenerated,false);assert.equal(file.collectedAt,null);
     const value=await ingests.content(user,target.studyId,target.subjectId,registered.id),parts=[];for await(const p of value.stream)parts.push(p);assert.deepEqual(Buffer.concat(parts),bytes);assert.equal(value.headers['Content-Type'],'application/zip');assert(value.headers['Content-Disposition'].startsWith('attachment;'));assert(value.headers['Content-Disposition'].endsWith('.zip"'));assert.equal(value.headers['Cache-Control'],'private, no-store');assert.equal(value.headers['X-Content-Type-Options'],'nosniff');
     const range=await ingests.content(user,target.studyId,target.subjectId,registered.id,'bytes=0-31'),partial=[];for await(const p of range.stream)partial.push(p);assert.equal(range.status,206);assert.deepEqual(Buffer.concat(partial),bytes.subarray(0,32));assert.equal((await ingests.subjectList(user,target.studyId,target.subjectId,{visitId:target.visitId,fileId:file.id})).items.length,1);

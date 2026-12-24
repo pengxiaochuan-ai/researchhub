@@ -2,7 +2,7 @@ import{createHash}from'node:crypto';import{paragraphs,completeTextWindow}from'./
 const hash=s=>createHash('sha256').update(s).digest('hex'),norm=s=>String(s??'').replace(/\s+/g,' ').trim();
 export const ARTICLE_SELECTION_POLICY='rh-article-evidence-v3';
 export function articleQuestionIntent(question){if(/结果|疗效|效果|发现|结局|result|effect|outcome/i.test(question))return'results';if(/局限|偏倚|质量|风险|limitation|bias/i.test(question))return'limitations';if(/方法|设计|随机|统计|method|design/i.test(question))return'methods';return'overview';}
-export function selectArticleEvidenceV3(item,reading,legacy,question,{selectionVersion=3}={}){
+export function selectArticleEvidenceV3(item,reading,legacy,question,{selectionVersion=3,targetTable}={}){
  if(typeof question!=='string'||!question.trim()||question.length>4000)throw Error('ARTICLE_SELECTION_QUESTION_REQUIRED');
  const body=norm(item.body),abstract=item.abstractAiReviewVersion&&item.abstractDisplayVersion?norm(item.abstract):'',table=item.tableAiReviewVersion&&item.tableDisplayVersion?norm(JSON.stringify(item.tables??[])):'';
  const{found,mapping}=paragraphs(reading,body),intent=articleQuestionIntent(question),candidates=[],seen=new Set();
@@ -20,7 +20,7 @@ export function selectArticleEvidenceV3(item,reading,legacy,question,{selectionV
  }
 
  add(sorted.find(p=>/limitation|caution|quality of evidence|limitations|局限|异质性/i.test(p.text)&&['limitations','discussion'].includes(role(p))));
- if(table){let cursor=0;for(const t of item.tables??[]){const text=norm(JSON.stringify(t)),at=table.indexOf(text,cursor);if(at<0)continue;cursor=at+text.length;if(!Array.isArray(t.rows)||t.rows.length<2)continue;
+ if(table){let cursor=0;for(const t of item.tables??[]){const text=norm(JSON.stringify(t)),at=table.indexOf(text,cursor);if(at<0)continue;cursor=at+text.length;if(targetTable&&t!==targetTable)continue;if(!Array.isArray(t.rows)||t.rows.length<2)continue;
   const rows=norm(JSON.stringify(t.rows)),base=text.indexOf(rows);if(base<0)continue;let from=at+base+1;
   for(let row=1;row<t.rows.length;row++){const value=norm(JSON.stringify(t.rows[row])),offset=table.indexOf(value,from);if(offset<0||offset>=at+text.length)continue;from=offset+value.length;if(value.length>1200)continue;
    candidates.push({field:'table',offset,text:value,complete:true,role:'table',locator:{kind:'table',tableId:t.id??null,caption:norm(t.caption??t.title??t.label??''),columns:t.rows.filter((r,index)=>index===0&&r.every(cell=>typeof cell==='string')||r.length>0&&r.every(cell=>cell?.kind==='th'&&cell?.scope==='col')),rowIndex:row,rowsTotal:t.rows.length,footnote:norm(t.footnote).slice(0,1200)}});if(row>=2)break;
@@ -28,6 +28,16 @@ export function selectArticleEvidenceV3(item,reading,legacy,question,{selectionV
  }}
 
  for(const p of sorted)add(p);if(!found.length)candidates.push({field:'body',offset:0,text:body,role:'body',locator:{kind:'field-offset'}});
+ if(targetTable){
+  // Reserve an excerpt for each requested section before filling the rest
+  // with high-scoring paragraphs from a single long section.
+  const requested=[['methods',/方法|methods?/i],['results',/结果|结局|results?|findings/i],
+   ['discussion',/讨论|discussion/i],['limitations',/局限|limitations?/i]];
+  const first=new Set(requested.filter(([,pattern])=>pattern.test(question))
+   .map(([name])=>candidates.find(c=>c.role===name)).filter(Boolean));
+  const rank=c=>c.field==='table'?0:first.has(c)?1:2;
+  candidates.sort((a,b)=>rank(a)-rank(b));
+ }
  const fragments=[];let remaining=10000;
  for(const c of candidates){if(fragments.length>=10||!remaining)break;const w=c.field==='table'?{text:c.text,offset:0,complete:true}:completeTextWindow(c.text,Math.min(1200,remaining),c.tail);if(!w.text||!w.complete||w.text.length>remaining)continue;const offset=c.offset+w.offset;if(fragments.some(f=>f.field===c.field&&offset<f.offset+f.length&&f.offset<offset+w.text.length))continue;fragments.push({id:'fragment-'+(fragments.length+1),field:c.field,offset,length:w.text.length,text:w.text,textHash:hash(w.text),locator:c.locator,complete:true,role:c.role});remaining-=w.text.length;}
  const sections=Object.fromEntries(['methods','results','discussion'].map(r=>[r,fragments.find(f=>f.role===r)?.locator.section??null]));

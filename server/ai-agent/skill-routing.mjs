@@ -2,7 +2,7 @@ import {openResearchTopic} from './research-question.mjs';
 import {reviewRoute} from './research-review-route.mjs';
 import {createHash} from 'node:crypto';
 import {planLiteratureQuery} from './literature-query.mjs';
-import {planInterpretation} from './interpretation-plan.mjs';
+import {planInterpretation,isNarrativeReview} from './interpretation-plan.mjs';
 import {GENERAL_MODE,GENERAL_POLICY_HASH} from './general-conversation-policy.mjs';
 import {createLiteratureRequest} from './natural-literature-plan.mjs';
 import {normalizeNetworkIntent,effectiveNetworkIntent,isLocalOnlyRequest} from './network-intent.mjs';
@@ -60,14 +60,14 @@ export function routeSkillTask({text,context,previous,researchReviewEnabled=fals
   if(frozen)return{status:'selected',skillKey:keys.search,mode:'hub-smart-search',requiredTools:['hub_web_snapshot'],scope:'fixed-web-snapshot',previousJobId:previous.jobId,anchorQuestion:previous.anchorQuestion};
   if(!net.enabled&&external&&!isLocalOnlyRequest(text))return{status:'clarify',question:'请先开启“智能搜索”，再发送联网检索问题。'};
   if(net.enabled&&smartSearchEnabled&&context.kind==='hub'&&(newSearch||openResearchTopic(text))&&!/PubMed/i.test(q)&&!(/订阅|每.{0,4}(?:周|月|天|日)/.test(q)))return{status:'selected',skillKey:keys.search,mode:'hub-smart-search',requiredTools:['websearch','hub_public_webfetch'],scope:'public-web',anchorQuestion:text.trim()};
-  if(!net.enabled&&context.kind==='hub'&&!/翻译|订阅|(?:体检|检验|化验|影像|病理|检查).{0,8}(?:报告|指标)|解释|解读|比较|PICO|研究方案|研究设计|作为医生|作为患者|作为家属/i.test(q)&&/查询|检索|搜索|查找|寻找|已审核|资料|证据|针灸|抑郁|失眠|科研|研究/.test(q))return{status:'selected',skillKey:keys.search,mode:'existing-reviewed-hub',requiredTools:['hub_source_search'],scope:'reviewed-hub',anchorQuestion:text.trim()};
+  if(!net.enabled&&context.kind==='hub'&&!(interpretationEnabled&&isNarrativeReview(q))&&!/翻译|订阅|(?:体检|检验|化验|影像|病理|检查).{0,8}(?:报告|指标)|解释|解读|比较|PICO|研究方案|研究设计|作为医生|作为患者|作为家属/i.test(q)&&/查询|检索|搜索|查找|寻找|已审核|资料|证据|针灸|抑郁|失眠|科研|研究/.test(q))return{status:'selected',skillKey:keys.search,mode:'existing-reviewed-hub',requiredTools:['hub_source_search'],scope:'reviewed-hub',anchorQuestion:text.trim()};
  }
- const boundInterpretation=interpretationEnabled&&context.kind==='hub'&&/解读|解释|比较/.test(q)&&/第.{0,3}篇|上述|上轮|这些|这几篇|多篇|PMID/.test(q)&&!/查找|寻找|搜索|检索|后续研究|其他相关论文/.test(q);
+ const boundInterpretation=interpretationEnabled&&context.kind==='hub'&&(isNarrativeReview(q)||/解读|解释|比较/.test(q)&&/第.{0,3}篇|上述|上轮|这些|这几篇|多篇|PMID/.test(q)&&!/查找|寻找|搜索|检索|后续研究|其他相关论文/.test(q));
  let kind,fromPrevious=false;
  if(/^(?:继续|再详细(?:说明|解释)?|展开(?:说明)?|接着说)[。？?！!\s]*$/.test(q)){
   kind=Object.keys(keys).find(k=>keys[k]===previous?.skillKey);fromPrevious=Boolean(kind);
   if(!kind)return context.kind==='hub'?general():{status:'clarify',question:'你希望继续哪一项具体任务？'};
- }else if(/翻译|双语|translate\b/i.test(q))kind='translate';
+ }else if(/翻译|双语|translate\b/i.test(q)||context.kind==='article'&&/译成中文|译为中文/.test(q))kind='translate';
  else if(naturalPlanningEnabled&&context.kind==='hub'&&!/订阅|每.{0,4}(?:周|月|天|日).{0,6}(?:更新|推送|提醒)/.test(q)&&!/(?:体检|检验|化验|血常规|影像|病理|检查).{0,8}(?:报告|指标)|异常指标|两次检查/.test(q)&&/查询|检索|搜索|查找|寻找|最新.{0,8}(?:研究|论文)|最近.{0,8}进展/.test(q))kind='search';
  else if(/订阅|追踪|跟踪|最新.{0,8}(?:研究|进展)|最近.{0,8}进展/.test(q)||(/每.{0,4}(?:周|月|天|日)/.test(q)&&/更新|推送|提醒|进展/.test(q)))kind='monitor';
  else if(/(?:体检|检验|化验|血常规|影像|病理|检查).{0,8}(?:报告|指标)|异常指标|两次检查/.test(q))kind='report';
@@ -78,7 +78,7 @@ export function routeSkillTask({text,context,previous,researchReviewEnabled=fals
  else if(boundInterpretation)kind='interpret';
  else if(/DOI|PMID|PMCID|MeSH|拼写|格式化引用|核对题录/i.test(q)&&!/查找|寻找|搜索|检索/.test(q))kind='pubmed';
  else if(/查找|寻找|搜索|检索|后续研究|其他相关论文/.test(q))kind='search';
- else if(/比较.{0,8}(?:选择|这|给定).{0,6}(?:篇|论文)|(?:解读|解释).{0,8}(?:文章|论文)|这篇|本文|研究类型|研究局限|研究设计.{0,5}可靠/.test(q)||(context.kind==='article'&&/解读/.test(q)))kind='interpret';
+ else if(/比较.{0,8}(?:选择|这|给定).{0,6}(?:篇|论文)|(?:解读|解释).{0,8}(?:文章|论文)|这篇|本文|研究类型|研究局限|研究设计.{0,5}可靠/.test(q)||(context.kind==='article'&&/解读|精读|(?:表格?|table)\s*s?\d+/i.test(q)))kind='interpret';
  else if(/查找|寻找|搜索|检索|相关论文|随机试验|比较.{0,8}证据|PubMed/i.test(q))kind='search';
  else if(context.kind==='article'&&/设计|方法|结论|局限|主要发现|研究问题|因果|观察|测量/.test(q))kind='interpret';
  else if(/报告/.test(q))return{status:'clarify',question:'你希望解读医学检查报告，还是整理科研结果报告？'};
@@ -99,7 +99,9 @@ export function routeSkillTask({text,context,previous,researchReviewEnabled=fals
   mode='hub-literature-search';requiredTools=['hub_source_search',...((taskPlan.sourceCeiling??taskPlan.scope)==='hub-and-pubmed'?['pubmed_search_articles','pubmed_fetch_articles']:[])];
  }
  const multipleArticles=/多篇|这些(?:文章|论文)|几篇|比较.{0,8}论文/.test(q)||[...q.matchAll(/(\d+|[一二两三四五六七八九十百千]+)篇/g)].some(([,count])=>!['1','一'].includes(count));
- if(kind==='interpret'&&context.kind==='article'&&!multipleArticles){
+ if(kind==='translate'&&context.kind==='article'&&!multipleArticles&&!fromPrevious){
+  mode='fixed-article-translation';requiredTools=['hub_article_evidence'];
+ }else if(kind==='interpret'&&context.kind==='article'&&!multipleArticles){
   mode='existing-fixed-article';requiredTools=['hub_article_evidence'];
  }else if(!taskPlan&&kind==='search'&&context.kind==='hub'&&!/PubMed|全网|外部|查找|寻找|搜索|检索|相关论文|随机试验/i.test(q)){
   mode='existing-reviewed-hub';requiredTools=['hub_source_search'];

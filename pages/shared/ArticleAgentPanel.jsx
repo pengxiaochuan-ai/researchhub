@@ -18,6 +18,9 @@ export function articleCitedFragmentIds(message){
   const p=message?.meta?.provenance;
   if(message?.meta?.sourceStatus!=='current'||!Array.isArray(p?.articleEvidence?.fragments))return [];
   const ids=new Set();
+  if(p.articleResponseValidation?.schema==='rh-article-response.v13'){
+    for(const anchor of p.articleResponseValidation.anchors??[])ids.add(anchor.fragmentId);
+  }
   for(const section of Object.values(p.articleResponseValidation?.response??{}))
     if(Array.isArray(section?.fragmentIds))for(const id of section.fragmentIds)ids.add(id);
   const comparisons=[p.articleResponseValidation?.sourceComparison,...Object.values(p.articleResponseValidation?.response??{}).map(s=>s?.sourceComparison)];
@@ -55,6 +58,8 @@ function ArticleContext({article,revealRequest}){
       <details><summary>核对原文与选段</summary><dl><dt>原文 SHA-256</dt><dd>{article.binding.rawSha256}</dd></dl>
         {article.evidence.fragments.map(f=><section className="article-fragment" key={f.id} data-evidence-fragment={f.id} data-referenced={referenced.has(f.id)?'true':undefined} tabIndex={-1} aria-label={`${fields[f.field]??'原文'}引用依据 ${f.id}`}>
           <b>{fields[f.field]} · {f.id}</b><p>{f.locator?.kind==='jats'?'原文章节／段落定位：'+(f.locator.section||'未命名章节'):'原文字段定位'} · 偏移 {f.offset}，长度 {f.length}（字符）</p>
+          {f.locator?.kind==='table-footnote'&&<p>{f.locator.label} · 表格脚注</p>}
+          {f.locator?.kind==='table'&&<p>{f.locator.caption||f.locator.tableId} · 第 {f.locator.rowIndex+1} 行（含列头）</p>}
           <p className="article-reading">{f.text}</p><a href={articleEvidenceHref(article.binding,f)}>核对这段原文</a>
         </section>)}
       </details>
