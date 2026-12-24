@@ -74,6 +74,22 @@ export function renderMatrix(rows){
 
 // Match a bounded request only. A new disease or additional restriction must
 // not silently be dropped in favour of the previous question.
+// Only an explicit request can drop the syndrome constraint for a second,
+// methods-only search. Never use free text to build the expanded query.
+const methodsClause=/(?:方法查重|比较方法|核对方法|查方法先例|比较研究方法|方法检索)?(?:不限|不限定|不限制|不局限于)(?:同一|相同|该|本)?(?:证候|证型)/u;
+export function methodSearchRequested(text){
+ const compact=text.normalize('NFKC').replace(/\s/gu,'');
+ return methodsClause.test(compact)&&proximityRequest(compact.replace(methodsClause,''));
+}
+export function methodSearchPlan(plan,basis){
+ const focused=nearestPlan(plan,basis);
+ if(!focused||focused.terms.length!==3||basis.populations?.length!==1||
+    !['抑郁相关人群','胆石症相关人群'].includes(basis.populations[0])||plan.indexes.some(x=>!['pubmed','europepmc'].includes(x)))return null;
+ const methods=[...new Set(basis.methods.flatMap(m=>vocabulary[m]))];
+ const designs=[...focuses[basis.focus].terms];
+ if(basis.focus==='external')designs.push('multi-site');
+ return {...plan,terms:[focused.terms[2],methods,designs]};
+}
 export function proximityRequest(text){
  const input=text.normalize('NFKC').replace(/[\s,.!?、。；;:]/gu,'');
  const match=/近似|相近|相似|接近|类似|查新|同类研究|同类工作|高度重复/.test(input);
@@ -132,7 +148,16 @@ export function nearestPlan(plan,basis){
 }
 const identity=s=>({pmid:String(s.pmid??'').trim(),doi:String(s.doi??'').toLowerCase().trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//,''),url:s.url});
 export const priorIdentifiers=sources=>sources.map(identity);
-function knownPaper(paper,prior){
+export function comparisonIdentifiers(sources,seen=[]){
+ const all=priorIdentifiers(sources);
+ const records=new Set(all.map(row=>JSON.stringify(row)));
+ for(const row of seen){
+  const key=JSON.stringify(identity(row));
+  if(!records.has(key)){records.add(key);all.push(identity(row));}
+ }
+ return all;
+}
+export function knownPaper(paper,prior){
  const {pmid,doi,url}=identity(paper);
  return prior.some(p=>p.pmid&&p.pmid===pmid||p.doi&&p.doi===doi||p.url===url);
 }
@@ -145,7 +170,7 @@ export function similarities(rows,sources,prior){
   const samePopulation=basis.populations.includes(disease(row));
   return {id:row.id,shared,method,design,samePopulation};
  });
- return {focus:basis.focus,goal:focuses[basis.focus].name,methods:basis.methods,papers};
+ return {focus:basis.focus,goal:focuses[basis.focus].name,methods:basis.methods,papers,...prior.methodSearch&&{methodSearch:true}};
 }
 export function proximityLevel(similar){
  const matches=similar?.papers?.filter(p=>p.method.length)??[];
@@ -157,10 +182,18 @@ export function renderSimilar(view){
  const {goal,methods,papers}=view.similar;
  const level=proximityLevel(view.similar);
  const ordered=[...papers].sort((a,b)=>Number(a.shared)-Number(b.shared)||Number(b.design&&b.samePopulation)-Number(a.design&&a.samePopulation)||b.method.length-a.method.length);
+ const adjacent=view.rows.filter(r=>r.methodComparison);
+ const added=adjacent.filter(r=>!r.methodComparison.shared);
+ const note=view.similar.methodSearch?[
+  '**同病方法查重（不限证候）**　只比较研究人群、测量方法、验证设计和结局，不作为目标证候的验证证据。',
+  ...adjacent.map(r=>'- 〔'+r.id+'〕'+(r.methodComparison.shared?'已读，未计新增':'本次新增题录，独立样本待核')+' · '+r.methodComparison.methods.join('、')+'。'+r.summary),
+  ...(!added.length?['未核实新的高度相似方法研究，不能据此主张首创。']:[])
+ ]:[];
  const recommendation=level==='close'?'**建议暂缓原创新主张**　有题录同时涉及相近人群、方法与设计。先逐篇核实参照、对照和结局。若问题相同，请放弃重复的主张，转向独立样本复验。':
+  adjacent.length?'**建议收窄创新点**　已有研究采用相近方法开展'+goal+'，请放弃仅以“'+adjacent[0].methodComparison.methods.join('、')+'与'+goal+'结合”为首创的表述。保留同病异证比较，按预先固定的独立辨证标准核对结局，确认与这些工作的实质差异后再定题。':
   level==='near'?'**建议收窄方向**　新增题录与原方向有测量方法重合。将人群、对照和评价指标明确到可核实的范围，再核对是否已有同类验证。':
   '**暂不能确认新颖性**　尚未核实其他题录中同样的方法与研究条件。需继续核对全文及其他来源。';
  return ['**相近工作核对**　原方向为'+goal+'，关注'+methods.join('、')+'。按测量方法与验证设计补充检索。',...ordered.map(p=>
   '- 〔'+p.id+'〕'+(p.shared?'上轮已有题录，未计为新增':'本轮另见题录，尚未确认独立样本')+' · '+(p.method.length?'重合方法为'+p.method.join('、'):'未核实方法重合')+' · '+(p.samePopulation?'人群类别相近':'人群可比性待核')+' · '+(p.design?'有相近设计原句':'目标设计待核')+'。'),
-  recommendation,...view.counts.some(r=>r.status!=='complete')?['部分索引未完整读取。未读取的记录不能算作排除证据。']:[],'重复记录按 PMID、DOI 或同一链接识别。本轮只核对可读摘要，没有覆盖所有相近研究。不能据此声称首次或首创。'];
+  ...note,recommendation,...view.counts.some(r=>r.status!=='complete')?['部分索引未完整读取。未读取的记录不能算作排除证据。']:[],'重复记录按 PMID、DOI 或同一链接识别。本轮只核对可读摘要，没有覆盖所有相近研究。不能据此声称首次或首创。'];
 }

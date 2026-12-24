@@ -69,7 +69,20 @@ function dailyAdvice(q){
   .replace(scaleLegend,'评分');
  return /^[\p{Script=Han}、,.。?!:;()“”‘’]+$/u.test(methods)&&!outsideMethods(methods);
 }
-const pairedVisit=q=>ordinaryVisit.test(q)||cohortAdvice(q)||dailyLag(q);
+// Allow a scheduled cohort to ask how to link observations to a later
+// outcome. Mask only the generic pairing clause and plural population.
+const linkVisits=/(?:^|[、,;。?!])(?:怎么|如何|怎样)(?:(?:把|将)?记录(?:配起来|配对|对齐|匹配)|(?:配对|对齐|匹配)记录)(?=[、,;。?!]|$)/u;
+function intervalAdvice(q){
+ if(q.length>200||!linkVisits.test(q)||!/(?:每|按)(?:周|月|季|年)/u.test(q)||
+    !/同(?:一)?批/u.test(q)||!/测|随访|复查|访视|检查/u.test(q)||
+    !/(?:变化|增加|增多|减少|下降|升高|改善|降低)后|随后|后续|下(?:周|月|季|年)|次(?:周|月|季|年)/u.test(q)||
+    !/^[\p{Script=Han}、,.。?!:;()“”‘’]+$/u.test(q)||
+    /调取|读取|实际|帮我|请分析|请算|个人资料|私有|某[名位]|表格|档案|病例|已采|患儿|姓名|住址|学号|联系方式|明细|单号|这份|下列|如下|给我|家庭|患者的/u.test(q))return false;
+ const methods=q.replace(/^我们(?=每|按)/u,'').replace(linkVisits,'')
+  .replace(/(?:同一?批|有些|部分)孩子/gu,'同批参与者');
+ return !outsideMethods(methods);
+}
+const pairedVisit=q=>ordinaryVisit.test(q)||cohortAdvice(q)||dailyLag(q)||intervalAdvice(q);
 const causal=/归因|因果|有效|起效|疗效|效果|效应|起作用|作用引起|干预导致|自然恢复|时间趋势/;
 const controls=/对照组|同病异证|同病不同证|不同证型|其他证型|健康(?:参照|对照|组)|干预对照|同期对照|假干预|同源偏倚|纳入偏倚/;
 const asksMethod=/如何|怎么|怎样|为何|为什么|有何区别|有何不同|有什么区别|有什么不同|能否|可否|能说|能证明|能解决|能说明|有什么用|分别|是否需要|区别|区分|设计|要不要|需要吗|可以吗|有什么意义|作用|认为|会不会|是否存在|有无|吗|呢/;
@@ -82,6 +95,7 @@ export function longitudinalDesignRequest(text){
  const q=methodText(text);
  if(!q||blocksResearchNetwork(q))return false;
  if(q.length<=200&&dailyLag(q))return dailyAdvice(q);
+ if(intervalAdvice(q))return true;
  if(outsideMethods(q))return false;
  // Original tightly bounded proposal grammar.
  if(proposal.test(q)&&change.test(q)&&/(?:干预|治疗|针灸|针刺|电针|艾灸)前(?:和|与|及|、)?后/.test(q)
@@ -129,6 +143,7 @@ export function designFocus(question,anchor){
  const tasks=['先直接回答当前问题。只选最切合的设计，不展开通用分类。不得预设已有分组、设备、样本或结果。'];
  if(anchor)tasks.push('沿用原提问中的研究背景，针对本次追问回答，勿重复原方案。');
  if(cohortAdvice(q))tasks.push('说明没有测量记录无法得出实际改善幅度。用长表按受试者、时点、指标整理。各指标分别配对，单项缺测不排除其他可用配对。关联分析限有各指标有效变化量者，说明评分方向、缺测机制、敏感性分析。用基线和复测代称访视，不复述时长数字。');
+ if(intervalAdvice(q))return '采用队列设计，按人和实际日期对齐。先确认暴露变化，再匹配后续独立窗口内的新增结局。区分累计与新增，说明缺少基线或日期时不能确定新发。解释漏测、随访长短、个体内相关与混杂的处理，按结局类型选择模型。只讲方法，不写数词，不能归因。';
  if(dailyLag(q))return '逐人按日期配当天暴露和次日结局，按题设解释高低分及关联方向。区分偏离个人均值的当天暴露和个人均值，处理重复测量、趋势、既往症状、漏测及反向影响。只讲方法，不写数词，不能归因。';
  if(pairedAssociation(q)){
   tasks.push('先答变化是否关联。不能仅从各指标分别改善推出关联。按题设逐个说明测量方法、时点与质控，按人和部位配对，统一变化方向。解释适用的配对方法与前提，再以个体变化量作散点图，按关系形态选相关或回归，处理基线混杂、缺失、无效测量及个体内相关。不能归因。用“各项”“相同”“按人”指代，不写数词，不作诊疗建议。');
@@ -289,6 +304,12 @@ export const DESIGN_INSTRUCTION=`你是岐研研究设计咨询助手，装配do
 输出仅JSON，所有文字简洁中文、纯定性，不写数字、引用编号、URL、效应值或样本量。系统渲染来源。schema:{"summary":"结论与条件","options":[{"designId":"designFamilies中实际ID","fit":"适用问题及前提","bias":"主要偏倚","controls":"可核对的控制措施","limits":"剩余限制与替代取舍","methodIds":["实际方法ID"]}],"examples":[{"index":实际临床来源index,"designId":"该来源cues中ID或unknown"}],"missing":["必要待补信息"]}。options至少一项且不重复，最多五项，每项必须引用其designFamilies.methods中的方法，可额外引用M2讨论试验结构；若使用其他方法不得替代所需方法。examples可空；只能从所给来源选择，原文事实由系统原样引用。无匹配例证仅说明方法，不补造临床例证。summary/fit/bias/controls/limits/missing不得陈述具体论文或疾病疗效、领域频率或臆造注册库核验结果。`;
 function pairedChecklist(question){
  const q=methodText(question);
+ if(intervalAdvice(q)&&pairedObservation(q))return [
+  '### 跨访视配对核对',
+  '- 按研究编号和实际日期整理长表。先用可比的测量确定变化，再找后续观察窗口内的结局，避免把同一时段的变化当作预测。',
+  '- 累计总数不能直接当作新增事件。核对基线、复查日期和事件明细，排除重复计数与既往事件。只有当前总数时无法判断新发。',
+  '- 漏测不补零，也不把下次实测当作原定访视。记录实际间隔与缺失原因，检查不同缺失假设下结论是否稳定。'
+ ].join('\n')+'\n\n';
  if(dailyLag(q)&&pairedObservation(q))return [
   '### 跨日配对核对',
   '- 按人和日期匹配当天暴露与次日结局，缺日不能直接用下一行补位。保留原始分值。'+outcomeDirection(q),

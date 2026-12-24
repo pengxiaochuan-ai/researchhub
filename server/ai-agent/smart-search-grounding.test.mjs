@@ -118,3 +118,27 @@ test('month and year use only the matching short quote and do not salvage an unv
  assert.match(run({...claim,text:'2009 年 10 月 12 日'}).text,/待核 月 12 日/);
  assert.match(run({...claim,kind:'ai_inference'}).text,/待核 月/);
 });
+
+test('paper sentence IDs bind to the exact source and the actual bounded transcript',()=>{
+ const read=[{...source,kind:'public-research-record',text:'Paper title\nFirst group changed over time. The second test was inconclusive.'},
+  {...source,kind:'public-research-record',id:'W2',url:'https://example.org/two',text:'Another title\nRecovery was recorded at discharge.'}];
+ assert.deepEqual(api.paperSentences({...read[0],title:'Only a title is available.',text:'Only a title is available.'}),[]);
+ const shown=read.map(s=>({id:s.id,choices:api.paperSentences(s)}));
+ assert.deepEqual(shown[0].choices.map(c=>c.text),['First group changed over time.','The second test was inconclusive.']);
+ const first={id:'W1',text:'证据尚不充分。',key:'W1.S2'};
+ const second={id:'W2',text:'出院时测量。',key:'W2.S1'};
+ const data={facts:[first,second],limits:{text:'时点不同。',refs:['W2']},gap:{text:'还需比较。',refs:['W1','W2']},proposal:{text:'可比较同一时点。',refs:['W1']}};
+ const expand=(value=data,visible=shown)=>api.expandPaperSynthesis(JSON.stringify(value),read,visible);
+ const rendered=api.acceptGroundedAnswer(expand(),read);
+ assert.equal(rendered.grounding.claims[0].quotes[0].text,'The second test was inconclusive.');
+ assert.deepEqual(rendered.grounding.claims[3].quotes,rendered.grounding.claims.slice(0,2).flatMap(c=>c.quotes));
+ assert.equal(rendered.grounding.claims.filter(c=>c.status==='delivered').length,5);
+ api.assertGroundingReceipt(rendered.validation,read);
+ assert.throws(()=>api.assertGroundingReceipt(rendered.validation,[{...read[0],text:'Only a different measure was collected.'},read[1]]));
+ for(const change of [{key:'W2.S1'},{key:'W1.S0'},{key:'W1.S20'},{key:['W1.S2']},{quote:'An invented quotation.'}]){
+  assert.throws(()=>expand({...data,facts:[{...first,...change},second]}),/SMART_OUTPUT_INVALID/);
+ }
+ assert.throws(()=>expand(data,[{id:'W1',choices:shown[0].choices.slice(0,1)},shown[1]]),/SMART_OUTPUT_INVALID/);
+ assert.throws(()=>expand(data,[{id:'W1',choices:[{key:first.key,text:'Another source entirely.'}]},shown[1]]),/SMART_OUTPUT_INVALID/);
+ assert.deepEqual(api.paperSentences({...read[0],text:'Title\nAn incomplete excerpt\n[…]\ntruncated passage. Full passage follows here. No ending'}).map(c=>c.text),['Full passage follows here.']);
+});

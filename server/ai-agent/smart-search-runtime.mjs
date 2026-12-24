@@ -10,7 +10,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prepareHubWorkspace,startHubPreflightRuntime} from './opencode-runtime.mjs';
 import {SMART_INSTRUCTION,SMART_TOOLS,safePublicQuery,parseWebCandidates} from './smart-search-contract.mjs';
-import {acceptGroundedAnswer,PAPER_SYNTHESIS_INSTRUCTION,expandPaperSynthesis} from './smart-search-grounding.mjs';
+import {acceptGroundedAnswer,PAPER_SYNTHESIS_INSTRUCTION,expandPaperSynthesis,paperSentences} from './smart-search-grounding.mjs';
 import {fetchPublicPage,publicWebUrl} from './public-web-fetch.mjs';
 import {routeDigest} from './skill-routing.mjs';
 import {hubOpenCodeBinary}from'./opencode-installation.mjs';
@@ -38,6 +38,13 @@ export function smartModelStep(query,messages,state,networkEnabled){
  const inquiry=networkEnabled&&!tool&&!guide&&openResearchTopic(query);
  const inquiryHint='明确区分直接比较与跨研究推测、早期预测与同期识别。优先查找原始研究并读取原文，保留研究对象、干预与比较条件。分开说明现状、证据不足、限于本次所读的研究空白，以及可证伪的候选方向。明确比较对象、直接结局和替代指标的差异，提出哪种结果会否定假设。不得声称已查新。';
  const synthesis=state.synthesis&&state.readResults.size>0;
+ if(synthesis){
+  const sources=state.sources.filter(s=>s.coverage==='webpage-excerpt'&&s.kind==='public-research-record'&&s.text?.trim())
+   .map(s=>({id:s.id,title:s.title,coverage:s.coverage,choices:paperSentences(s)}));
+  if(sources.some(s=>!s.choices.length))fail('SMART_NO_PAGE_EVIDENCE');
+  return {tools:[],messages:[{role:'system',content:PAPER_SYNTHESIS_INSTRUCTION},
+   {role:'user',content:JSON.stringify({question:query,scope:'仅依据本批摘要原句，未读全文，未覆盖的内容保持未知。',sources,unavailableSources:[...(state.readFailures?.values()??[])]})}]};
+ }
  const official=guide&&state.sources.some(s=>s.coverage==='publisher-link');
  const tools=fixed?[]:tool?[tool]:official||state.sources.some(s=>s.coverage==='user-url')&&/读取|访问|阅读|打开/.test(query)?SMART_TOOLS.filter(t=>t.function.name==='hub_public_webfetch'):SMART_TOOLS;
  if(!fixed&&guide&&state.recoveryUrls){
@@ -54,7 +61,7 @@ export function smartModelStep(query,messages,state,networkEnabled){
    {role:'user',content:JSON.stringify({question:query,sources})}]};
  }
  if(!fixed&&(guide||inquiry))return{tools,messages:messages.map(m=>m.role==='system'?{...m,content:m.content+'\n'+(guide?guideSearchHint:inquiryHint)}:m)};
- return{tools,messages:fixed?[{role:'system',content:synthesis?PAPER_SYNTHESIS_INSTRUCTION:SMART_INSTRUCTION+(guide?'\n'+guideReadHint:inquiry?'\n'+inquiryHint:'')},{role:'user',content:JSON.stringify({question:query,scope:'本批实际网页证据已固定，不再调用工具；仅搜索摘要不作全文依据，多源比较若仅部分已读须明确未完成范围。',sources:state.sources.filter(s=>s.text?.trim()&&(!(guide||inquiry)||!state.readResults.size||s.coverage==='webpage-excerpt')),unavailableSources:[...(state.readFailures?.values()??[])]})}]:messages};
+ return{tools,messages:fixed?[{role:'system',content:SMART_INSTRUCTION+(guide?'\n'+guideReadHint:inquiry?'\n'+inquiryHint:'')},{role:'user',content:JSON.stringify({question:query,scope:'本批实际网页证据已固定，不再调用工具；仅搜索摘要不作全文依据，多源比较若仅部分已读须明确未完成范围。',sources:state.sources.filter(s=>s.text?.trim()&&(!(guide||inquiry)||!state.readResults.size||s.coverage==='webpage-excerpt')),unavailableSources:[...(state.readFailures?.values()??[])]})}]:messages};
 }
 export function assertWebTrace(tools,trace){
  for(const tool of tools){
@@ -69,9 +76,20 @@ export function assertWebTrace(tools,trace){
 export function fitModelTranscript(messages,tools,knownTokens,budget){
  if(!Number.isSafeInteger(budget))fail('SMART_RESERVATION_LIMIT');
  for(const limit of [3000,2000,1000,512,320,192]){
-  const sourceView=s=>limit<=512&&tools.length&&['search-snippet','publisher-link','user-url'].includes(s.coverage)?
-   {id:s.id,url:s.url,coverage:s.coverage,title:s.title?.slice(0,limit===512?80:40),text:limit===512?s.text.slice(0,60):'',truncated:true}:
-   ({id:s.id,url:s.url,title:limit<512?s.title?.slice(0,48):s.title,text:s.text.slice(0,s.coverage==='search-snippet'?Math.min(limit,200):limit),coverage:s.coverage,truncated:!!s.truncated||s.text.length>(s.coverage==='search-snippet'?Math.min(limit,200):limit),retrievedAt:s.retrievedAt});
+  const sourceView=s=>{
+   if(messages[0]?.content===PAPER_SYNTHESIS_INSTRUCTION&&Array.isArray(s.choices)){
+    let size=0;
+    const choices=s.choices.filter(c=>{
+     if(size&&size+c.text.length>limit)return false;
+     size+=c.text.length;
+     return true;
+    });
+    return {...s,choices,truncated:choices.length<s.choices.length};
+   }
+   return limit<=512&&tools.length&&['search-snippet','publisher-link','user-url'].includes(s.coverage)?
+    {id:s.id,url:s.url,coverage:s.coverage,title:s.title?.slice(0,limit===512?80:40),text:limit===512?s.text.slice(0,60):'',truncated:true}:
+    ({id:s.id,url:s.url,title:limit<512?s.title?.slice(0,48):s.title,text:s.text.slice(0,s.coverage==='search-snippet'?Math.min(limit,200):limit),coverage:s.coverage,truncated:!!s.truncated||s.text.length>(s.coverage==='search-snippet'?Math.min(limit,200):limit),retrievedAt:s.retrievedAt});
+  };
   const result=messages.map(m=>{
    if(!['user','tool'].includes(m.role))return m;
    let value;try{value=JSON.parse(m.content);}catch{return m;}
@@ -215,6 +233,7 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
     await check(true);
     state.recoveryUrls=new Set(options.map(s=>s.url));
    }
+   if(state.synthesis&&state.readResults.size&&!state.sources.length)fail('SMART_NO_PAGE_EVIDENCE');
    const step=smartModelStep(query,messages,state,networkEnabled),bound=fitModelTranscript(step.messages,step.tools,knownTokens,tokenBudget);
    calls++;modelInputs.push({step:calls,hash:routeDigest(bound)});providerPending=providerCall(structuredClone(bound),step.tools);const result=await providerPending;
    if(!result||result.usedMock||!result.usage||typeof result.content!=='string'&&result.content!==null&&result.content!==undefined)fail('SMART_PROVIDER_UNKNOWN');
@@ -225,8 +244,10 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
    else{if(state.guide&&!state.readResults.size)fail('SMART_NO_PAGE_EVIDENCE');
     if(!state.sources.some(s=>s.text?.trim()))fail('SMART_NO_EVIDENCE');
     finalRaw=result.content;
-    const proposed=state.synthesis&&state.readResults.size?expandPaperSynthesis(finalRaw,state.sources):finalRaw;
-    final=acceptGroundedAnswer(proposed,state.sources,filterText?(text=>filterText(text,state.sources)):undefined);
+    const shown=state.synthesis&&state.readResults.size?JSON.parse(bound.at(-1).content).sources:null;
+    const proposed=shown?expandPaperSynthesis(finalRaw,state.sources,shown):finalRaw;
+    const guard=(text,quotes)=>filterText(text,shown&&quotes?quotes:state.sources);
+    final=acceptGroundedAnswer(proposed,state.sources,filterText?guard:undefined);
     if(state.readFailures.size){final.text+='\n\n部分网页未能读取，本次未完成这些来源的正文核对：\n'+[...state.readFailures.values()].map(f=>`- [未读取的网页](${f.url}) · ${f.code==='WEB_TIMEOUT'?'读取超时':f.code==='SMART_NO_RECORD'?'本次未获得可核对的题录':'网站限制或内容暂不可读取'}；不得据此作完整比较。`).join('\n');final.validation={...final.validation,status:'partial',textHash:routeDigest(final.text)};}
    }
    const message={role:'assistant',content:result.content??null,...(approved.length?{tool_calls:approved}:{})};messages.push(message);

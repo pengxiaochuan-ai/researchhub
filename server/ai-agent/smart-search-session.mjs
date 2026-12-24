@@ -1,5 +1,5 @@
 import {isHubConversation} from '../../scripts/hub-agent-contract.mjs';
-import {candidateBasis,comparisonRequested} from './syndrome-evidence.mjs';
+import {candidateBasis,comparisonRequested,comparisonIdentifiers} from './syndrome-evidence.mjs';
 import {REVIEW} from './research-review-route.mjs';
 import {runResearchReview,assertReviewOutput,supportedComparison} from './research-review.mjs';
 import {routeDigest} from './skill-routing.mjs';
@@ -42,7 +42,7 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
  async function validateInTx(tx,turn){
   const job=await jobInTx(tx,turn),context=checked(job.payload.hubWebContext,'hub-web-context.v1');
   if(context.policyHash!==SMART_POLICY_HASH||context.hash!==turn.web.hash||context.routeHash!==turn.skillRoute.snapshotHash||context.queryHash!==routeDigest(turn.query))fail();
-  if(context.parentJobId){const parent=await parentInTx(tx,turn,context.parentJobId);if(parent.hash!==context.parentHash||routeDigest(parent.sources)!==routeDigest(context.sources)||routeDigest(parent.runtime.reviewHash?parent.runtime.selectedIds:null)!==routeDigest(context.previous?.selectedIds??null)||routeDigest(parent.runtime.searchScope??null)!==routeDigest(context.previous?.searchScope??null))fail();}
+  if(context.parentJobId){const parent=await parentInTx(tx,turn,context.parentJobId);if(context.previous?.seen&&routeDigest(context.previous.seen)!==routeDigest(parent.runtime.proximity?.identifiers??null))fail();if(parent.hash!==context.parentHash||routeDigest(parent.sources)!==routeDigest(context.sources)||routeDigest(parent.runtime.reviewHash?parent.runtime.selectedIds:null)!==routeDigest(context.previous?.selectedIds??null)||routeDigest(parent.runtime.searchScope??null)!==routeDigest(context.previous?.searchScope??null))fail();}
   if(turn.webEvidence&&assertWebEvidence(job.payload.hubWebEvidence).hash!==turn.webEvidence.hash)fail();return job;
  }
  const validate=turn=>transaction(tx=>validateInTx(tx,turn),turn.user);
@@ -53,7 +53,15 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
     const e=assertWebEvidence(job.payload.hubWebEvidence),context=checked(job.payload.hubWebContext,'hub-web-context.v1');
     if(e.hash!==assertWebEvidence(p.webEvidence).hash||e.contextHash!==context.hash||e.runtime.runtime!=='hub-opencode'||e.policyHash!==context.policyHash||p.webOutput?.policyHash!==e.policyHash||p.webOutput.sourcesHash!==routeDigest(e.sources)||p.webOutput.textHash!==routeDigest(message.content))fail();
     if(context.policyHash===SMART_POLICY_HASH){
-     if(e.runtime.reviewHash)assertReviewOutput(p.webOutput,e);
+     if(e.runtime.reviewHash){
+      const methodSearch=job.payload.hubSkillRoute?.decision?.taskPlan?.methodSearch===true;
+      const prior=e.runtime.proximity;
+      if(methodSearch!==!!prior?.methodSearch)fail();
+      if(methodSearch&&(!context.networkEnabled||!context.previous?.basis||
+        routeDigest(prior.basis)!==routeDigest(context.previous.basis)||
+        routeDigest(prior.identifiers)!==routeDigest(comparisonIdentifiers(context.sources,context.previous.seen))))fail();
+      assertReviewOutput(p.webOutput,e);
+     }
      else if(p.webOutput.status==='candidate-only'){if(p.webOutput.textHash!==webCandidateAnswer(e.sources).validation.textHash)fail();}
      else assertGroundingReceipt(p.webOutput,e.sources);
     }
@@ -102,7 +110,8 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
    const parent=frozen||nearest?await parentInTx(tx,turn,turn.skillRoute.decision.previousJobId):null;
    const matrix=frozen&&parent?.runtime?.measureDirection&&comparisonRequested(turn.query);
    const basis=nearest||matrix?await previousBasis(tx,turn,parent):null;
-   const context=signed({schema:'hub-web-context.v1',policyHash:SMART_POLICY_HASH,routeHash:turn.skillRoute.snapshotHash,queryHash:routeDigest(turn.query),networkEnabled:!frozen,sources:parent?.sources??[],...(parent?{parentJobId:turn.skillRoute.decision.previousJobId,parentHash:parent.hash,...parent.runtime.reviewHash&&{previous:{selectedIds:parent.runtime.selectedIds,searchScope:parent.runtime.searchScope??null,...basis&&{basis}}}}:{})});
+   const seen=nearest&&parent?.runtime?.proximity?.identifiers;
+   const context=signed({schema:'hub-web-context.v1',policyHash:SMART_POLICY_HASH,routeHash:turn.skillRoute.snapshotHash,queryHash:routeDigest(turn.query),networkEnabled:!frozen,sources:parent?.sources??[],...(parent?{parentJobId:turn.skillRoute.decision.previousJobId,parentHash:parent.hash,...parent.runtime.reviewHash&&{previous:{selectedIds:parent.runtime.selectedIds,searchScope:parent.runtime.searchScope??null,...basis&&{basis},...seen&&{seen}}}}:{})});
    const changed=await tx.knowledgeChatJob.updateMany({where:{...owned(turn.user,turn.sessionId),id:turn.jobId,status:'processing',payload:{equals:job.payload}},data:{payload:{...job.payload,hubWebContext:context}}});if(changed.count!==1)fail();return context;
   },turn.user);},validate,validateInTx,
   async execute(turn,options){

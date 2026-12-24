@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {researchRequest,researchTool,researchRecord} from './public-research-search.mjs';
 import {runSmartSearch} from './smart-search-runtime.mjs';
+import {assertGroundingReceipt} from './smart-search-grounding.mjs';
 import {fetchPublicPage} from './public-web-fetch.mjs';
 
 const args={condition:'depression',intervention:'acupuncture'};
@@ -130,6 +131,47 @@ test('isolated runtime expands one quote per paper without a new model call or c
  assert.equal(result.validation.grounding.claims.filter(x=>x.status==='delivered').length,5);
  assert.match(result.text,/研究空白/);
  assert.match(result.text,/候选方向/);
+});
+
+test('isolated runtime binds only displayed sentence keys and meters both calls before checking citations',async()=>{
+ const query='康复训练的研究进展如何？有哪些值得验证的新方向？';
+ const reports=['Function was assessed at follow-up.','The primary outcome was mobility.'];
+ const run=async(wrong,meter)=>runSmartSearch({tenantId:'synthetic-sentence-study',query,networkEnabled:true,
+  authorize:async()=>true,authorizeNetwork:async()=>true,tokenBudget:12288,recordUsage:r=>meter.push(r.usage.totalTokens),
+  readPage:async(url,o)=>{
+   const i=Number(url.includes('exercise'));
+   const paper={source:'MED',id:'234'+i,title:i?'Exercise recovery study':'Walking recovery study',abstractText:'A baseline assessment was conducted. '+reports[i]};
+   return o.readRecord(Buffer.from(JSON.stringify({resultList:{result:[paper]}})));
+  },
+  filterText:(text,sources)=>{
+   if(text.includes('主要结局'))assert.deepEqual(sources.map(s=>s.text),[reports[1]]);
+   return text;
+  },
+  providerCall:async(messages,tools)=>{
+   const response={usedMock:false,usage:{promptTokens:12,completionTokens:5,totalTokens:17}};
+   if(!meter.length)return{...response,content:'',toolCalls:pair};
+   assert.equal(tools.length,0);
+   const {sources}=JSON.parse(messages.at(-1).content);
+   const facts=sources.map((s,i)=>{
+    assert.equal(s.text,undefined);
+    assert.deepEqual(s.choices.at(-1),{key:s.id+'.S2',text:reports[i]});
+    return{id:s.id,text:i?'主要结局是活动能力。':'随访评估了功能。',key:s.choices.at(-1).key};
+   });
+   if(wrong)facts[1].key=facts[0].key;
+   return{...response,content:JSON.stringify({facts,limits:{text:'远期影响仍未知。',refs:['W1']},
+    gap:{text:'缺少直接比较。',refs:['W1','W2']},proposal:{text:'与常规训练比较随访时活动能力。',refs:['W2']}})};
+  }});
+ const meter=[];
+ const result=await run(false,meter);
+ assert.deepEqual(meter,[17,17]);
+ assert.equal(result.runtimeEvidence.providerCalls,2);
+ assert.equal(result.tools.length,2);
+ assert.equal(result.validation.grounding.claims.filter(c=>c.status==='delivered').length,5);
+ assert.deepEqual(result.validation.grounding.claims[3].quotes.map(q=>q.text),reports);
+ assertGroundingReceipt(result.validation,result.sources);
+ const rejected=[];
+ await assert.rejects(run(true,rejected),/SMART_OUTPUT_INVALID/);
+ assert.deepEqual(rejected,[17,17]);
 });
 
 test('a direct paper read strips inline headings without removing material between comparisons',()=>{

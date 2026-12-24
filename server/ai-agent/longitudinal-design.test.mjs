@@ -154,3 +154,29 @@ test('the supplied scale direction is rendered in order even when a model omits 
    assert.throws(()=>acceptDesignOutput(JSON.stringify({...input,summary}),[],q),/DESIGN_OUTPUT_INVALID/);
  }
 });
+
+test('scheduled cohort alignment asks for methods, not access to individual records',async()=>{
+ const {pairedObservation,designFocus,acceptDesignOutput}=await import('./research-design.mjs');
+ const ask='我们每季度给同一批孩子测一次唾液里的致龋菌，有些孩子漏测了几次。牙检表上有每人的蛀牙数，怎么把记录配起来，看菌量下降后是不是更少长新蛀牙？';
+ for(const q of [ask,'每月随访同批工人的夜班次数，有人漏测，如何将记录对齐，看夜班增加后下月工伤是否更多？','同一批学生每周测量活动量，怎样配对记录，看运动量增加后是否更少缺课？']){
+  for(const enabled of [false,true]){
+   const result=route(q,enabled);
+   assert.equal(result.mode,DESIGN_MODE,q);
+   assert.equal(result.scope,'read-only-design-fit');
+   assert.deepEqual(result.requiredTools,['hub_source_search']);
+  }
+  assert(pairedObservation(q));
+  assert.match(designFocus(q),/后续.*新增/u);
+ }
+ const proposal={summary:'考察按人匹配的后续变化。',options:[{designId:'cohort',fit:'需要明确的观察窗口。',bias:'缺测可能与结局有关。',controls:'核实时间顺序。',limits:'不能归因。',methodIds:['M6']}],examples:[],missing:[]};
+ const {text}=acceptDesignOutput(JSON.stringify(proposal),[],ask);
+ assert.match(text,/累计.*新增/u);
+ assert.match(text,/漏测.*补零/u);
+ assert.throws(()=>acceptDesignOutput(JSON.stringify({...proposal,summary:'风险下降了35%'}),[],ask));
+ for(const bad of ['我的孩子，','请分析上传的表格。','调取资料。','个案编号，','请读取记录。','给我算一下。','患者姓名，','查找文献，','仅在当前领域查，','某名儿童，','我们医院，','患儿甲，','私有，','我的病历，','请计算，','患者编号A，','年龄9岁，','帮我匹配。','请导出。']){
+  assert.notEqual(route(bad+ask).mode,DESIGN_MODE,bad);
+ }
+ for(const q of ['我们每季度测一次，怎么把记录配起来？','怎么把记录配起来？','每月给同一批孩子测量体重，帮我把记录配起来。',ask.replace('有些孩子','我的孩子'),ask.replace('记录','这份记录'),ask.replace('下降后','下降后我女儿')]){
+  assert.notEqual(route(q).mode,DESIGN_MODE,q);
+ }
+});

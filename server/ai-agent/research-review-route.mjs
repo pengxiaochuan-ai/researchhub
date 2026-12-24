@@ -1,4 +1,4 @@
-import {candidateBasis,comparisonRequested,nearestPlan,proximityRequest} from './syndrome-evidence.mjs';
+import {candidateBasis,comparisonRequested,methodSearchRequested,nearestPlan,proximityRequest} from './syndrome-evidence.mjs';
 import {syndromeFocus} from './syndrome-topic.mjs';
 import {longitudinalDesignRequest} from './research-design.mjs';
 import {researchQuestion,openResearchTopic,blocksResearchNetwork,reviewTimeChange} from './research-question.mjs';
@@ -32,7 +32,8 @@ export function reviewRoute({text,previous,asOf,networkIntent,skillKey}) {
  const parent=previous?.taskPlan?.schema===REVIEW?previous.taskPlan:null;
  const clarify=question=>({status:'clarify',question});
  const measures=!!previous?.jobId&&parent?.plan?.evidenceFocus===syndromeFocus;
- const nearest=measures&&proximityRequest(text)&&!blocksResearchNetwork(text)&&!sensitive.test(text);
+ const methodSearch=measures&&methodSearchRequested(text);
+ const nearest=measures&&(methodSearch||proximityRequest(text))&&!blocksResearchNetwork(text)&&!sensitive.test(text);
  if(nearest&&!net)return clarify('如需对上轮方向另查相近文献，请开启智能搜索再发送。原回答与来源已保留。');
  const matrix=measures&&comparisonRequested(text)&&!fresh.test(text)&&!blocksResearchNetwork(text)&&!sensitive.test(text)&&
   !/检索|查找|搜|扩大|其他疾病|改为|新主题/.test(text);
@@ -48,7 +49,7 @@ export function reviewRoute({text,previous,asOf,networkIntent,skillKey}) {
  return {status:'selected',mode:'hub-smart-search',skillKey,scope:frozen?'fixed-web-snapshot':'public-web',
   requiredTools,anchorQuestion:frozen||nearest?previous.anchorQuestion:text.trim(),
   ...(frozen||nearest||inherited?{previousJobId:previous.jobId}:{}),
-  taskPlan:{schema:REVIEW,asOf,plan,expand,frozen,...nearest&&{nearest:true}}};
+  taskPlan:{schema:REVIEW,asOf,plan,expand,frozen,...nearest&&{nearest:true,...methodSearch&&{methodSearch:true}}}};
 }
 
 

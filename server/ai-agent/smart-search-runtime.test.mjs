@@ -183,3 +183,20 @@ test('two article slots cannot enlarge a single synthesis request into repeats',
  assert.deepEqual(final.tools,[]);
  assert.match(final.messages[0].content,/推翻假设/);
 });
+
+test('paper synthesis shrinks to complete sentence choices and never sends unseen or partial sentences',()=>{
+ const source={id:'W1',kind:'public-research-record',url:'https://example.org/paper',title:'A trial',coverage:'webpage-excerpt',
+  text:'A trial\n'+Array.from({length:14},(_,i)=>'Functional outcomes were assessed in group '+i+' after the intervention.').join(' ')};
+ const state={indexTool:'hub_public_papers',synthesis:true,sources:[source],readResults:new Map([['one',source]])};
+ const step=smartModelStep('研究进展如何？',[],state,true);
+ const view=m=>JSON.parse(m.at(-1).content).sources[0];
+ const full=fitModelTranscript(step.messages,[],0,12288);
+ const limit=modelTokenBound(full,[])-30;
+ const compact=fitModelTranscript(step.messages,[],0,limit);
+ assert(modelTokenBound(compact,[])<=limit);
+ assert(view(compact).choices.length>0&&view(compact).choices.length<view(full).choices.length);
+ assert(view(compact).truncated&&!view(compact).text);
+ assert(view(compact).choices.every(c=>source.text.includes(c.text)&&c.text.endsWith('.')));
+ assert.match(step.messages[0].content,/不显著/);
+ assert.match(step.messages[0].content,/不.*捏造|不得自行.*数值/);
+});

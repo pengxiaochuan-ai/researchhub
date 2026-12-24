@@ -159,3 +159,5 @@ function linkedStatus(rows){
  if(other.length)points.push('其他摘要提及'+other.join('、')+'，具体分组、测量对象和验证范围仍需核对。');
  return points;
 }
+
+export {labels as measurementLabels,sentences as abstractSentences};

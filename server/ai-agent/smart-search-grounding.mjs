@@ -30,14 +30,30 @@ function quotedDates(claim,quotes){
  });
 }
 
-// Only paper synthesis uses this wire format. The model quotes each source
-// once. It must choose the supporting facts for each inference explicitly.
-export const PAPER_SYNTHESIS_INSTRUCTION=SMART_INSTRUCTION.split('\n最终只返回JSON：')[0]+`
-最终只返回以下紧凑 JSON，不输出 Markdown：
-{"facts":[{"id":"W1","text":"人群、比较条件与直接结局","quote":"同一摘要的连续短引"}],"limits":{"text":"证据局限","refs":["W1"]},"gap":{"text":"本批仍未回答什么","refs":["W1"]},"proposal":{"text":"可检验的方向","refs":["W1"]}}
-facts 为原文事实，每个已读来源各一条，保留真实 id。每条中文不超过八十字，quote 只摘录一次，照抄能支持判断的连续原文，约六至十五个英文单词，不加省略号。后面三项是 AI 推论，refs 只列支撑它的事实 id，不再抄引文。每项中文不超过一百二十字。区分替代指标和直接结局，不把缺检当作全球空白，不按语言推断研究地区。候选方向给出对照、主要结局、时点和能推翻假设的观察结果。不得声称首创。`;
+// The title is not an abstract sentence. Discard both torn edges of an
+// excerpt gap, never join across it, and number sentences before fitting.
+export function paperSentences(source){
+ if(source.kind!=='public-research-record'||source.coverage!=='webpage-excerpt'||!source.text?.trim())return [];
+ const start=source.text.indexOf('\n');
+ if(start<0&&source.title===source.text)return [];
+ const abstract=start<0?source.text:source.text.slice(start+1);
+ const parts=abstract.split(/\n\[…\]\n/u);
+ const sentences=parts.flatMap((part,i)=>{
+  const lines=part.split(/(?<=[.!?])\s+|(?<=[。！？])/u);
+  if(i&&!/^(?:Results|Findings|Main results)\b/iu.test(part))lines.shift();
+  return lines;
+ });
+ return sentences.map(t=>t.trim()).filter(t=>normalize(t).length>=12&&t.length<=300&&/[.!?。！？]$/u.test(t)&&
+   !/https?:|www\.|\[\d+\]|\[…\]/iu.test(t))
+  .map((text,i)=>({key:source.id+'.S'+(i+1),text}));
+}
 
-export function expandPaperSynthesis(raw,sources){
+export const PAPER_SYNTHESIS_INSTRUCTION=SMART_INSTRUCTION.split('\n最终只返回JSON：')[0].replace('事实须附对应来源的连续原文短引','事实须绑定对应来源的连续原句编号')+`
+最终只返回以下紧凑 JSON，不输出 Markdown：
+{"facts":[{"id":"W1","text":"该句直接支持的事实","key":"W1.S1"}],"limits":{"text":"证据局限","refs":["W1"]},"gap":{"text":"本批仍未回答什么","refs":["W1"]},"proposal":{"text":"可检验的方向","refs":["W1"]}}
+facts 每个已读来源各一条，保留真实 id。每篇从本篇 choices 选一个最能回答问题的原句编号 key。禁止复写、拼接或改写引文，原文由系统附上。事实限于该句直接支持的内容，不超过八十字。后面三项是 AI 推论，refs 只列支撑它的事实 id，每项不超过一百二十字。不得自行补充数值。区分替代指标和直接结局，不显著不能认定无效或等效。不把缺检当作全球空白，不按语言推断研究地区，不得声称首创。候选方向给出对照、主要结局、随访时点及可推翻假设的反向证据。`;
+
+export function expandPaperSynthesis(raw,sources,shown){
  let answer;
  try{answer=JSON.parse(raw);}catch{invalid();}
  const read=sources.filter(s=>s.coverage==='webpage-excerpt'&&s.kind==='public-research-record'&&s.text?.trim());
@@ -45,8 +61,22 @@ export function expandPaperSynthesis(raw,sources){
  const quotes=new Map(),claims=[];
  const brief=(s,max)=>typeof s==='string'&&s.trim()&&s.length<=max;
  for(const fact of answer.facts){
-  if(!keys(fact,'id,quote,text')||!brief(fact.text,180)||!brief(fact.quote,300)||quotes.has(fact.id)||!read.some(s=>s.id===fact.id))invalid();
-  const q={sourceId:fact.id,text:fact.quote};
+  const source=read.find(s=>s.id===fact?.id);
+  if(!source||!brief(fact.text,180)||quotes.has(fact.id))invalid();
+  const visible=shown?.find(s=>s.id===fact.id)?.choices;
+  let text;
+  if(keys(fact,'id,key,text')){
+   const sentence=paperSentences(source).find(c=>c.key===fact.key);
+   if(!sentence||!visible?.some(c=>c.key===sentence.key&&c.text===sentence.text))invalid();
+   text=sentence.text;
+  }else{
+   // Older compact responses carry literal excerpts. Never let this path
+   // quote a cropped-out passage in a new, sentence-bounded transcript.
+   if(!keys(fact,'id,quote,text')||!brief(fact.quote,300)||
+      shown&&!visible?.some(c=>c.text.includes(fact.quote)))invalid();
+   text=fact.quote;
+  }
+  const q={sourceId:fact.id,text};
   quotes.set(fact.id,q);
   claims.push({kind:'source_fact',text:fact.text,sourceIds:[fact.id],quotes:[q]});
  }
@@ -80,7 +110,7 @@ export function acceptGroundedAnswer(raw,sources,filterText=text=>text){
   receipt.push({...claim,status:reason?'withheld':'delivered',...(reason?{reason}:{})});
   if(reason)continue;
   claim.sourceIds.forEach(id=>cited.add(id));
-  const text=filterText(quotedDates(claim,quotes));
+  const text=filterText(quotedDates(claim,quotes),quotes);
   blocks.push(`**${claim.kind==='source_fact'?'原文事实':'AI推论（非原文结论）'}**：${text} ${claim.sourceIds.map(id=>`[${id}]`).join(' ')}\n\n${quotes.map(q=>`> ${claim.kind==='source_fact'?'原文依据':'推论所依据的原文'}：“${quoteDisplay(q.text)}” [${q.sourceId}]`).join('\n> \n')}`);
  }
  if(!sources.some(s=>s.coverage==='webpage-excerpt'&&s.text?.trim()))return{...webCandidateAnswer(sources),grounding:{schema:'hub-web-grounding.v2',claims:receipt}};

@@ -254,3 +254,46 @@ test('an earlier matrix and proximity snapshot still verify without the new cont
   assertReviewOutput(validation,{runtime:runtimeEvidence,sources});
  }
 });
+
+test('separate method comparison requires explicit scope and preserves the syndrome anchor, offsets and seen records',async()=>{
+ const query='请查找相近研究，方法查重不限证候，判断创新点如何调整。';
+ const taskPlan=route(query,true,parent).taskPlan;
+ assert.equal(taskPlan.methodSearch,true);
+ assert.equal(route(query,false,parent).status,'clarify');
+ for(const q of [nearest,'不要'+query,'仅内部资料'+query,query+'限定儿童'])assert(!route(q,true,parent)?.taskPlan?.methodSearch);
+ const prior=await review();
+ const basis=candidateBasis(prior.validation.review);
+ const external={...make(3,['The study included patients with major depressive disorder and patients with other psychiatric disorders.',method,
+  'We developed a classifier at the first site, which was validated using data from the remaining sites.',
+  'Cortical responses distinguished between the primary diagnosis and other disorders.'].join(' ')),title:'Independent validation'};
+ const previous={...prior.runtimeEvidence,basis};
+ const calls=[];
+ const search=async plan=>{
+  calls.push(plan);
+  return calls.length%2?resultFor():resultFor([external,external,make(4,'A study will be performed.')]);
+ };
+ const r=await review({taskPlan,query,search,sources:prior.sources,previous});
+ assert.equal(calls.length,2);
+ assert.deepEqual(calls[0],nearestPlan(parent.taskPlan.plan,basis));
+ assert.deepEqual(calls[1].indexes,calls[0].indexes);
+ assert.deepEqual(calls[1].date,calls[0].date);
+ assert.deepEqual(calls[1].terms[0],calls[0].terms[2]);
+ assert.doesNotMatch(JSON.stringify(calls[1].terms),/liver qi/i);
+ const view=r.validation.review;
+ assert.equal(view.rows.length,2);
+ assert.equal(view.similar.papers.length,1);
+ assert.equal(view.rows[1].methodComparison.shared,false);
+ assert.equal(view.rows[1].methods,undefined);
+ assert.equal(view.rows[1].fields.length,4);
+ for(const f of view.rows[1].fields)assert.equal(external.text.slice(f.offset,f.offset+f.quote.length),f.quote);
+ assert.match(r.text,/建议收窄创新点/);
+ const again=await review({taskPlan,query,search,sources:r.sources,previous:{...previous,seen:r.runtimeEvidence.proximity.identifiers}});
+ assert.equal(again.validation.review.rows[1].methodComparison.shared,true);
+ assert.match(again.text,/已读，未计新增/);
+ assert.match(again.text,/建议收窄创新点/);
+ await assert.rejects(review({taskPlan,query:nearest,search:assert.fail,sources:r.sources,previous}),/HUB_WEB_CONTEXT_CHANGED/);
+ const changed=structuredClone(r.validation);
+ changed.review.rows[1].fields[0].offset++;
+ const reviewHash=changed.reviewHash=routeDigest(changed.review);
+ assert.throws(()=>assertReviewOutput(changed,{runtime:{...r.runtimeEvidence,reviewHash},sources:r.sources}),/HUB_WEB_CONTEXT_CHANGED/);
+});

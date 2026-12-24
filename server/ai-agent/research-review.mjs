@@ -1,4 +1,5 @@
-import {directionRows,continuedDirection,actualMeasurement,comparisonRequested,evidenceFields,nearestPlan,priorIdentifiers,renderMatrix,renderSimilar,similarities} from './syndrome-evidence.mjs';
+import {adjacentEvidence} from './adjacent-methods.mjs';
+import {directionRows,continuedDirection,actualMeasurement,comparisonRequested,evidenceFields,nearestPlan,knownPaper,comparisonIdentifiers,methodSearchPlan,methodSearchRequested,priorIdentifiers,renderMatrix,renderSimilar,similarities} from './syndrome-evidence.mjs';
 import {prioritizeLinks,trialCrosswalk,renderTrialCrosswalk} from './trial-crosswalk.mjs';
 import {syndromeFocus} from './syndrome-topic.mjs';
 import {linkedInstruction,linkedFields,populationExcerpt,hasMeasurement,measurementInstruction,measurementChoices,measured,synthesisInstruction,analysisDirection,measureItem,renderMeasurements} from './syndrome-measures.mjs';
@@ -15,6 +16,7 @@ const originalInstruction='你是岐研文献研究助手。仅使用本次选�
 const fieldInstruction=originalInstruction+'研究设想只写可验证的问题，以问号结尾，不得概括未逐篇核实的缺陷、频度或样本规模。';
 const instruction=fieldInstruction.replace('长度12至240字符','长度12至500字符，必须包含完整分组比较句及两组干预，保留联合用药，不得只引背景句');
 const registryPolicy=routeDigest({instruction,registry:'linked-registrations.v1'});
+const methodPolicy=routeDigest({instruction:linkedInstruction,comparison:'separate-methods.v1'});
 const continuityPolicy=routeDigest({instruction:linkedInstruction,comparison:'source-sentences.v2'});
 const matrixPolicy=routeDigest({instruction:linkedInstruction,comparison:'source-sentences.v1'});
 const linkedPolicy=routeDigest(linkedInstruction);
@@ -24,7 +26,7 @@ const originalPolicy=routeDigest(originalInstruction),fieldPolicy=routeDigest(fi
 // Count records, not studies. Similar titles alone never establish identity.
 export function selectPapers(rows,plan){
  const unique=[],omitted=[];
- const prefer=row=>plan.evidenceFocus===syndromeFocus&&eligibleAbstract(row)&&hasMeasurement(row,plan.topic,actualMeasurement);
+ const prefer=row=>!row.comparisonOnly&&plan.evidenceFocus===syndromeFocus&&eligibleAbstract(row)&&hasMeasurement(row,plan.topic,actualMeasurement);
  for(const row of rows){
   const doi=clean(row.doi).toLowerCase().replace(/^https?:\/\/(?:dx\.)?doi\.org\//,'');
   const pmid=clean(row.pmid);
@@ -260,8 +262,17 @@ function renderReview(view){
  lines.push('题录与试验登记不代表疗效。摘要未见的内容仍需核对全文。');
  return lines.join('\n\n');
 }
+// Comparison rows cannot support a syndrome classification. Rebuild the four
+// passages from the signed sources whenever this result is opened.
+function methodRow(source,prior){
+ const match=eligibleAbstract(source)&&adjacentEvidence(source,prior.basis);
+ if(!match)fail('HUB_WEB_CONTEXT_CHANGED');
+ const {summary,fields,methods}=match;
+ return {...evidenceRow(source),fields,summary,methodComparison:{methods,shared:knownPaper(source,prior.identifiers)}};
+}
 function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query,prior){
  const rows=selected.map(s=>{
+  if(s.comparisonOnly&&prior?.methodSearch)return methodRow(s,prior);
   const row={...evidenceRow(s),...accepted.items.find(c=>c.id===s.id)};
   if(plan.evidenceFocus===syndromeFocus&&row.methods){
    row.fields.push(...linkedFields(s,row));
@@ -274,7 +285,7 @@ function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query
  const counts=receipts.map(({index,status,returned,total,omitted,omissions,matchedButUnread,reason,design,scope,queries,retrievedAt})=>{
   const reasons=['missingOrUnmatchedRecord','title','dateUnverified','dateOutsideRange','designUnverified']
    .filter(key=>Number.isSafeInteger(omissions?.[key])&&omissions[key]>0);
-  return {source:names[index],status,returned,total:total??null,omitted:omitted??0,design:design??null,
+  return {source:scope==='method-comparison'?names[index]+'（方法查重）':names[index],status,returned,total:total??null,omitted:omitted??0,design:design??null,
    scope:scope??null,queries:queries??[],retrievedAt:retrievedAt??null,
    ...(Number.isSafeInteger(matchedButUnread)&&matchedButUnread>=0&&{matchedButUnread}),
    ...(reasons.length>0&&{omissions:Object.fromEntries(reasons.map(key=>[key,omissions[key]]))}),
@@ -293,7 +304,8 @@ export function assertReviewOutput(out,evidence){
  const data=out?.review;
  const legacy=out?.schema==='hub-research-review-output.v1'&&out.policy===originalPolicy;
  const measures=data?.evidenceFocus===syndromeFocus;
- const continued=measures&&out.policy===continuityPolicy;
+ const methodSearch=measures&&out.policy===methodPolicy;
+ const continued=measures&&(methodSearch||out.policy===continuityPolicy);
  const expanded=continued||measures&&out.policy===matrixPolicy;
  const registry=!measures&&out?.policy===registryPolicy;
  if(registry){
@@ -302,6 +314,8 @@ export function assertReviewOutput(out,evidence){
  }else if(data&&Object.hasOwn(data,'crosswalk'))fail('HUB_WEB_CONTEXT_CHANGED');
  const linked=expanded||measures&&out.policy===linkedPolicy;
  const prior=evidence.runtime?.proximity;
+ if(!!prior?.methodSearch!==methodSearch)fail('HUB_WEB_CONTEXT_CHANGED');
+ if(methodSearch&&routeDigest(data.rows.map(r=>r.id))!==routeDigest(evidence.sources.map(s=>s.id)))fail('HUB_WEB_CONTEXT_CHANGED');
  if((data?.similar||prior)&&(!expanded||data.frozen||!prior||!data.similar||routeDigest(data.similar)!==routeDigest(similarities(data.rows,evidence.sources,prior))))fail('HUB_WEB_CONTEXT_CHANGED');
  if(data?.matrix&&(!expanded||data.matrix!==true))fail('HUB_WEB_CONTEXT_CHANGED');
  if(linked?data.linked!==true:data&&Object.hasOwn(data,'linked'))fail('HUB_WEB_CONTEXT_CHANGED');
@@ -321,6 +335,11 @@ export function assertReviewOutput(out,evidence){
     evidence.runtime.reviewHash!==out.reviewHash)fail('HUB_WEB_CONTEXT_CHANGED');
  for(const r of data.rows){
   const src=evidence.sources.find(s=>s.id===r.id);
+  if(src?.comparisonOnly&&methodSearch){
+   if(routeDigest(r)!==routeDigest(methodRow(src,prior)))fail('HUB_WEB_CONTEXT_CHANGED');
+   continue;
+  }
+  if(r.methodComparison||src?.comparisonOnly&&r.methods)fail('HUB_WEB_CONTEXT_CHANGED');
   if(measures&&(r.quote||r.summary||r.methods)){
    const item=src&&eligibleAbstract(src)&&measureItem(src,r.quote,data.topic,linked);
    if(!item||expanded&&!actualMeasurement(r.quote)||enhanced&&!measured(r.quote)||item.summary!==r.summary||routeDigest(item.methods)!==routeDigest(r.methods??null))fail('HUB_WEB_CONTEXT_CHANGED');
@@ -352,9 +371,11 @@ export async function runResearchReview({root,tenantId,query,taskPlan,networkEna
  await check();
  let receipts=[],omitted=[];
  let prior;
+ if(taskPlan.methodSearch&&(!taskPlan.nearest||!methodSearchRequested(query)))fail('HUB_WEB_CONTEXT_CHANGED');
  if(taskPlan.nearest){
   if(frozen||plan.evidenceFocus!==syndromeFocus||!previous?.basis||!sources?.length)fail('HUB_WEB_CONTEXT_CHANGED');
-  prior={basis:previous.basis,identifiers:priorIdentifiers(sources)};
+  prior={basis:previous.basis,identifiers:comparisonIdentifiers(sources,previous.seen),
+   ...taskPlan.methodSearch&&{methodSearch:true}};
  }
  if(networkEnabled){
   const gate=async()=>{await check();if(await authorizeNetwork()!==true)fail('HUB_NETWORK_DISABLED');return true;};
@@ -364,8 +385,24 @@ export async function runResearchReview({root,tenantId,query,taskPlan,networkEna
   const result=await search(searchPlan,{authorize:gate,signal:abort});
   await gate();
   receipts=result.receipts;
-
   ({sources,omitted}=selectPapers(result.sources,plan));
+  if(prior?.methodSearch){
+   const broad=methodSearchPlan(plan,prior.basis);
+   if(!broad)fail('RESEARCH_INDEX_PLAN');
+   const extra=await search(broad,{authorize:gate,signal:abort});
+   await gate();
+   receipts=[...receipts,...extra.receipts.map(r=>({...r,scope:'method-comparison'}))];
+   // Keep the entire exact set. A separate comparison cannot evict its
+   // anchor, count an overlapping record twice, or enter the model prompt.
+   const matches=extra.sources.filter(s=>eligibleAbstract(s)&&adjacentEvidence(s,prior.basis));
+   for(const s of extra.sources)if(!matches.includes(s))omitted.push({id:s.id,reason:'方法或设计证据不足'});
+   const other=selectPapers(matches,plan);
+   omitted.push(...other.omitted);
+   for(const s of other.sources){
+    if(knownPaper(s,priorIdentifiers(sources))){omitted.push({id:s.recordId,reason:'重复题录'});continue;}
+    sources.push({...s,id:'W'+(sources.length+1),comparisonOnly:true});
+   }
+  }
 
  }else if(!previous||!sources.length)fail('HUB_WEB_CONTEXT_CHANGED');
  const selected=frozen?filterPapers(sources,query,previous.selectedIds):sources;
@@ -376,7 +413,7 @@ export async function runResearchReview({root,tenantId,query,taskPlan,networkEna
   /穴位|疗程|频率/.test(query)?'按分组核对穴位、频率与疗程，仅说明原文覆盖与缺失，不转述数值':
   /脑电|EEG|设备/i.test(query)?'仅讨论脑电测量的候选设计及待核实条件，不推断已具备设备':
   /方向|选题|创新|形成.{0,8}课题/.test(query)?'列出干预差异并提出有证据支持的研究方向':'比较各研究实际干预、对照及局限，证据不足请留空';
- const eligible=selected.filter(s=>eligibleAbstract(s)&&(!measures||hasMeasurement(s,plan.topic,actualMeasurement)));
+ const eligible=selected.filter(s=>!s.comparisonOnly&&eligibleAbstract(s)&&(!measures||hasMeasurement(s,plan.topic,actualMeasurement)));
  const status=frozen?'snapshot':receipts.every(r=>r.status==='failed')?'failed':
   receipts.every(r=>r.status==='complete')?'complete':'partial';
  await recordStage({schema:'hub-review-stage.v1',status,records:selected.length,abstracts:eligible.length});
@@ -407,7 +444,7 @@ export async function runResearchReview({root,tenantId,query,taskPlan,networkEna
  const answer=renderReview(review),reviewHash=routeDigest(review);
  const {workspace,...runtime}=result.runtimeEvidence;
  const tools=receipts.map(r=>({tool:'research_index',index:r.index,status:r.status,at:r.retrievedAt,receipt:r}));
- const validation={schema:REVIEW_OUTPUT,policy:original?continuityPolicy:measures?matrixPolicy:review.crosswalk?registryPolicy:policy,policyHash:SMART_POLICY_HASH,sourcesHash:routeDigest(sources),textHash:routeDigest(answer),
+ const validation={schema:REVIEW_OUTPUT,policy:prior?.methodSearch?methodPolicy:original?continuityPolicy:measures?matrixPolicy:review.crosswalk?registryPolicy:policy,policyHash:SMART_POLICY_HASH,sourcesHash:routeDigest(sources),textHash:routeDigest(answer),
   status:accepted.items.length?review.partial?'partial':'complete':'candidate-only',review,reviewHash};
  return {text:answer,validation,sources,tools,runtimeEvidence:{...runtime,reviewHash,...prior&&{proximity:prior},...frozen&&original&&{fixedBasis:original},...measures&&{measureDirection:review.direction},selectedIds:selected.map(s=>s.id),omitted,searchScope:{counts:review.counts,exclusions:review.exclusions,excluded:review.excluded,partial:review.partial}}};
 }
