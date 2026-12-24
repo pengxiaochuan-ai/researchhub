@@ -159,3 +159,13 @@ test('a preview hides estimates across populations and restores only a verified 
   assert(!out.includes(text)&&out.includes('已省略'));
  }
 });
+
+test('selection isolates the only visible result per source, without joining neighboring populations',()=>{
+ const visible=['W1','W2'].map(id=>({id,choices:[{key:id+'.S1',text:'Secondary comparison.'},{key:id+'.S2',text:'Research outcome.'}]}));
+ const picks=visible.map(({id})=>({id,key:id+'.S2'}));
+ const choose=picks=>api.pickPaperSentences(JSON.stringify({picks}),visible);
+ assert(choose(picks).every(x=>x.choices.length===1&&x.choices[0].text==='Research outcome.'));
+ for(const bad of [[],[picks[0],picks[0]],[{...picks[0],key:'W1.S9'},picks[1]],[{...picks[0],notes:'extra'},picks[1]]])assert.throws(()=>choose(bad),/SMART_OUTPUT_INVALID/);
+ assert.equal(api.paperPreview('It improved (SMD = -0.4, 95% CI -0.6 to -0.2).'),'It improved.');
+ assert.match(api.paperPreview('It improved (but not in patients after 12 weeks).'),/not in patients/);
+});

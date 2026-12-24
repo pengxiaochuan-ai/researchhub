@@ -133,7 +133,7 @@ test('isolated runtime expands one quote per paper without a new model call or c
  assert.match(result.text,/候选方向/);
 });
 
-test('isolated runtime binds only displayed sentence keys and meters both calls before checking citations',async()=>{
+test('isolated runtime selects once and binds only displayed keys, metering every provider call',async()=>{
  const query='康复训练的研究进展如何？有哪些值得验证的新方向？';
  const reports=['Function was assessed at follow-up (P < 0.01).','The primary outcome was mobility.'];
  const run=async(wrong,meter)=>runSmartSearch({tenantId:'synthetic-sentence-study',query,networkEnabled:true,
@@ -152,9 +152,17 @@ test('isolated runtime binds only displayed sentence keys and meters both calls 
    if(!meter.length)return{...response,content:'',toolCalls:pair};
    assert.equal(tools.length,0);
    const {sources}=JSON.parse(messages.at(-1).content);
+   if(meter.length===1){
+    assert(sources.every(s=>s.choices.length===2));
+    const picks=sources.map(({id})=>({id,key:id+'.S2'}));
+    if(wrong==='selection')picks[0].key=picks[1].key;
+    return {...response,content:JSON.stringify({picks})};
+   }
+   assert(!messages.at(-1).content.includes('baseline assessment'));
+   assert(sources.every(s=>s.choices.length===1&&!s.title));
    const facts=sources.map((s,i)=>{
     assert.equal(s.text,undefined);
-    assert.deepEqual(s.choices.at(-1),{key:s.id+'.S2',text:i?reports[i]:'Function was assessed at follow-up (P < ◇).'});
+    assert.deepEqual(s.choices.at(-1),{key:s.id+'.S2',text:i?reports[i]:'Function was assessed at follow-up.'});
     return{id:s.id,text:i?'主要结局是活动能力。':'随访评估了功能。',key:s.choices.at(-1).key};
    });
    if(wrong)facts[1].key=facts[0].key;
@@ -163,15 +171,19 @@ test('isolated runtime binds only displayed sentence keys and meters both calls 
   }});
  const meter=[];
  const result=await run(false,meter);
- assert.deepEqual(meter,[17,17]);
- assert.equal(result.runtimeEvidence.providerCalls,2);
+ assert.deepEqual(meter,[17,17,17]);
+ assert.equal(result.runtimeEvidence.providerCalls,3);
+ assert.equal(result.runtimeEvidence.modelInputs.length,3);
  assert.equal(result.tools.length,2);
  assert.equal(result.validation.grounding.claims.filter(c=>c.status==='delivered').length,5);
  assert.deepEqual(result.validation.grounding.claims[3].quotes.map(q=>q.text),reports);
  assertGroundingReceipt(result.validation,result.sources);
  const rejected=[];
  await assert.rejects(run(true,rejected),/SMART_OUTPUT_INVALID/);
- assert.deepEqual(rejected,[17,17]);
+ assert.deepEqual(rejected,[17,17,17]);
+ const bad=[];
+ await assert.rejects(run('selection',bad),/SMART_OUTPUT_INVALID/);
+ assert.deepEqual(bad,[17,17]);
 });
 
 test('a direct paper read strips inline headings without removing material between comparisons',()=>{
