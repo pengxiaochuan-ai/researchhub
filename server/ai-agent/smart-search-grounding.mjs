@@ -48,10 +48,26 @@ export function paperSentences(source){
   .map((text,i)=>({key:source.id+'.S'+(i+1),text}));
 }
 
+// The model selects a complete sentence, but cannot transplant its numeric
+// estimates into another cohort. Keep signed source text untouched for display.
+export function paperPreview(text){
+ return text.replace(/[+−-]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:[eE][+-]?\p{Nd}+)?[%％]?/gu,'◇');
+}
+export function paperNarrative(text,filtered){
+ // Preserve the existing security and number filters. A partly redacted
+ // statistic can still be misleading (e.g. one arm or half a CI).
+ const marker=/【待确定性 Skill 结果】|【数值待核对】|◇/u;
+ const numeric=/\p{Nd}/u;
+ const normalized=text.normalize('NFKC').replace(/\bW\d+\b/gu,'');
+ if(!marker.test(filtered)&&!numeric.test(normalized))return filtered;
+ const heading=/^(证据不足|研究空白（限本批摘要）|候选方向（待查新）)　/u.exec(text)?.[0]??'';
+ return heading+'本段含有不能直接用于比较的数值，已省略这段解释。请按人群和结局核对下方原句。';
+}
+
 export const PAPER_SYNTHESIS_INSTRUCTION=SMART_INSTRUCTION.split('\n最终只返回JSON：')[0].replace('事实须附对应来源的连续原文短引','事实须绑定对应来源的连续原句编号')+`
 最终只返回以下紧凑 JSON，不输出 Markdown：
 {"facts":[{"id":"W1","text":"该句直接支持的事实","key":"W1.S1"}],"limits":{"text":"证据局限","refs":["W1"]},"gap":{"text":"本批仍未回答什么","refs":["W1"]},"proposal":{"text":"可检验的方向","refs":["W1"]}}
-facts 每个已读来源各一条，保留真实 id。每篇从本篇 choices 选一个最能回答问题的原句编号 key。禁止复写、拼接或改写引文，原文由系统附上。每个 text 必须是简体中文，不粘贴英文句子。事实只概括所选原句直接支持的比较、结局及方向，不超过八十字。后面三项是 AI 推论，refs 只列支撑它的事实 id，每项不超过一百二十字。中文说明只写定性结论，不得自行补充数值。数字和比较符由系统原样展示。推论也只能引用所选原句，不从其他原句借用效应或样本信息。禁止换算百分比、补样本量或自拟周数。区分替代指标和直接结局，没有提及只表述为“该选段无法确认”，不能断言研究没测。差异不显著不能认定无效或等效。不把缺检当作全球空白，不按语言推断地区，不声称首创。候选方向给出对照、主要结局、相对时点（如基线与干预结束时）和可推翻假设的反向证据。`;
+◇为隐去的数字，不得猜测、复述或根据占位符判断显著性。没有明确方向的结果，描述实际测量指标即可。禁止把不同人群合并。facts 每个已读来源各一条，保留真实 id。每篇从本篇 choices 选一个最能回答问题的原句编号 key。禁止复写、拼接或改写引文，原文由系统附上。每个 text 必须是简体中文，不粘贴英文句子。事实只概括所选原句直接支持的比较、结局及方向，不超过八十字。后面三项是 AI 推论，refs 只列支撑它的事实 id，每项不超过一百二十字。中文说明只写定性结论，不得自行补充数值。数字和比较符由系统原样展示。推论也只能引用所选原句，不从其他原句借用效应或样本信息。禁止换算百分比、补样本量或自拟周数。区分替代指标和直接结局，没有提及只表述为“该选段无法确认”，不能断言研究没测。差异不显著不能认定无效或等效。不把缺检当作全球空白，不按语言推断地区，不声称首创。候选方向给出对照、主要结局、相对时点（如基线与干预结束时）和可推翻假设的反向证据。`;
 
 export function expandPaperSynthesis(raw,sources,shown){
  let answer;
@@ -67,7 +83,7 @@ export function expandPaperSynthesis(raw,sources,shown){
   let text;
   if(keys(fact,'id,key,text')){
    const sentence=paperSentences(source).find(c=>c.key===fact.key);
-   if(!sentence||!visible?.some(c=>c.key===sentence.key&&c.text===sentence.text))invalid();
+   if(!sentence||!visible?.some(c=>c.key===sentence.key&&c.text===paperPreview(sentence.text)))invalid();
    text=sentence.text;
   }else{
    // Older compact responses carry literal excerpts. Never let this path

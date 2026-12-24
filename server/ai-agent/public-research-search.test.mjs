@@ -135,7 +135,7 @@ test('isolated runtime expands one quote per paper without a new model call or c
 
 test('isolated runtime binds only displayed sentence keys and meters both calls before checking citations',async()=>{
  const query='康复训练的研究进展如何？有哪些值得验证的新方向？';
- const reports=['Function was assessed at follow-up.','The primary outcome was mobility.'];
+ const reports=['Function was assessed at follow-up (P < 0.01).','The primary outcome was mobility.'];
  const run=async(wrong,meter)=>runSmartSearch({tenantId:'synthetic-sentence-study',query,networkEnabled:true,
   authorize:async()=>true,authorizeNetwork:async()=>true,tokenBudget:12288,recordUsage:r=>meter.push(r.usage.totalTokens),
   readPage:async(url,o)=>{
@@ -154,7 +154,7 @@ test('isolated runtime binds only displayed sentence keys and meters both calls 
    const {sources}=JSON.parse(messages.at(-1).content);
    const facts=sources.map((s,i)=>{
     assert.equal(s.text,undefined);
-    assert.deepEqual(s.choices.at(-1),{key:s.id+'.S2',text:reports[i]});
+    assert.deepEqual(s.choices.at(-1),{key:s.id+'.S2',text:i?reports[i]:'Function was assessed at follow-up (P < ◇).'});
     return{id:s.id,text:i?'主要结局是活动能力。':'随访评估了功能。',key:s.choices.at(-1).key};
    });
    if(wrong)facts[1].key=facts[0].key;

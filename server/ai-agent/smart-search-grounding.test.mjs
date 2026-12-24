@@ -142,3 +142,20 @@ test('paper sentence IDs bind to the exact source and the actual bounded transcr
  assert.throws(()=>expand(data,[{id:'W1',choices:[{key:first.key,text:'Another source entirely.'}]},shown[1]]),/SMART_OUTPUT_INVALID/);
  assert.deepEqual(api.paperSentences({...read[0],text:'Title\nAn incomplete excerpt\n[…]\ntruncated passage. Full passage follows here. No ending'}).map(c=>c.text),['Full passage follows here.']);
 });
+
+test('a preview hides estimates across populations and restores only a verified original sentence',()=>{
+ const quote='In the primary population improvement was reported (ratio 0.47, 95% CI 0.30-0.73, P < 0.01).';
+ const paper={...source,kind:'public-research-record',text:'Study title\n'+quote+' In another group the ratio was 0.79.'};
+ const sentence=api.paperSentences(paper)[0];
+ const display=api.paperPreview(sentence.text);
+ assert(!/\d/.test(display));
+ const proposal=JSON.stringify({facts:[{id:'W1',text:'目标人群报告改善。',key:sentence.key}],...Object.fromEntries(['limits','gap','proposal'].map(k=>[k,{text:'需按人群独立验证。',refs:['W1']}]))});
+ const present=text=>api.expandPaperSynthesis(proposal,[paper],[{id:'W1',choices:[{key:sentence.key,text}]}]);
+ assert.equal(JSON.parse(present(display)).claims[0].quotes[0].text,quote);
+ assert.throws(()=>present('Different group.'),/SMART_OUTPUT_INVALID/);
+ assert.equal(api.paperNarrative('定性描述','经安全检查的定性描述'),'经安全检查的定性描述');
+ for(const text of ['模型换算为降低21%。','明显改善◇。','率比０.４７。','待核【待确定性 Skill 结果】周']){
+  const out=api.paperNarrative(text,text);
+  assert(!out.includes(text)&&out.includes('已省略'));
+ }
+});

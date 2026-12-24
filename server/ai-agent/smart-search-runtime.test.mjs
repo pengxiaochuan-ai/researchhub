@@ -196,7 +196,8 @@ test('paper synthesis shrinks to complete sentence choices and never sends unsee
  assert(modelTokenBound(compact,[])<=limit);
  assert(view(compact).choices.length>0&&view(compact).choices.length<view(full).choices.length);
  assert(view(compact).truncated&&!view(compact).text);
- assert(view(compact).choices.every(c=>source.text.includes(c.text)&&c.text.endsWith('.')));
+ assert(view(compact).choices.every(c=>source.text.replace(/\d+/g,'◇').includes(c.text)&&c.text.endsWith('.')));
+ assert(view(full).choices.every(c=>c.text.includes('◇')&&!/\d/.test(c.text)));
  assert.match(step.messages[0].content,/不显著/);
  assert.match(step.messages[0].content,/简体中文/);
  assert.match(step.messages[0].content,/禁止换算百分比/);

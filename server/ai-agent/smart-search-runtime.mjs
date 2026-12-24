@@ -10,7 +10,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prepareHubWorkspace,startHubPreflightRuntime} from './opencode-runtime.mjs';
 import {SMART_INSTRUCTION,SMART_TOOLS,safePublicQuery,parseWebCandidates} from './smart-search-contract.mjs';
-import {acceptGroundedAnswer,PAPER_SYNTHESIS_INSTRUCTION,expandPaperSynthesis,paperSentences} from './smart-search-grounding.mjs';
+import {acceptGroundedAnswer,PAPER_SYNTHESIS_INSTRUCTION,expandPaperSynthesis,paperSentences,paperPreview,paperNarrative} from './smart-search-grounding.mjs';
 import {fetchPublicPage,publicWebUrl} from './public-web-fetch.mjs';
 import {routeDigest} from './skill-routing.mjs';
 import {hubOpenCodeBinary}from'./opencode-installation.mjs';
@@ -40,7 +40,7 @@ export function smartModelStep(query,messages,state,networkEnabled){
  const synthesis=state.synthesis&&state.readResults.size>0;
  if(synthesis){
   const sources=state.sources.filter(s=>s.coverage==='webpage-excerpt'&&s.kind==='public-research-record'&&s.text?.trim())
-   .map(s=>({id:s.id,title:s.title,coverage:s.coverage,choices:paperSentences(s)}));
+   .map(s=>({id:s.id,title:paperPreview(s.title??''),coverage:s.coverage,choices:paperSentences(s).map(({key,text})=>({key,text:paperPreview(text)}))}));
   if(sources.some(s=>!s.choices.length))fail('SMART_NO_PAGE_EVIDENCE');
   return {tools:[],messages:[{role:'system',content:PAPER_SYNTHESIS_INSTRUCTION},
    {role:'user',content:JSON.stringify({question:query,scope:'仅依据本批摘要原句，未读全文，未覆盖的内容保持未知。',sources,unavailableSources:[...(state.readFailures?.values()??[])]})}]};
@@ -246,8 +246,11 @@ export async function runSmartSearch({root,tenantId,query,sources=[],networkEnab
     finalRaw=result.content;
     const shown=state.synthesis&&state.readResults.size?JSON.parse(bound.at(-1).content).sources:null;
     const proposed=shown?expandPaperSynthesis(finalRaw,state.sources,shown):finalRaw;
-    const guard=(text,quotes)=>filterText(text,shown&&quotes?quotes:state.sources);
-    final=acceptGroundedAnswer(proposed,state.sources,filterText?guard:undefined);
+    const guard=(text,quotes)=>{
+     const filtered=filterText?filterText(text,shown&&quotes?quotes:state.sources):text;
+     return shown&&quotes?paperNarrative(text,filtered):filtered;
+    };
+    final=acceptGroundedAnswer(proposed,state.sources,guard);
     if(state.readFailures.size){final.text+='\n\n部分网页未能读取，本次未完成这些来源的正文核对：\n'+[...state.readFailures.values()].map(f=>`- [未读取的网页](${f.url}) · ${f.code==='WEB_TIMEOUT'?'读取超时':f.code==='SMART_NO_RECORD'?'本次未获得可核对的题录':'网站限制或内容暂不可读取'}；不得据此作完整比较。`).join('\n');final.validation={...final.validation,status:'partial',textHash:routeDigest(final.text)};}
    }
    const message={role:'assistant',content:result.content??null,...(approved.length?{tool_calls:approved}:{})};messages.push(message);
