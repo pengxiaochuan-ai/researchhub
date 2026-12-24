@@ -27,3 +27,22 @@ for k in ('parser','embedding'):
   valid=actual.returncode==0 and actual.stdout.strip().split()==[layer[0],built,'healthy']
  data[k]={'base':resident[:2]==[base,'amd64'],'baseStatus':resident[0] if len(resident)==1 else 'present','builtMatches':layer[1:]==['amd64',base,src],'servingExactImage':valid}
 print(json.dumps({'schema':'hub-release-images-51558819534','dependencies':data,'writes':0}))
+import re
+def events():
+ # Only release roles, actions, time, status. Never emit raw event payloads.
+ events=[]
+ r=read(['events','--since','2026-12-24T09:53:43Z','--until','2026-12-24T09:55:00Z','--format','{{json .}}'])
+ for line in r.stdout.splitlines():
+  v=json.loads(line)
+  a=v.get('Actor',{}).get('Attributes',{})
+  t=v.get('Type','')
+  action=v.get('Action','').split(':')[0]
+  if t not in ('image','container') or action not in ('tag','untag','pull','load','create','start','connect','exec_create','exec_start','exec_die','destroy','oom','die','kill','stop','restart','health_status'):continue
+  role=a.get('researchhub.entry') or a.get('com.docker.compose.service') or ''
+  if role not in ('entry','session','standby','researchhub','researchhub-api','researchhub-doc-parser','researchhub-embed'):
+   if not any('researchhub' in a.get(k,'') for k in ('name','image')):continue
+   role='hub'
+  code=a.get('exitCode','')
+  events.append([v['time']%3600,role,action,code if re.fullmatch('[0-9]{1,3}',code) else None])
+ print(json.dumps({'schema':'hub-events-only','events':events[-50:],'ok':r.returncode==0}))
+events()
