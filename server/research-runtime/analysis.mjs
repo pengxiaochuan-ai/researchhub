@@ -1,3 +1,4 @@
+import {createFeatureFlow} from '../research-analysis/feature-flow.mjs';
 import {createT15AnalysisCore} from '../research-analysis/t15-analysis-core.mjs';
 import {createT15AnalysisService} from '../research-analysis/t15-analysis-service.mjs';
 import {createT16Runs} from '../research-analysis/t16-runs.mjs';
@@ -35,7 +36,7 @@ export async function assertJobSchemaReady(prisma,scope){
  }
 }
 
-export function runtimeAnalysisFactory({env,readTechnicalSource,load,prisma,storage,scope,reportExportEnabled=false}){
+export function runtimeAnalysisFactory({env,readTechnicalSource,readFeatureSource,mediaScopeKey,load,prisma,storage,scope,reportExportEnabled=false}){
  const url=env.RESEARCH_METHODS_WORKER_URL,token=env.RESEARCH_METHODS_WORKER_TOKEN;
  if(typeof url!=='string'||!url||typeof token!=='string'||token.trim().length<32)throw Error('RESEARCH_RUNTIME_METHOD_WORKER_CONFIGURATION_REQUIRED');
  const features=new(load('tenants/tenant-features.service','TenantFeaturesService'))(prisma);
@@ -51,6 +52,7 @@ export function runtimeAnalysisFactory({env,readTechnicalSource,load,prisma,stor
  function createServices(studies,{jobAdapter}){
   const core=createT15AnalysisCore({load,readTechnicalSource,requireApprovedSyntheticScope:true});
   const analysis=createT15AnalysisService({studies,core});
+  analysis.featureFlow=createFeatureFlow({studies,core,storage,readFeatureSource,mediaScopeKey,python:env.RH_EEGLAB_PYTHON});
   const methods=new(load('research-methods/research-methods.service','ResearchMethodsService'))(prisma,features,worker,quality,{assertCurrent:analysis.assertCurrent},jobAdapter);
   reports=createT17Reports({studies,analysis,storage,load,deploymentScope:reportScope});
   const services={analysis,runs:createT16Runs({studies,methods}),reports};

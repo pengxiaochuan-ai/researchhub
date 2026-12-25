@@ -84,7 +84,7 @@ function readMonitorAsset(root){
  return bytes;
 }
 
-const researchFiles=['server/eeglab/inspect.py','services/research-methods/loopback.py',
+const researchFiles=['server/eeglab/inspect.py','server/research-analysis/feature-decode.py','services/research-methods/loopback.py',
  ...['serve.py','data_quality.py','descriptive_statistics.py','statistical_power.py','schema/v1.json'].map(name=>'services/research-methods/'+name)];
 function copyResearchServices(source,target){
  if(!existsSync(join(source,'server/research-runtime/start.mjs')))return;

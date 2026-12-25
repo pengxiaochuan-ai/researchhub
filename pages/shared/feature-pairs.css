@@ -1,0 +1,21 @@
+.rh-formal-analysis .fp-workspace {min-width:0;scroll-margin-top:96px;overflow-wrap:anywhere}
+.rh-formal-analysis .fp-workspace .fp-plan {border-top:1px solid var(--border);padding-top:8px}
+.rh-formal-analysis .fp-workspace .fp-plan>summary {font-weight:600}
+.rh-formal-analysis .fp-workspace fieldset {min-inline-size:0}
+.rh-formal-analysis .fp-workspace .ep-grid,
+.rh-formal-analysis .fp-workspace .fp-settings,
+.rh-formal-analysis .fp-workspace .fp-counts,
+.rh-formal-analysis .fp-workspace .fp-subjects {
+ display:grid;gap:8px 16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));
+}
+.rh-formal-analysis .fp-workspace .fp-counts {list-style:none;padding:0}
+.rh-formal-analysis .fp-workspace .fp-counts li {padding:12px;border-radius:8px;background:var(--brand-soft)}
+.rh-formal-analysis .fp-workspace .fp-settings :is(dt,dd) {margin:0}
+.rh-formal-analysis .fp-workspace .fp-settings dt {color:var(--text-secondary)}
+.rh-formal-analysis .fp-workspace .fp-subjects {max-height:220px;overflow:auto}
+.rh-formal-analysis .fp-workspace .fp-subjects label {margin:0}
+.rh-formal-analysis .fp-workspace .fp-proposal .ep-label,
+.rh-formal-analysis .fp-workspace .fp-inventory td details {margin:6px 0}
+.rh-formal-analysis .fp-workspace .fp-plan th {min-width:90px}
+.rh-formal-analysis .fp-workspace .fp-plan td {min-width:86px}
+.rh-formal-analysis .fp-workspace .fp-plan h4,.rh-formal-analysis .fp-workspace .fp-proposal h4 {font-size:16px;line-height:24px;margin:16px 0 8px}

@@ -111,5 +111,6 @@ export function createT15AnalysisCore({load,syntheticStudyIds,requireApprovedSyn
   const projected=await reader.read(tx,user,s,{...definition,studyId,observations,statisticalUnit:paired?'subject_visit':definition.statisticalUnit},{phase});
   return paired?pairedProjection(projected.manifest,definition):projected.manifest;
  }
- return {authorize,validateSources,project,hash:canonicalManifestHash,releaseGate,assertQualityReleased};
+ return {authorize,validateSources,project,
+  featureAuthority:{usage,approvedPolicy,lockScope,lockBinding,capture,readVisit},hash:canonicalManifestHash,releaseGate,assertQualityReleased};
 }

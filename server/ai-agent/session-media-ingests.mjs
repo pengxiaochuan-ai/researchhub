@@ -96,7 +96,7 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
     if(checkQuality.start&&quality.state==='pending')await audit(tx,u,c,row.session_id,'quality_started',row.id);
     if(quality.state==='measured'&&!checkQuality.analysis){
      if(!checkQuality.write)await audit(tx,u,c,row.session_id,'quality_viewed',row.id);
-     if(u.role==='tenant_admin'&&u.isTenantAdmin===true&&await completedBaseline(tx,u,c,row))
+     if(u.role==='tenant_admin'&&u.isTenantAdmin===true&&await completedVisit(tx,u,c,row,'BASELINE'))
       technicalAnalysis={protocolVersionId:row.protocol_id};
     }
    }
@@ -122,17 +122,24 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
    return{item,row,media};
   });
  }
- async function completedBaseline(tx,u,c,row){
+ async function completedVisit(tx,u,c,row,code){
   if(![row.visit_id,row.enrollment_id,row.protocol_id].every(id))return false;
   const scope={tenantId:u.tenantId,studyGroupId:c.studyGroupId,researchProjectId:c.executionProjectId,protocolVersionId:row.protocol_id};
   return Boolean(await tx.subjectVisit.findFirst({where:{
    ...scope,id:row.visit_id,subjectId:row.subject_id,enrollmentId:row.enrollment_id,acceptanceFixture:false,
-   status:'completed',scheduleState:'scheduled',visitPlan:{is:{...scope,code:'BASELINE'}},
+   status:'completed',scheduleState:'scheduled',visitPlan:{is:{...scope,code}},
   },select:{id:true}}));
  }
  // T15 already owns the authorization, subject and visit locks. Reuse its transaction,
  // never select by client-provided media IDs or run the decoder while taking a snapshot.
- async function readTechnicalSource(tx,u,context,{subjectId,visitId,enrollmentId,protocolVersionId,modality}){
+ function readTechnicalSource(tx,u,context,binding){
+  return readOriginal(tx,u,context,binding,'BASELINE');
+ }
+ function readFeatureSource(tx,u,context,binding){
+  if(!id(binding?.visitCode)||!['tongue','audio','eeg'].includes(binding.modality))fail('MEDIA_INGEST_INPUT',400);
+  return readOriginal(tx,u,context,binding,binding.visitCode,true);
+ }
+ async function readOriginal(tx,u,context,{subjectId,visitId,enrollmentId,protocolVersionId,modality},code,feature=false){
   if(!context||context.tenantId!==undefined&&context.tenantId!==u?.tenantId)fail('MEDIA_INGEST_PERMISSION',403);
   const c={...context,tenantId:u?.tenantId,projectIntentId:context.projectIntentId??null};
   if(![u?.tenantId,u?.accountId,c.studyId,c.studyGroupId,c.executionProjectId,subjectId,visitId,enrollmentId,protocolVersionId].every(id)||
@@ -149,7 +156,7 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
     AND i.research_project_id=$5 AND i.subject_id=$6 AND i.visit_id=$7 AND i.scope_key=$8 AND i.state='committed'
    ORDER BY i.id LIMIT 2 FOR SHARE OF i,f`,
    u.tenantId,u.accountId,c.studyId,c.studyGroupId,c.executionProjectId,subjectId,visitId,scopeKey,modality);
-  if(rows.length!==1)fail('MEDIA_INGEST_SOURCE_UNAVAILABLE');
+  if(rows.length!==1)fail(feature?'MEDIA_INGEST_SOURCE_CHANGED':'MEDIA_INGEST_SOURCE_UNAVAILABLE');
   const row=rows[0],auditId=row.quality_audit_id;
   if(row.enrollment_id!==enrollmentId||row.protocol_id!==protocolVersionId||row.quality_state!=='measured'||!id(auditId)||
      row.file_status!=='needs_review'||row.receipt?.auditId!==row.audit_id||row.receipt?.modalityFileId!==row.modality_file_id)
@@ -158,7 +165,7 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
   const item=await view(tx,actor,c,source,media,row,{analysis:true});
   if(!item.quality)fail('MEDIA_INGEST_PERMISSION',403);
   if(item.quality.state!=='measured'||(item.source.modality??'video')!==modality||
-     (row.snapshot.source.modality??'video')!==modality||!await completedBaseline(tx,actor,c,row))
+     (row.snapshot.source.modality??'video')!==modality||!await completedVisit(tx,actor,c,row,code))
    fail('MEDIA_INGEST_SOURCE_CHANGED');
   const entry=await tx.auditLog.findFirst({where:{id:auditId,tenantId:u.tenantId,studyGroupId:c.studyGroupId,
    researchProjectId:c.executionProjectId,accountId:u.accountId,action:'hub_media_ingest_quality_recorded',target:row.id},
@@ -166,11 +173,15 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
   if(entry?.meta?.sessionId!==row.session_id||entry.meta.studyId!==c.studyId)fail('MEDIA_INGEST_SOURCE_CHANGED');
   // Do not propagate object keys or infrastructure error details to analysis clients.
   try{assertMediaObject(media,await storage.statObject(media.storage_key));}
-  catch{fail('MEDIA_INGEST_SOURCE_UNAVAILABLE');}
+  catch(error){
+   if(!feature)fail('MEDIA_INGEST_SOURCE_UNAVAILABLE');
+   if(['NoSuchKey','NotFound','MEDIA_SOURCE_CHANGED'].includes(error.code))fail('MEDIA_INGEST_SOURCE_CHANGED');
+   fail('FEATURE_DECODE_UNAVAILABLE',503);
+  }
   return{item,row,media,auditId};
  }
  const service={
-  readTechnicalSource,
+  readTechnicalSource, readFeatureSource,
   async targets(u,sid,mid,query={}){
    mediaIngestTargetQuery(query);
    const current=await meta(u,sid,mid),items=[];

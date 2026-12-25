@@ -177,6 +177,8 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
  routes.push(['visitFiles',Get,'research-studies/:id/visits/:visitId/files',false],['visitFileUpload',Post,'research-studies/:id/visits/:visitId/files/preprocessed',true],['visitFileReceipt',Get,'research-studies/:id/visits/:visitId/files/receipts/:requestKey',false]);
  routes.push(['visitFileVerify',Post,'research-studies/:id/visits/:visitId/files/receipts/:requestKey/verify',true]);
  routes.push(['visitFileTasks',Get,'research-studies/:id/visits/:visitId/files/:fileId/tasks',false],['visitFileFeatures',Get,'research-studies/:id/visits/:visitId/files/:fileId/tasks/:processingTaskId/features',false]);
+ routes.push(['analysisFeatureList',Get,'research-studies/:id/analysis/feature-pairs',false],
+  ['analysisFeatureWrite',Post,'research-studies/:id/analysis/feature-pairs',true]);
  routes.push(['analysisPlans',Get,'research-studies/:id/analysis/plans',false],['analysisPlanCreate',Post,'research-studies/:id/analysis/plans',true],['analysisPlan',Get,'research-studies/:id/analysis/plans/:planId',false],['analysisPlanReview',Post,'research-studies/:id/analysis/plans/:planId/reviews',true],['analysisPreview',Get,'research-studies/:id/analysis/plans/:planId/preview',false],['analysisRelease',Post,'research-studies/:id/analysis/plans/:planId/snapshots',true],['analysisSnapshot',Get,'research-studies/:id/analysis/snapshots/:snapshotId',false],['analysisReceipt',Get,'research-studies/:id/analysis/receipts/:requestKey',false]);
  routes.push(['analysisRuns',Get,'research-studies/:id/analysis/runs',false],['analysisRunCreate',Post,'research-studies/:id/analysis/runs',true],['analysisRun',Get,'research-studies/:id/analysis/runs/:runId',false],['analysisRunReceipt',Get,'research-studies/:id/analysis/run-receipts/:requestKey',false],['analysisRunReview',Post,'research-studies/:id/analysis/runs/:runId/reviews',true],['analysisRunReviewReceipt',Get,'research-studies/:id/analysis/runs/:runId/review-receipts/:requestKey',false],['analysisRunCancel',Post,'research-studies/:id/analysis/runs/:runId/cancel',true]);
  routes.push(['analysisJobCreate',Post,'research-studies/:id/analysis/jobs',true],['analysisJob',Get,'research-studies/:id/analysis/jobs/:jobId',false],['analysisJobReceipt',Get,'research-studies/:id/analysis/job-receipts/:requestKey',false],['analysisJobCancellation',Post,'research-studies/:id/analysis/jobs/:jobId/cancellations',true],['analysisJobCancellationReceipt',Get,'research-studies/:id/analysis/jobs/:jobId/cancellation-receipts/:requestKey',false]);
@@ -294,6 +296,12 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
      }
      if(name==='analysisConfiguration'){only(query,[]);return await readAnalysisMode({analysis,studies:service,user:req.user,studyId:params.id});}
      if(!analysis)throw Object.assign(Error('当前研究的分析尚未配置，请联系管理员。'),{status:503,code:'ANALYSIS_SERVICE_UNAVAILABLE'});
+     if(name==='analysisFeatureList'||name==='analysisFeatureWrite'){
+      if(!analysis.featureFlow)throw Object.assign(Error('原件分析暂不可用，请稍后重新核对。'),{status:503,code:'FEATURE_SERVICE_UNAVAILABLE'});
+      if(!write)return await analysis.featureFlow.list(req.user,params.id,query);
+      only(query,[]);
+      return await analysis.featureFlow.command(req.user,params.id,body);
+     }
      if(name==='analysisPlans')return await analysis.list(req.user,params.id,query);
      if(name==='analysisPlanCreate')return await analysis.submitPlan(req.user,params.id,body);
      if(name==='analysisPlan')return await analysis.readPlan(req.user,params.id,params.planId,query);

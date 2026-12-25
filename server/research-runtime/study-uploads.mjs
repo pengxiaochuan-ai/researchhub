@@ -101,7 +101,7 @@ export async function createRuntimeStudyUploads({foundation,config,load,require,
  const data=bindResearchDataControllers({load,require,service:staging,imports:{service:imports},profiles,researchDataSourceAllowed:allowed});
  assembled.add(config);
  return{Controllers:[...archive.Controllers,...registration.Controllers,data.Controller],
-  readTechnicalSource:ingests.readTechnicalSource,
+  readTechnicalSource:ingests.readTechnicalSource,readFeatureSource:ingests.readFeatureSource,mediaScopeKey:scopeKey,
   limitedMediaRead:ingests.limitedReadInTx,limitedImportRead:createLimitedImportReader({authority,sourceAccess})};
 }
 

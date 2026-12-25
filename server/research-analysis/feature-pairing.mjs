@@ -9,7 +9,7 @@ const hash=x=>typeof x==='string' && /^[0-9a-f]{64}$/.test(x);
 const same=(row,expected)=>Object.entries(expected).every(([k,v])=>row?.[k]===v);
 const modalities=Object.keys(candidates);
 const knownFailures=new Set(['invalid_conditions','invalid_region','invalid_window','non_finite','saturated',
-  'constant_signal','out_of_range','unresolved_period']);
+  'constant_signal','out_of_range','unresolved_period','quality_alert','unsupported_format']);
 const stop=()=>{throw researchError(409,'FEATURE_SOURCE_CHANGED','原件、访视或特征依据已变化，请重新核对。');};
 const deny=()=>{throw researchError(403,'FEATURE_RELEASE_REQUIRED','请先核对研究权限、获批特征版本和数据放行记录。');};
 function once(seen,value) {
@@ -36,6 +36,11 @@ function checkRelease(release,scope) {
 
 function verifyReceipt(kind,receipt,variable) {
   if(!same(receipt,{...candidates[kind],modality:kind})) stop();
+  if(receipt.state==='incomparable'){
+    if(receipt.reason!=='acquisition_changed'||!hash(receipt.observedHash)||
+       receipt.conditionsHash!==requestHash(variable.conditions)||Object.hasOwn(receipt,'value'))stop();
+    return {status:'incomparable',reason:receipt.reason};
+  }
   if(receipt.state==='failed') {
     if(!knownFailures.has(receipt.reason) || Object.hasOwn(receipt,'value')) stop();
     return {status:'failed',reason:receipt.reason};
