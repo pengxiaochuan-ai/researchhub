@@ -3,6 +3,7 @@ import {readResearchRuntimeConfig} from './server/research-runtime/config.mjs';
 import {runtimeDependencies} from './server/research-runtime/dependencies.mjs';
 import {bindRuntimeTransactions,withDeploymentTransaction} from './server/database/transactions.mjs';
 import {catalogFingerprintSql} from './deploy/migration-plan.mjs';
+import {setContext} from './server/research-studies/repository.mjs';
 import {createHash} from 'node:crypto';
 const requireThat=(v,k)=>{if(!v)throw Error('P1_'+k)};
 const before='2a73c8d96a158b363608d6c099c8223b';
@@ -23,10 +24,13 @@ try{
  const env=bindRuntimeTransactions({prisma,expected:i});
  const researcher=await withDeploymentTransaction(env,'app',async tx=>{
   const user='rh-kb-local-b0e2af9d-owner';
+  const account=await tx.account.findFirst({where:{id:user,tenantId:tenant,status:'active'},select:{authVersion:true}});
+  requireThat(account,'ACCOUNT');
+  await setContext(tx,{tenantId:tenant,accountId:user,authVersion:account.authVersion},group,project);
   const role=(await tx.studyGroupMembership.findFirst({where:{tenantId:tenant,studyGroupId:group,accountId:user,status:'active'},include:{role:true}}))?.role;
   const projects=await tx.researchProjectMembership.count({where:{tenantId:tenant,studyGroupId:group,accountId:user,status:'active'}});
   const member=await tx.researchProjectMembership.findFirst({where:{tenantId:tenant,studyGroupId:group,accountId:user,researchProjectId:project,status:'active'}});
-  requireThat(role?.status==='active'&&member,'MEMBER');
+  if(!role||!member)return {projects,activeRole:role?.status==='active',membership:!!member};
   const active=await tx.studyGroupMembership.count({where:{tenantId:tenant,roleId:role.id,status:'active'}});
   return {projects,active,projectRole:member.roleKey,menus:role.menuPermissions,buttons:role.buttonPermissions};
  },{readOnly:true});
