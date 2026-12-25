@@ -10,7 +10,7 @@
     "database": "researchhub",
     "tenantId": "rh-kb-local-b0e2af9d-tenant",
     "markerSha256": "cb387f97078c6af304807b132a00d2400d7f10e6d2c39e050616e455542de523",
-    "schemaFingerprint": "2a73c8d96a158b363608d6c099c8223b",
+    "schemaFingerprint": "fdfa57d3e7c1fcb0fb33f23e784c5637",
     "managedSchemas": [
       "public",
       "rh_academic",
