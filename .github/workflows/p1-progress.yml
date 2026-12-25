@@ -1,0 +1,61 @@
+name: P1 artifact progress
+on: workflow_dispatch
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: researchhub-production-readonly
+  cancel-in-progress: false
+jobs:
+  metadata:
+    if: github.repository_id == '1395786209' && github.ref == 'refs/heads/main' && github.actor_id == '6166281' && github.actor == 'jerryshichina' && github.triggering_actor == github.actor && github.run_attempt == '1'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Verify release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/51772784970" --jq .head_sha)" = "336f94aca9cb28e35779f07dae90f03c676f0750"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" --jq .permission)" = admin
+      - run: python3 -m pip install 'oss2==2.19.1'
+      - name: Read only current release sizes
+        env:
+          OSS_ACCESS_KEY: ${{ secrets.OSS_ACCESS_KEY }}
+          OSS_SECRET_KEY: ${{ secrets.OSS_SECRET_KEY }}
+          OSS_BUCKET: ${{ secrets.OSS_BUCKET }}
+          OSS_ENDPOINT: ${{ secrets.OSS_ENDPOINT }}
+        run: |
+          python3 - <<'PY'
+          import os,json,re,oss2,time
+          val=os.environ
+          endpoint=val['OSS_ENDPOINT'].strip().replace('https://','').replace('http://','').rstrip('/').replace('-internal.aliyuncs.com','.aliyuncs.com')
+          assert re.fullmatch(r'oss-[a-z0-9-]+\.aliyuncs\.com',endpoint)
+          store=oss2.Bucket(oss2.Auth(val['OSS_ACCESS_KEY'],val['OSS_SECRET_KEY']),'https://'+endpoint,val['OSS_BUCKET'],connect_timeout=12)
+          prefix='releases/researchhub/hub-runtime-336f94ac-51772784970001/'
+          names=['backend-image.tar.gz','researchhub.tar.gz','runtime-release.json']
+          def sample():
+           out={}
+           for n in names:
+            key=prefix+n
+            try:out[n]=int(store.head_object(key).content_length)
+            except oss2.exceptions.NoSuchKey:out[n]=0
+            except Exception as e:
+             out[n]=0 if getattr(e,'status',None)==404 else 'unavailable'
+            if not out[n] and n!=names[-1]:
+             try:
+              for part in store.list_multipart_uploads(prefix=key,max_uploads=3).upload_list:
+               if part.key==key:
+                parts=store.list_parts(key,part.upload_id,max_parts=1000).parts
+                out[n+'-chunks']=[len(parts),sum(p.size for p in parts)]
+             except Exception as e:out[n+'-chunks']=type(e).__name__
+           print('P1_SIZES',json.dumps(out),flush=True)
+           return out
+          for step in range(3):
+           data=sample()
+           if data[names[-1]]:break
+           if step<2:time.sleep(20)
+          PY
