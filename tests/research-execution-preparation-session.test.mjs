@@ -11,6 +11,21 @@ test('real preparation marker wins over demo, invalid or mixed scope never falls
 test('empty configuration has two explicitly unconfirmed visits, no clinical numeric defaults',()=>{
  assert.equal(typeof preparation.emptyPreparationConfig,'function');const c=preparation.emptyPreparationConfig();assert.equal(c.visits.length,2);assert(c.visits.every(v=>v.targetDayOffset===null&&v.windowBeforeDays===null&&v.windowAfterDays===null));assert.equal(c.outcomes.length,0);assert.equal(c.form.schema.fields.length,0);assert.equal(preparation.nullableNumber(''),null);assert.equal(preparation.nullableNumber('0'),0);
 });
+test('an explicitly reused window only targets untouched visits, never overrides a partial or zero window',()=>{
+ const {emptyPreparationConfig,emptyWindowTargets}=preparation;
+ const [first,other]=emptyPreparationConfig().visits;
+ const visits=[first,other,{...other,windowBeforeDays:0},{...other,windowAfterDays:1},{...other,windowBeforeDays:1,windowAfterDays:0}];
+ for(const bad of [null,-1,1.5,366,NaN]){
+  first.windowBeforeDays=bad;first.windowAfterDays=0;
+  assert.deepEqual(emptyWindowTargets(visits,first),[]);
+ }
+ first.windowBeforeDays=0;first.windowAfterDays=null;
+ assert.deepEqual(emptyWindowTargets(visits,first),[]);
+ first.windowAfterDays=365;
+ assert.deepEqual(emptyWindowTargets(visits,first),[1]);
+ assert.equal(other.windowBeforeDays,null);
+ assert.equal(other.windowAfterDays,null);
+});
 test('duplicate mapping pairs and select values have field-addressed validation before any write',()=>{
  assert.equal(typeof preparation.preparationRelationErrors,'function');const c=preparation.emptyPreparationConfig();c.form.schema.fields=[{key:'choice',type:'select',label:'选项',options:[{value:'same',label:'甲'},{value:'same',label:'乙'}]}];c.mappings=[{outcomeKey:'result',fieldKey:'choice',visitKeys:[],unit:''},{outcomeKey:'result',fieldKey:'choice',visitKeys:[],unit:''}];const errors=preparation.preparationRelationErrors(c);assert(errors.some(e=>e.id==='option-0-1-value'));assert(errors.some(e=>e.id==='mapping-1-field'));
 });

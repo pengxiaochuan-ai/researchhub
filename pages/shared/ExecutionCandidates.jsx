@@ -32,7 +32,10 @@ export default function ExecutionCandidates({config,view,change}){
   <Card title="访视计划">
    {view.candidate?.visitOrigin==='verify'&&<p role="alert">未能完整识别方案访视表。下方仅为建议，请对照原文调整。</p>}
    {[...visits].sort((a,b)=>a.order-b.order).map((v,i)=><p key={i}><strong>{v.name}</strong>　{v.targetDayOffset==null?'时点待确认':'相对起始日 '+v.targetDayOffset+' 天'} · {v.windowBeforeDays==null||v.windowAfterDays==null?'窗口待确认':'可提前 '+v.windowBeforeDays+' 天，延后 '+v.windowAfterDays+' 天'}</p>)}
-   {mappings.map((m,i)=><p key={i}>{outcomes.find(o=>o.key===m.outcomeKey)?.label} → {form.schema.fields.find(f=>f.key===m.fieldKey)?.label} · 适用 {m.visitKeys.length} 次访视</p>)}
+   {mappings.map((m,i)=>{
+    const names=visits.filter(v=>m.visitKeys.includes(v.key)).sort((a,b)=>a.order-b.order).map(v=>v.name);
+    return <p key={i}>{outcomes.find(o=>o.key===m.outcomeKey)?.label} → {form.schema.fields.find(f=>f.key===m.fieldKey)?.label}{m.unit&&'（'+m.unit+'）'} · {names.length?names.join('、'):'适用访视待确认'}</p>;
+   })}
    {outcomes.some(o=>!o.definition||!o.unit)&&<p className="ep-helper">结局定义或单位待确认</p>}
    <Button onClick={()=>focusPreparationField(visits.length?'visit-0-name':'ep-label')}>调整访视与结局</Button>
   </Card>

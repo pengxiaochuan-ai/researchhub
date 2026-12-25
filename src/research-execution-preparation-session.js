@@ -9,6 +9,11 @@ export function readPreparationLocation(pageId,search){
 export function makePreparationUrl(scope,planId){if(!valid(scope?.studyGroupId)||!valid(scope?.researchProjectId)||!valid(planId))fail();return'/pages/s11/?'+new URLSearchParams({executionPreparation:'1',studyGroupId:scope.studyGroupId,researchProjectId:scope.researchProjectId,researchPlanId:planId});}
 export function preparationHeader(config,pageId,search){return isPreparationRoute(pageId,search)?{...config,title:'研究执行准备',description:'核对访视、CRF、采集要求和统计计划。',meta:"本人草稿 · 待研究团队确认",actions:[],nav:undefined,crumbs:[['科研资产','a01'],['知识资料','k01'],['执行准备草稿']]}:config;}
 export const nullableNumber=value=>value===''?null:Number(value);
+export function emptyWindowTargets(visits,source){
+ const valid=n=>Number.isInteger(n)&&n>=0&&n<=365;
+ if(!valid(source.windowBeforeDays)||!valid(source.windowAfterDays))return [];
+ return visits.flatMap((v,i)=>v.windowBeforeDays==null&&v.windowAfterDays==null?[i]:[]);
+}
 export const preparationDraftDirty=(draft,saved)=>JSON.stringify(draft)!==JSON.stringify(saved??emptyPreparationConfig());
 export function preparationDecisionEdits(items,drafts){const changes=[],errors={};for(const item of items){const d=drafts[item.itemId];if(item.decision||!d?.action)continue;const reason=(d.reason??'').trim();if(!['acknowledge','needs_revision'].includes(d.action)||!reason||reason.length>600)errors[item.itemId]='请选择核对意见并填写1–600字理由；不是审批。';changes.push({itemId:item.itemId,action:d.action,reason});}return{valid:Object.keys(errors).length===0,changes,errors};}
 export async function copyPreparationVersion({version,write,isCurrent}){try{await write(JSON.stringify(version.config,null,2));return isCurrent()?'已复制目标v'+version.version+'配置JSON；仅供本人核对，不是导出或重绑。':null;}catch{return isCurrent()?'复制失败；请在只读配置中手动选择，不会误报成功。':null;}}

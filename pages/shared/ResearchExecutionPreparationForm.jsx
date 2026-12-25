@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,Card} from './Components.jsx';
-import {nullableNumber,preparationRelationErrors} from '../../src/research-execution-preparation-session.js';
+import {emptyWindowTargets,nullableNumber,preparationRelationErrors} from '../../src/research-execution-preparation-session.js';
 import {MAX_PREPARATION_VISITS} from '../../src/preparation-visits.js';
 import ExecutionCandidates,{focusPreparationField} from './ExecutionCandidates.jsx';
 const visitOrders=Array.from({length:MAX_PREPARATION_VISITS},(_,i)=>i+1);
@@ -20,6 +20,15 @@ export default function PreparationForm({config,view,feedback,onChange,onSave,di
    if(m.outcomeKey===row.key&&(!m.unit||m.unit===row.unit))m.unit=value;
   }
   row[key]=value;});
+ function copyWindow(source,targets){
+  change(c=>{
+   for(const i of targets){
+    c.visits[i].windowBeforeDays=source.windowBeforeDays;
+    c.visits[i].windowAfterDays=source.windowAfterDays;
+   }
+  });
+  focusPreparationField('visit-'+targets[0]+'-before');
+ }
  const fieldUpdate=(index,key,value)=>change(c=>{const f=c.form.schema.fields[index];if(value===undefined)delete f[key];else f[key]=value;});
  const mapped=(kind,key)=>config.mappings.some(m=>m[kind]===key);
  const field=(id,label,value,set,props={})=><label htmlFor={id} className="ep-label"><span id={id+'-label'}>{label}</span><input id={id} value={value??''} onChange={e=>set(e.target.value)} aria-labelledby={id+'-label'} aria-invalid={errors.some(x=>x.id===id)||undefined} aria-describedby={errors.some(x=>x.id===id)?id+'-error':undefined} {...props}/>{errors.some(x=>x.id===id)&&<span className="ep-field-error" id={id+'-error'}>{errors.find(x=>x.id===id).message}</span>}</label>;
@@ -56,14 +65,19 @@ export default function PreparationForm({config,view,feedback,onChange,onSave,di
     </fieldset>)}<Button disabled={config.outcomes.length>=8} onClick={()=>change(c=>{c.outcomes.push({key:nextKey('outcome',c.outcomes),label:'新结局',definition:'',unit:''});})}>添加结局</Button>
    </Card>
    <Card title="2. 访视安排" className="ep-visits"><p className="ep-helper">最多{MAX_PREPARATION_VISITS}次。访视名称与安排请按研究方案确认。</p>
-    {config.visits.map((v,i)=><fieldset key={i} id={'ep-target-visits-'+v.key}><legend>访视 {i+1}</legend><div className="ep-grid">
+    {config.visits.map((v,i)=>{
+     const targets=emptyWindowTargets(config.visits,v);
+     return <fieldset key={i} id={'ep-target-visits-'+v.key}><legend>访视 {i+1}</legend><div className="ep-grid">
      {field('visit-'+i+'-key','访视标识',v.key,x=>update('visits',i,'key',x),{required:true,pattern:keyPattern,maxLength:64,disabled:config.mappings.some(m=>m.visitKeys.includes(v.key))})}
      {field('visit-'+i+'-name','访视名称',v.name,x=>update('visits',i,'name',x),{required:true,maxLength:120})}
      {field('visit-'+i+'-order','访视顺序',v.order,x=>update('visits',i,'order',nullableNumber(x)),{required:true,type:'number',min:1,max:MAX_PREPARATION_VISITS,step:1})}
      {field('visit-'+i+'-offset','相对起始日（天，待确认可留空）',v.targetDayOffset,x=>update('visits',i,'targetDayOffset',nullableNumber(x)),{type:'number',min:-3650,max:3650,step:1})}
      {field('visit-'+i+'-before','允许提前（天，待确认可留空）',v.windowBeforeDays,x=>update('visits',i,'windowBeforeDays',nullableNumber(x)),{type:'number',min:0,max:365,step:1})}
      {field('visit-'+i+'-after','允许延后（天，待确认可留空）',v.windowAfterDays,x=>update('visits',i,'windowAfterDays',nullableNumber(x)),{type:'number',min:0,max:365,step:1})}
-    </div><Button disabled={config.mappings.some(m=>m.visitKeys.includes(v.key))} onClick={()=>change(c=>{c.visits.splice(i,1);})}>移除访视 {i+1}</Button>{config.mappings.some(m=>m.visitKeys.includes(v.key))&&<p className="ep-helper">已有映射；请先在映射中取消该访视，才能修改标识或移除。</p>}</fieldset>)}
+    </div>
+    {targets.length>0&&<Button onClick={()=>copyWindow(v,targets)}>将此窗口用于 {targets.length} 次未设窗口的访视</Button>}
+    <Button disabled={config.mappings.some(m=>m.visitKeys.includes(v.key))} onClick={()=>change(c=>{c.visits.splice(i,1);})}>移除访视 {i+1}</Button>{config.mappings.some(m=>m.visitKeys.includes(v.key))&&<p className="ep-helper">已有映射；请先在映射中取消该访视，才能修改标识或移除。</p>}</fieldset>;
+    })}
     <Button disabled={config.visits.length>=MAX_PREPARATION_VISITS} onClick={()=>change(c=>{const order=visitOrders.find(n=>!c.visits.some(v=>v.order===n));c.visits.push({key:nextKey('visit',c.visits),name:'新访视',order,targetDayOffset:null,windowBeforeDays:null,windowAfterDays:null});})}>添加访视</Button>
    </Card>
    <Card title="3. CRF字段草稿" className="ep-crf"><p className="ep-helper">每份草稿可编辑 1 张 CRF，最多 12 个字段。保存后可在正式研究配置中送审。</p><div className="ep-grid">{field('ep-form-key','CRF标识',config.form.key,v=>change(c=>{c.form.key=v;}),{required:true,pattern:keyPattern,maxLength:64})}{field('ep-form-name','CRF名称',config.form.name,v=>change(c=>{c.form.name=v;}),{required:true,maxLength:120})}</div>

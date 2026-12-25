@@ -123,11 +123,12 @@ export function ResearchReview({message,context}){
       const s=webEvidence.sources.find(r=>r.id===row.id);
       if(!s)return null;
       const observation=review.narrative?.items.find(item=>item.id===row.id);
+      const excluded=review.narrative&&!observation&&review.excludedSources?.find(line=>line.startsWith('〔'+row.id+'〕'));
       return <tr key={s.id}><td>
        <a href={s.url} target="_blank" rel="noopener noreferrer">〔{s.id}〕{s.title}</a>
        <div>{s.sourceName} · {s.date||'日期待核对'}</div>
        <div>{[row.design,row.population,row.preprint?'预印本':''].filter(Boolean).join(' · ')} · {s.coverage==='registry'?'仅登记':s.coverage==='metadata'?'仅题录':'摘要选段'}</div>
-      </td><td>{fields.length>0&&s.coverage==='abstract'
+      </td><td>{excluded?<><strong>未纳入综述</strong> · {excluded.slice(row.id.length+2)}</>:fields.length>0&&s.coverage==='abstract'
         ?<RequestedConditions row={row} fields={fields}/>
         :row.summary||observation?.summary||(measurements?'仅作候选，未核实目标证候的测量方法。':'仅作候选，尚不能据此比较干预结果。')}
        {s.coverage==='abstract'&&<SourceFields row={row} observation={observation}/>}

@@ -190,3 +190,127 @@ test('03.4 an explicit negative between-group observation can be expressed witho
  assert.equal((await request()).validation.review.narrative.items.at(-1).withheld,true);
  item.summary='两组间有显著差异。';await assert.rejects(request(),/SMART_OUTPUT_INVALID/);
 });
+
+test('03.4 binds a negative comparison to its analysis population and keeps an opposite secondary analysis visible',async()=>{
+ const primary='The intention-to-treat analysis found no statistically significant difference in sleep quality between groups.';
+ const secondary='In the per-protocol analysis sleep quality improved significantly.';
+ const input=[{...webSources[0],text:primary+' '+secondary},webSources[1]];
+ const proposed=proposal(),item=proposed.items[1];item.key='P1.1';item.summary='意向性分析未检出睡眠质量的组间显著差异。';
+ const run=()=>runResearchReview(web({sources:input,synthesize:async()=>({text:JSON.stringify(proposed).replaceAll('P','W'),runtimeEvidence:{runtime:'hub-opencode'}})}));
+ const x=await run(),data=assertReviewOutput(x.validation,{sources:x.sources,runtime:x.runtimeEvidence});
+ assert.equal(data.narrative.items[0].quote,primary);
+ assert.match(x.text,/per-protocol analysis sleep quality/);
+ for(const unsafe of ['符合方案分析未发现组间显著差异。','未发现局限，组间疗效相当。','意向性分析中治疗组表现更佳。']){
+  item.summary=unsafe;await assert.rejects(run(),/SMART_OUTPUT_INVALID/);
+ }
+ item.key='P1.2';item.summary='治疗组睡眠质量显著改善。';
+ await assert.rejects(run(),/SMART_OUTPUT_INVALID/);
+});
+
+test('03.4 preserves mixed outcomes and their opposite clause instead of selecting a convenient positive sentence',async()=>{
+ const positive='Intention-to-treat analysis revealed higher symptom scores in the treatment group.';
+ const contrast='The study reported improved energy, but did not show effects on depressive symptoms.';
+ const input=[{...webSources[0],title:'Trial in major depressive disorder',text:positive+' '+contrast},webSources[1]];
+ const proposed=proposal(),item=proposed.items[1];item.summary='精力有所改善，但未观察到对抑郁症状的影响。';
+ const run=()=>runResearchReview(web({sources:input,synthesize:async({text})=>{
+  assert.deepEqual(JSON.parse(text).sources[0].mustUse,['W1.2']);
+  return {text:JSON.stringify(proposed).replaceAll('P','W'),runtimeEvidence:{runtime:'hub-opencode'}};
+ }}));
+ const x=await run(),data=assertReviewOutput(x.validation,{sources:x.sources,runtime:x.runtimeEvidence});
+ assert.equal(data.narrative.items[0].quote,contrast);
+ assert.deepEqual(data.narrative.cautions.map(q=>q.quote),[positive]);
+ item.summary='精力和抑郁症状均明显改善。';await assert.rejects(run(),/SMART_OUTPUT_INVALID/);
+ item.key='P1.1';item.summary='意向性分析显示干预组症状评分较高。';await assert.rejects(run(),/SMART_OUTPUT_INVALID/);
+});
+
+test('03.4 the subject outcome survives compaction and cross-paper comparisons must cite distinct included sources',async()=>{
+ const primary='HAMD scores decreased significantly compared with the control group.';
+ const other='Anxiety scores were significantly lower compared with baseline.';
+ const input=[{...webSources[0],title:'Depression trial',text:primary+' '+(other+' ').repeat(22)},webSources[1],
+  {...webSources[0],id:'W3'}, {...webSources[0],id:'W4'}];
+ const proposed=proposal();proposed.items[1].key='P1.1';
+ for(const id of ['P3','P4'])proposed.items.push({id,key:id+'.2',summary:'研究组较对照组改善更多。'});
+ const run=()=>runResearchReview(web({sources:input,previous:{selectedIds:input.map(s=>s.id)},tokenBudget:5450,synthesize:async({text})=>{
+  const [{choices}]=JSON.parse(text).sources;
+  assert(choices.length<23);assert(choices.some(c=>c.text===primary));
+  return {text:JSON.stringify(proposed).replaceAll('P','W'),runtimeEvidence:{runtime:'hub-opencode'}};
+ }}));
+ const contrast={ids:['P1','P2'],text:'前者报告评分下降，后者未检出显著差异。'};
+ proposed.contrasts=[contrast];
+ const x=await run();assert.match(x.text,/后者未检出显著差异。 〔W1、W2〕/);
+ assert.equal(assertReviewOutput(x.validation,{sources:x.sources,runtime:x.runtimeEvidence}).narrative.contrasts.length,1);
+ for(const ids of [['P1','P1'],['P2'],['P1','P5']]){
+  proposed.contrasts=[{...contrast,ids}];await assert.rejects(run(),/SMART_OUTPUT_INVALID/);
+ }
+ for(const text of ['两项研究得出确切结论。','个别次要结局未达标。','研究均证实有效。']){
+  proposed.contrasts=[{...contrast,text}];await assert.rejects(run(),/SMART_OUTPUT_INVALID/);
+ }
+});
+
+test('a group that did not reach significance must not be reported as unchanged',async()=>{
+ const text='Scores were significantly reduced in the intervention group but not in the control group.';
+ const input=[{...webSources[0],text},webSources[1]];
+ const value=proposal(),item=value.items[1];item.key='P1.1';
+ const run=()=>runResearchReview(web({sources:input,synthesize:async()=>({text:JSON.stringify(value).replaceAll('P','W'),runtimeEvidence:{runtime:'hub-opencode'}})}));
+ item.summary='干预组显著降低，对照组未下降。';await assert.rejects(run(),/SMART_OUTPUT_INVALID/);
+ item.summary='干预组下降达显著，对照组未达显著。';await run();
+});
+
+test('03.4 includes JSON escapes in the gateway reservation bound before starting a provider',async()=>{
+ const {modelTokenBound}=await import('./smart-search-runtime.mjs');
+ const sources=webSources.map(s=>({...s,text:s.text+' Methods: '+' "quoted"'.repeat(55)+'.'}));
+ const full=web({sources});let bound,estimate;
+ await runResearchReview({...full,synthesize:async args=>{
+  const {instruction,text}=args;
+  bound=modelTokenBound([{role:'system',content:instruction},{role:'user',content:text}],[]);
+  estimate=Buffer.byteLength(instruction)+Buffer.byteLength(text)+2300;
+  return full.synthesize(args);
+ }});
+ assert(bound>estimate);
+ await runResearchReview({...full,tokenBudget:estimate,synthesize:async args=>{
+  const {instruction,text}=args;
+  assert(modelTokenBound([{role:'system',content:instruction},{role:'user',content:text}],[])<=estimate);
+  assert.equal(JSON.parse(text).sources.length,2);
+  return full.synthesize(args);
+ }});
+});
+
+test('03.4 retains the comparison after vs. and checks opposite observations in the same outcome domain',async()=>{
+ const sources=[
+  {...webSources[0],title:'Depression trial in older adults',text:'Patients improved, but did not show effects on depressive symptoms.'},
+  {...webSources[1],title:'Depression trial',text:'The arm had a greater reduction in HAMD score than the comparator (A vs. B).'},
+  {...webSources[0],id:'W3',title:'Depression trial'}
+ ];
+ const proposed={comparison:'研究人群和干预不同，需核对可比性。',items:[
+  {id:'W1',key:'W1.1',summary:'病情好转，但未见抑郁症状改善。'},
+  {id:'W2',key:'W2.1',summary:'治疗组抑郁评分降幅更大。'},
+  {id:'W3',key:'W3.2',summary:'治疗组改善更多。'}
+ ],contrasts:[{ids:['W1','W2'],text:'抑郁症状的观察不同，不能直接合并。'}]};
+ const run=()=>runResearchReview(web({sources,taskPlan:{...web({}).taskPlan,topic:'针灸干预抑郁症'},synthesize:async({text})=>{
+  assert.deepEqual(JSON.parse(text).compareIds,['W1','W2']);
+  return {text:JSON.stringify(proposed),runtimeEvidence:{runtime:'hub-opencode'}};
+ }}));
+ const result=await run();assert.equal(result.validation.review.narrative.items[1].quote,sources[1].text);
+ proposed.contrasts[0].ids=['W1','W3'];await assert.rejects(run(),/SMART_OUTPUT_INVALID/);
+ proposed.contrasts=[{ids:['W1','W2'],text:'老年人群的结果存在分歧。'}];await assert.rejects(run(),/SMART_OUTPUT_INVALID/);
+});
+
+test('03.4 separates attainment from general improvement and replays the actual sham arm definition',async()=>{
+ const groups='Participants were divided into an active group and a sham group.';
+ const quote='Intention-to-treat analysis found no statistically significant difference in achieving remission between groups.';
+ const sources=[{...webSources[0],text:groups+' '+quote},webSources[1]];
+ const data=proposal(),item=data.items[1];
+ const run=()=>runResearchReview(web({sources,synthesize:async({text})=>{
+  const [first,second]=JSON.parse(text).sources;
+  assert.equal(first.groups,groups);assert.equal(second.groups,undefined);
+  assert.match(first.focus,/达标比例/);
+  return {text:JSON.stringify(data).replaceAll('P','W'),runtimeEvidence:{runtime:'hub-opencode'}};
+ }}));
+ item.summary='意向性分析未发现症状改善有显著差异。';
+ await assert.rejects(run(),/SMART_OUTPUT_INVALID/);
+ item.summary='意向性分析未检出缓解比例的显著差异。';
+ const r=await run();
+ assert.match(r.text,/分组与对照原句/);
+ const result=assertReviewOutput(r.validation,{sources:r.sources,runtime:r.runtimeEvidence});
+ assert.deepEqual(result.narrative.groups,[{id:'W1',key:'W1.1',start:0,quote:groups}]);
+});

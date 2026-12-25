@@ -79,5 +79,21 @@ test('the authorized evidence row opens on a withheld summary and keeps the null
  const renderReview=()=>renderToStaticMarkup(React.createElement(ResearchReview,{message:{meta}}));
  assert.match(renderReview(),/<details open="">\s*<summary>核对原文与研究条件/);
  assert.match(renderReview(),/不能据此认定等效/);assert(renderReview().includes(quote));
+ const {review}=meta.provenance.webOutput;
+ review.rows.push({id:'W3',fields:[]});review.excludedSources=['〔W3〕人群不符'];
+ meta.provenance.webEvidence.sources.push({id:'W3',title:'Other',url:'https://example.org/other',coverage:'abstract'});
+ assert.match(renderReview(),/未纳入综述.*人群不符/);
  meta.sourceStatus='restricted';assert.equal(renderReview(),'');
+});
+
+test('a frozen narrative distinguishes this batch from unread search matches and never exposes a revoked selection',async()=>{
+ const {visibleAnswer}=await import('../src/agent-study-conditions.js');
+ const content='## 小型叙述性综述\n\n**综合判断**　本次仅据选段。';
+ const review={frozen:true,excluded:10,excludedSources:['A','B'],narrative:{items:[{},{}]}};
+ const m={role:'assistant',content,meta:{sourceStatus:'snapshot',provenance:{webOutput:{review}}}};
+ assert.match(visibleAnswer(m,content),/本批纳入 2 篇，已概括 2 篇。2 条未纳入/);
+ review.narrative.items[0].withheld=true;
+ assert.match(visibleAnswer(m,content),/已概括 1 篇，另有 1 篇仅保留原句待核对/);
+ m.meta.sourceStatus='restricted';assert.equal(visibleAnswer(m,'授权已撤回'),'授权已撤回');
+ assert.equal(m.content,content);
 });

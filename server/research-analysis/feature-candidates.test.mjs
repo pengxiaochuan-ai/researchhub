@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {requestHash} from '../research-studies/contract.mjs';
 import {candidates,measureFeatureCandidate as measure} from './feature-candidates.mjs';
 import {projectFeaturePairs} from './feature-pairing.mjs';
+import {createFeatureSourceService} from './feature-source-service.mjs';
+import {rawMetrics,rawVersions} from '../../src/raw-technical-analysis.js';
 
 const image={protocolId:'color',deviceId:'camera',width:4,height:1,colorSpace:'sRGB',
   calibrationId:'color-patch',regionRule:'selected-patch'};
@@ -179,4 +181,157 @@ test('re-reading a different released snapshot or a changed plan requires a new 
   await assert.rejects(projectFeaturePairs({...opts,expectedHash:sourceHash}),{code:'FEATURE_SOURCE_CHANGED'});
   release.plan.visits.reverse();
   await assert.rejects(projectFeaturePairs(opts),{code:'FEATURE_SOURCE_CHANGED'});
+});
+
+// Controlled readers below exercise the service contract only. No test
+// record is written to the review catalogue or treated as live approval.
+function studyFixture(tx) {
+  tx.$executeRaw=async()=>1;
+  return {withResearchStudyTransaction:async(user,studyId,action,fn)=>{
+    assert.equal(user.accountId,'reader');
+    assert.equal(studyId,'study');
+    assert.equal(action,'read');
+    return fn(tx,{tenantId:'tenant',studyGroupId:'group',executionProjectId:'project'});
+  }};
+}
+
+function calibrationSource(modality){
+  const {conditions,samples,mask}={
+    tongue:{conditions:image,samples:colors(0),mask:region},
+    audio:{conditions:audio,samples:tone(.1,60)},
+    eeg:{conditions:eeg,samples:wave(2,10)},
+  }[modality];
+  const receipt=measure(modality,conditions,samples,mask);
+  const tx={},user={tenantId:'tenant',accountId:'reader'},phases=[];
+  const source={registrationId:'reg',fileId:'file',auditId:'audit',sha256:requestHash(modality),
+    acquisition:modality==='tongue'?{width:image.width,height:image.height}:{sampleRateHz:conditions.sampleRateHz},
+    version:'raw-technical-v1',at:'2026-12-25T00:00:00Z'};
+  const basis={studyId:'study',snapshotId:'snapshot',manifestHash:requestHash(source)};
+  const row={subjectId:'p',visitId:'baseline',visitVersion:2,enrollmentId:'enrolled'};
+  const variable=rawMetrics.find(r=>r.variable.modality===modality).variable;
+  const manifest={...rawVersions,sourceKind:'raw_technical',visitCode:'BASELINE',variables:[variable],
+    subjectCount:1,rows:[{...row,cells:[{key:variable.key,value:0.1,unit:variable.unit,missing:null,source}]}]};
+  const analysis={async assertCurrent(t,u,_s,studyId,snapshotId,phase){
+    assert.equal(t,tx);assert.equal(u,user);assert.equal(studyId,basis.studyId);assert.equal(snapshotId,basis.snapshotId);
+    phases.push(phase);
+    return {basis,manifest};
+  }};
+  const binding=structuredClone({...user,studyGroupId:'group',researchProjectId:'project',...row,
+    selectionId:'selection',modality,basis,source});
+  const review={...candidates[modality],conditions:structuredClone(conditions),
+    inputHash:receipt.inputHash,maskHash:receipt.maskHash??null,receiptHash:requestHash(receipt),
+    approvalId:'approval',operatorReviewId:'method',releaseId:'release'};
+  const record={...review,decision:'allowed',approvalStatus:'approved',status:'released',
+    approvalHash:requestHash({binding,...review})};
+  const decoded={sourceSha256:source.sha256,samples,mask,pcmBits:conditions.pcmBits};
+  let calls=0;
+  const reviewed={
+    readSelection:async(t,u)=>{assert.equal(t,tx);assert.equal(u,user);return record;},
+    decodeSelection:async(u,b,hash)=>{
+      calls++;assert.equal(u,user);assert.deepEqual(b,binding);assert.equal(hash,record.approvalHash);
+      return decoded;
+    },
+  };
+  const service=createFeatureSourceService({studies:studyFixture(tx),analysis,reviewed});
+  const recompute=(extras={})=>service.recompute(user,'study',{registrationId:'reg',selectionId:'selection',snapshotId:'snapshot',...extras});
+  return {recompute,reviewed,phases,record,decoded,receipt,source,decodedCount:()=>calls};
+}
+
+test('controlled calibration: read the frozen proof, recompute from samples and recheck before returning',async()=>{
+  for(const modality of ['tongue','audio','eeg']){
+    const c=calibrationSource(modality);
+    const result=await c.recompute();
+    assert.deepEqual(result,{state:'recomputed',featureReady:false,receipt:c.receipt,receiptHash:requestHash(c.receipt)});
+    assert.deepEqual(c.phases,['dispatch','publish']);
+    assert.equal(c.decodedCount(),1);
+    assert(!JSON.stringify(result).includes('enrollmentId'));
+  }
+});
+
+test('approval, parameters, original, cutout, decoded signal and result are bound independently',async()=>{
+  for(const change of [
+    f=>f.record.conditions.deviceId='other',
+    f=>f.record.receiptHash=requestHash('different-result'),
+    f=>f.record.approvalId='later-approval',
+    f=>f.source.sha256=requestHash('other-file'),
+    f=>f.record.maskHash=requestHash('other-mask'),
+    f=>f.decoded.sourceSha256=requestHash('no-longer-current'),
+    f=>f.decoded.samples=colors(9),
+    f=>f.decoded.mask=new Uint8Array([0,1,0,0]),
+  ]){
+    const f=calibrationSource('tongue');
+    change(f);
+    await assert.rejects(f.recompute(),{code:'FEATURE_SOURCE_CHANGED'});
+  }
+  const a=calibrationSource('audio');
+  a.decoded.pcmBits=24;
+  await assert.rejects(a.recompute(),{code:'FEATURE_SOURCE_CHANGED'});
+  const f=calibrationSource('eeg');
+  await assert.rejects(f.recompute({decision:'allowed'}),{code:'RESEARCH_INPUT_INVALID'});
+  await assert.rejects(f.recompute({registrationId:'not-in-release'}),{code:'FEATURE_RELEASE_REQUIRED'});
+  f.record.approvalStatus='withdrawn';
+  await assert.rejects(f.recompute(),{code:'FEATURE_RELEASE_REQUIRED'});
+  assert.equal(f.decodedCount(),0);
+});
+
+test('withdrawn authority during decoding leaves no deliverable result',async()=>{
+  const f=calibrationSource('audio');
+  f.reviewed.decodeSelection=async()=>{f.record.status='withdrawn';return f.decoded;};
+  await assert.rejects(f.recompute(),{code:'FEATURE_RELEASE_REQUIRED'});
+  assert.deepEqual(f.phases,['dispatch','publish']);
+});
+
+test('paired checks re-read all completed visits and current registrations, including previously missing slots',async()=>{
+  const {opts,release,records}=fixedSnapshot();
+  const {tx,user,scope,studyId,planId}=opts;
+  const visits=new Map();
+  for(const person of release.roster)for(const v of person.visits)visits.set(v.id,{
+    id:v.id,version:v.version,visitPlan:{code:v.code},protocolVersionId:'p',subject:{id:person.subjectId},
+    enrollmentId:person.enrollmentId,scheduleState:'scheduled',status:'completed',completionIntegrity:'current',
+  });
+  const current=[...records.values()].map(r=>({
+    id:r.registrationId,subject_id:r.subjectId,visit_id:r.visitId,enrollment_id:r.enrollmentId,
+    protocol_id:r.protocolVersionId,modality_file_id:r.fileId,source_sha256:r.sha256,
+    modality:r.modality,quality_audit_id:r.auditId,quality_state:'measured',
+  }));
+  tx.subjectVisit={findMany:async({where})=>{
+    assert.equal(where.subjectId.in.length,6);
+    assert.deepEqual(where.visitPlan.is.code.in,['V1','V4']);
+    return [...visits.values()].map(v=>({id:v.id}));
+  }};
+  tx.$queryRaw=async()=>current;
+  let allowed=true,opened=0;
+  const service=createFeatureSourceService({
+    studies:studyFixture(tx),mediaScopeKey:'synthetic',
+    core:{authorize:async(t,u,s,id)=>{
+      assert.equal(t,tx);assert.equal(u,user);assert.deepEqual(s,scope);assert.equal(id,studyId);
+      if(!allowed)throw Error('FORBIDDEN');
+    }},
+    readVisit:async(t,u,s,id)=>{
+      assert.equal(t,tx);assert.equal(u,user);assert.deepEqual(s,scope);return visits.get(id);
+    },
+    reviewed:{readRelease:async()=>{opened++;return release;},readCurrentSource:opts.readCurrentSource},
+  });
+  const project=(extra={})=>service.project(user,studyId,{planId,releaseId:'release',...extra});
+  allowed=false;
+  await assert.rejects(project(),/FORBIDDEN/);
+  assert.equal(opened,0);
+  allowed=true;
+  await assert.rejects(project({releaseId:'wrong'}),{code:'FEATURE_RELEASE_REQUIRED'});
+  assert.throws(()=>project({approvalStatus:'approved'}),{code:'RESEARCH_INPUT_INVALID'});
+  const result=await project();
+  assert.deepEqual(result,await projectFeaturePairs(opts));
+  assert.equal(result.counts.audio.incomparable,1);
+  assert.equal(result.counts.eeg.missing_visit,1);
+  visits.set('person-2-V4',{id:'person-2-V4'});
+  await assert.rejects(project(),{code:'FEATURE_SOURCE_CHANGED'});
+  visits.delete('person-2-V4');
+  visits.get('person-1-V1').version++;
+  await assert.rejects(project(),{code:'FEATURE_SOURCE_CHANGED'});
+  visits.get('person-1-V1').version--;
+  current.push({...current[0],id:'new-upload'});
+  await assert.rejects(project(),{code:'FEATURE_SOURCE_CHANGED'});
+  current.pop();
+  current[0].source_sha256=requestHash('changed');
+  await assert.rejects(project(),{code:'FEATURE_SOURCE_CHANGED'});
 });

@@ -11,11 +11,12 @@ const ref=ids=>'〔'+ids.join('、')+'〕';
 
 // Offsets are relative to each bound fragment, not the entire article. Never
 // splice clauses at "but", split a decimal or use the end of a clipped sentence.
-export function narrativeSources(selected){
+export function narrativeSources(selected,{joinAbbreviations=false}={}){
  return selected.map(({id,title,pack})=>{
   const choices=[];
   for(const f of pack.fragments){
-   const parts=f.text.matchAll(/.+?(?:[。！？]|[.!?](?=\s|$)|\n|$)/gu);
+   const boundary=joinAbbreviations?/.+?(?:[。！？]|(?<!\bvs)[.!?](?=\s|$)|\n|$)/giu:/.+?(?:[。！？]|[.!?](?=\s|$)|\n|$)/gu;
+   const parts=f.text.matchAll(boundary);
    for(const m of parts){
     const quote=m[0].trim(),start=m.index+m[0].indexOf(quote),end=start+quote.length;
     if(!quote||quote.length>1200||f.complete===false&&end===f.text.trimEnd().length)continue;
@@ -45,9 +46,11 @@ function reversesNull(text,fragments){
 function sentence(value,packs,filter){
  if(typeof value!=='string')fail();
  const text=value.trim(),fragments=packs.flatMap(p=>p.fragments);
- if(!text||text.length>220||!/\p{Script=Han}/u.test(text)||/[。！？!?].|[\x00-\x1f\x7f<>\[\]〔〕{}#*`\\@]|https?:|www\.|\b[HPW]\d+\b/i.test(text)||
-   /证据等级|分级为|(?:高|中|低|强|弱)(?:质量|确定性|等级)?证据|GRADE|疗效确切|推荐使用|首选|可治愈|样本(?:相互)?独立|样本无重叠|无样本重叠/i.test(text)||
-   reversesNull(text,fragments)||interpretationClaimIssues(text,packs).length)fail('claim');
+ if(/\b[HPW]\d+\b/i.test(text))fail('inline-id');
+ if(reversesNull(text,fragments))fail('null-reversed');
+ if(interpretationClaimIssues(text,packs).length)fail('contradiction');
+ if(!text||text.length>220||!/\p{Script=Han}/u.test(text)||/[。！？!?].|[\x00-\x1f\x7f<>\[\]〔〕{}#*`\\@]|https?:|www\./i.test(text)||
+   /证据等级|分级为|(?:高|中|低|强|弱)(?:质量|确定性|等级)?证据|GRADE|疗效确切|推荐使用|首选|可治愈|样本(?:相互)?独立|样本无重叠|无样本重叠/i.test(text))fail('claim');
  if(classifyArticleNumbers(text,{fragments},{policy:'qualitative-v5'}).unverified)fail('quantity');
  if(filter(text,fragments)!==text)fail('boundary');
  return text;
@@ -65,8 +68,31 @@ function overlaps(sources){
  }
  return [...ids].filter(([,set])=>set.size>1).map(([registration,set])=>({registration,ids:[...set.keys()],locations:[...set.values()]}));
 }
+// Every cross-paper sentence is evaluated against just the source
+// selection it cites, never the rest of the batch.
+function comparisonSentence(text,packs,filter){
+ const value=sentence(text,packs,filter);
+ const evidence=packs.flatMap(p=>p.fragments.map(f=>f.text)).join(' ');
+ if(/(?:主要|首要)(?:终点|结局)/u.test(value)&&!/\bprimary (?:outcome|endpoint)|(?:主要|首要)(?:终点|结局)/i.test(evidence))fail('endpoint');
+ if(/次要(?:终点|结局)/u.test(value)&&!/\bsecondary (?:outcome|endpoint)|次要(?:终点|结局)/i.test(evidence))fail('endpoint');
+ if(/未设|未纳入|未开展|未进行|没有设置|未报告/u.test(value))fail('absence');
+ return value;
+}
+
+function crossPaper(value,items,packs,filter){
+ if(items.some(i=>i.withheld))return [];
+ if(items.length<4&&(value===undefined||Array.isArray(value)&&!value.length))return [];
+ if(!Array.isArray(value)||!value.length||value.length>3)fail('contrasts');
+ const indices=new Map(items.map((item,i)=>[item.id,i]));
+ return value.map(row=>{
+  const ids=row?.ids;
+  if(!Array.isArray(ids)||ids.length<2||ids.length>items.length||
+     new Set(ids).size!==ids.length||ids.some(id=>!indices.has(id)))fail('contrast-sources');
+  return {ids,text:comparisonSentence(row.text,ids.map(id=>packs[indices.get(id)]),filter)};
+ });
+}
 const withheld='本句的数值转述未通过核对，仅保留原句，请核对后使用。';
-export function acceptNarrative(raw,sources,filter=t=>t,{isolateQuantity=false}={}){
+export function acceptNarrative(raw,sources,filter=t=>t,{isolateQuantity=false,requireContrasts=false}={}){
  let value;
  try{value=JSON.parse(raw);}catch{fail('json');}
  if(!Array.isArray(value?.items)||value.items.length!==sources.length||sources.length<2)fail('count');
@@ -102,17 +128,21 @@ export function acceptNarrative(raw,sources,filter=t=>t,{isolateQuantity=false}=
  });
  const verified=items.filter(i=>!i.withheld);
  if(verified.length<2)fail('insufficient');
- return {items,comparison:sentence(value.comparison,packs,filter),overlap:overlaps(sources)};
+ const result={items,comparison:requireContrasts?comparisonSentence(value.comparison,packs,filter):sentence(value.comparison,packs,filter),overlap:overlaps(sources)};
+ if(requireContrasts)result.contrasts=crossPaper(value.contrasts,items,packs,filter);
+ return result;
 }
 
-export function renderNarrative({items,comparison,overlap,cautions=[]}){
+export function renderNarrative({items,comparison,overlap,cautions=[],analysisSets=false,contrasts,groups=[]}){
  const all=ref(items.map(i=>i.id));
  return [
   '## 小型叙述性综述',
   '**综合判断**　'+escape(comparison)+' '+all,
+  ...(contrasts?.length?['### 跨研究比较',...contrasts.map(row=>escape(row.text)+' '+ref(row.ids)),'### 逐篇观察']:[]),
   ...items.map(i=>escape(i.summary)+' '+ref([i.id])),
-  ...(cautions.length?['### 同篇还需核对的原句','下列选段包含未见差异或变化的表述。请核对具体结局与对照，不能据此认定干预等效。',
+  ...(cautions.length?['### 同篇还需核对的原句',analysisSets?'请分别核对下列原句的分析人群、结局与时点。符合方案分析不能替代意向性分析，未见显著差异不能证明等效。':'下列选段包含未见差异或变化的表述。请核对具体结局与对照，不能据此认定干预等效。',
    ...cautions.map(c=>ref([c.id])+' 摘要内字符偏移 '+c.start+'\n\n> '+escape(c.quote))]:[]),
+  ...(groups.length?['### 分组与对照原句',...groups.map(g=>ref([g.id])+' 摘要内字符偏移 '+g.start+'\n\n> '+escape(g.quote))]:[]),
   '### 样本与证据限制',
   ...(overlap.length?overlap.map(x=>'材料中均提到登记号 '+x.registration+'，需核对是否为同一试验的不同报告，存在样本重叠疑点。'+ref(x.ids)):
    ['本批选段中未定位到共用登记号，仍需排查样本重叠。'+all]),

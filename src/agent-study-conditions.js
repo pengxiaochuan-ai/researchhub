@@ -107,6 +107,15 @@ export function visibleAnswer(message,text){
  // study. Scope this presentation without mutating the signed source text.
  const review=message.meta?.provenance?.webOutput?.review;
  if(message.role==='assistant'&&message.meta?.sourceStatus==='snapshot'&&review?.narrative&&review.frozen){
+  const {items}=review.narrative;
+  // Count only this selection, not the wider search's unread matches.
+  if(Array.isArray(items)&&items.length&&Array.isArray(review.excludedSources)){
+   const pending=items.filter(item=>item.withheld).length,excluded=review.excludedSources.length;
+   const scope='本批纳入 '+items.length+' 篇，已概括 '+(items.length-pending)+' 篇'+
+    (pending?'，另有 '+pending+' 篇仅保留原句待核对':'')+'。'+
+    (excluded?excluded+' 条未纳入，原因见下方。':'')+'仅依据摘要选段。';
+   text=text.replace(/^## 小型叙述性综述(?=\n)/,heading=>heading+'\n\n'+scope);
+  }
   return text.replace(/^\*\*综合判断\*\*[^\n]*/m,line=>line
    .replace('**综合判断**','**综合判断（仅限本批选句）**')
    .replace(/部分研究(?=仅报告|未直接比较|未报告)/gu,'部分选句'));
