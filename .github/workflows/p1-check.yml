@@ -27,9 +27,9 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/51582289177" --jq '[.conclusion,.head_sha]|join(":")')" = "success:3bc0634ae26963aea5ca9183a3e73bda9f3bcf2c"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git hash-object ops/p1/check.mjs)" = "3d5118a93b138858b1fe940afc64f3a43e2f923f"
-          test "$(git hash-object ops/p1/host.py)" = "8d0000c8a728b0ff082b4e045c7a3fc5669c56e2"
-          test "$(git hash-object ops/p1/pack.py)" = "60ebad6841cc7147469b354f95c9b9caf537efe1"
-      - name: P1 predict
+          test "$(git hash-object ops/p1/host.py)" = "b6f8811b8cc7eb8f735107bbef65869311b8e0dd"
+          test "$(git hash-object ops/p1/pack.py)" = "30ccf630fe8dfd55a8d9be13c9b7e6e182808e97"
+      - name: P1 apply
         env:
           ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
           ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
@@ -44,7 +44,7 @@ jobs:
           printf '%s  %s\n' 0823286604dbd8beb8d65dd0694d23c913e7c5d5a02b20a3593a4f8a6517f1d4 "$d/cli.tgz" | sha256sum -c -
           tar -xzf "$d/cli.tgz" -C "$d" aliyun
           python3 ops/p1/pack.py "$d/payload"
-          "$d/aliyun" ecs RunCommand --RegionId cn-hangzhou --Type RunShellScript --ContentEncoding Base64 --CommandContent "$(cat "$d/payload")" --InstanceId.1 "$ALIYUN_ECS_INSTANCE_ID" --Username root --Timeout 180 --TerminationMode ProcessTree --RepeatMode Once --KeepCommand false --ClientToken "hub-p1-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --Name hub-p1-predict > "$d/invocation.json"
+          "$d/aliyun" ecs RunCommand --RegionId cn-hangzhou --Type RunShellScript --ContentEncoding Base64 --CommandContent "$(cat "$d/payload")" --InstanceId.1 "$ALIYUN_ECS_INSTANCE_ID" --Username root --Timeout 180 --TerminationMode ProcessTree --RepeatMode Once --KeepCommand false --ClientToken "hub-p1-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --Name hub-p1-apply > "$d/invocation.json"
           id="$(jq -er .InvokeId "$d/invocation.json")"
           for attempt in $(seq 1 48); do
             "$d/aliyun" ecs DescribeInvocationResults --RegionId cn-hangzhou --InvokeId "$id" --InstanceId "$ALIYUN_ECS_INSTANCE_ID" --ContentEncoding Base64 > "$d/result.json"

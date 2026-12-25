@@ -1,7 +1,7 @@
 import base64,hashlib,json,gzip,pathlib,sys,subprocess
 p=pathlib.Path('ops/p1')
-mode='predict'
-target=''
+mode='apply'
+target='fdfa57d3e7c1fcb0fb33f23e784c5637'
 ddl=pathlib.Path('server/research-analysis/feature-event.sql').read_text()
 assert hashlib.sha256(ddl.encode()).hexdigest()=='6ada4ee6a71db8ba0d79f732cf2d134ece7216fbc561346d71dab7780f2e4f63'
 schemas=json.loads(pathlib.Path('deploy/release-policy.json').read_text())['target']['managedSchemas']
