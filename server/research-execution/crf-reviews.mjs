@@ -53,7 +53,11 @@ async function readRows(tx,user,{id=null,authorPlan=null,status=null,cursor=null
   AND (${cursor}::text IS NULL OR (s.created_at,s.id)<(
    SELECT c.created_at,c.id FROM rh_research.operation c
    WHERE c.tenant_id=s.tenant_id AND c.id=${cursor} AND c.action='crf.submit'))
-  ORDER BY s.created_at DESC,s.id DESC LIMIT ${status?21:1}`;
+  -- Draft versions are monotone for one author's plan. Timestamps may tie,
+  -- and a random id cannot identify which revision supersedes a return.
+  -- Keep the review queue ordered by the same keys as its cursor.
+  ORDER BY CASE WHEN ${authorPlan}::text IS NOT NULL THEN s.result #> '{proof,version}' END DESC NULLS LAST,
+           s.created_at DESC,s.id DESC LIMIT ${status?21:1}`;
 }
 
 export function createCrfReviews({studies,policy,readSource}){

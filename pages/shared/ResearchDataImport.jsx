@@ -3,7 +3,7 @@ import {researchDataMappingDescription} from '../../src/research-data-session.js
 export function useResearchDataImports({client,identity,sessionId,preflight,enabled,preferredStudyId,captureTarget,activeVisit}){
  const alive=useRef(true),context=useRef(''),busy=useRef(false),epoch=useRef(0);
  const binding=identity+':'+sessionId+':'+(preflight?.id??'')+':'+(preflight?.version??'')+':'+[captureTarget?.studyId,captureTarget?.subjectId,captureTarget?.visitId,activeVisit?.studyId,activeVisit?.subjectId,activeVisit?.visitId].join(':');context.current=binding;
- const empty=()=>({binding:'',item:null,choice:null,choices:{},mappingStale:false,targets:[],error:'',loading:false,pending:false,studyId:'',unavailable:false,checked:false,retryable:false});
+ const empty=()=>({binding:'',item:null,choice:null,choices:{},mappingStale:false,sourceIssue:false,targets:[],error:'',loading:false,pending:false,studyId:'',unavailable:false,checked:false,retryable:false});
  const [state,setState]=useState(empty);
  const valid=token=>alive.current&&context.current===token.binding&&epoch.current===token.epoch;
  const token=()=>({binding,epoch:epoch.current});
@@ -32,7 +32,8 @@ export function useResearchDataImports({client,identity,sessionId,preflight,enab
   catch(e){if(valid(t)&&[400,409,413].includes(e.status)&&!e.unknown){
    if(marker.draft&&['DATA_IMPORT_UNIT_REQUIRED','DATA_IMPORT_INVALID_ROWS','DATA_IMPORT_MAPPING_REQUIRED'].includes(e.code)){saveMarker({...marker,phase:'mapping',mapping:undefined,mappingHash:undefined});}
    else sessionStorage.removeItem(markerKey);
-   put(t,{item:null,error:e.message,pending:false,checked:true,retryable:false,mappingStale:e.code==='DATA_IMPORT_MAPPING_CHANGED'});return;
+   const sourceIssue=!marker.draft&&['DATA_IMPORT_UNIT_REQUIRED','DATA_IMPORT_INVALID_ROWS','DATA_IMPORT_DUPLICATE_TARGET','DATA_IMPORT_STUDY_MISMATCH','DATA_IMPORT_VISIT_MISMATCH'].includes(e.code);
+   put(t,{item:null,error:e.message,pending:false,checked:true,retryable:false,sourceIssue,mappingStale:e.code==='DATA_IMPORT_MAPPING_CHANGED'});return;
   }throw e;}
   if(!valid(t))return;
   if(value?.state==='mapping_required'){
@@ -42,7 +43,7 @@ export function useResearchDataImports({client,identity,sessionId,preflight,enab
   const item=accept(value,studyId);if(item.requestKey!==marker.requestKey)throw Error('导入核对结果不对应本次操作，请重新获取。');remember(item);put(t,{item,choice:null,pending:false,checked:true,retryable:false,error:''});
  }
  async function refresh({autoPrepare=false,studyId}={}){
-  if(!enabled||!sessionId||preflight?.state!=='previewed'||busy.current)return;const t=token();busy.current=true;put(t,{loading:true,error:'',checked:false,retryable:false});
+  if(!enabled||!sessionId||preflight?.state!=='previewed'||busy.current)return;const t=token();busy.current=true;put(t,{loading:true,error:'',checked:false,retryable:false,sourceIssue:false});
   try{
    const [available,current]=await Promise.all([client.get(`/sessions/${sessionId}/research-data-import-targets`),client.get(`/sessions/${sessionId}/research-data-imports`)]);if(!valid(t))return;
    if(!Array.isArray(available.items)||available.items.some(x=>typeof x.id!=='string'||typeof x.name!=='string'))throw Error('关联研究无法核对，请重新获取。');
@@ -86,7 +87,7 @@ export default function ResearchDataImport({data}){
   {item?.state==='planned'?<><p>关联研究：{item.study.name}{item.study.protocolVersion?` · 方案v${item.study.protocolVersion}`:''}</p>{item.captureTarget&&<p>本次仅写入被试 {item.captureTarget.subjectCode} 的访视 {item.captureTarget.visitCode}。请核对文件与当前访视。</p>}<p>本次将导入{item.summary.subjects}名被试{item.summary.visits?`、${item.summary.visits}条访视表单（${item.summary.fields.join('、')}）`:'档案，不自动入组'}。</p>{item.summary.unmapped.length>0&&<p>其余{item.summary.unmapped.length}列保留在原件，本次不写入。</p>}</>:!data.choice&&!data.loading&&!data.error&&<p>{data.targets.length?'尚未导入被试库。请先明确关联研究。':'当前暂无可导入的研究，请联系研究负责人核对。'}</p>}
   {data.loading&&<p role="status">正在核对本次导入…</p>}
   {item?.state==='planned'&&item.summary.transforms?.length>0&&<ul aria-label="本次字段对应">{item.summary.transforms.map((m,i)=><li key={i}>{researchDataMappingDescription(m)}</li>)}</ul>}
-  {data.error&&<p role="alert">{data.error} <Button disabled={data.loading} onClick={()=>data.mappingStale?data.recheckFields():data.refresh()}>{data.mappingStale?'重新核对字段':'核对状态'}</Button>{data.retryable&&!item&&!data.unavailable&&<Button disabled={data.loading} onClick={data.retry}>重试本次核对</Button>}</p>}
+  {data.error&&<p role="alert">{data.error} {!data.sourceIssue&&<Button disabled={data.loading} onClick={()=>data.mappingStale?data.recheckFields():data.refresh()}>{data.mappingStale?'重新核对字段':'核对状态'}</Button>}{data.retryable&&!item&&!data.unavailable&&<Button disabled={data.loading} onClick={data.retry}>重试本次核对</Button>}</p>}
   {item?.state==='planned'&&<Button primary disabled={data.loading||data.pending} onClick={data.confirm}>确认导入</Button>}
  </div>;
 }

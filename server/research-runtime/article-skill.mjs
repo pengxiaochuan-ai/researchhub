@@ -3,18 +3,18 @@ import{fileURLToPath}from'node:url';import{readFile}from'node:fs/promises';impor
 import{createHubDefaultSkills}from'../ai-agent/default-skills.mjs';import{loadSkillCatalog,verifySkillSnapshot}from'../ai-agent/skill-catalog.mjs';import{createSessionSkillRouting,routeReceipt}from'../ai-agent/session-skill-routing.mjs';import{routeDigest}from'../ai-agent/skill-routing.mjs';
 export const ARTICLE_SKILL_EXECUTION='hub-article-skill.v1';
 import {TRANSLATION_MODE,TRANSLATION_POLICY,translationInstruction} from '../../scripts/article-translation.mjs';
-import {excerptVersion} from '../hub-sources/article-excerpts.mjs';
+import {excerptVersion,tableVersion} from '../hub-sources/article-excerpts.mjs';
 const modern=['rh-article-response.v6','rh-article-response.v7','rh-article-response.v8','rh-article-response.v9','rh-article-response.v10','rh-article-response.v11','rh-article-response.v12'];
 export function assertArticleExecutionJob(job){
  const payload=job?.payload??{},pack=payload.articleEvidence,marker=payload.hubArticleExecution;
  const version=pack?.policyVersion,policy=payload.articleResponsePolicy,route=payload.hubSkillRoute;
- if(!marker&&!['rh-article-evidence-v3','rh-article-evidence-v4',excerptVersion].includes(version)&&
+ if(!marker&&!['rh-article-evidence-v3','rh-article-evidence-v4',excerptVersion,tableVersion].includes(version)&&
     !['rh-article-response.v5',...modern,TRANSLATION_POLICY].includes(policy))return;
  const selection=pack?.coverage?.selection,text=job?.text?.trim();
  const translation=selection?.intent==='translation';
  const compatible=version==='rh-article-evidence-v3'&&policy==='rh-article-response.v5'||
   version==='rh-article-evidence-v4'&&modern.includes(policy)||
-  version===excerptVersion&&(translation?policy===TRANSLATION_POLICY&&route?.decision?.mode===TRANSLATION_MODE:
+  [excerptVersion,tableVersion].includes(version)&&(translation?version===excerptVersion&&policy===TRANSLATION_POLICY&&route?.decision?.mode===TRANSLATION_MODE:
    policy==='rh-article-response.v12'&&route?.decision?.mode==='existing-fixed-article');
  if(!marker||marker.schema!==ARTICLE_SKILL_EXECUTION||!/^[a-f0-9]{64}$/.test(marker.instructionHash??'')||!route||!compatible||
     !text||selection?.question!==text||selection?.questionHash!==createHash('sha256').update(text).digest('hex'))throw Error('HUB_SKILL_ROUTE_CHANGED');

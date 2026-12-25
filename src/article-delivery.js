@@ -14,3 +14,33 @@ export function articleReadingText(message){
  const reading=message?.meta?.articleReading,receipt=message?.meta?.provenance?.articleResponseValidation;
  return message?.role==='assistant'&&message.meta?.sourceStatus==='current'&&['rh-article-response.v11','rh-article-response.v12'].includes(receipt?.schema)&&reading?.schema==='rh-article-reading.v1'&&reading.sourceTextHash===receipt.textHash&&/^[a-f0-9]{64}$/.test(reading.sourceTextHash??'')&&['partial','complete'].includes(reading.deliveryStatus)&&reading.deliveryStatus===articleDeliveryStatus(message)&&typeof reading.text==='string'&&reading.text.length>0&&reading.text.length<=60000?reading.text:message?.content??'';
 }
+
+// Only display exact, aligned rows from the current server-verified article.
+// A table row is not an AI claim. Never use a model transcription as its data.
+export function selectedTableRows(message){
+ if(message?.role!=='assistant'||!articleDeliveryStatus(message))return [];
+ const pack=message.meta.provenance.articleEvidence;
+ if(pack?.policyVersion!=='rh-article-evidence-v6'||!Array.isArray(pack.fragments))return [];
+ const rows=[];
+ for(const f of pack.fragments){
+  const t=f.locator;
+  if(f.field!=='table'||!f.complete||t?.kind!=='table'||t.columns?.length!==1)continue;
+  let cells;
+  try{cells=JSON.parse(f.text);}catch{continue;}
+  const headers=t.columns[0];
+  if(!Array.isArray(cells)||!Array.isArray(headers)||cells.length!==headers.length||cells.length<2||
+     ![...cells,...headers].every(c=>typeof c==='string')||!cells[0]||headers.slice(1).some(h=>!h.trim()))continue;
+  rows.push({id:f.id,title:[t.label,t.caption].filter(Boolean).join(' · '),name:cells[0],
+   entries:cells.slice(1).map((value,i)=>({heading:headers[i+1],value}))});
+ }
+ return rows;
+}
+
+export function articleReadout(message){
+ const text=articleReadingText(message),rows=selectedTableRows(message);
+ const marker='\n\n---\n\n**附：原文数值依据**\n\n';
+ const index=text.indexOf(marker);
+ if(!rows.length||index<=0||text!==message.meta.articleReading?.text||index!==text.lastIndexOf(marker))
+  return {text,rows};
+ return {text:text.slice(0,index),rows,appendix:text.slice(index+marker.length)};
+}

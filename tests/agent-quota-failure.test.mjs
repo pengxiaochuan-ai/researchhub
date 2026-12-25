@@ -60,3 +60,24 @@ test('low model balance blocks paid search while a verified result can still ope
  assert.equal(isDisabled(show(false),'形成课题草稿'),false);
  assert.equal(isDisabled(show(true),'形成课题草稿'),true);
 });
+
+test('a snapshot synthesis scopes absence to its selected sentences and leaves article quotes and the signed text intact',async()=>{
+ const {visibleAnswer}=await import('../src/agent-study-conditions.js');
+ const content='**综合判断**　部分研究仅报告组内变化。\n\n> 部分研究仅报告原文。';
+ const m={role:'assistant',content,meta:{sourceStatus:'snapshot',provenance:{webOutput:{review:{frozen:true,narrative:{}}}}}};
+ const text=visibleAnswer(m,content);
+ assert.match(text,/仅限本批选句/);assert.match(text,/部分选句仅报告组内变化/);assert.match(text,/> 部分研究仅报告原文/);
+ assert.equal(m.content,content);assert.equal(visibleAnswer({...m,role:'user'},content),content);
+});
+
+test('the authorized evidence row opens on a withheld summary and keeps the null phrase and original analysis population',async()=>{
+ const {ResearchReview}=await server.ssrLoadModule('/pages/shared/ResearchReview.jsx');
+ const quote='The intention-to-treat analysis found no statistically significant difference between groups.';
+ const item={id:'W1',quote,summary:'本句待核实',withheld:true};
+ const meta={sourceStatus:'snapshot',provenance:{webEvidence:{sources:[{id:'W1',title:'Trial',url:'https://example.org',coverage:'abstract'}]},
+ webOutput:{review:{rows:[{id:'W1',fields:[]}],counts:[],frozen:true,narrative:{items:[item]}}}}};
+ const renderReview=()=>renderToStaticMarkup(React.createElement(ResearchReview,{message:{meta}}));
+ assert.match(renderReview(),/<details open="">\s*<summary>核对原文与研究条件/);
+ assert.match(renderReview(),/不能据此认定等效/);assert(renderReview().includes(quote));
+ meta.sourceStatus='restricted';assert.equal(renderReview(),'');
+});

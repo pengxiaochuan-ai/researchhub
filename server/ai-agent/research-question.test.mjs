@@ -91,3 +91,12 @@ test('A19 complete questions recognize an explicit updated interval without drop
  }
  for(const text of ['再查近三年','扩大到近三年','继续检索近三年'])assert.equal(plan(text),null);
 });
+
+test('comparison dimensions after the trial query are not extra eligibility criteria',()=>{
+ const q='近一年针灸治疗抑郁症的随机对照试验有哪些？';
+ const expected=plan(q);
+ for(const task of ['请比较干预方案、对照和结局，并指出证据局限。','对比各研究的干预措施、对照组与主要结局。']){
+  assert.deepEqual(plan(q+task),expected);
+ }
+ for(const tail of ['请比较常规治疗对照和结局','请比较干预方案、对照和结局，排除耳针','只纳入安慰剂对照'])assert(plan(q+tail).clarification);
+});

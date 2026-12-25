@@ -11,7 +11,7 @@ import AgentCommandComposer from './AgentCommandComposer.jsx';
 import AgentPendingMessage from './AgentPendingMessage.jsx';
 export {fitAgentQuestion as fitArticleQuestion} from './AgentQuestion.jsx';
 
-const phaseLabel={idle:'尚未发送',ensuring:'正在准备本篇会话',sending:'正在确认提交',uncertain:'提交结果待核对',running:'正在执行',completed:'本次解读已完成',failed:'本次未交付解读'};
+const phaseLabel={checking:'正在核对原任务',idle:'尚未发送',ensuring:'正在准备本篇会话',sending:'正在确认提交',uncertain:'提交结果待核对',running:'正在执行',completed:'本次解读已完成',failed:'本次未交付解读'};
 const fields={abstract:'摘要',body:'正文',table:'表格文字'};
 const omitted={ 'image-pixels':'图片像素未参与解读','supplement-content':'补充材料内容未参与解读','unselected-text':'未选取的原文未参与解读' };
 export function articleCitedFragmentIds(message){
@@ -59,7 +59,8 @@ function ArticleContext({article,revealRequest}){
         {article.evidence.fragments.map(f=><section className="article-fragment" key={f.id} data-evidence-fragment={f.id} data-referenced={referenced.has(f.id)?'true':undefined} tabIndex={-1} aria-label={`${fields[f.field]??'原文'}引用依据 ${f.id}`}>
           <b>{fields[f.field]} · {f.id}</b><p>{f.locator?.kind==='jats'?'原文章节／段落定位：'+(f.locator.section||'未命名章节'):'原文字段定位'} · 偏移 {f.offset}，长度 {f.length}（字符）</p>
           {f.locator?.kind==='table-footnote'&&<p>{f.locator.label} · 表格脚注</p>}
-          {f.locator?.kind==='table'&&<p>{f.locator.caption||f.locator.tableId} · 第 {f.locator.rowIndex+1} 行（含列头）</p>}
+          {f.locator?.kind==='table'&&<p>{[f.locator.label,f.locator.caption||f.locator.tableId].filter(Boolean).join(' · ')} · 第 {f.locator.rowIndex+1} 行（含列头）</p>}
+          {f.locator?.kind==='table'&&f.locator.columns?.length===1&&f.locator.columns[0].every(x=>typeof x==='string')&&<p>列名：{f.locator.columns[0].join(' · ')}</p>}
           <p className="article-reading">{f.text}</p><a href={articleEvidenceHref(article.binding,f)}>核对这段原文</a>
         </section>)}
       </details>
@@ -71,7 +72,7 @@ export function ArticleWorkspace({view,actions={},contextRail,renderContext,user
   const [selectedEvidence,setSelectedEvidence]=useState(null);
   const [pendingCommand,setPendingCommand]=useState(null);
   const threadRef=useLatestAgentMessage(view.messages,view.paused);
-  const busy=['ensuring','sending','running'].includes(view.phase),unavailable=view.kind!=='ready'||view.paused;
+  const busy=['checking','ensuring','sending','running'].includes(view.phase),unavailable=view.kind!=='ready'||view.paused;
   const article=!unavailable&&view.article?.status!=='restricted'?view.article:null;
   const selected=(view.messages??[]).find(m=>m.id===selectedEvidence?.messageId)??view.answer;
   const sealed=selected?.meta?.sourceStatus==='current'?selected.meta.provenance?.articleEvidence:null;

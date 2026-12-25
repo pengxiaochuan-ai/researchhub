@@ -1,5 +1,5 @@
 // B04 only: bind the existing Session/Queue JSON path, never change the old kernel.
-import {articleSelectionOptions,excerptVersion} from '../server/hub-sources/article-excerpts.mjs';
+import {articleSelectionOptions,excerptVersion,tableVersion} from '../server/hub-sources/article-excerpts.mjs';
 import {TRANSLATION_POLICY,translationUnits} from './article-translation.mjs';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {createHash} from 'node:crypto';
@@ -124,7 +124,7 @@ export function createArticleAi({ids,prisma,sessionsInTx,lockAuthorizationMutati
         if(!isDeepStrictEqual(m.meta.provenance.hubSources,[pack.source]))fail('ARTICLE_EVIDENCE_CHANGED');
         const j=await db.knowledgeChatJob.findFirst({where:{...where(user),sessionId:session.id,assistantMessageId:m.id,status:'completed'}});
         if(!j||!isDeepStrictEqual(j.payload?.articleEvidence,pack)||j.payload?.articleInputHash!==inputHash(binding,j.text))fail('ARTICLE_JOB_CHANGED');
-        await assertCurrentArticleEvidence({...scope(db,user),pack});if(executionAdapter){const skill=await executionAdapter.prepareInTx(db,user,j,true);executionAdapter.assertReceipt(m.meta.provenance.articleSkillExecution,skill,pack);}else if(j.payload?.hubArticleExecution||['rh-article-evidence-v3','rh-article-evidence-v4',excerptVersion].includes(pack.policyVersion)||m.meta.provenance.articleSkillExecution)fail('HUB_SKILL_RUNTIME_UNAVAILABLE');
+        await assertCurrentArticleEvidence({...scope(db,user),pack});if(executionAdapter){const skill=await executionAdapter.prepareInTx(db,user,j,true);executionAdapter.assertReceipt(m.meta.provenance.articleSkillExecution,skill,pack);}else if(j.payload?.hubArticleExecution||['rh-article-evidence-v3','rh-article-evidence-v4',excerptVersion,tableVersion].includes(pack.policyVersion)||m.meta.provenance.articleSkillExecution)fail('HUB_SKILL_RUNTIME_UNAVAILABLE');
         const policy=j.payload.articleResponsePolicy??null;let articleReading=null;
         if(isArticleResponsePolicy(policy)){if(m.meta.provenance.articleModelInput?.schema!==articleInputSchema(policy)||m.meta.provenance.articleModelInput?.responsePolicyVersion!==policy||m.meta.provenance.articleResponseValidation?.schema!==policy)fail('ARTICLE_RESPONSE_CHANGED');const rebuilt=verifyArticleResponse(m.meta.provenance.articleResponseValidation,pack,m.content);if(!isDeepStrictEqual(rebuilt.numericEvidence,m.meta.provenance.articleNumericEvidence))fail('ARTICLE_RESPONSE_CHANGED');articleReading=articleReadingProjection(rebuilt,pack);}
         else if(policy!==null||m.meta.provenance.articleResponseValidation||m.meta.provenance.articleModelInput?.responsePolicyVersion)fail('ARTICLE_RESPONSE_CHANGED');

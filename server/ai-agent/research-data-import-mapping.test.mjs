@@ -47,3 +47,38 @@ test('explicit mapping refuses reuse of a source column for two fields and forei
  for(const bad of [[...base,{...base[2],targetKey:'completed'}],[...base,{fileId:'other',sheet:'基线',column:4,targetKey:'completed'}],{},null])assert.throws(()=>api.compileDataMapping(p,fields,bad));
  assert.throws(()=>api.describeDataMapping({...p,files:[{...p.files[0],rejectedRows:1}]},fields),e=>e.code==='DATA_IMPORT_INVALID_ROWS');
 });
+
+test('target errors retain physical row and column numbers without leaking raw cell values',()=>{
+ const p=preview();p.rulesVersion='general-tabular.v1';
+ const f=p.files[0];
+ const fields=[{key:'value',label:'体重',type:'number',unit:'kg',required:true},{key:'completed',type:'boolean',required:true}];
+ f.fields[2].name='体重(g)';
+ f.rows=[
+  {sheet:'基线',rowNumber:4,values:['PRIVATE-A','BASELINE','不适用','否'],issues:[]},
+  {sheet:'基线',rowNumber:8,values:['PRIVATE-B','BASELINE','0','PRIVATE-VALUE'],issues:[]},
+  {sheet:'基线',rowNumber:9,values:['PRIVATE-C','BASELINE','','是'],issues:[]}
+ ];
+ assert.throws(()=>api.compileDataMapping(p,fields),e=>{
+  assert.equal(e.code,'DATA_IMPORT_INVALID_ROWS');
+  assert.match(e.feedback,/第4行第3列.*不适用/);
+  assert.match(e.feedback,/第8行第4列.*是或否/);
+  assert.match(e.feedback,/第9行第3列.*必填/);
+  assert.doesNotMatch(e.feedback,/PRIVATE|基线/);
+  return true;
+ });
+ f.fields[2].name='体重(cm)';
+ assert.throws(()=>api.compileDataMapping(p,fields),e=>{
+  assert.equal(e.code,'DATA_IMPORT_UNIT_REQUIRED');
+  assert.equal(e.feedback.match(/第3列表头/g).length,1);
+  assert.match(e.feedback,/单位/);
+  return true;
+ });
+});
+test('batch issue preview is bounded, source-only and does not alter valid rows',()=>{
+ const p=preview();p.rulesVersion='general-tabular.v1';
+ const f=p.files[0],fields=[{key:'value',type:'number'},{key:'completed',type:'boolean'}];
+ f.rows=Array.from({length:15},(_,i)=>({sheet:'基线',rowNumber:i+4,values:['SYNTH-'+i,'BASELINE',0,'invalid'],issues:[]}));
+ assert.throws(()=>api.compileDataMapping(p,fields),e=>e.code==='DATA_IMPORT_INVALID_ROWS'&&e.feedback.includes('仅列出前6项')&&e.feedback.length<450);
+ f.rows=f.rows.slice(0,1);f.rows[0].values[3]='否';
+ assert.deepEqual(api.compileDataMapping(p,fields).rows[0].answers,{value:0,completed:false});
+});

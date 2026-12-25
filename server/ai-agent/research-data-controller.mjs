@@ -1,3 +1,4 @@
+import {ImportRowError} from './research-data-import-issues.mjs';
 import {readFile,unlink} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 export function bindResearchDataControllers({load,require,service,imports,profiles,researchDataSourceAllowed}){
@@ -34,6 +35,7 @@ export function bindResearchDataControllers({load,require,service,imports,profil
     DATA_IMPORT_UNIT_REQUIRED:'文件单位与目标表单尚未明确对应，请核对表头单位及研究表单；本次未导入。',
    });
    Object.assign(messages,{PROFILE_IMPORT_SINGLE_FILE_REQUIRED:'本次档案导入只支持单份Excel，请单独上传一份工作簿。',PROFILE_IMPORT_FORMULA_UNSUPPORTED:'档案中包含公式，请将核实后的原始值单独保存为Excel后重新上传。',PROFILE_IMPORT_INPUT_INVALID:'档案请求无效，请重新核对。',PROFILE_IMPORT_SOURCE_CHANGED:'源文件或预检已变化，请核对原文件。',PROFILE_IMPORT_CHANGED:'档案状态已变化，请核对当前结果。',PROFILE_IMPORT_TARGET_CHANGED:'被试档案或研究状态已变化，本次未覆盖，请重新核对。',PROFILE_IMPORT_SUBJECT_FORBIDDEN:'部分被试不存在或不在本人可导入范围内，请核对被试编号。',PROFILE_IMPORT_ROUTE_UNSUPPORTED:'此工作簿不符合档案导入格式，请核对首张工作表及表头。',PROFILE_IMPORT_DUPLICATE_SUBJECT:'有多条记录对应同一被试，请修正后重新上传。',PROFILE_IMPORT_FIELD_INVALID:'部分档案字段无法识别，请核对原始值后重新上传。',PROFILE_IMPORT_MAPPING_REQUIRED:'请逐条确认记录对应的被试编号。',PROFILE_IMPORT_SOURCE_ALREADY_REGISTERED:'该文件已有关联处理任务，请核对原导入结果。',DATA_AGENT_TARGET_REJECTED:'当前研究不可导入，请核对研究权限。',PROFILE_IMPORT_REQUEST_CONFLICT:'本次核对已对应其他内容，请先核对原操作。',PROFILE_IMPORT_HEADER_AMBIGUOUS:'表头存在重名或含义冲突，请修正后重新上传。'});
+   if(e instanceof ImportRowError)throw new HttpException({code:e.code,message:e.feedback},409);
    const code=e.code??'DATA_SERVICE_UNAVAILABLE';throw new HttpException({code:messages[code]?code:'DATA_SERVICE_UNAVAILABLE',message:messages[code]??'数据服务暂不可用，结果尚未确认。请核对原操作，不要重复上传。'},e.status??503);
   }
  }

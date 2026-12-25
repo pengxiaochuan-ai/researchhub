@@ -1,4 +1,4 @@
-import {excerptVersion,selectArticleExcerpts} from './article-excerpts.mjs';
+import {excerptVersion,tableVersion,selectArticleExcerpts} from './article-excerpts.mjs';
 import{selectArticleEvidenceV3}from'./article-selection-v3.mjs';
 import {readArticleOriginal} from './article-asset-reader.mjs';
 import {createHash} from 'node:crypto';
@@ -92,9 +92,9 @@ function buildArticleEvidenceV1(item,reading=null){
   return {...pack,packHash:seal(pack)};
 }
 export function buildArticleEvidencePack(item,reading=null,{policyVersion='rh-article-evidence-v2',question}={}){
-  if(!['rh-article-evidence-v1','rh-article-evidence-v2','rh-article-evidence-v3','rh-article-evidence-v4',excerptVersion].includes(policyVersion))fail('ARTICLE_POLICY_INVALID');
+  if(!['rh-article-evidence-v1','rh-article-evidence-v2','rh-article-evidence-v3','rh-article-evidence-v4',excerptVersion,tableVersion].includes(policyVersion))fail('ARTICLE_POLICY_INVALID');
   const legacy=buildArticleEvidenceV1(item,reading);
-  if(policyVersion===excerptVersion)return selectArticleExcerpts(item,reading,legacy,question);
+  if([excerptVersion,tableVersion].includes(policyVersion))return selectArticleExcerpts(item,reading,legacy,question,policyVersion);
   return policyVersion==='rh-article-evidence-v1'?legacy:['rh-article-evidence-v3','rh-article-evidence-v4'].includes(policyVersion)?selectArticleEvidenceV3(item,reading,legacy,question,{selectionVersion:policyVersion==='rh-article-evidence-v4'?4:3}):selectArticleEvidenceV2(item,reading,legacy);
 }
 export function assertArticlePackMatches(pack,item,reading=null){

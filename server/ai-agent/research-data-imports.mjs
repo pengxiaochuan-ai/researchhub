@@ -1,4 +1,5 @@
 import {randomUUID,createHash} from 'node:crypto';import {materialDigest} from './session-material-contract.mjs';import {compileDataMapping,describeDataMapping} from './research-data-import-mapping.mjs';import {compileImportConfirmation} from './research-data-import-contract.mjs';
+import {ImportRowError,reportCaptureIssues} from './research-data-import-issues.mjs';
 import {GENERAL_TABULAR_RULES,mappingDescription} from './research-data-tabular.mjs';
 const fail=(code,status=409)=>{throw Object.assign(Error(code),{code,status});};
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(x),hash=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
@@ -67,13 +68,14 @@ export function createResearchDataImports({studies,sourceAccess,authority,native
   let mapped;
   try{mapped=compileDataMapping(loaded.preview,info.fields,mapping,{studyId:t.studyId});}
   catch(e){
+   if(e instanceof ImportRowError)await authority.currentInTx(tx,u,t,source,{scopeKey,capability:'visit.import',permissionRef,captureTarget});
    if(!allowChoices||mapping!==undefined||e.code!=='DATA_IMPORT_MAPPING_REQUIRED')throw e;
    const choice=await currentChoice();if(!choice)throw e;
    const [title]=await tx.$queryRawUnsafe('SELECT title FROM rh_research.project_intent WHERE tenant_id=$1 AND id=$2',u.tenantId,t.projectIntentId);
    return{choice:{state:'mapping_required',confirmationReady:false,requestKey,preflight:{id:preflightId,version},study:{id:t.studyId,name:title?.title??'当前研究'},mapping:{schema:'hub-data-mapping-choice.v1',hash:choice.hash,...choice.draft}}};
   }
   if(captureTarget&&(mapped.mode!=='visit_form'||mapped.rows.length!==1||loaded.row.source_refs.length!==1))fail('DATA_IMPORT_VISIT_MISMATCH');
-  const options={scopeKey,info,...(captureTarget?{captureTarget}:{}),sourceHash:materialDigest(loaded.row.source_refs),...(permissionRef?{permissionRef}:{})};
+  const options={scopeKey,info,reportIssues:(errors)=>reportCaptureIssues(loaded.preview,mapped,errors),...(captureTarget?{captureTarget}:{}),sourceHash:materialDigest(loaded.row.source_refs),...(permissionRef?{permissionRef}:{})};
   const prepared=await native.prepareInTx(tx,u,t,source,options,mapped),target={tenantId:u.tenantId,...t};
   if(captureTarget){
    const [record]=prepared.manifest;

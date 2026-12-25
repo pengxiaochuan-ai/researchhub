@@ -64,7 +64,7 @@ export default function ResearchDataPreview({data}){
   {data.pending&&<p role="status">预检结果尚未确认，文件已保留。<Button onClick={()=>data.refresh()}>核对预检</Button></p>}
   {data.plan?.state==='invalid'&&<p>这份预检已失效，文件仍保留。请核对文件后重新预检。</p>}
   {data.plan?.state==='cancelled'?<p>本次预检已取消，文件仍保留。</p>:data.plan?.state==='previewed'&&result&&<>
-   <p>已检查{files.length}份文件、{rows}行记录；{errors?`${errors}行需要处理。`:'未发现行结构错误。'}</p>
+   <p>已检查{files.length}份文件、{rows}行记录；{errors?`${errors}行需要处理。`:data.imports?.sourceIssue?'请核对原表与访视。':'未发现行结构错误。'}</p>
    {data.profiles?.route==='profile'?<SubjectProfileImport data={data.profiles}/>:data.profiles?.route==='legacy'?<ResearchDataImport data={data.imports}/>:<p>正在核对文件的导入方式。{data.profiles?.error&&<Button onClick={data.profiles.refresh}>重新核对</Button>}</p>}
    {imported&&data.profiles?.route==='legacy'&&<ResearchDataOverview data={data.overview}/>}
    {files.map(f=><details key={f.fileId}><summary>{data.items.find(i=>i.id===f.fileId)?.name??'研究数据'} · {f.rowsRead}行{f.rejectedRows?`，${f.rejectedRows}行需处理`:''}</summary>

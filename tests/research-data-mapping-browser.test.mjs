@@ -13,6 +13,17 @@ test('real mapping hook supports choices, retained input, recovery and late-resp
   await t.test('offline retains selection; success response loss resolves with GET and no repeated POST',async()=>{
    const{context,page}=await open();try{await page.getByRole('combobox').selectOption('weight');await page.evaluate(()=>window.mappingHarness.offline());await page.getByRole('button',{name:'核对字段',exact:true}).click();await page.getByRole('alert').waitFor();assert.equal(await page.getByRole('combobox').inputValue(),'weight');await page.evaluate(()=>window.mappingHarness.online());await page.getByRole('button',{name:'核对状态',exact:true}).click();await page.getByRole('button',{name:'重试本次核对'}).waitFor();await page.evaluate(()=>window.mappingHarness.lose());await page.getByRole('button',{name:'重试本次核对'}).click();await page.getByRole('alert').waitFor();const n=(await page.evaluate(()=>window.mappingHarness.calls.filter(c=>c[0]==='POST'))).length;await page.getByRole('button',{name:'核对状态',exact:true}).click();await page.getByRole('button',{name:'确认导入',exact:true}).waitFor();assert.equal((await page.evaluate(()=>window.mappingHarness.calls.filter(c=>c[0]==='POST'))).length,n);await page.screenshot({path:out+'/recovered.png'});}finally{await context.close();}
   });
+  await t.test('definitive row errors expose no meaningless recovery or confirm action',async()=>{
+   const context=await browser.newContext({viewport:{width:390,height:860},recordVideo:{dir:out+'/video'}});
+   try{
+    const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+    await page.goto('http://127.0.0.1:19501/scripts/fixtures/research-data-mapping-harness.html?invalidCell');
+    await page.getByRole('alert').filter({hasText:'第3行第3列'}).waitFor();
+    assert.equal(await page.getByRole('button',{name:/核对状态|确认导入|重试/}).count(),0);
+    assert.equal(await page.evaluate(()=>window.mappingHarness.calls.filter(c=>c[0]==='POST').length),1);
+    await page.screenshot({path:out+'/invalid-cell.png'});
+   }finally{await context.close();}
+  });
   await t.test('known 409 keeps choices editable after status GET and page refresh',async()=>{
    const{context,page}=await open();try{await page.getByRole('combobox').selectOption('weight');await page.evaluate(()=>window.mappingHarness.rejectNext());await page.getByRole('button',{name:'核对字段',exact:true}).click();await page.getByRole('alert').waitFor();await page.getByRole('button',{name:'核对状态',exact:true}).click();await page.getByRole('combobox').waitFor({timeout:1500});assert.equal(await page.getByRole('combobox').inputValue(),'weight');await page.reload();await page.getByRole('combobox').waitFor({timeout:1500});assert.equal(await page.getByRole('combobox').inputValue(),'weight');await page.getByRole('button',{name:'核对字段',exact:true}).click();await page.getByRole('button',{name:'确认导入',exact:true}).waitFor();}finally{await context.close();}
   });

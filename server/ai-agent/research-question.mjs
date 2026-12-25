@@ -165,7 +165,9 @@ function parse(text,asOf,source,localScope,previous){
   .replace(/(?:追查|追踪|核对|关联|匹配|查找|比对)(?:相同|同一|对应|共同)?(?:的)?(?:临床试验|试验)?(?:登记号|注册号)/gu,' ')
   .replace(registration,' ').replace(rct,' ')
   .replace(compareTrials?/临床试验(?!注册|登记)/gu:/^$/u,' '):words;
+ // Comparing dimensions is a presentation request. Keep named comparators and exclusions.
  const topicWords=stripWrappers(comparisonWords
+  .replace(/(^|[？?，,。；;])\s*(?:请)?(?:比较|对比)(?:各(?:项)?研究的?)?干预(?:方案|措施)?[、，,]对照(?:组|措施)?(?:和|与|及|、)(?:主要)?结局(?:指标)?(?=\s*(?:[。？！?!，,；;]|$))/gu,'$1 ')
   .replace(/继续(?:检索|查询|搜索|查找)|再查(?:找|询)?/gu,' ')
   .replace(/(?:只|仅)?(?:从|在|查|检索|查询)?\s*(?:Europe\s*PMC|PubMed|ClinicalTrials\.gov)\s*(?:上|中)?/gi,' ')
   .replace(registration,' ').replace(rct,' ').replace(systematic,' ')

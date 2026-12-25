@@ -3,14 +3,14 @@ import {paragraphs} from './article-selection-v2.mjs';
 import {selectArticleEvidenceV3} from './article-selection-v3.mjs';
 
 export const excerptVersion='rh-article-evidence-v5';
+export const tableVersion='rh-article-evidence-v6';
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const norm=s=>String(s??'').replace(/\s+/g,' ').trim();
 const tableRef=/(?:表格?|table)\s*([sS]?\d+[a-z]?)\b/ig;
 const key=s=>s.toUpperCase();
 export const translationRequested=q=>/翻译|双语|translate\b|译成中文|译为中文/i.test(q.replace(/(?:不要|无需|不需要|不做)(?:再)?(?:进行)?翻译/g,''));
 export function articleSelectionOptions(text){
- const focused=translationRequested(text)||new RegExp(tableRef).test(text);
- return {question:text,policyVersion:focused?excerptVersion:'rh-article-evidence-v4'};
+ return {question:text,policyVersion:translationRequested(text)?excerptVersion:new RegExp(tableRef).test(text)?tableVersion:'rh-article-evidence-v4'};
 }
 const stop=message=>{throw Object.assign(Error(message),{code:'ARTICLE_EXCERPT_UNAVAILABLE',status:422,publicMessage:message});};
 const tableMissing=()=>stop('无法在本篇已授权材料中唯一定位指定表格或脚注。请核对原表编号和可读范围。');
@@ -75,17 +75,18 @@ function translationFragments(item,reading,q,target){
  if(!parts.length)segmentMissing();
  return parts;
 }
-export function selectArticleExcerpts(item,reading,legacy,question){
+export function selectArticleExcerpts(item,reading,legacy,question,version=excerptVersion){
  const q=question.trim(),target=resolveTable(item,q),translate=translationRequested(q);
  if(!translate){
   if(!target)tableMissing();
   // Use the original full table array so offsets still address the sealed field.
-  const pack=selectArticleEvidenceV3(item,reading,legacy,q,{selectionVersion:4,targetTable:target});
+  const pack=selectArticleEvidenceV3(item,reading,legacy,q,{selectionVersion:4,targetTable:target,prioritizeRows:version===tableVersion});
   if(!pack.fragments.some(f=>f.field==='table'))tableMissing();
-  pack.policyVersion=excerptVersion;
+  pack.policyVersion=version;
   delete pack.packHash;
   return {...pack,packHash:hash(JSON.stringify(pack))};
  }
+ if(version!==excerptVersion)segmentMissing();
  const fragments=translationFragments(item,reading,q,target);
  const pack={binding:legacy.binding,source:legacy.source,policyVersion:excerptVersion,fragments,
   coverage:{notice:'仅翻译本次指定的原文选段',selection:{question:q,questionHash:hash(q),intent:'translation'},

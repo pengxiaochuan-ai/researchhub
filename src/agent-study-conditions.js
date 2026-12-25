@@ -103,6 +103,14 @@ export function studySummary(context,researchTopic){
 
 const legacy='尚未核实本课题的脑电设备和样本。请核对设备型号、可采集的指标和访视安排，勿在公开检索中填写内部信息。';
 export function visibleAnswer(message,text){
+ // A missing comparison in a selected sentence says nothing about the full
+ // study. Scope this presentation without mutating the signed source text.
+ const review=message.meta?.provenance?.webOutput?.review;
+ if(message.role==='assistant'&&message.meta?.sourceStatus==='snapshot'&&review?.narrative&&review.frozen){
+  return text.replace(/^\*\*综合判断\*\*[^\n]*/m,line=>line
+   .replace('**综合判断**','**综合判断（仅限本批选句）**')
+   .replace(/部分研究(?=仅报告|未直接比较|未报告)/gu,'部分选句'));
+ }
  return message.role==='assistant'&&message.meta?.studyContext&&message.meta.sourceStatus==='snapshot'&&message.meta.provenance?.webOutput?.review?.device
   ?text.replace(legacy,''):text;
 }

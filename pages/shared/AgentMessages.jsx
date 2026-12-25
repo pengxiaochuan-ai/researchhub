@@ -4,7 +4,7 @@ import {visibleAnswer} from '../../src/agent-study-conditions.js';
 import {ReviewOffer,ResearchReview} from './ResearchReview.jsx';
 import {agentFailureMessage} from '../../src/agent-failure-message.js';
 import {researchDesignLinks} from '../../src/research-design-links.js';
-import{articleDeliveryStatus,articleReadingText}from'../../src/article-delivery.js';
+import{articleDeliveryStatus,articleReadout}from'../../src/article-delivery.js';
 import React,{useEffect,useRef} from 'react';
 import Markdown from '../../src/knowledge-reuse/components/Markdown';
 import LiteratureSources from './LiteratureSources.jsx';
@@ -26,11 +26,29 @@ function completionLabel(job,messages){
 }
 export default function AgentMessages({reviewContext,messages=[],jobs=[],onEvidence,media}){
  return messages.filter(m=>['user','assistant'].includes(m.role)).map(m=><article key={m.id} className={'agent-message '+(m.role==='assistant'?'hub-agent-answer':'agent-user-message')} aria-label={m.role==='user'?'我的问题':'科研 Agent 回答'}>
-  <b>{m.role==='user'?'我的问题':'科研 Agent'}</b>{m.role==='user'&&m.meta?.hubCommand?.networkIntent?.enabled&&<small className="agent-network-label">智能搜索</small>}{m.role==='assistant'&&m.meta?.studyContext&&<StudyConditions value={m.meta.studyContext} researchTopic={m.meta.provenance?.webOutput?.review?.topic}/>}{m.meta?.sourceStatus==='current'&&m.meta.provenance?.videoEvidence?<VideoChatAnswer message={m} media={media}/>:<Markdown allowImages={false} headingOffset={2} trustedLinks={m.role==='assistant'&&m.meta?.sourceStatus==='snapshot'?[...(m.meta.provenance?.webEvidence?.sources??[]).map(s=>s.url),...(m.meta.provenance?.webEvidence?.tools??[]).filter(t=>t.status==='failed').map(t=>t.requestedUrl)]:researchDesignLinks(m)}>{visibleAnswer(m,articleReadingText(m))}</Markdown>}
+  <b>{m.role==='user'?'我的问题':'科研 Agent'}</b>{m.role==='user'&&m.meta?.hubCommand?.networkIntent?.enabled&&<small className="agent-network-label">智能搜索</small>}{m.role==='assistant'&&m.meta?.studyContext&&<StudyConditions value={m.meta.studyContext} researchTopic={m.meta.provenance?.webOutput?.review?.topic}/>}{m.meta?.sourceStatus==='current'&&m.meta.provenance?.videoEvidence?<VideoChatAnswer message={m} media={media}/>:<AnswerBody m={m}/>}
   {m.role==='assistant'&&m.meta?.pairedLookup&&reviewContext?.sessionId&&<AgentPaired key={reviewContext.sessionId+m.id} context={reviewContext} messageId={m.id}/>}
   {m.role==='user'&&jobs.filter(j=>j.userMessageId===m.id).map(j=><p role="status" key={j.id}>{j.status==='failed'?(j.errorMessage==='HUB_TOPIC_EMPTY'&&m.meta?.reviewOffer?'领域资料不足，未调用模型。':agentFailureMessage(j)):j.status==='completed'?completionLabel(j,messages):'正在处理，完成后自动显示回答；可继续输入下一条指令。'}</p>)}
   {m.role==='user'&&m.meta?.reviewOffer&&<ReviewOffer message={m} action={reviewContext?.search} disabled={reviewContext?.disabled||reviewContext?.quotaBlocked}/>}
   {m.role==='assistant'&&m.meta?.provenance?.webOutput?.review&&<ResearchReview message={m} context={reviewContext}/>}
   {m.role==='assistant'&&m.meta?.sourceStatus==='current'&&(m.meta.provenance?.videoEvidence?null:m.meta.provenance?.researchDataEvidence?<ResearchDataSources evidence={m.meta.provenance.researchDataEvidence}/>:m.meta.provenance?.privateMaterialEvidence?<PrivateMaterialSources evidence={m.meta.provenance.privateMaterialEvidence}/>:m.meta.provenance?.literatureEvidence?<LiteratureSources evidence={m.meta.provenance.literatureEvidence}/>:m.meta.provenance?.articleEvidence&&onEvidence?<button type="button" onClick={()=>onEvidence(m)}>查看引用依据</button>:m.meta.provenance?.hubSources?.map((s,i)=><p key={i}>{s.externalDocumentId?<span>{s.title} · {s.sourceName} · 仅元数据</span>:<a href={'/pages/e02/?recordId='+encodeURIComponent(s.pmcRecordId||s.sourceRecordId)}>[{s.index??i+1}] {s.title}</a>}</p>))}
  </article>);
+}
+
+function AnswerBody({m}){
+ const {text,rows,appendix}=articleReadout(m);
+ return <>
+  <Markdown allowImages={false} headingOffset={2} trustedLinks={m.role==='assistant'&&m.meta?.sourceStatus==='snapshot'?[...(m.meta.provenance?.webEvidence?.sources??[]).map(s=>s.url),...(m.meta.provenance?.webEvidence?.tools??[]).filter(t=>t.status==='failed').map(t=>t.requestedUrl)]:researchDesignLinks(m)}>{visibleAnswer(m,text)}</Markdown>
+  {!!rows.length&&<section aria-label="原表选行">
+  {rows.map((row,i)=><React.Fragment key={row.id}>
+    {(!i||row.title!==rows[i-1].title)&&<strong>原表选行 · {row.title}</strong>}
+    <p><strong>{row.name}</strong><br/>
+    {row.entries.map(({heading,value},index)=><React.Fragment key={index}>
+      {index?' · ':''}{heading} {value||'（原格为空）'}
+    </React.Fragment>)}
+    </p>
+  </React.Fragment>)}
+  </section>}
+  {appendix&&<details><summary>核对原文数值依据</summary><Markdown allowImages={false} headingOffset={2} trustedLinks={[]}>{appendix}</Markdown></details>}
+ </>;
 }

@@ -76,7 +76,7 @@ function session(){
   enrollment_id:'enrollment',protocol_id:'protocol',confirmation_hash:snapshot.hash,snapshot,permission_ref:permissionRef};
  let file,reads=0,writes=0;
  const audit=[],statuses=[],control={permitted:true,afterRead:()=>{}};
- const tx={processingStatus:{create:async({data})=>statuses.push(data)},$executeRawUnsafe:async sql=>assert.match(sql,/pg_advisory_xact_lock/),auditLog:{create:async({data})=>{audit.push(data.action);return {id:'audit'};}},
+ const tx={processingStatus:{create:async({data})=>statuses.push(data)},$executeRawUnsafe:async sql=>assert.match(sql,/pg_advisory_xact_lock/),auditLog:{create:async({data})=>{audit.push(data.action);if(data.action==='hub_media_ingest_quality_failed')control.failure=data.meta;return {id:'audit'};}},
   modalityFile:{create:async({data})=>file={id:'file',createdAt:new Date(),...data},findFirst:async()=>file,update:async({data})=>{file={...file,...data};writes++;}},
   $queryRawUnsafe:async(sql,...args)=>{
    if(sql.includes('session_media_uploads'))return [media];
@@ -101,7 +101,13 @@ function session(){
    where.protocolVersionId,where.enrollmentId],['t','g','p','visit','subject','protocol','enrollment']);
   return control.completed?{id:'visit'}:null;
  }};
- tx.auditLog.findFirst=async({where})=>{
+ tx.auditLog.findFirst=async({where,select})=>{
+  if(where.action==='hub_media_ingest_quality_failed'){
+   assert.deepEqual(select,{meta:true});
+   assert.deepEqual(where,{tenantId:'t',studyGroupId:'g',researchProjectId:'p',accountId:'a',
+    action:'hub_media_ingest_quality_failed',target:'plan'});
+   return control.failure?{meta:control.failure}:null;
+  }
   assert.deepEqual(where,{id:'audit',tenantId:'t',studyGroupId:'g',researchProjectId:'p',accountId:'a',
    action:'hub_media_ingest_quality_recorded',target:'plan'});
   return control.auditMissing?null:{meta:{sessionId:'sid',studyId:'study'}};
@@ -152,11 +158,26 @@ test('storage mismatch leaves registration intact and alerts without publishing 
  const row=await f.confirm();
  assert.equal(row.state,'committed');assert.equal(row.quality.state,'unavailable');
  assert.equal(f.writes(),0);assert.deepEqual(f.statuses.map(x=>[x.status,x.alert]),[['undetermined',true]]);
+ assert.equal((await f.review()).quality.state,'unavailable');
+ assert.deepEqual((await f.confirm()).receipt,row.receipt);
+ assert.equal(f.reads(),1);assert.equal(f.writes(),0);
  f.control.bad=false;
  assert.equal((await f.measure()).quality.state,'measured');
+ assert.equal((await f.review()).quality.state,'measured');
  assert.equal(f.statuses.length,2);
+ assert.equal(f.reads(),2);assert.equal(f.writes(),1);
 });
 
+
+test('failed quality from another study or session never replaces the current status',async()=>{
+ const f=session();f.control.bad=true;
+ await f.confirm();
+ for(const marker of [{studyId:'other',sessionId:'sid'},{studyId:'study',sessionId:'other'}]){
+  f.control.failure=marker;
+  assert.equal((await f.review()).quality.state,'pending');
+ }
+ assert.equal(f.reads(),1);assert.equal(f.writes(),0);
+});
 
 test('technical statistics recheck one owned baseline registration without writing or remeasuring',async()=>{
  const f=session();await f.confirm();

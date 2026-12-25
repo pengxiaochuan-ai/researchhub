@@ -86,3 +86,16 @@ test('rejects missing, reordered, added or invented values, negation loss, polar
  for(const row of [example.slice(1),example.toReversed(),...[
  [0,'无统计学意义','显著'],[0,'无统计学意义','无统计学意义，两组等效'],[0,'置信区间','范围'],[0,'⟦A⟧','⟦B⟧'],[1,'更低','更高'],[1,'可能','肯定'],[1,'可能','可能9'],[2,'⟦F⟧','kg'],[2,'⟦F⟧','kg ⟦F⟧'],[2,'⟦E⟧','⟦E⟧千克'],[2,'⟦E⟧','<⟦E⟧'],[2,'阈值','https://example.com']].map(([i,a,b])=>example.with(i,example[i].replace(a,b)))])assert.throws(()=>accept(row),/ARTICLE_TRANSLATION_UNVERIFIED/);
 });
+
+test('case report sections keep their specific roles and selected scale rows retain a stable table number',()=>{
+ const blocks=['Clinical assessment','Intervention protocol','Clinical course and outcomes','Summary of outcomes'].map((title,i)=>({type:'section',title,children:[{type:'p',id:'case'+i,text:'Observation '+i+'.'}]}));
+ const copy={...item,body:blocks.map(b=>b.children[0].text).join(' '),tables:[{label:'Table 2',rows:[['Measure','Week 2'],['First','1'],['Second','2'],['ISI score','3'],['HAMD-17 score','4']]}]};
+ const question='精读方法和结果并核对表2的 ISI 与 HAMD-17';
+ const p=buildArticleEvidencePack(copy,{blocks},articleSelectionOptions(question));
+ assert(p.fragments.some(f=>f.role==='methods')&&p.fragments.some(f=>f.role==='results'));
+ const rows=p.fragments.filter(f=>f.field==='table');
+ assert.deepEqual(rows.map(f=>f.locator.rowIndex),[3,4]);assert.equal(rows[0].locator.label,'Table 2');
+ const old=buildArticleEvidencePack(copy,{blocks},{question,policyVersion:'rh-article-evidence-v5'});
+ assert.deepEqual(old.fragments.filter(f=>f.field==='table').map(f=>f.locator.rowIndex),[1,2]);
+ assertArticlePackMatches(old,copy,{blocks});assertArticlePackMatches(p,copy,{blocks});
+});

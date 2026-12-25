@@ -55,7 +55,7 @@ export function createResearchDataImportNative({load,authority}){
    assertMode,normalizeSchema:native('study-forms-policy','normalizeFormSchema'),normalizeAnswers:native('study-forms-policy','normalizeAndValidateAnswers'),score:native('study-forms-policy','scorePublishedFormResponse'),
   };
   const prepared=await createCaptureImportService({studies:{},core}).prepareRowsInTransaction(tx,user,s,target.studyId,{formVersionId:info.form.id,sourceHash:options.sourceHash,rows:mapped.rows.map(({source,...row})=>row)});
-  if(prepared.errors.length)fail('DATA_IMPORT_INVALID_ROWS');
+  if(prepared.errors.length){options.reportIssues?.(prepared.errors);fail('DATA_IMPORT_INVALID_ROWS');}
   for(let i=0;i<prepared.rows.length;i++){
    const row=prepared.rows[i],enrollment=await tx.studyEnrollment.findFirst({where:{...s,id:row.target.enrollmentId},select:{id:true,status:true,protocolVersionId:true,updatedAt:true}}),visit=await tx.subjectVisit.findFirst({where:{...s,id:row.target.visitId},select:{id:true,status:true,version:true,visitPlanId:true,scheduleState:true,updatedAt:true}});
    if(!enrollment||enrollment.protocolVersionId!==info.protocol.id||!visit)fail('DATA_IMPORT_TARGET_CHANGED');

@@ -56,6 +56,7 @@ export default function ResearchPlanFlow(){
  function save(){if(!hasCandidate){setError('尚无方案候选可保存，请先确认PICO并生成方案。');return;}if(Object.keys(empty).some(k=>pico[k]!==baseline.current.pico[k])){setError('PICO有未确认修改，请先确认PICO，再生成新方案。');return;}if(plan.stage==='protocol_draft'&&!dirty.current){setFeedback("当前已保存草稿没有修改，不新增重复版本。");return;}void mutate('versions',{contentMd:editor});}
  useEffect(()=>{const action=e=>{if(e.detail?.pageId!=='q01')return;if(e.detail.label==='保存草稿')save();if(e.detail.label==='生成研究方案')generate('protocol');};window.addEventListener('qiyan:page-action',action);return()=>window.removeEventListener('qiyan:page-action',action);},[plan,pico,editor,busy,hasCandidate]);
  function change(key,value){const next={...pico,[key]:value};dirty.current=isResearchPlanDirty(next,editor,baseline.current);setPico(next);setFeedback('');}
+ const groupsChanged=!!plan?.confirmation&&['i','c'].some(k=>pico[k]!==baseline.current.pico[k]);
  const step=plan?.stage==='protocol_draft'?3:plan?.confirmation?2:plan?.stage==='pico_pending'?1:0;
  return <Shell active="领域研究" hero={{title:'研究课题',breadcrumb:'知识资料 › 研究课题',subtitle:'从已审核资料形成PICO与可追溯方案候选。'}}>
   <div className="content stack q01-project research-plan-flow">
@@ -84,13 +85,14 @@ export default function ResearchPlanFlow(){
        <form onSubmit={confirm} noValidate>
         {Object.entries(labels).map(([key,label])=><div className="q01-field" key={key}><label htmlFor={'rp-'+key}>{label}（必填）</label><textarea id={'rp-'+key} ref={e=>{refs.current[key]=e;}} rows={key==='question'?3:2} maxLength={500} value={pico[key]} disabled={restricted||!picoReady||running||busy} aria-required="true" aria-invalid={!!errors[key]} aria-describedby={errors[key]?'rp-error-'+key:undefined} onChange={e=>change(key,e.target.value)}/>{errors[key]&&<p id={'rp-error-'+key} className="q01-field-error">{errors[key]}</p>}</div>)}
         <div className="plan-actions"><Button type="submit" primary disabled={restricted||!picoReady||running||busy||!!plan.confirmation&&Object.keys(empty).every(k=>pico[k]===baseline.current.pico[k])} loading={busy&&picoReady}>确认PICO</Button><Button onClick={()=>generate('protocol')} disabled={restricted||!plan.confirmation||running||busy||plan.stage==='protocol_draft'||!canGenerateResearchPlan(plan)}>生成研究方案候选</Button></div>
+        {groupsChanged&&<p role="status" className="notice">分组已修改。请复核研究问题、结局、访视与统计计划，重新确认 PICO 后生成方案。</p>}
         <p>确认PICO仅记录本人的研究意图，不代表正式立项或审批；人工补充不等于原资料已证实。修改后须重新确认，旧版本仍保留。</p>
         {plan.picoCandidate&&<details><summary>查看原AI候选与缺项</summary><div className="plan-reading"><p>{plan.picoCandidate.candidate.rationale}</p><p>{plan.picoCandidate.candidate.unknowns.join('；')}</p><p className="plan-meta">原候选消息：{plan.picoCandidate.sourceMessageId}</p></div></details>}
        </form>
       </Card>
       {hasCandidate&&<Card title="研究方案候选 · 待专业确认" className="form-block">
        <label htmlFor="rp-protocol">方案草稿正文（可编辑，保存后新增版本）</label><textarea id="rp-protocol" className="plan-editor" value={editor} rows={16} maxLength={24000} disabled={restricted||busy||running} onChange={e=>{dirty.current=isResearchPlanDirty(pico,e.target.value,baseline.current);setEditor(e.target.value);setFeedback('');}}/>
-       <div className="plan-actions"><Button primary onClick={save} disabled={restricted||busy||running||plan.stage==='protocol_draft'&&!dirty.current} loading={busy}>保存方案草稿</Button><span>{plan.stage==='protocol_draft'&&!dirty.current?'已保存版本':'当前编辑尚未保存'}</span></div>
+       <div className="plan-actions"><Button primary onClick={save} disabled={groupsChanged||restricted||busy||running||plan.stage==='protocol_draft'&&!dirty.current} loading={busy}>保存方案草稿</Button><span>{plan.stage==='protocol_draft'&&!dirty.current?'已保存版本':'当前编辑尚未保存'}</span></div>
        <details><summary>阅读当前草稿</summary><div className="plan-reading"><Markdown allowImages={false}>{editor}</Markdown></div></details>
       </Card>}
       {plan.extensions===true&&<SyntheticQualityPanel key={plan.id} plan={plan} client={client.current} parentDirty={dirty.current} parentBusy={busy||running} onActivity={activity=>{trialActivity.current=activity;}}/>}

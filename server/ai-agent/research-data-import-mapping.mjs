@@ -1,3 +1,4 @@
+import {importIssues} from './research-data-import-issues.mjs';
 import {parseCaptureCsv} from '../research-capture/import-csv.mjs';
 import {GENERAL_TABULAR_RULES,bindingColumn,matchDataField,dataFieldCandidates,decodeMappedValue,mappingDescription} from './research-data-tabular.mjs';
 const fail=(code='DATA_IMPORT_MAPPING_REQUIRED')=>{throw Object.assign(Error(code),{code,status:409});};
@@ -32,7 +33,7 @@ export function compileDataMapping(preview,fields,explicit,{studyId}={}){
  const mapping=explicit===undefined?automatic():explicit;
  if(!Array.isArray(mapping)||!mapping.length||mapping.length>10000||mapping.some(m=>!m||!known.has(m.targetKey)))fail();
  const sources=new Set();for(const m of mapping){const key=JSON.stringify([m.fileId,m.sheet,m.column]);if(sources.has(key))fail();sources.add(key);}
- const rows=[],seen=new Set(),unmapped=[];
+ const rows=[],seen=new Set(),unmapped=[],issues=importIssues(preview);
  for(const file of preview.files){
   if(file.rejectedRows||file.rows.some(r=>r.issues.length))fail('DATA_IMPORT_INVALID_ROWS');
   for(const row of file.rows){
@@ -48,7 +49,21 @@ export function compileDataMapping(preview,fields,explicit,{studyId}={}){
    if(!/^[A-Za-z0-9_-]{1,64}$/.test(subjectCode)||mode==='visit_form'&&!visitCode)fail();
    const identity=JSON.stringify([subjectCode,visitCode]);if(seen.has(identity))fail('DATA_IMPORT_DUPLICATE_TARGET');seen.add(identity);
    let answers=Object.fromEntries(fields.map(f=>[f.key,Object.hasOwn(raw,f.key)?raw[f.key]:null]));
-   if(mode==='visit_form'&&general)answers=Object.fromEntries(fields.map(field=>{const m=mapped.find(m=>m.targetKey===field.key),header=m&&file.fields.find(h=>h.sheet===m.sheet&&h.column===m.column);return[field.key,m?decodeMappedValue(raw[field.key],header.name,field):null];}));
+   if(mode==='visit_form'&&general)answers=Object.fromEntries(fields.map(field=>{
+    const m=mapped.find(m=>m.targetKey===field.key);
+    if(!m)return[field.key,null];
+    const header=file.fields.find(h=>h.sheet===m.sheet&&h.column===m.column);
+    try{
+     const value=decodeMappedValue(raw[field.key],header.name,field);
+     if(value===null&&field.required)issues.add(file,row,m.column,'IMPORT_FIELD_REQUIRED');
+     return[field.key,value];
+    }catch(e){
+     if(!['DATA_IMPORT_UNIT_REQUIRED','DATA_IMPORT_INVALID_ROWS'].includes(e.code))throw e;
+     const reason=e.code==='DATA_IMPORT_UNIT_REQUIRED'?'unit':/^(不适用|not_applicable)$/i.test(String(raw[field.key]).trim())?'not-applicable':field.type==='integer'?'number':field.type;
+     issues.add(file,row,m.column,reason);
+     return[field.key,null]; // temporary only. check() rejects this entire batch below.
+    }
+   }));
    if(mode==='visit_form'&&(file.format==='csv'||general)){
     const csv=[['subject_code','visit_code',...fields.map(f=>f.key)],[subjectCode,visitCode,...fields.map(f=>answers[f.key])]].map(r=>r.map(csvCell).join(',')).join('\n');
     const parsed=parseCaptureCsv(csv,fields);if(parsed.errors.length)fail('DATA_IMPORT_INVALID_ROWS');answers=parsed.rows[0].answers;
@@ -57,6 +72,7 @@ export function compileDataMapping(preview,fields,explicit,{studyId}={}){
   }
   unmapped.push(...file.fields.filter(h=>!mapping.some(m=>m.fileId===file.fileId&&m.sheet===h.sheet&&m.column===h.column)).map(h=>({fileId:file.fileId,...h})));
  }
+ issues.check();
  if(!rows.length||rows.length>100||mapping.some(m=>!preview.files.some(f=>f.fileId===m.fileId&&f.fields.some(h=>h.sheet===m.sheet&&h.column===m.column))))fail('DATA_IMPORT_CAPACITY');
  return{mode,mapping,rows,unmapped,...(general?{transforms:mapping.flatMap(m=>{const f=fields.find(f=>f.key===m.targetKey),h=preview.files.find(f=>f.fileId===m.fileId)?.fields.find(h=>h.sheet===m.sheet&&h.column===m.column);return f?[{fileId:m.fileId,sheet:m.sheet,column:m.column,...mappingDescription(h.name,f,fields)}]:[];})}:{})};
 }

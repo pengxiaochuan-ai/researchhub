@@ -88,9 +88,11 @@ function RequestedConditions({row,fields}){
 function SourceFields({row,observation}){
  const quote=observation?.quote??row.quote;
  const shownInFields=observation&&row.fields.some(field=>field.quote===quote);
- const [open,setOpen]=useState(false);
+ const [open,setOpen]=useState(observation?.withheld===true);
  return <details open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
   <summary>核对原文与研究条件</summary>
+  {observation?.withheld&&/\bno (?:statistically )?significant difference\b/i.test(quote??'')&&
+   <p>原句含“未见统计学显著差异”的表述。请核对结局、分析人群和时点，不能据此认定等效。</p>}
   {quote&&!shownInFields&&<blockquote>{quote}</blockquote>}
   <FieldSentences items={row.fields}/>
   <small>未列出的条件在本次选段中未能核实。请以原文分组和单位为准。</small>

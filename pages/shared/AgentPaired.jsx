@@ -52,9 +52,13 @@ export function AgentPaired({context,messageId}){
    if(start&&![400,401,403,404,409,422].includes(e.status)){
     setError('提交结果待核对，正在查找原任务。');
     timer.current=setTimeout(()=>check(id),1700);
+   }else if(e.status===409){
+    // The remembered release is stale. Keep other choices, never switch or submit for the user.
+    setOptions(items=>items.filter(item=>item.id!==id));setSelected('');
+    setError('原数据或结果已变化，请核对最新放行的数据。');
    }else{
     setOptions([]);
-    setError(e.status===409?'研究来源或结果已变化，请先核实原计划。':'当前无法核对该快照或任务。请重新核对，系统不会自动提交。');
+    setError('当前无法核对该快照或任务。请重新核对，系统不会自动提交。');
    }
   }finally{if(epoch.current===ticket){setBusy(false);posting.current=false;}}
  }
@@ -71,7 +75,7 @@ export function AgentPaired({context,messageId}){
    let prev;
    try{prev=sessionStorage.getItem(key);}catch{}
    if(prev&&!items.some(x=>x.id===prev)){
-    setOptions([]);setError('原快照已无法核验，请检查计划和授权。');return;
+    setError('原快照已无法核验，请检查计划和授权。');return;
    }
    if(prev||items.length===1)await check(prev||items[0].id);
   }catch(e){
@@ -88,10 +92,11 @@ export function AgentPaired({context,messageId}){
   return ()=>{++epoch.current;clearTimeout(timer.current);document.removeEventListener('visibilitychange',refresh);};
  },[path,client]);
  const chosen=options.find(o=>o.id===selected);
+ const needsChoice=options.length>1||(options.length===1&&!chosen);
  return <section className="review-discovery" aria-label="课题配对描述统计">
   <h3>基线与复查的配对描述统计</h3>
   <p>仅使用本合成研究已批准计划和已放行数据，逐人计算复查减基线。不会向模型发送个体记录。</p>
-  {options.length>1?<label>选择待核对的已放行快照
+  {needsChoice?<label>选择待核对的已放行快照
    <select style={{maxWidth:'100%'}} disabled={busy} value={selected} onChange={event=>check(event.target.value)}>
     <option value="" disabled>请选择已放行的数据</option>
     {options.map((o,i)=><option key={o.id} value={o.id}>{i+1}. {o.label}</option>)}

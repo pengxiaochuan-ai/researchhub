@@ -305,25 +305,55 @@ function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query
 // Do not turn an outcome sentence into an intervention-comparison receipt.
 // Narrative items have their own locations. The ordinary comparison rows keep
 // their original evidence requirements, including those for draft creation.
-const narrativePolicy=routeDigest({schema:NARRATIVE_POLICY,instruction:NARRATIVE_INSTRUCTION});
-function eligibleReviewSource(s,plan){
- return !s.comparisonOnly&&eligibleAbstract(s)&&
+const previousNarrativePolicy=routeDigest({schema:NARRATIVE_POLICY,instruction:NARRATIVE_INSTRUCTION});
+const reviewSummaryInstruction=NARRATIVE_INSTRUCTION+'只输出一个对象，不用代码围栏。summary 与 comparison 各限一个短句，不写数字、组数、缩略编号或量表分值；保留原句的否定与不确定性。不要把组内变化写成组间差异。禁止“两组”“两种”“一项”等数量用语和含编号的缩写，直接使用干预组和对照组的名称。每个 id 必须逐字复制该文献的 id，key 从该文献 choices 中原样取值。下面是强制格式。每条中文 summary 限四十字，不使用英文字母、阿拉伯数字、中文数词或带编号的量表和分子名称，用结局的中文类别代替。禁止抄入组数、疗程、时点、剂量、显著性数字。示例为“干预组与对照组的情绪评分均较基线下降。”或“研究未检出组间差异，尚不能判断等效。”。优先选择涉及研究疾病结局的组间比较句，避免只取次要结果。comparison 仅指出各来源间人群、结局、方向与对照的可比性限制，不总结整体疗效或断言某篇未做某项测量。';
+// A mood scale can occur as a secondary outcome in trials of unrelated
+// conditions. Retain those records for inspection, never as direct evidence.
+function incidentalMoodOutcome(s,plan){
+ if(plan.topic!=='针灸干预抑郁症')return false;
+ // 'Liver depression' denotes a pattern in some translated titles. It
+ // does not by itself establish a depressive disorder in participants.
+ const stripPattern=value=>clean(value).replace(/\bliver (?:qi )?depression\b/gi,'');
+ const title=stripPattern(s.title),text=stripPattern(s.text);
+ const disorder=/\b(?:depress(?:ion|ive disorder)|mdd)\b|抑郁(?:症|障碍)/i;
+ if(disorder.test(title.replace(/(?:depression (?:rating )?scale|depression symptoms?|抑郁(?:症)?量表)/gi,'')))return false;
+ if(/\b(?:patients?|adults?|participants?|subjects?|people|women|men|individuals?|diagnosed)\s+(?:aged [^,;:.]{1,26} )?with (?:[a-z -]{1,38} )?(?:depression(?! (?:rating )?scale)|depressive disorder|mdd)\b|\b(?:major depressive disorder|post[- ]stroke depression|depressed patients?)\b|抑郁(?:症|障碍)患者/i.test(text))return false;
+ return /\b(?:depress(?:ion|ive)|hamd|phq-?9|mdd)\b|抑郁/i.test(s.title+' '+s.text);
+}
+function eligibleReviewSource(s,plan,legacy=false){
+ return !s.comparisonOnly&&eligibleAbstract(s)&&(legacy||!incidentalMoodOutcome(s,plan))&&
   (plan.evidenceFocus!==syndromeFocus||hasMeasurement(s,plan.topic,actualMeasurement));
 }
-function narrativeMaterial(selected,plan){
+const narrativePolicy=routeDigest({schema:NARRATIVE_POLICY,instruction:reviewSummaryInstruction,selection:'direct-outcomes.v3'});
+const negativeObservation=/\bno (?:statistically )?significant (?:[a-z-]+ ){0,3}(?:differences?|effects?|changes?|benefits?)\b|\bdid not differ\b|\bnot (?:statistically )?significant\b|无显著(?:性)?差异|差异无统计学意义|未见显著差异/i;
+function originalCautions(sources,items){
+ return sources.flatMap((s,i)=>s.choices.filter(c=>c.key!==items[i].key&&negativeObservation.test(c.quote))
+  .map(c=>({id:s.id,key:c.key,start:c.start,quote:c.quote})));
+}
+function compactNarrativeChoices(choices,cap){
+ if(choices.length<=cap)return choices;
+ const rank=({text})=>negativeObservation.test(text)?4:
+   /(?:compar(?:ed|ison)|than|versus|vs\.?|组间)/i.test(text)&&/(?:score|depres|HAMD|outcome|reduc|improv|症状|结局)/i.test(text)?3:
+   /(?:results? |HAMD|depress|抑郁)/i.test(text)&&/(?:score|change|reduc|improv|difference|组间|改善|降低)/i.test(text)?2:
+   /\b(?:results?|compared|reduced|decreased|improved|significant|difference|higher|lower)\b|结果|组间|改善|降低/i.test(text)?1:0;
+ const selected=new Set([...choices].reverse().sort((a,b)=>rank(b)-rank(a)).slice(0,cap));
+ return choices.filter(c=>selected.has(c));
+}
+function narrativeMaterial(selected,plan,legacy=false){
  const excluded=[];
  const inputs=selected.flatMap(s=>{
-  if(eligibleReviewSource(s,plan))return [{id:s.id,title:s.title,pack:{
+  if(eligibleReviewSource(s,plan,legacy))return [{id:s.id,title:s.title,pack:{
    coverage:{notice:s.truncated?'摘要选段，末尾截断':'摘要选段'},
    fragments:[{id:'abstract',text:s.text,complete:!s.truncated}]
   }}];
   const reason=s.coverage==='registry'?'仅登记，不作结果':s.coverage==='metadata'?'仅题录，无摘要':
-   s.comparisonOnly?'仅用于方法查重':'未通过本批人群、测量、设计或撤稿状态核对';
+   s.comparisonOnly?'仅用于方法查重':!legacy&&incidentalMoodOutcome(s,plan)?'未核实抑郁症为研究人群，量表观察不能替代诊断':'未通过本批人群、测量、设计或撤稿状态核对';
   excluded.push('〔'+s.id+'〕'+reason);
   return [];
  });
  return {sources:narrativeSources(inputs),excluded};
 }
+const pendingComparison='部分概括尚待核对，暂不作跨研究判断。';
 function narrativeText(review){
  const {narrative,excludedSources}=review;
  return [renderNarrative(narrative),'本次沿用此前选定的材料，未重新联网。',
@@ -338,15 +368,19 @@ function verifyNarrative(out,evidence){
    evidence.runtime.reviewHash!==out.reviewHash||routeDigest(data.rows.map(r=>r.id))!==routeDigest(evidence.runtime.selectedIds))fail('HUB_WEB_CONTEXT_CHANGED');
   const selected=data.rows.map(row=>evidence.sources.find(s=>s.id===row.id));
   if(!selected.every(Boolean)||routeDigest(data.rows)!==routeDigest(selected.map(s=>evidenceRow(s))))fail('HUB_WEB_CONTEXT_CHANGED');
-  const material=narrativeMaterial(selected,data);
+  const material=narrativeMaterial(selected,data,out.policy===previousNarrativePolicy);
   const checked=acceptNarrative(JSON.stringify(data.narrative),material.sources);
+  if(out.policy===narrativePolicy){
+   checked.cautions=originalCautions(material.sources,checked.items);
+   if(checked.items.some(item=>item.withheld)&&(!data.partial||checked.comparison!==pendingComparison))fail('HUB_WEB_CONTEXT_CHANGED');
+  }
   if(routeDigest(checked)!==routeDigest(data.narrative)||routeDigest(material.excluded)!==routeDigest(data.excludedSources))fail('HUB_WEB_CONTEXT_CHANGED');
   return data;
  }catch{fail('HUB_WEB_CONTEXT_CHANGED');}
 }
 
 export function assertReviewOutput(out,evidence){
- if(out?.policy===narrativePolicy)return verifyNarrative(out,evidence);
+ if(out?.policy===narrativePolicy||out?.policy===previousNarrativePolicy)return verifyNarrative(out,evidence);
  if(out?.review?.narrative)fail('HUB_WEB_CONTEXT_CHANGED');
  const data=out?.review;
  const legacy=out?.schema==='hub-research-review-output.v1'&&out.policy===originalPolicy;
@@ -475,20 +509,26 @@ export async function runResearchReview({root,tenantId,query,taskPlan,networkEna
   let text,inputs;
   const all=narrativeInput(material.sources);
   for(const cap of [Infinity,8,5,3,2,1]){
-   inputs=all.map(s=>({...s,choices:s.choices.slice(-cap)}));
+   inputs=all.map(s=>({...s,choices:compactNarrativeChoices(s.choices,cap)}));
    text=JSON.stringify({topic:plan.topic,sources:inputs});
-   if(Buffer.byteLength(text)+Buffer.byteLength(NARRATIVE_INSTRUCTION)+2300<=tokenBudget)break;
+   if(Buffer.byteLength(text)+Buffer.byteLength(reviewSummaryInstruction)+2300<=tokenBudget)break;
   }
-  if(Buffer.byteLength(text)+Buffer.byteLength(NARRATIVE_INSTRUCTION)+2300>tokenBudget)fail('SMART_INPUT_LIMIT');
-  const result=await synthesize({root,tenantId,instruction:NARRATIVE_INSTRUCTION,text,signal:abort,authorize:check,
+  if(Buffer.byteLength(text)+Buffer.byteLength(reviewSummaryInstruction)+2300>tokenBudget)fail('SMART_INPUT_LIMIT');
+  const result=await synthesize({root,tenantId,instruction:reviewSummaryInstruction,text,signal:abort,authorize:check,
    providerCall:messages=>providerCall(messages,[]),completionMode:'persisted-final'});
   recordUsage(result);
   await check();
   let narrative;
-  try{narrative=acceptNarrative(result.text,material.sources,filterText);}
-  catch(e){if(e.code==='HUB_INTERPRETATION_OUTPUT_INVALID')fail('SMART_OUTPUT_INVALID');throw e;}
+  try{narrative=acceptNarrative(result.text,material.sources,filterText,{isolateQuantity:true});}
+  catch(e){
+   if(e.code!=='HUB_INTERPRETATION_OUTPUT_INVALID')throw e;
+   console.warn(JSON.stringify({event:'REVIEW_SENTENCE_REJECTED',reason:e.reason}));
+   fail('SMART_OUTPUT_INVALID');
+  }
+  narrative.cautions=originalCautions(material.sources,narrative.items);
+  if(narrative.items.some(item=>item.withheld))narrative.comparison=pendingComparison;
   if(narrative.items.some((item,i)=>!inputs[i].choices.some(c=>c.key===item.key)))fail('SMART_OUTPUT_INVALID');
-  const partial=!!previous.searchScope?.partial||material.excluded.length>0||
+  const partial=!!previous.searchScope?.partial||material.excluded.length>0||narrative.items.some(item=>item.withheld)||
    inputs.some((s,i)=>s.choices.length!==material.sources[i].choices.length);
   const searchScope={counts:previous.searchScope?.counts??[],exclusions:previous.searchScope?.exclusions??{},
    excluded:previous.searchScope?.excluded??0,partial};

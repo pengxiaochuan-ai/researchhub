@@ -19,13 +19,25 @@ const maxBytes=2097152;
 export const digest=value=>createHash('sha256').update(value).digest('hex');
 export const invalid=(code='RESEARCH_INDEX_RESPONSE')=>{throw Object.assign(Error(code),{code});};
 
+// Resolve only the address family we will use. Never fall back after an
+// invalid answer or after attempting a connection.
+export async function resolveIndexAddress(host,resolve=lookup){
+  for(const family of [4,6]){
+    let rows;
+    try{rows=await resolve(host,{all:true,family,verbatim:true});}
+    catch(e){if(family===4&&['ENOTFOUND','ENODATA'].includes(e.code))continue;throw e;}
+    if(!rows.length)continue;
+    if(rows.length>32||rows.some(r=>r.family!==family||isIP(r.address)!==family||!isPublicAddress(r.address)))
+      invalid('RESEARCH_INDEX_DESTINATION');
+    return rows[0];
+  }
+  invalid('RESEARCH_INDEX_DESTINATION');
+}
+
 async function pinnedFetch(href,{headers,signal,check}){
   const url=publicWebUrl(href);
   if(!endpoints.has(url.origin+url.pathname))invalid('RESEARCH_INDEX_DESTINATION');
-  const addresses=await lookup(url.hostname,{all:true,verbatim:true});
-  if(!addresses.length||addresses.length>32||addresses.some(row=>row.family!==isIP(row.address)||!isPublicAddress(row.address)))
-    invalid('RESEARCH_INDEX_DESTINATION');
-  const pinned=addresses.find(row=>row.family===4)??addresses[0];
+  const pinned=await resolveIndexAddress(url.hostname);
   signal.throwIfAborted();
   await check();
   signal.throwIfAborted();

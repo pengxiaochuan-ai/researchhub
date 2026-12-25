@@ -137,3 +137,13 @@ test('opening an article from another project never substitutes a different sess
  assert(!t.calls.some(([,path])=>path.includes('/knowledge-state')));
  assert(!t.calls.some(([method])=>method==='POST'));
 });
+
+test('a known completed article job is never rendered as an uncertain submission on reopen',async()=>{
+ const t=setup(),job={id:'job',requestKey:'request-key',inputHash:'a'.repeat(64),status:'completed',assistantMessageId:'answer'};
+ t.setContext({...article(),existingSessionId:'session',latestTask:job});
+ t.setResult({articleContext:{binding},messages:[{id:'answer',role:'assistant',content:'回复',meta:{sourceStatus:'current',provenance:{articleEvidence:pack}}}],jobs:[job]});
+ await t.machine.open();
+ assert.equal(t.view.phase,'completed');
+ assert(!t.views.some(v=>v.phase==='uncertain'));
+ assert.equal(t.calls.filter(c=>c[0]==='POST').length,0);
+});

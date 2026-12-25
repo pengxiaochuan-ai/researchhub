@@ -134,7 +134,7 @@ export function createArticleAiSession({recordId,articleSessionId,client,onChang
       if(!pending){remember({requestKey:a.latestTask.requestKey,inputHash:a.latestTask.inputHash,text:null});}
     }
     if(pending&&(!a.existingSessionId||a.requestStatus==='not_found'))fail('该历史请求与当前文章版本无法对应，请返回原文核对。');
-    emit({kind:'ready',article:a,sessionId:a.existingSessionId,task:null,answer:null,error:'',phase:pending?'uncertain':'idle',...(a.execution.quota?{quota:a.execution.quota}:{})});
+    emit({kind:'ready',article:a,sessionId:a.existingSessionId,task:null,answer:null,error:'',phase:pending?'checking':'idle',...(a.execution.quota?{quota:a.execution.quota}:{})});
     if(view.sessionId)await readState(turn);
   }
   async function open(){const turn=++epoch;emit({kind:'loading',article:null,answer:null,error:'',paused:false});
@@ -144,7 +144,7 @@ export function createArticleAiSession({recordId,articleSessionId,client,onChang
     }catch(e){failed(e,turn);}}
   async function refresh(){if(view.paused||disposed)return;const turn=++epoch;emit({error:'',refreshing:true});try{await readContext(turn);}catch(e){failed(e,turn);}finally{if(current(turn))emit({refreshing:false});}}
   async function send(original=false){
-    if(disposed||view.paused||view.kind!=='ready'||['ensuring','sending','running'].includes(view.phase)||!view.article?.execution.canStart||view.quota?.blocked)return;
+    if(disposed||view.paused||view.kind!=='ready'||['checking','ensuring','sending','running'].includes(view.phase)||!view.article?.execution.canStart||view.quota?.blocked)return;
     const text=view.question.trim(),inputError=agentQuestionError(text);if(inputError){emit({error:inputError});return;}
     const turn=++epoch,hash=await articleInputHash(binding,text);if(!current(turn))return;
     if(pending&&view.phase==='uncertain'&&!original){emit({error:'请先查看状态；仅可明确使用原编号与原问题重试。'});return;}
@@ -182,7 +182,7 @@ export function createArticleAiSession({recordId,articleSessionId,client,onChang
     if(!current(turn))fail('当前会话已变化，请重新进入。',409);emit({sessionId:s.id});return s.id;
   }
   return {open,refresh,ensureForQueue,refreshLatest:async()=>{if(view.paused||disposed)return;remember(null);return refresh();},loadOlder,send:()=>send(false),retryOriginal:()=>send(true),getState:()=>view,
-    setQuestion:text=>{if(!['ensuring','sending','running'].includes(view.phase)&&!(view.phase==='uncertain'&&pending?.text)){questionDirty=true;emit({question:text,error:''});}},
+    setQuestion:text=>{if(!['checking','ensuring','sending','running'].includes(view.phase)&&!(view.phase==='uncertain'&&pending?.text)){questionDirty=true;emit({question:text,error:''});}},
     pause(){++epoch;emit({paused:true,article:null,answer:null,messages:[]});},dispose(){disposed=true;++epoch;},
   };
 }
