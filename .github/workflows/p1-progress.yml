@@ -35,7 +35,7 @@ jobs:
           endpoint=val['OSS_ENDPOINT'].strip().replace('https://','').replace('http://','').rstrip('/').replace('-internal.aliyuncs.com','.aliyuncs.com')
           assert re.fullmatch(r'oss-[a-z0-9-]+\.aliyuncs\.com',endpoint)
           store=oss2.Bucket(oss2.Auth(val['OSS_ACCESS_KEY'],val['OSS_SECRET_KEY']),'https://'+endpoint,val['OSS_BUCKET'],connect_timeout=12)
-          prefix='releases/researchhub/hub-runtime-336f94ac-51772784970001/'
+          prefix='releases/researchhub/hub-runtime-336f94ac-51772784970002/'
           names=['backend-image.tar.gz','researchhub.tar.gz','runtime-release.json']
           def sample():
            out={}
