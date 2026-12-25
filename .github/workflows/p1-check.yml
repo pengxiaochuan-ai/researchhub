@@ -28,8 +28,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git hash-object ops/p1/check.mjs)" = "fe5d39b6202b60c24ca64ab38cd6b9ff8fecea33"
           test "$(git hash-object ops/p1/host.py)" = "f7b0a67ec3b5f8b1fd875dab3f97fd72be9a05d3"
-          test "$(git hash-object ops/p1/pack.py)" = "274900edfd27a8c0546777f541be0ccfe22a6cff"
-      - name: P1 grant-single
+          test "$(git hash-object ops/p1/pack.py)" = "161a624a0f129061a9b4a4ba0a67e3b829566bf9"
+      - name: P1 close-single
         env:
           ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
           ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
@@ -44,7 +44,7 @@ jobs:
           printf '%s  %s\n' 0823286604dbd8beb8d65dd0694d23c913e7c5d5a02b20a3593a4f8a6517f1d4 "$d/cli.tgz" | sha256sum -c -
           tar -xzf "$d/cli.tgz" -C "$d" aliyun
           python3 ops/p1/pack.py "$d/payload"
-          "$d/aliyun" ecs RunCommand --RegionId cn-hangzhou --Type RunShellScript --ContentEncoding Base64 --CommandContent "$(cat "$d/payload")" --InstanceId.1 "$ALIYUN_ECS_INSTANCE_ID" --Username root --Timeout 180 --TerminationMode ProcessTree --RepeatMode Once --KeepCommand false --ClientToken "hub-p1-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --Name hub-p1-grant-single > "$d/invocation.json"
+          "$d/aliyun" ecs RunCommand --RegionId cn-hangzhou --Type RunShellScript --ContentEncoding Base64 --CommandContent "$(cat "$d/payload")" --InstanceId.1 "$ALIYUN_ECS_INSTANCE_ID" --Username root --Timeout 180 --TerminationMode ProcessTree --RepeatMode Once --KeepCommand false --ClientToken "hub-p1-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --Name hub-p1-close-single > "$d/invocation.json"
           id="$(jq -er .InvokeId "$d/invocation.json")"
           for attempt in $(seq 1 48); do
             "$d/aliyun" ecs DescribeInvocationResults --RegionId cn-hangzhou --InvokeId "$id" --InstanceId "$ALIYUN_ECS_INSTANCE_ID" --ContentEncoding Base64 > "$d/result.json"

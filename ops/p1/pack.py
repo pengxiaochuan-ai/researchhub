@@ -1,6 +1,6 @@
 import base64,hashlib,json,gzip,pathlib,sys,subprocess
 p=pathlib.Path('ops/p1')
-mode='grant'
+mode='close'
 target=''
 schemas=json.loads(pathlib.Path('deploy/release-policy.json').read_text())['target']['managedSchemas']
 node=(p/'check.mjs').read_text().replace('__MODE__',json.dumps(mode)).replace('__SCHEMAS__',json.dumps(schemas))
