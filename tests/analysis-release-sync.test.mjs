@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {matchingRelease} from '../pages/shared/useReleaseGuard.js';
+import {matchingRelease,watchReleaseNavigation} from '../pages/shared/useReleaseGuard.js';
 
 // Reuse the same canonical data as the start-job acceptance tests.
 const file=new URL('./analysis-start-session.test.mjs',import.meta.url);
@@ -45,3 +45,19 @@ for(const branch of ['ordinary','full']){
   await assert.rejects((await setup(mode)).run());
  });
 }
+
+test('slow reload reserves recovery for the next page, a cancelled navigation permits continued work',()=>{
+ const target=new EventTarget(),leaving={current:false};
+ const stop=watchReleaseNavigation(target,leaving);
+ for(const resume of ['pageshow','pointerdown','keydown','click']){
+  target.dispatchEvent(new Event('beforeunload'));
+  target.dispatchEvent(new Event('online'));
+  target.dispatchEvent(new Event('focus'));
+  assert.equal(leaving.current,true);
+  target.dispatchEvent(new Event(resume));
+  assert.equal(leaving.current,false);
+ }
+ stop();
+ target.dispatchEvent(new Event('beforeunload'));
+ assert.equal(leaving.current,false);
+});

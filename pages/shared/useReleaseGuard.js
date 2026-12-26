@@ -39,7 +39,23 @@ const proofKey=m=>'rh-release-preview:'+m.requestKey;
 export function rememberRelease(m,hash){sessionStorage.setItem(proofKey(m),hash);}
 export function clearRelease(m){if(m)try{sessionStorage.removeItem(proofKey(m));}catch{}}
 
+// The old document can still receive a reply while the browser is fetching
+// a reload of the plan URL. Leave the checkpoint for the incoming document.
+export function watchReleaseNavigation(target,leaving){
+ const pause=()=>{leaving.current=true;};
+ const resume=()=>{leaving.current=false;};
+ const events=['pageshow','pointerdown','keydown','click'];
+ target.addEventListener('beforeunload',pause);
+ for(const type of events)target.addEventListener(type,resume,true);
+ return ()=>{
+  target.removeEventListener('beforeunload',pause);
+  for(const type of events)target.removeEventListener(type,resume,true);
+ };
+}
+
 export default function useReleaseGuard(options){
+ const leaving=useRef(false);
+ useEffect(()=>watchReleaseNavigation(window,leaving),[]);
  const latest=useRef(options),checking=useRef(false),channel=useRef(null),attempted=useRef(null);
  const [validating,setValidating]=useState(false);
  latest.current=options;
@@ -52,7 +68,7 @@ export default function useReleaseGuard(options){
   const preview=await o.request('/research-studies/'+m.studyId+'/analysis/plans/'+planId+'/preview');
   if(!(branch==='full'?validFullStudyPreview:validAnalysisPreview)(preview,o.plan)||preview.manifestHash!==hash||preview.evaluation?.blockingCount!==0)return null;
   const result=await matchingRelease({...o,preview});
-  return live.current&&latest.current.actor===o.actor&&latest.current.authVersion===o.authVersion&&latest.current.plan?.planId===planId?result:null;
+  return live.current&&!leaving.current&&latest.current.actor===o.actor&&latest.current.authVersion===o.authVersion&&latest.current.plan?.planId===planId?result:null;
  }
  // A typed missing release receipt cannot establish job admission. Retain
  // the unproved intent separately, only adopting the independently read snapshot.
@@ -76,7 +92,7 @@ export default function useReleaseGuard(options){
   }
   if(o.busy||o.pending||!o.preview||!o.plan||!o.verified||o.skip())return false;
   const run=async()=>{
-   const current=()=>live.current&&latest.current.actor===o.actor&&latest.current.authVersion===o.authVersion&&latest.current.plan?.planId===o.plan.planId&&latest.current.preview?.manifestHash===o.preview.manifestHash&&latest.current.verified&&!latest.current.busy&&!latest.current.pending&&!latest.current.skip();
+   const current=()=>live.current&&!leaving.current&&latest.current.actor===o.actor&&latest.current.authVersion===o.authVersion&&latest.current.plan?.planId===o.plan.planId&&latest.current.preview?.manifestHash===o.preview.manifestHash&&latest.current.verified&&!latest.current.busy&&!latest.current.pending&&!latest.current.skip();
    if(!current())return false;
    const match=await matchingRelease(o);
    if(!current())return false;
@@ -94,7 +110,7 @@ export default function useReleaseGuard(options){
   if(!actor||!plan)return;
   function refresh(){
    const o=latest.current;
-   if(o.busy)return;
+   if(leaving.current||o.busy)return;
    if(o.pending){if(o.isRelease)o.recover();return;}
    if(o.preview)void guard();
   }
@@ -108,9 +124,9 @@ export default function useReleaseGuard(options){
  },[actor,authVersion,plan?.studyId,plan?.planId,branch]);
  useEffect(()=>{
   if(!pending||!options.isRelease||options.busy)return;
-  const check=()=>{const o=latest.current;if(o.pending===pending&&!o.busy)void o.recover();};
+  const check=()=>{const o=latest.current;if(!leaving.current&&o.pending===pending&&!o.busy)void o.recover();};
   const first=attempted.current===pending?null:setTimeout(()=>{attempted.current=pending;check();},900),timer=setInterval(()=>{if(!document.hidden)check();},15000);
   return()=>{clearTimeout(first);clearInterval(timer);};
  },[pending,options.isRelease,options.busy]);
- return {guard,notify,findPeer,resolveJobPeer,validating};
+ return {guard,leaving,notify,findPeer,resolveJobPeer,validating};
 }
