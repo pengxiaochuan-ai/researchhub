@@ -11,7 +11,9 @@ export default function useFormalCapture(route){
  if(!holdConfirmation.current)holdConfirmation.current=operation=>{const hold=Symbol('capture-confirmation');confirmationHolds.current.set(hold,operation);return()=>confirmationHolds.current.delete(hold);};
  const actor=useRef(null),authVersion=useRef(null),epoch=useRef(0),writer=useRef(null),reader=useRef(null),client=useRef(null),memory=useRef(null),marker=useRef(null),restored=useRef(false),current=useRef(null),reset=useRef(0);
  const submissionChannel=useRef(null),retryKey=useRef(null),attempted=useRef(null);
- const isSubmit=p=>p?.domain==='assignment'&&p.action==='submit';
+ const completionInProgress='另一页正在完成访视，核对后将更新状态。';
+ const isCompletion=p=>p?.domain==='visit'&&p.action==='complete';
+ const canReconcile=p=>isCompletion(p)||p?.domain==='assignment'&&p.action==='submit';
  const base=route?'/research-studies/'+route.studyId:'',key=id=>'rh-capture-pending:'+id+':'+route.studyId;
  const scope=()=>({actor:actor.current,authVersion:authVersion.current,studyId:route?.studyId});
  function forget(){retryKey.current=null;if(actor.current&&route)try{sessionStorage.removeItem(key(actor.current));}catch{}memory.current=null;marker.current=null;setPending(null);setSetupRetry(null);resumeSetup.current=false;waitingForConnection.current=false;}
@@ -59,19 +61,37 @@ export default function useFormalCapture(route){
  }
  // The receipt proves attribution. A committed revision alone only proves
  // that another submission is no longer safe, never who submitted it.
- function notifySubmission(){
+ function notifyCaptureChange(){
   try{submissionChannel.current?.postMessage('refresh');}catch{} // notification failure cannot undo a saved operation
  }
- async function checkSubmission(p,next){
+ async function checkCaptureOutcome(p,next){
   let received=false,receipt;
   try{
    receipt=await client.current.request(captureReceiptPath(p));
-   if(!validCaptureResult(receipt,p))throw Error('提交回执与原请求不符，请核对原表单。');
+   if(!validCaptureResult(receipt,p))throw Error('操作回执与原请求不符，请核对当前记录。');
    received=true;
   }catch(e){
-   if(e.status!==404||e.code!=='FORM_RECEIPT_NOT_FOUND')throw e;
+   if(e.status!==404||e.code!==(isCompletion(p)?'VISIT_RECEIPT_NOT_FOUND':'FORM_RECEIPT_NOT_FOUND'))throw e;
   }
   if(marker.current!==p||!validCaptureMarker(p,scope()))return null;
+  if(isCompletion(p)){
+   const here=next.visit?.id===p.visitId;
+   const data=here?{visit:next.visit,studyId:route.studyId}:await client.current.request(base+'/visits/'+p.visitId);
+   const v=data.visit,original=receipt?.visit,expected=memory.current?.body.expectedVersion;
+   if(data.studyId!==p.studyId||v?.id!==p.visitId||!v.subject?.id||!Number.isSafeInteger(v.version)||
+      received&&(original?.id!==p.visitId||original.status!=='completed'||original.subject?.id!==v.subject.id||
+       !Number.isSafeInteger(original.version)||original.version>v.version)){
+    throw Error('完成记录与原访视不一致，请核对原访视。');
+   }
+   if(v.status==='completed'&&v.actualCompletedAt&&['current','requires_review'].includes(v.completionIntegrity)&&
+      (expected===undefined||v.version>expected)){
+    return {submitted:true,received,receipt,notice:(here?'本次访视':'上次待核对的访视')+'已完成。'+
+     (v.completionIntegrity==='requires_review'?'完成依据已变化，请重新核对依据。':received?'已核对原操作回执。':'已核对当前记录，无需重复完成。')};
+   }
+   const retry=here&&!received&&v.capabilities?.canComplete===true&&['in_progress','deviation'].includes(v.status)&&
+    expected===v.version&&Date.now()-memory.current.createdAt<900000;
+   return {received,retry};
+  }
   const record=next.capture?.assignment.id===p.assignmentId?next.capture:
    await client.current.request(base+'/assignments/'+p.assignmentId);
   const {assignment:a,response:r,capabilities}=record;
@@ -88,8 +108,8 @@ export default function useFormalCapture(route){
    return {retry:true};
   return {received};
  }
- async function load({quiet=false,resetDraft=false,checkSubmit=false,peer=false}={}){
-  if(!route||writer.current||reader.current||quiet&&confirmationHolds.current.size&&!isSubmit(marker.current)&&!(peer&&[...confirmationHolds.current.values()].every(isSubmit)))return false;if(!actor.current){if(!quiet)window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));return false;}const token=++epoch.current,id=actor.current,r={before:current.current};r.done=new Promise(resolve=>{r.resolve=resolve;});reader.current=r;setChecking(true);if(!quiet)setBusy(true);
+ async function load({quiet=false,resetDraft=false,checkPending=false,peer=false}={}){
+  if(!route||writer.current||reader.current||quiet&&confirmationHolds.current.size&&!canReconcile(marker.current)&&!(peer&&[...confirmationHolds.current.values()].every(canReconcile)))return false;if(!actor.current){if(!quiet)window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));return false;}const token=++epoch.current,id=actor.current,r={before:current.current};r.done=new Promise(resolve=>{r.resolve=resolve;});reader.current=r;setChecking(true);if(!quiet)setBusy(true);
   try{
    const initialAssignment=route.page==='s09'&&route.assignmentId&&!current.current;
    const read=async()=>{
@@ -111,34 +131,36 @@ export default function useFormalCapture(route){
    if(initialAssignment)setNotice('');
    current.current=next;setView(next);setVerified(true);if(!marker.current)setError('');
    if(marker.current?.setup&&waitingForConnection.current&&quiet)resumeSetup.current=true;
+   if(next.visit?.status==='completed'&&!marker.current)setNotice(message=>message===completionInProgress?'访视已完成，无需重复操作。':message);
    const restoring=!restored.current;
    if(!restored.current){restored.current=true;let p;try{p=JSON.parse(sessionStorage.getItem(key(id))||'null');}catch{}if(validCaptureMarker(p,scope())){marker.current=p;resumeSetup.current=!!p.setup;setPending(p);setError('上次操作结果尚未确认，请先核对。');}else if(p)forget();}
    const submission=marker.current;
-   if(isSubmit(submission)&&!resetDraft&&(quiet||restoring||checkSubmit)){
+   if(canReconcile(submission)&&!resetDraft&&(quiet||restoring||checkPending)){
     retryKey.current=null;
-    const result=await checkSubmission(submission,next);
+    const result=await checkCaptureOutcome(submission,next);
     if(!result||token!==epoch.current||marker.current!==submission)return false;
     if(result.submitted){
      forget();setError('');
-     if(result.received)notifySubmission();
-     setNotice(next.capture?.assignment.id!==submission.assignmentId?'已核实上次待核对的表单已提交，无需重复操作。':result.received?'已核对原提交回执，表单已提交，无需重复操作。':'原请求未查到回执，但该表单已提交。请核对已保存内容，无需再次提交。');
-     if(checkSubmit)return result.receipt||false;
+     if(result.received)notifyCaptureChange();
+     setNotice(result.notice??(next.capture?.assignment.id!==submission.assignmentId?'已核实上次待核对的表单已提交，无需重复操作。':result.received?'已核对原提交回执，表单已提交，无需重复操作。':'原请求未查到回执，但该表单已提交。请核对已保存内容，无需再次提交。'));
+     if(checkPending)return result.receipt||false;
     }else{
      if(result.retry)retryKey.current=submission.requestKey;
      setNotice('');
-     setError(result.received?'提交回执已收到，正在等待核对答卷，请勿重复提交。':result.retry?'暂未查到上次结果，原草稿未变。可等待自动核对或以原内容重试。':'暂未查到上次结果，当前无法安全重试，请保留页面并核对原表单。');
+     if(isCompletion(submission))setError(result.retry?'尚未查到完成记录，访视未变。可等待核对或按原请求重试。':'完成结果暂未核实，请保留原页，系统将继续核对。');
+     else setError(result.received?'提交回执已收到，正在等待核对答卷，请勿重复提交。':result.retry?'暂未查到上次结果，原草稿未变。可等待自动核对或以原内容重试。':'暂未查到上次结果，当前无法安全重试，请保留页面并核对原表单。');
     }
    }
    if(resetDraft){reset.current++;setRevision(reset.current);}return true;
   }catch(e){if(token===epoch.current&&!e.stale){if(!current.current)setNotice('');setVerified(false);setError(e.message);if(e.clear||e.status===404){current.current=null;setView(null);}}return false;}
   finally{r.resolve(token===epoch.current&&!!current.current&&current.current!==r.before);if(reader.current===r){reader.current=null;setChecking(false);if(!quiet)setBusy(false);}}
  }
- useEffect(()=>{if(!route)return;const identity=e=>{const u=e.detail??getPlatformUser(),id=u.authenticated&&u.id?u.id:null;if(id===actor.current&&(u.authVersion===undefined||authVersion.current===null||u.authVersion===authVersion.current))return;clear();actor.current=id;if(id)void load();else setError('请登录后继续。');};window.addEventListener('qiyan:user-change',identity);identity({detail:getPlatformUser()});const check=()=>{if(document.visibilityState==='visible')void load({quiet:true});};window.addEventListener('focus',check);document.addEventListener('visibilitychange',check);const timer=setInterval(check,10000);return()=>{epoch.current++;client.current.invalidate();clearInterval(timer);window.removeEventListener('qiyan:user-change',identity);window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',check);};},[route?.studyId,route?.visitId,route?.assignmentId,route?.queryId]);
+ useEffect(()=>{if(!route)return;const identity=e=>{const u=e.detail??getPlatformUser(),id=u.authenticated&&u.id?u.id:null;if(id===actor.current&&(u.authVersion===undefined||authVersion.current===null||u.authVersion===authVersion.current))return;clear();actor.current=id;if(id)void load();else setError('请登录后继续。');};window.addEventListener('qiyan:user-change',identity);identity({detail:getPlatformUser()});const check=()=>{if(document.visibilityState==='visible')void load({quiet:true,peer:true});};window.addEventListener('focus',check);document.addEventListener('visibilitychange',check);const timer=setInterval(()=>{if(document.visibilityState==='visible')void load({quiet:true});},10000);return()=>{epoch.current++;client.current.invalidate();clearInterval(timer);window.removeEventListener('qiyan:user-change',identity);window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',check);};},[route?.studyId,route?.visitId,route?.assignmentId,route?.queryId]);
  useEffect(()=>{
   if(route?.page!=='s09')return;
   // A notification is only a wake-up signal. No identifiers or answers leave the tab.
-  const online=()=>{if(isSubmit(marker.current))void load({quiet:true});};
-  const changed=()=>{if(isSubmit(marker.current)||route.assignmentId)void load({quiet:true,peer:true});};
+  const changed=()=>{if(canReconcile(marker.current)||route.assignmentId||route.visitId)void load({quiet:true,peer:true});};
+  const online=changed;
   window.addEventListener('online',online);
   let channel;
   try{
@@ -148,7 +170,7 @@ export default function useFormalCapture(route){
   return()=>{window.removeEventListener('online',online);channel?.close();submissionChannel.current=null;};
  },[route?.page,route?.studyId,route?.visitId,route?.assignmentId,route?.queryId]);
  useEffect(()=>{
-  if(!isSubmit(pending)||busy||verified||attempted.current===pending)return;
+  if(!canReconcile(pending)||busy||verified||attempted.current===pending)return;
   const timer=setTimeout(()=>{
    if(marker.current!==pending)return;
    attempted.current=pending;
@@ -260,10 +282,22 @@ export default function useFormalCapture(route){
  },[pending,view?.visit?.id,busy,checking]);
  async function execute(p,body){
   if(writer.current||reader.current||!verified||!validCaptureMarker(p,scope()))return false;const token=++epoch.current,w=Symbol();writer.current=w;setBusy(true);setError('');setNotice('');let acknowledged=false;
-  try{const result=await client.current.request(captureCommandPath(p),{method:'POST',body});if(token!==epoch.current)return false;if(!validCaptureResult(result,p)||p.domain==='file'&&result.sourceSha256!==memory.current?.fileSourceSha256)throw Object.assign(Error('未能确认操作结果，请核对。'),{unknown:true});acknowledged=true;if(isSubmit(p))notifySubmission();memory.current=null;const checked=await readAcknowledged(p,result);if(token!==epoch.current)return false;writer.current=null;
+  try{const result=await client.current.request(captureCommandPath(p),{method:'POST',body});if(token!==epoch.current)return false;if(!validCaptureResult(result,p)||p.domain==='file'&&result.sourceSha256!==memory.current?.fileSourceSha256)throw Object.assign(Error('未能确认操作结果，请核对。'),{unknown:true});acknowledged=true;if(canReconcile(p))notifyCaptureChange();memory.current=null;const checked=await readAcknowledged(p,result);if(token!==epoch.current)return false;writer.current=null;
    if(!await load({resetDraft:true})){setNotice('已保存，但当前状态暂时无法核对；请先重新核对。');return false;}finishAcknowledged(p,checked);return checked??result;
   }catch(e){if(token===epoch.current&&!e.stale){if(!e.unknown&&!acknowledged)forget();setVerified(false);setError(acknowledged?'操作已保存，但当前状态暂时无法核对；请先核对。':e.unknown?'上次操作结果尚未确认，输入仍保留；请先核对。':e.message);}return false;}
   finally{if(writer.current===w)writer.current=null;setBusy(false);}
+ }
+ // Serialize the final confirmation, not the reviewer’s entire editing session.
+ // A peer's message is never authority to mark this visit complete.
+ async function withCompletionLock(p,work){
+  const locks=globalThis.navigator?.locks;
+  if(!isCompletion(p)||!locks?.request)return work();
+  const token=epoch.current;
+  return locks.request('rh-complete:'+p.studyId+':'+p.visitId,{mode:'exclusive',ifAvailable:true},lock=>{
+   if(token!==epoch.current||!validCaptureMarker(p,scope()))return false;
+   if(!lock){setNotice(completionInProgress);return false;}
+   return work();
+  });
  }
  async function send(domain,action,body,targets={}){
   if(marker.current||!actor.current||busy||writer.current)return false;if(reader.current||!verified){setNotice('本次尚未执行，输入仍保留。'+(reader.current?'正在核对当前状态，请等待核对完成后确认。':'请先重新核对当前状态，再确认。'));return false;}
@@ -275,8 +309,18 @@ export default function useFormalCapture(route){
    p.setup=visitSetupBinding(visit,action,body);
   }
   if(!validCaptureMarker(p,scope())){setError('当前对象无法核对，请重新进入。');return false;}
-  try{sessionStorage.setItem(key(actor.current),JSON.stringify(p));}catch{setError('无法保留操作核对记录，请检查浏览器存储。');return false;}
+  return withCompletionLock(p,async()=>{
+   if(isCompletion(p)){
+    if(!await load()||marker.current||!validCaptureMarker(p,scope()))return false;
+    const v=current.current?.visit;
+    if(!v||v.id!==p.visitId||v.version!==body.expectedVersion||!v.capabilities?.canComplete||!['in_progress','deviation'].includes(v.status)){
+     setNotice(v?.id===p.visitId&&v.status==='completed'?'访视已完成，无需重复操作。':'访视状态或权限已变化，请重新核对。');
+     return false;
+    }
+   }
+   try{sessionStorage.setItem(key(actor.current),JSON.stringify(p));}catch{setError('无法保留操作核对记录，请检查浏览器存储。');return false;}
   marker.current=p;setPending(p);if(p.setup)return runSetup(p,'send');if(domain==='import')setLastImport(null);if(domain==='file')setLastFile(null);memory.current={createdAt:Date.now(),body:clone({...body,requestKey:p.requestKey}),...(domain==='file'?{fileSourceSha256:targets.sourceSha256}:{})};return execute(p,memory.current.body);
+  });
  }
  async function readAcknowledged(p,result){
   if(p.domain==='file'){const current=await client.current.request(captureReceiptPath(p));if(!validCaptureResult(current,p)||!sameFileResult(current,result))throw Error('上次文件结果暂不可核对。');return current;}
@@ -290,14 +334,17 @@ export default function useFormalCapture(route){
   const p=marker.current;
   if(!p||writer.current||reader.current||!validCaptureMarker(p,scope()))return false;
   if(p.setup)return runSetup(p,retry?'retry':'check');
-  if(isSubmit(p)){
+  if(canReconcile(p)){
+   const run=async()=>{
    const allowed=retry&&retryKey.current===p.requestKey;
-   const outcome=await load({checkSubmit:true});
+   const outcome=await load({checkPending:true});
    if(!outcome||!validCaptureMarker(p,scope()))return false;
    if(marker.current!==p)return validCaptureResult(outcome,p)?outcome:false;
    if(!allowed||retryKey.current!==p.requestKey||!memory.current)return false;
    retryKey.current=null;attempted.current=null;
    return execute(p,memory.current.body);
+   };
+   return retry?withCompletionLock(p,run):run();
   }
   if(!verified){
    if(retry||p.domain!=='visit'||p.action!=='assign'||!await load())return false;
@@ -322,5 +369,5 @@ export default function useFormalCapture(route){
   finally{if(writer.current===w)writer.current=null;setBusy(false);}
  }
  async function more(kind){const page=current.current?.[kind];if(busy||!verified||!page?.nextCursor)return;const token=++epoch.current;setBusy(true);try{const suffix=kind==='visits'?'/visits':'/data-queries',params=new URLSearchParams({limit:'20',cursor:page.nextCursor,...(kind==='queries'&&route.assignmentId?{assignmentId:route.assignmentId}:kind==='queries'&&current.current.capture?{assignmentId:current.current.capture.assignment.id}:{})}),next=await client.current.request(base+suffix+'?'+params);if(token!==epoch.current)return;if(next.nextCursor===page.nextCursor||next.items.some(v=>page.items.some(x=>x.id===v.id)))throw Error('列表无法继续，请重新核对。');const merged={...current.current,[kind]:{...next,items:[...page.items,...next.items]}};current.current=merged;setView(merged);}catch(e){if(token===epoch.current)setError(e.message);}finally{if(token===epoch.current)setBusy(false);}}
- return {lastImport,lastFile,verifyFile,waitForCheck,canVerifyFile:marker.current?.domain==='file'&&!!lastFile&&!fileVerified(lastFile)&&verified&&!busy,view,busy,checking,holdConfirmation:holdConfirmation.current,verified,error,notice,pending,revision,load,send,recover,more,setError,setNotice,request:(...args)=>client.current.request(...args),canRetry:isSubmit(pending)?verified&&!!memory.current&&retryKey.current===pending.requestKey:pending?.setup?setupRetry===pending.requestKey:!['email','import','file'].includes(marker.current?.domain)&&!!memory.current&&Date.now()-memory.current.createdAt<900000,blocked:busy||!verified||!!pending,actor:actor.current,authVersion:authVersion.current};
+ return {lastImport,lastFile,verifyFile,waitForCheck,canVerifyFile:marker.current?.domain==='file'&&!!lastFile&&!fileVerified(lastFile)&&verified&&!busy,view,busy,checking,holdConfirmation:holdConfirmation.current,verified,error,notice,pending,revision,load,send,recover,more,setError,setNotice,request:(...args)=>client.current.request(...args),completionChecked:isCompletion(pending)&&retryKey.current===pending.requestKey,canRetry:canReconcile(pending)?verified&&!!memory.current&&retryKey.current===pending.requestKey:pending?.setup?setupRetry===pending.requestKey:!['email','import','file'].includes(marker.current?.domain)&&!!memory.current&&Date.now()-memory.current.createdAt<900000,blocked:busy||!verified||!!pending,actor:actor.current,authVersion:authVersion.current};
 }

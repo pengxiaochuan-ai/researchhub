@@ -44,6 +44,9 @@ export default function CaptureVisit({route,session,onDirty}){
   let active=true;const frame=requestAnimationFrame(()=>{const user=getPlatformUser();if(!active||!target.isConnected||user.id!==session.actor||user.authVersion!==session.authVersion)return;target.scrollIntoView({block:'start'});target.focus({preventScroll:true});focusedCompletion.current=key;});
   return()=>{active=false;cancelAnimationFrame(frame);};
  },[reviewOpen,!!workflow.summary,workflow.batch?.batchId,workflow.batch?.status,workflow.blocked,workflow.busy,visit?.id,visit?.capabilities.canComplete,route.studyId,session.actor,session.authVersion,session.verified,session.busy,session.checking,session.pending]);
+ useEffect(()=>{
+  if(confirm?.action==='complete'&&!session.pending&&session.verified&&visit?.status==='completed')setConfirm(null);
+ },[confirm,session.pending,session.verified,visit?.status]);
  function submitted(result){const receipt=result?.receipt;if(receipt?.action!=='form.submit'||receipt.targetId!==route.assignmentId||result.studyId!==route.studyId)return;setAfterSubmit({actor:session.actor,authVersion:session.authVersion,studyId:route.studyId,visitId:visit.id,assignmentId:route.assignmentId});}
  function openConfirm(action,expectedVersion){setConfirm({action,expectedVersion,operation:{actor:session.actor,authVersion:session.authVersion,studyId:route.studyId,visitId:visit.id,assignmentId:null,domain:'visit',action},trigger:document.activeElement});}
  if(!visit)return null;

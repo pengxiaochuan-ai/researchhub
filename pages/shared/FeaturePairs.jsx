@@ -27,6 +27,16 @@ export default function FeaturePairs({studyId,accountId,enabled,onDirty}){
  useEffect(()=>{onDirty('featurePairs',dirty);return()=>onDirty('featurePairs',false);},[dirty,onDirty]);
  useEffect(()=>{setReasons({});setDraft(null);setConfirm(null);},[session.revision]);
  useEffect(()=>{
+  if(!view)return;
+  // A reason entered for a previous version must not be reused for a later decision.
+  setReasons(old=>{
+   const keys=Object.keys(old);
+   if(!keys.length)return old;
+   const current=new Set(view.plans.map(p=>p.id+'-'+p.version));
+   return keys.every(k=>current.has(k))?old:Object.fromEntries(Object.entries(old).filter(([k])=>current.has(k)));
+  });
+ },[view]);
+ useEffect(()=>{
   if(!completed)return;
   setSelected(completed.planId);
   if(completed.action==='submit')setDraft(null);
@@ -46,6 +56,9 @@ export default function FeaturePairs({studyId,accountId,enabled,onDirty}){
  const canConfirm=!busy&&enabled&&(pending?confirm?.body===session.retry:currentAction==='submit'?
    view?.canSubmit&&confirm.body.protocolVersionId===view.protocolVersionId&&confirm.body.definition.subjectIds.every(id=>view.subjects.some(s=>s.id===id)):
    view?.plans.some(p=>p.id===confirm?.body.planId&&p.version===confirm.body.version&&featureActions(p).includes(currentAction)));
+ useEffect(()=>{
+  if(currentAction==='release'&&!busy&&view&&!canConfirm)setConfirm(null);
+ },[currentAction,busy,view,canConfirm]);
  function request(body,plan){
   if(blocked&&body!==session.retry)return;
   setConfirm({body,plan,trigger:document.activeElement});

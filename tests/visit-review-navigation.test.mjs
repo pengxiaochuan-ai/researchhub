@@ -42,14 +42,14 @@ async function workspace(){
   const event={button:0,defaultPrevented:false,target:{closest:()=>link},preventDefault(){this.defaultPrevented=true;},stopPropagation(){}};handlers.get('click')(event);return event;
  },dialog:()=>nodes(h.render()).find(n=>n.type==='ConfirmDialog')};
 }
-async function hook(onDirty,{lock,marker}={}){
+async function hook(onDirty,{lock,marker,receipt,onRefresh}={}){
  const store=new Map(),events=new Map(),requests=[];let heldRead=null,who={...baseSession},me={accountId:'actor',authVersion:2,tenantId:'tenant'};
  const storage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value),removeItem:key=>store.delete(key)};
- const request=async(path,options={})=>{requests.push({path,method:options.method??'GET'});if(path==='/auth/me')return{...me};if(path===flow.visitWorkflowRoot(scope))return heldRead?heldRead.promise:structuredClone(summary);if(path.includes('/batch-receipts/'))throw Object.assign(Error('synthetic original receipt unavailable'),{status:404});throw Error('Unexpected transport '+path);};
- const session=()=>({...who,request,load:async()=>true});
+ const request=async(path,options={})=>{requests.push({path,method:options.method??'GET'});if(path==='/auth/me')return{...me};if(path===flow.visitWorkflowRoot(scope))return heldRead?heldRead.promise:structuredClone(summary);if(path.includes('/batch-receipts/')&&receipt)return receipt();if(path.includes('/batch-receipts/'))throw Object.assign(Error('synthetic original receipt unavailable'),{status:404});throw Error('Unexpected transport '+path);};
+ const session=()=>({...who,request,load:async()=>{onRefresh?.();return true;}});
  const h=await runner('useVisitWorkflow',{route,session:session(),onDirty},{localStorage:storage,window:{addEventListener:(name,fn)=>events.set(name,fn),removeEventListener:()=>{}},...(lock?{withVisitReviewLock:lock}:{}),...(marker?{makeVisitReviewMarker:marker}:{})});
  h.render();await until(()=>h.render().scope);
- return{h,requests,store,holdRead(){heldRead=deferred();return heldRead;},render:()=>h.render(),identity(id){who={...who,actor:id,authVersion:3};me={...me,accountId:id,authVersion:3};h.render({route,session:session(),onDirty});},storageEvent(){events.get('storage')({storageArea:storage,key:flow.visitReviewMarkerKey(scope)});}};
+ return{h,requests,store,online:()=>events.get('online')?.(),holdRead(){heldRead=deferred();return heldRead;},render:()=>h.render(),identity(id){who={...who,actor:id,authVersion:3};me={...me,accountId:id,authVersion:3};h.render({route,session:session(),onDirty});},storageEvent(){events.get('storage')({storageArea:storage,key:flow.visitReviewMarkerKey(scope)});}};
 }
 async function until(predicate){for(let i=0;i<100;i++){if(predicate())return;await tick();}assert.fail('bounded actual hook wait exceeded');}
 
@@ -163,3 +163,28 @@ test('a locked attention item explains its priority before form guidance, score 
 test('filter primary presentation stays synchronized with aria-pressed for the current range',async()=>{
  const p=await reviewPanel();try{const check=(tree,all)=>{assert.equal(namedButton(tree,'全部').props.primary,all);assert.equal(namedButton(tree,'全部').props['aria-pressed'],all);assert.equal(namedButton(tree,'需关注').props.primary,!all);assert.equal(namedButton(tree,'需关注').props['aria-pressed'],!all);};check(p.h.render(),true);namedButton(p.h.render(),'需关注').props.onClick();check(p.h.render(),false);namedButton(p.h.render(),'全部').props.onClick();check(p.h.render(),true);assert.equal(p.calls.filter(x=>Array.isArray(x)).length,0);}finally{p.h.cleanup();}
 });
+
+for(const outcome of ['confirmed','different key','different batch members']){
+ test('reconnect rechecks an interrupted review creation without auto-advancing: '+outcome,async()=>{
+  const marker=await flow.makeVisitReviewMarker(scope,'create',{requestKey:'key',items:flow.visitReviewSelection(summary,['assignment'])});
+  let online=false,refreshes=0;
+  const batch={schemaVersion:'visit-workflow-v1',studyId:'study',visitId:'visit',batchId:'batch',status:'ready',stateHash:'b'.repeat(64),canContinue:true,
+   items:[{assignmentId:'assignment',title:'Observation',expectedRef:ref,initialVersion:outcome==='different batch members'?2:1,action:'review_lock',status:'pending',result:null,error:null}],
+   completedCount:0,remainingCount:1,advanceReceipts:[],receipt:{requestKey:outcome==='different key'?'other':'key',action:'visit.review.batch.create',targetId:'visit'}};
+  const h=await hook(()=>{},{receipt(){if(!online)throw Error('offline');return structuredClone(batch);},onRefresh(){refreshes++;}});
+  try{
+   h.store.set(flow.visitReviewMarkerKey(scope),JSON.stringify(marker));
+   h.storageEvent();await until(()=>!h.render().busy&&h.render().pending);
+   online=true;h.online();await until(()=>!h.render().busy);
+   assert(h.requests.filter(x=>x.path.includes('/batch-receipts/')).length>=2);
+   assert(h.requests.every(x=>x.method==='GET'));
+   if(outcome==='confirmed'){
+    assert.equal(h.render().pending,null);
+    assert(h.render().batch.canContinue);assert.equal(h.render().batch.completedCount,0);
+    assert(h.store.has(flow.visitReviewParentKey(scope)));assert.equal(refreshes,1);
+   }else{
+    assert(h.render().pending);assert(h.store.has(flow.visitReviewMarkerKey(scope)));
+   }
+  }finally{h.h.cleanup();}
+ });
+}

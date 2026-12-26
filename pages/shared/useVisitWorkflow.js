@@ -6,7 +6,7 @@ const members=batch=>batch.items.map(x=>({assignmentId:x.assignmentId,expectedVe
 export default function useVisitWorkflow({route,session,onDirty,onExpanded}){
  const [state,setState]=useState(empty),current=useRef(empty()),epoch=useRef(0),running=useRef(false),writeHeld=useRef(false),resync=useRef(false),sessionRef=useRef(session);sessionRef.current=session;
  const update=next=>{current.current=typeof next==='function'?next(current.current):{...current.current,...next};setState(current.current);};
- const active=token=>token===epoch.current&&sessionRef.current.verified&&sessionRef.current.actor===current.current.scope?.actor;
+ const active=token=>token===epoch.current&&sessionRef.current.verified&&sessionRef.current.actor===current.current.scope?.actor&&sessionRef.current.authVersion===current.current.scope?.authVersion;
  const request=(...args)=>sessionRef.current.request(...args);
  function savePending(marker){persistVisitReviewMarker(localStorage,marker);update({pending:marker});}
  function forgetPending(marker){if(!clearVisitReviewMarker(localStorage,current.current.scope,marker))throw Error('另一页面已更新处理记录，请重新核对。');update({pending:null});}
@@ -20,10 +20,11 @@ export default function useVisitWorkflow({route,session,onDirty,onExpanded}){
   if(!active(token))return null;if(!validVisitReviewBatch(batch,current.current.scope))throw Error('本次处理结果无法核对，请保留原记录。');update({batch});
   const proved=await visitReviewResultProved(batch,marker),blocked=await visitReviewBlockedProved(batch,marker);if(!active(token))return null;
   if(!proved&&!blocked){update({notice:'',error:'原步骤尚未取得完成证明，请核对处理结果。'});return null;}
-  const commit=async()=>{if(!active(token))return false;await rememberBatch(batch);if(!active(token))return false;forgetPending(marker);return true;};
+  const commit=async()=>{if(!active(token)||!sameValue(readVisitReviewStorage(localStorage,current.current.scope).pending,marker))return false;await rememberBatch(batch);if(!active(token))return false;forgetPending(marker);return true;};
   const committed=writeHeld.current===running.current?await commit():await withVisitReviewLock(globalThis.navigator?.locks,visitReviewMarkerKey(current.current.scope),commit,()=>false);
   if(!committed){if(active(token))update({notice:'已只读核对本次结果，另一页面仍在处理，请等待原页面完成。'});return batch;}
-  if(batch.status==='completed'){clearParent(batch);update({notice:'所选表单已审核并锁定，请核对后完成访视。'});}
+  if(batch.status==='completed'){clearParent(batch);update({notice:'所选表单已审核并锁定。'});}
+  if(batch.status==='ready'&&batch.canContinue)update({notice:'已核对原批次，请明确继续尚未处理的表单。'});
   if(blocked||batch.status==='blocked')update({notice:'',error:batch.error?.message||'部分表单尚未处理完成，请查看具体原因；已成功记录保留。'});
   return batch;
  }
@@ -31,6 +32,23 @@ export default function useVisitWorkflow({route,session,onDirty,onExpanded}){
   const s=current.current.scope;update({pending:readVisitReviewStorage(localStorage,s).pending});const{pending,batch}=await readStoredVisitReview({storage:localStorage,scope:s,request,fallbackBatch:current.current.batch});if(!active(token)||!batch)return null;
   if(pending)return receive(batch,pending,token);
   update({batch,error:batch.error?.message||'',notice:batch.status==='completed'?'已核对原批次，所选表单已审核并锁定。':batch.canContinue?'已核对原批次，请明确继续尚未处理的表单。':'原批次尚未完成，请核对当前状态及阻断原因。'});if(batch.status==='completed')clearParent(batch);return batch;
+ }
+ // A wake-up may come from another tab, not from the user. Never enter loop()
+ // here: even a proven partial batch requires the reviewer's explicit resume.
+ async function reconcile(token){
+  const s=current.current.scope,me=await request('/auth/me');
+  if(!active(token))return null;
+  if(me.accountId!==s.actor||me.tenantId!==s.tenantId||me.authVersion!==s.authVersion){
+   update({summary:null,batch:null,error:'当前身份已变化，请重新进入本次访视。'});
+   await sessionRef.current.load({quiet:true});return null;
+  }
+  const batch=await recoverInternal(token);
+  if(!active(token))return null;
+  await readSummary(token);
+  if(!active(token))return null;
+  if(!batch&&!current.current.pending)update({notice:'已核对当前审阅清单。'});
+  await sessionRef.current.load({quiet:true});
+  return batch;
  }
  async function perform(fn,write=false){
   if(running.current||!current.current.scope||!sessionRef.current.verified||sessionRef.current.blocked)return null;
@@ -44,7 +62,7 @@ export default function useVisitWorkflow({route,session,onDirty,onExpanded}){
   catch(error){if(active(token)&&!error.stale)update({error:current.current.pending?'本次结果尚未确认，请先核对处理结果。':error.message});return null;}
   finally{
    if(writeHeld.current===execution)writeHeld.current=false;
-   if(running.current===execution){running.current=false;if(current.current.scope){update({busy:false,writing:false});if(token===epoch.current)onDirty?.('visitReview',!!current.current.pending);}if(resync.current&&current.current.scope){resync.current=false;queueMicrotask(()=>void perform(async latest=>{await recoverInternal(latest);if(active(latest))await readSummary(latest);}));}}
+   if(running.current===execution){running.current=false;if(current.current.scope){update({busy:false,writing:false});if(token===epoch.current)onDirty?.('visitReview',!!current.current.pending);}if(resync.current&&current.current.scope){resync.current=false;queueMicrotask(()=>void perform(reconcile));}}
   }
  }
  async function post(marker,path,body,token){
@@ -68,7 +86,7 @@ export default function useVisitWorkflow({route,session,onDirty,onExpanded}){
   const response=await post(marker,visitWorkflowRoot(s)+'/batches',{requestKey,expectedSummaryHash:summary.summaryHash,items},token),batch=response?await receive(response,marker,token):null;return batch?loop(batch,token):null;
  },true);
  const load=()=>perform(readSummary);
- const recover=()=>perform(async token=>{const batch=await recoverInternal(token);if(batch&&active(token)){await sessionRef.current.load();if(active(token))await readSummary(token);}return batch;});
+ const recover=()=>perform(reconcile);
  const resume=()=>perform(token=>current.current.pending?recoverInternal(token):loop(current.current.batch,token,true),true);
  const resetBlocked=()=>perform(async token=>{if(current.current.pending||current.current.batch?.status!=='blocked')return null;clearParent(current.current.batch);update({batch:null,notice:'原处理记录保留，请重新核对当前表单后选择。'});return readSummary(token);},true);
  useEffect(()=>{
@@ -76,17 +94,27 @@ export default function useVisitWorkflow({route,session,onDirty,onExpanded}){
   let live=true;request('/auth/me').then(async me=>{
    if(!live||token!==epoch.current||me.accountId!==sessionRef.current.actor||typeof me.tenantId!=='string'||!Number.isSafeInteger(me.authVersion))return;
    const scope={tenantId:me.tenantId,actor:me.accountId,authVersion:me.authVersion,studyId:route.studyId,visitId:route.visitId};update({scope});
-   const stored=readVisitReviewStorage(localStorage,scope);if(stored.pending||stored.parent){update({pending:stored.pending});onExpanded?.(true);await perform(async latest=>{await recoverInternal(latest);if(active(latest))await readSummary(latest);});}
+   const stored=readVisitReviewStorage(localStorage,scope);if(stored.pending||stored.parent){update({pending:stored.pending});onExpanded?.(true);await perform(reconcile);}
   }).catch(e=>{if(live&&token===epoch.current&&!e.stale)update({error:e.message});});
   return()=>{live=false;epoch.current++;};
- },[route?.studyId,route?.visitId,session.actor,session.verified]);
+ },[route?.studyId,route?.visitId,session.actor,session.authVersion,session.verified]);
  useEffect(()=>{
   const changed=event=>{
    const s=current.current.scope;if(!s||event.storageArea!==localStorage||![visitReviewMarkerKey(s),visitReviewParentKey(s)].includes(event.key))return;
    epoch.current++;try{const stored=readVisitReviewStorage(localStorage,s);update({pending:stored.pending,notice:'另一页面更新了本次处理，正在只读核对。'});}catch(e){update({error:e.message});return;}
-   onExpanded?.(true);if(running.current){resync.current=true;return;}void perform(async token=>{await recoverInternal(token);if(active(token))await readSummary(token);});
+   onExpanded?.(true);if(running.current){resync.current=true;return;}void perform(reconcile);
   };window.addEventListener('storage',changed);return()=>window.removeEventListener('storage',changed);
  },[]);
+ const unresolved=state.pending?.requestKey??(state.batch?.status==='processing'?state.batch.batchId:null);
+ useEffect(()=>{
+  if(!unresolved||state.writing||session.blocked)return;
+  const check=()=>{
+   if(!running.current&&current.current.scope&&!sessionRef.current.blocked)void perform(reconcile);
+  };
+  const timers=[650,3000,10000].map(ms=>setTimeout(check,ms));
+  window.addEventListener('online',check);window.addEventListener('focus',check);
+  return()=>{timers.forEach(clearTimeout);window.removeEventListener('online',check);window.removeEventListener('focus',check);};
+ },[unresolved,state.writing,session.blocked,state.scope]);
  useEffect(()=>{onDirty?.('visitReview',state.writing||!!state.pending);return()=>onDirty?.('visitReview',false);},[state.writing,state.pending,onDirty]);
  return{...state,load,start,recover,resume,resetBlocked,blocked:state.busy||!!state.pending};
 }

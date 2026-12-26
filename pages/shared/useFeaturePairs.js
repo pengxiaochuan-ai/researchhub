@@ -26,15 +26,33 @@ function restore(scope){
  }catch{/* A storage failure must prevent writes, not read-only access. */}
  return null;
 }
+// A later decision proves the original version can no longer be released.
+// Only the matching receipt can attribute the operation to this request.
+function advancedRelease(data,m){
+ if(m.action!=='release'||data.receipt!=null)return false;
+ const plan=data.plans.find(p=>p.id===m.planId);
+ if(!plan||plan.version<=m.version||plan.decisions?.length!==plan.version||plan.decisions[m.version-1]?.action!=='extract')return false;
+ const decision=plan.decisions[m.version].action;
+ if(decision==='reject')return plan.status==='rejected';
+ if(decision!=='release')return false;
+ const last=plan.decisions.at(-1).action;
+ return plan.status==='stale'||plan.status==='released'&&last==='release'||
+   plan.status==='paired'&&last==='pair'||plan.status==='revoked'&&last==='revoke';
+}
 export default function useFeaturePairs(scope,enabled){
  const [view,setView]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [pending,setPending]=useState(()=>restore(scope)),[completed,setCompleted]=useState(null);
  const [retry,setRetry]=useState(null),[revision,setRevision]=useState(0);
+ const resync=useRef(false),channel=useRef(null),active=useRef(enabled);
+ active.current=enabled;
  const marker=useRef(pending),original=useRef(null),inFlight=useRef(false),epoch=useRef(0),client=useRef();
  if(!client.current)client.current=createCaptureClient({requestTimeoutMs:90000});
  function sameActor(){
   const u=getPlatformUser();
   return u.authenticated&&u.id===scope.accountId;
+ }
+ function notify(){
+  try{channel.current?.postMessage('refresh');}catch{/* focus and visibility events also revalidate */}
  }
  function clearMarker(){
   try{sessionStorage.removeItem(pendingKey(scope));}catch{}
@@ -50,6 +68,11 @@ export default function useFeaturePairs(scope,enabled){
  function accept(data,m){
   if(!sameActor()||!validFeatureView(data,scope))throw Object.assign(Error('本次研究范围或结果无法核对，请重新读取。'),{unknown:true});
   if(m){
+   if(advancedRelease(data,m)){
+    clearMarker();setView(data);setError('');
+    setNotice('原放行请求未查到回执，计划已有后续决定。请核对当前操作记录，无需重复放行。');
+    return false;
+   }
    if(!confirmsFeatureAction(data,m)){
     // The server can still be processing the request. Keep plans read-only.
     // Only no-input commands can be reconstructed after a refresh.
@@ -62,11 +85,20 @@ export default function useFeaturePairs(scope,enabled){
     setError('尚未查到“'+actionLabels[m.action]+'”的完成记录，可能仍在处理。请稍后重新核对。');
     setView(data);return false;
    }
+   if(m.action==='release'&&data.receipt.version!==m.version+1)throw Object.assign(Error('放行回执版本不匹配，请重新核对。'),{unknown:true});
    clearMarker();setCompleted(data.receipt);
+   if(m.action==='release')notify();
    const current=data.plans.find(p=>p.id===data.receipt.planId);
    setNotice(current.version===data.receipt.version&&current.status!=='stale'?next[m.action]:'已核对上次操作，当前状态已变化，请以计划记录为准。');
   }else setNotice('');
   setError('');setView(data);return true;
+ }
+ function finish(token){
+  if(token!==epoch.current)return;
+  inFlight.current=false;setBusy(false);
+  const again=resync.current;
+  resync.current=false;
+  if(again&&active.current)void read();
  }
  async function read(){
   if(inFlight.current||!sameActor())return;
@@ -76,34 +108,71 @@ export default function useFeaturePairs(scope,enabled){
    const data=await client.current.request(featurePath(scope.studyId,m?.requestKey));
    if(token===epoch.current)accept(data,m);
   }catch(e){if(token===epoch.current&&!e.stale)fail(e);}
-  finally{if(token===epoch.current){inFlight.current=false;setBusy(false);}}
+  finally{finish(token);}
  }
  // Only a command key and its target survive a refresh. A lost response
  // always triggers a read. Retrying a write needs a new human confirmation.
  async function send(body){
   if(!enabled||inFlight.current||!sameActor()||marker.current&&body!==original.current)return;
-  const token=epoch.current,m=marker.current??{...scope,requestKey:crypto.randomUUID(),action:body.action,planId:body.planId??null,version:body.version??null};
+  const token=epoch.current;
+  inFlight.current=true;setBusy(true);
+  const check=async()=>{
+   if(token!==epoch.current||!sameActor()||!active.current)return;
+   if(body.action!=='release')return write(body,token);
+   const previous=marker.current;
+   const data=await client.current.request(featurePath(scope.studyId,previous?.requestKey));
+   if(token!==epoch.current||!active.current||!sameActor())return;
+   if(previous){
+    if(accept(data,previous)||!marker.current||data.receipt!=null)return;
+   }else accept(data,null);
+   const plan=data.plans.find(p=>p.id===body.planId);
+   if(!plan||plan.version!==body.version||!featureActions(plan).includes('release')){
+    if(!previous)setNotice('计划已有变化，请核对当前操作记录。本次没有重复放行。');
+    return;
+   }
+   await write(body,token);
+  };
+  try{
+   // Serialize simultaneous confirmations. Every waiter re-reads server state.
+   if(body.action==='release'&&globalThis.navigator?.locks)await navigator.locks.request('rh-feature-release:'+scope.studyId+':'+body.planId,check);
+   else await check();
+  }catch(e){if(token===epoch.current&&!e.stale)fail(e);}
+  finally{finish(token);}
+ }
+ async function write(body,token){
+  const m=marker.current??{...scope,requestKey:crypto.randomUUID(),action:body.action,planId:body.planId??null,version:body.version??null};
   if(!validFeatureMarker(m,scope))return;
   try{sessionStorage.setItem(pendingKey(scope),JSON.stringify(m));}
   catch{setError('浏览器无法保留操作核对记录，本次未提交。请允许会话存储后继续。');return;}
   marker.current=m;original.current=body;setPending(m);setRetry(null);setCompleted(null);
-  setNotice('');setError('');inFlight.current=true;setBusy(true);
-  let recover=false;
+  setNotice('');setError('');
   try{
    const data=await client.current.request(featurePath(scope.studyId),{method:'POST',body:{...body,requestKey:m.requestKey}});
-   if(token===epoch.current)recover=!accept(data,m);
+   if(token===epoch.current&&!accept(data,m))resync.current=true;
   }catch(e){
    if(token!==epoch.current||e.stale)return;
-   if(e.unknown||[408,429].includes(e.status)){setView(null);recover=true;}
+   if(e.unknown||[408,429].includes(e.status)){setView(null);resync.current=true;}
    else{
     clearMarker();
     if(e.status===400||e.status===422)setError('填写内容未通过校验，请核对参数、选区和采样范围。');
     else fail(e);
    }
-  }finally{
-   if(token===epoch.current){inFlight.current=false;setBusy(false);if(recover)void read();}
   }
  }
+ useEffect(()=>{
+  if(!enabled||(!view&&!pending))return;
+  const refresh=()=>{
+   if(inFlight.current)resync.current=true;
+   else void read();
+  };
+  let listener;
+  try{
+   listener=new BroadcastChannel('rh-feature-release');
+   listener.onmessage=refresh;channel.current=listener;
+  }catch{/* unsupported browsers still reconcile on return */}
+  window.addEventListener('online',refresh);
+  return()=>{window.removeEventListener('online',refresh);listener?.close();channel.current=null;};
+ },[enabled,!!view,!!pending]);
  useEffect(()=>()=>{
   epoch.current++;client.current.invalidate();inFlight.current=false;
  },[]);

@@ -1,3 +1,4 @@
+import useReleaseGuard,{rememberRelease,clearRelease} from './useReleaseGuard.js';
 import {useEffect,useRef,useState} from 'react';
 import {getPlatformUser} from '../../src/platform-user.js';
 import {createCaptureClient,sameValue} from '../../src/formal-capture-session.js';
@@ -7,7 +8,7 @@ export default function useFormalAnalysis(route,analysisStartLock){
  const [view,setView]=useState(null),[busy,setBusy]=useState(false),[verified,setVerified]=useState(false),[pending,setPending]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[revision,setRevision]=useState(0);
  const actor=useRef(null),authVersion=useRef(null),epoch=useRef(0),reader=useRef(null),writer=useRef(null),client=useRef(null),current=useRef(null),marker=useRef(null),memory=useRef(null),restored=useRef(false),selection=useRef({planId:route?.planId,snapshotId:route?.snapshotId}),wantPreview=useRef(false);
  const base=route?analysisBase(route.studyId):'',key=id=>'rh-analysis-pending:'+id+':'+route.studyId,scope=()=>({actor:actor.current,authVersion:authVersion.current,studyId:route?.studyId});
- function forget(){if(actor.current&&route)try{sessionStorage.removeItem(key(actor.current));}catch{}marker.current=null;memory.current=null;setPending(null);}
+ function forget(){clearRelease(marker.current);if(actor.current&&route)try{sessionStorage.removeItem(key(actor.current));}catch{}marker.current=null;memory.current=null;setPending(null);}
  function reset(message='',identity=false){epoch.current++;client.current?.invalidate();forget();reader.current=null;writer.current=null;current.current=null;setView(null);setVerified(false);setBusy(false);setError(message);setNotice('');setRevision(x=>x+1);wantPreview.current=false;if(identity){actor.current=null;authVersion.current=null;restored.current=false;}}
  if(!client.current)client.current=createCaptureClient({onAccessLost:e=>{reset(e.message,e.status===401);if(e.status===401)window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));}});
  async function readView({quiet=false}={}){
@@ -37,18 +38,46 @@ export default function useFormalAnalysis(route,analysisStartLock){
  async function acknowledged(p,result){
   const checked=await client.current.request(analysisReceiptPath(p));if(!validAnalysisResult(checked,p)||['planId','snapshotId','reviewId','contentHash','manifestHash','qualityGateId','qualityGateVersion','sequence','decision'].some(k=>result[k]!==checked[k]))throw Object.assign(Error('上次结果与原操作不一致，请保留核对记录。'),{unknown:true});
   selection.current={planId:checked.planId,snapshotId:p.action==='release'?checked.snapshotId:null};wantPreview.current=false;
-  const next=await readView();if(p.action==='release'&&!next.snapshot)throw Error('快照已保存，但当前状态暂不可核对，请核对上次结果。');current.current=next;setView(next);setVerified(true);forget();setRevision(x=>x+1);history.replaceState(null,'',analysisUrl(route.studyId,selection.current));setNotice(p.action==='submit'?'分析计划已提交，请核对并审批。':p.action==='review'?'审批记录已保存，当前状态已重新核对。':'快照已放行，当前来源与使用条件已核对。');return checked;
+  if(marker.current!==p)return false;
+  const next=await readView();if(marker.current!==p)return false;if(p.action==='release'&&(!next.snapshot||next.snapshot.basis.manifestHash!==checked.manifestHash||next.snapshot.basis.qualityGateId!==checked.qualityGateId))throw Error('快照已保存，但当前状态暂不可核对，请核对上次结果。');current.current=next;setView(next);setVerified(true);forget();setRevision(x=>x+1);history.replaceState(null,'',analysisUrl(route.studyId,selection.current));if(p.action==='release')releaseSync.notify();setNotice(p.action==='submit'?'分析计划已提交，请核对并审批。':p.action==='review'?'审批记录已保存，当前状态已重新核对。':'快照已放行，当前来源与使用条件已核对。');return checked;
  }
  async function send(action,body){
   if(analysisStartLock?.current||!verified||pending||writer.current||!actor.current)return false;if(reader.current){setError('正在核对当前权限，输入仍保留，请稍后再次确认。');return false;}const p={...scope(),action,planId:action==='submit'?null:current.current?.plan?.planId,requestKey:crypto.randomUUID()};if(!validAnalysisMarker(p,scope()))return false;
-  try{sessionStorage.setItem(key(actor.current),JSON.stringify(p));}catch{setError('无法保留操作核对记录，请检查浏览器存储。');return false;}
+  try{if(action==='release')rememberRelease(p,body.previewHash);sessionStorage.setItem(key(actor.current),JSON.stringify(p));}catch{setError('无法保留操作核对记录，请检查浏览器存储。');return false;}
   marker.current=p;memory.current={at:Date.now(),body:structuredClone(body)};setPending(p);const token=++epoch.current,w=Symbol();writer.current=w;setBusy(true);setError('');setNotice('');let saved=false;
   try{const result=await client.current.request(analysisCommandPath(p),{method:'POST',body:{requestKey:p.requestKey,...body}});if(token!==epoch.current)return false;if(!validAnalysisResult(result,p))throw Object.assign(Error('未能确认操作结果，请核对。'),{unknown:true});saved=true;memory.current=null;return await acknowledged(p,result);
   }catch(e){if(token===epoch.current&&!e.stale){if(sensitive(e)){reset(e.message);return false;}if(!saved&&!e.unknown)forget();setVerified(false);if(current.current){current.current={...current.current,preview:null,snapshot:null};setView(current.current);}setError(saved?'操作已保存，但当前状态尚未核对，请核对上次结果。':e.unknown?'上次操作结果尚未确认，请先核对，不能重复提交。':e.message);}return false;}
   finally{if(writer.current===w){writer.current=null;setBusy(false);}}
  }
- async function recover(){if(!marker.current||!verified||reader.current||writer.current)return false;const p=marker.current,token=++epoch.current,w=Symbol();writer.current=w;setBusy(true);setError('');try{const result=await client.current.request(analysisReceiptPath(p));if(token!==epoch.current)return false;if(!validAnalysisResult(result,p))throw Error('原操作结果尚不可确认，请保留核对记录。');return await acknowledged(p,result);}catch(e){if(token===epoch.current&&!e.stale){if(sensitive(e)){reset(e.message);return false;}setError(e.status===404?'尚未查到原操作结果，核对标记仍保留；请稍后再核对，不要重复提交。':e.message);}return false;}finally{if(writer.current===w){writer.current=null;setBusy(false);}}}
+ async function recover(){if(!marker.current||(!verified&&marker.current.action!=='release')||reader.current||writer.current)return false;const p=marker.current,token=++epoch.current,w=Symbol();writer.current=w;setBusy(true);setError('');try{
+   if(p.action==='release'){
+    const me=await client.current.request('/auth/me');
+    if(token!==epoch.current||marker.current!==p)return false;
+    if(me.accountId!==p.actor||me.authVersion!==p.authVersion){reset('登录身份已变化，请重新进入。',true);return false;}
+   }
+   const result=await client.current.request(analysisReceiptPath(p));if(token!==epoch.current)return false;if(!validAnalysisResult(result,p))throw Error('原操作结果尚不可确认，请保留核对记录。');return await acknowledged(p,result);}catch(e){if(token===epoch.current&&!e.stale){if(sensitive(e)){reset(e.message);return false;}
+   if(p.action==='release'&&e.status===404&&e.code==='ANALYSIS_RECEIPT_NOT_FOUND'){
+    try{
+     const match=await releaseSync.findPeer(p);
+     if(token!==epoch.current||marker.current!==p)return false;
+     if(match){forget();adopt(match);return true;}
+    }catch(problem){if(token===epoch.current&&!problem.stale)setError(problem.message);return false;}
+   }
+   setError(e.status===404?'尚未查到原操作结果，核对标记仍保留；请稍后再核对，不要重复提交。':e.message);}return false;}finally{if(writer.current===w){writer.current=null;setBusy(false);}}}
  async function preview(){if(!verified||pending||writer.current||reader.current)return false;wantPreview.current=true;selection.current.snapshotId=null;history.replaceState(null,'',analysisUrl(route.studyId,{planId:selection.current.planId}));return load();}
  async function more(kind){if(!verified||pending||reader.current||writer.current)return;const previous=current.current,detail=kind==='snapshots',cursor=detail?previous.plan.nextSnapshotsCursor:previous.plans.nextCursor;if(!cursor)return;const token=++epoch.current,r=Symbol();reader.current=r;setBusy(true);setError('');try{const value=await client.current.request(base+'/plans'+(detail?'/'+previous.plan.planId:'')+'?'+new URLSearchParams({limit:'20',cursor}));if(token!==epoch.current)return;const prior=detail?previous.plan.snapshots:previous.plans.items,rows=detail?value.snapshots:value.items,next=detail?value.nextSnapshotsCursor:value.nextCursor;if(!(detail?validAnalysisPlan(value,route.studyId,previous.plan.planId)&&value.contentHash===previous.plan.contentHash:validAnalysisPage(value,route.studyId))||!rows.length||next===cursor||rows.some(p=>prior.some(q=>(detail?q.snapshotId:q.planId)===(detail?p.snapshotId:p.planId))))throw Error('列表已有变化，请重新读取当前计划。');const v=detail?{...previous,plan:{...value,snapshots:[...prior,...rows]}}:{...previous,plans:{...value,items:[...prior,...rows]}};current.current=v;setView(v);}catch(e){if(token===epoch.current&&!e.stale)setError(e.message);}finally{if(reader.current===r){reader.current=null;setBusy(false);}}}
- return {view,busy,verified,pending,error,notice,revision,actor:actor.current,blocked:busy||!verified||!!pending||!!analysisStartLock?.current,load,send,recover,preview:()=>analysisStartLock?.current?false:preview(),more,request:(...args)=>client.current.request(...args)};
+ const releaseSync=useReleaseGuard({
+  branch:'ordinary',actor:actor.current,authVersion:authVersion.current,plan:view?.plan,preview:view?.preview,
+  pending,busy,verified,isRelease:pending?.action==='release',recover,setError,
+  skip:()=>!!(marker.current||reader.current||writer.current||analysisStartLock?.inFlight||!current.current?.preview),
+  request:path=>client.current.request(path),
+  adopt
+ });
+ function adopt({plan,snapshot}){
+   selection.current={planId:plan.planId,snapshotId:snapshot.basis.snapshotId};wantPreview.current=false;
+   current.current={...current.current,plan,snapshot,preview:null};setView(current.current);setError('');
+   setVerified(true);history.replaceState(null,'',analysisUrl(route.studyId,selection.current));
+   setNotice('已核对同一来源的放行快照，无需再次放行。');
+ }
+ return {releaseSync,view,busy,verified,pending,error,notice:releaseSync.validating?'正在核对当前来源和已有放行记录，请勿重复操作。':notice,revision,actor:actor.current,blocked:releaseSync.validating||busy||!verified||!!pending||!!analysisStartLock?.current,load,send:(action,body)=>action==='release'?releaseSync.guard(()=>send(action,body)):send(action,body),recover,preview:()=>analysisStartLock?.current?false:preview(),more,request:(...args)=>client.current.request(...args)};
 }

@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {matchingRelease} from '../pages/shared/useReleaseGuard.js';
+
+// Reuse the same canonical data as the start-job acceptance tests.
+const file=new URL('./analysis-start-session.test.mjs',import.meta.url);
+const original=await readFile(file,'utf8');
+const prefix=original.slice(0,original.indexOf("test('one ordinary confirmation"))
+ .replaceAll("'../src/","'"+new URL('../src/',file).href);
+const {fixture}=await import('data:text/javascript;base64,'+Buffer.from(prefix+'\nexport {fixture};').toString('base64'));
+
+for(const branch of ['ordinary','full']){
+ async function setup(mode){
+  const {plan,preview,snapshot}=await fixture(branch);
+  const accesses=[];
+  async function request(path,options){
+   assert.equal(options,undefined);
+   accesses.push(path);
+   if(path==='/auth/me')return{accountId:'actor',authVersion:mode==='changed'?1:0};
+   if(path.endsWith('/snapshots/snap')){
+    const result=structuredClone(snapshot);
+    if(mode==='hash')result.manifest.extra=1;
+    if(mode==='gate')result.qualityGate.status='blocked';
+    if(mode==='review')result.basis.planReviewId='other';
+    return result;
+   }
+   assert(path.includes('/analysis/plans/plan?'));
+   const records=[{snapshotId:'snap',manifestHash:snapshot.basis.manifestHash,qualityGateId:'gate',createdAt:'2026-12-25T00:00:00Z'}];
+   if(mode==='empty')return plan;
+   if(mode==='loop'||(mode==='pagination'&&!path.includes('cursor=next')))return{...plan,nextSnapshotsCursor:'next'};
+   return {...plan,snapshots:records};
+  }
+  return {accesses,run:()=>matchingRelease({branch,actor:'actor',authVersion:0,plan,preview,request})};
+ }
+ test(branch+' reads a matching released snapshot beyond the first page, never posts',async()=>{
+  const t=await setup('pagination');
+  assert.equal((await t.run()).snapshot.basis.snapshotId,'snap');
+  assert.equal(t.accesses.length,4);
+ });
+ test(branch+' no matching snapshot makes no claim of success',async()=>{
+  assert.equal(await (await setup('empty')).run(),null);
+ });
+ for(const mode of ['changed','loop','hash','gate','review'])test(branch+' rejects '+mode+' during peer release recovery',async()=>{
+  await assert.rejects((await setup(mode)).run());
+ });
+}

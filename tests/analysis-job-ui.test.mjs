@@ -67,3 +67,15 @@ test('P12: completed results never offer to stop again, an unverified receipt st
  const tree=h.render();assert.doesNotMatch(text(tree),/继续本次停止请求|停止尚未完成的分析/);assert.match(text(tree),/核对上次停止结果/);
  h.start.job=job();assert.match(text(h.render()),/继续本次停止请求/);h.start.cancelRetryable=false;assert.doesNotMatch(text(h.render()),/继续本次停止请求/);
 });
+
+for(const branch of ['ordinary','full'])test(branch+' combined release uses standalone guard before starting any job',async()=>{
+ const h=mount();
+ h.props.branch=branch;h.props.reason='synthetic';
+ h.start.snapshotId=null;h.start.core.prepare=async()=>{h.start.confirming=true;};
+ h.props.session.view={plan:{definition:{variables:[{valueType:'number'}]},review:{decision:'approved'},capabilities:{canReleaseSnapshot:true}},preview:{evaluation:{status:'review_required',blockingCount:0}}};
+ let guards=0;
+ h.props.session.releaseSync={guard:async()=>{guards++;return false;}};
+ h.buttons(h.render())[0].props.onClick();await tick();
+ h.dialog(h.render()).props.onConfirm();await tick();
+ assert.equal(guards,1);assert(!h.calls.some(c=>c[0]==='confirm'));
+});

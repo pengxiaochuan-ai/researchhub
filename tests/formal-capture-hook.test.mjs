@@ -416,3 +416,55 @@ for(const mode of ['same draft','late receipt','lost permission','newer draft','
   }finally{h.cleanup();}
  });
 }
+
+function completedVisit(h,integrity='current'){
+ Object.assign(h.visit,{status:'completed',version:2,actualCompletedAt:'2026-12-26T00:35:00Z',completionIntegrity:integrity});
+ h.visit.capabilities.canComplete=false;
+}
+const completeOnce=h=>h.render().send('visit','complete',{expectedVersion:1},{visitId:'visit',assignmentId:null});
+const completionReceipt=(h,key)=>({studyId:'study',visit:structuredClone(h.visit),receipt:{requestKey:key,action:'visit.complete',targetId:'visit'}});
+const noCompletion=()=>response({code:'VISIT_RECEIPT_NOT_FOUND'},404);
+for(const mode of ['lost','other tab','requires_review','mismatched receipt','unknown 404','incomplete proof']){
+ test('lost visit completion with '+mode+' only reconciles proven state',async()=>{
+  const h=setup('assign');
+  try{
+   await ready(h);h.visit.capabilities.canComplete=true;
+   h.post(call=>{
+    completedVisit(h,mode==='requires_review'?mode:'current');
+    if(mode==='incomplete proof')delete h.visit.actualCompletedAt;
+    const value=completionReceipt(h,call.body.requestKey);
+    if(mode==='mismatched receipt')value.visit.id='other';
+    h.receipt(['lost','mismatched receipt'].includes(mode)?()=>response(value):mode==='unknown 404'?()=>response({},404):noCompletion);
+    throw Error('lost');
+   });
+   const release=h.render().holdConfirmation({domain:'visit',action:'complete'});
+   await completeOnce(h);h.render();h.online();await tick();
+   await until(()=>!h.render().checking);
+   const s=h.render();
+   assert.equal(h.posts().length,1);assert(!s.canRetry);
+   if(['lost','other tab','requires_review'].includes(mode)){
+    assert(!s.pending);assert.equal(h.store.size,0);
+    assert.match(s.notice,mode==='lost'?/原操作回执/:mode==='requires_review'?/重新核对依据/:/无需重复完成/);
+   }else {assert(s.pending);assert.equal(h.store.size,1);}
+   release();
+  }finally{h.cleanup();}
+ });
+}
+for(const mode of ['late completion','permission lost','same version','changed version']){
+ test('visit completion retry verifies original marker: '+mode,async()=>{
+  const h=setup('assign');
+  try{
+   await ready(h);h.visit.capabilities.canComplete=true;
+   h.post(()=>{throw Error('offline');});h.receipt(noCompletion);
+   await completeOnce(h);await until(()=>!h.render().checking&&h.render().canRetry);
+   if(mode==='late completion')completedVisit(h);
+   if(mode==='permission lost')h.visit.capabilities.canComplete=false;
+   if(mode==='changed version')h.visit.version++;
+   h.post(call=>{completedVisit(h);return response(completionReceipt(h,call.body.requestKey));});
+   await h.render().recover(true);
+   assert.equal(h.posts().length,mode==='same version'?2:1);
+   if(mode==='same version')assert.deepEqual(h.posts()[1],h.posts()[0]);
+   assert.equal(!!h.render().pending,['permission lost','changed version'].includes(mode));
+  }finally{h.cleanup();}
+ });
+}

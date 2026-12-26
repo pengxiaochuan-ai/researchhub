@@ -32,7 +32,7 @@ export default function CaptureConfirmation({session,operation,currentStudyId=op
   {children}
   {working?<p role="status">正在处理，请稍候；请勿重复确认。</p>:session.checking?<p role="status">{matches?'正在核对上次操作结果，请勿重复提交。':'正在核对当前状态，尚未执行本次操作。核对完成后可确认。'}</p>:!sameScope?<p role="alert">登录身份或访视已变化，本次未继续执行。请取消后重新进入。</p>:pending?<>
    <p role="alert">{matches?(session.notice||session.error||'本次操作结果尚未确认，输入仍保留。请核对本次操作结果，不要重新提交。'):'已有另一项操作待核对。请取消后处理原操作，本次未继续执行。'}</p>
-   {matches&&<div className="ep-actions">{!session.verified&&<Button disabled={busy} onClick={()=>void perform(()=>session.load(),{readOnly:true})}>重新核对当前状态</Button>}<Button disabled={busy||!session.verified} onClick={()=>void recover(false)}>核对本次操作结果</Button>{(lookedUp||operation.action==='submit')&&session.canRetry&&<Button disabled={busy||!session.verified} onClick={()=>void recover(true)}>以原内容重试</Button>}</div>}
+   {matches&&<div className="ep-actions">{!session.verified&&<Button disabled={busy} onClick={()=>void perform(()=>session.load(),{readOnly:true})}>重新核对当前状态</Button>}<Button disabled={busy||!session.verified} onClick={()=>void recover(false)}>核对本次操作结果</Button>{(lookedUp||operation.action==='submit'||session.completionChecked)&&session.canRetry&&<Button disabled={busy||!session.verified} onClick={()=>void recover(true)}>以原内容重试</Button>}</div>}
   </>:<>
    {!session.verified?<><p role="alert">本次尚未执行，输入仍保留。请先重新核对当前状态。</p>{session.error&&<p role="alert">{session.error}</p>}<Button disabled={busy} onClick={()=>void perform(()=>session.load(),{readOnly:true})}>重新核对当前状态</Button></>:disabled?<p role="alert">当前记录或操作条件已有变化，本次尚未执行。请取消后核对当前记录。</p>:(feedback||session.error)&&<p role="alert">{feedback||session.error}</p>}
   </>}

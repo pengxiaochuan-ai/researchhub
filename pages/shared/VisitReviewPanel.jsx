@@ -18,7 +18,7 @@ export default function VisitReviewPanel({route,session,workflow,expanded,onExpa
  const visibleConfirm=confirm&&current(confirm)?confirm:null;
  useEffect(clearSelection,[binding]);
  useEffect(()=>{
-  if(!expanded){loaded.current=null;return;}const key=workflow.scope&&JSON.stringify(workflow.scope);
+  if(!expanded||!workflow.scope){loaded.current=null;return;}const key=workflow.scope&&JSON.stringify(workflow.scope);
   if(key&&!session.blocked&&!workflow.busy&&(!loaded.current||loaded.current.key!==key||loaded.current.revision!==session.revision)){loaded.current={key,revision:session.revision};clearSelection();void workflow.load();}
  },[expanded,workflow.scope,session.revision,session.blocked,workflow.busy]);
  const blocked=session.blocked||workflow.blocked,chosen=summary?.items.filter(x=>ids.includes(x.assignmentId))??[],overLimit=chosen.length>(summary?.maxBatchItems??20),waitingIndependent=summary?.canStartBatch===false&&summary.items.some(visitReviewAwaitingIndependent);
@@ -26,7 +26,7 @@ export default function VisitReviewPanel({route,session,workflow,expanded,onExpa
  return <div ref={host} id="visit-review" tabIndex={-1} style={{scrollMarginTop:'calc(var(--layout-topbar) + 16px)'}} className="fc-review-panel">
   <Button className="fc-review-toggle" aria-expanded={expanded} aria-controls="visit-review-content" disabled={session.blocked||workflow.busy} onClick={()=>onExpand(!expanded)}>集中审阅本次访视</Button>
   {expanded&&<div id="visit-review-content">
-   <p>{waitingIndependent?'已提交，待独立审阅。可在下方回看本次表单。':summary?.canStartBatch===false?'可在下方回看本次表单及审阅状态。':'请按原题和答案逐份核对，再选择本次审核与锁定的表单。访视完成仍需另行确认。'}</p>
+   <p>{waitingIndependent?'已提交，待独立审阅。可在下方回看本次表单。':session.view?.visit?.status==='completed'?'访视已完成，可在下方回看表单及审阅记录。':summary?.canStartBatch===false?'可在下方回看本次表单及审阅状态。':'请按原题和答案逐份核对，再选择本次审核与锁定的表单。访视完成仍需另行确认。'}</p>
    {workflow.error&&<p role="alert">{workflow.error}</p>}{workflow.notice&&<p role="status">{workflow.notice}</p>}
    {workflow.busy&&<p role="status">正在核对或处理本次记录…</p>}
    {!summary&&!workflow.busy&&<Button disabled={session.blocked||!workflow.scope} onClick={()=>void workflow.load()}>读取本次审阅清单</Button>}

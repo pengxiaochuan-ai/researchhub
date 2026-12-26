@@ -112,6 +112,7 @@ function PlanDetail({route,session,onDirty,start}){
  useEffect(()=>{const token=++generation.current;setSubjects(null);setLabelError('');if(!p)return;const labels=createCaptureClient({onAccessLost:e=>{if(e.status===401)window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));}});void Promise.all(p.definition.subjectIds.map(async id=>{const value=await labels.request('/research-studies/'+route.studyId+'/subjects/'+id);if(value.subject?.id!==id)throw Error('受试者编号与计划范围不匹配。');return value.subject;})).then(values=>{if(token===generation.current)setSubjects(values);}).catch(e=>{if(token===generation.current&&!e.stale)setLabelError('受试者编号暂不可核对，请重新读取当前计划。');});return()=>{generation.current++;labels.invalidate();};},[binding]);
  useEffect(()=>{onDirty('planReasons',!!reviewReason||!!releaseReason);return()=>onDirty('planReasons',false);},[reviewReason,releaseReason,onDirty]);
  const completeStart=useCallback(()=>{setReleaseReason('');onDirty('planReasons',!!reviewReason);},[binding,signature,onDirty,reviewReason]);
+ useEffect(()=>{if(session.view?.snapshot&&confirm?.kind==='release')setConfirm(null);},[session.view?.snapshot]);
  function confirmOld(choice){if(start.isLocked()||!start.isCurrentScope()||live.current.signature!==signature)return;setConfirm({...choice,signature,url:location.href,reason:choice.kind==='release'?releaseReason.trim():reviewReason.trim()});}
  if(!p&&!start.checkpoint&&!start.confirming&&!start.job&&!route.jobId)return null;
  const raw=p?.definition?.sourceKind==='raw_technical';
