@@ -7,12 +7,14 @@ const clone=value=>structuredClone(value);
 export default function useFormalCapture(route){
  const [view,setView]=useState(null),[busy,setBusy]=useState(false),[checking,setChecking]=useState(false),[verified,setVerified]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[pending,setPending]=useState(null),[revision,setRevision]=useState(0),[lastImport,setLastImport]=useState(null),[lastFile,setLastFile]=useState(null);
  const [setupRetry,setSetupRetry]=useState(null),resumeSetup=useRef(false),waitingForConnection=useRef(false);
- const confirmationHolds=useRef(new Set()),holdConfirmation=useRef(null);
- if(!holdConfirmation.current)holdConfirmation.current=()=>{const hold=Symbol('capture-confirmation');confirmationHolds.current.add(hold);return()=>confirmationHolds.current.delete(hold);};
+ const confirmationHolds=useRef(new Map()),holdConfirmation=useRef(null);
+ if(!holdConfirmation.current)holdConfirmation.current=operation=>{const hold=Symbol('capture-confirmation');confirmationHolds.current.set(hold,operation);return()=>confirmationHolds.current.delete(hold);};
  const actor=useRef(null),authVersion=useRef(null),epoch=useRef(0),writer=useRef(null),reader=useRef(null),client=useRef(null),memory=useRef(null),marker=useRef(null),restored=useRef(false),current=useRef(null),reset=useRef(0);
+ const submissionChannel=useRef(null),retryKey=useRef(null),attempted=useRef(null);
+ const isSubmit=p=>p?.domain==='assignment'&&p.action==='submit';
  const base=route?'/research-studies/'+route.studyId:'',key=id=>'rh-capture-pending:'+id+':'+route.studyId;
  const scope=()=>({actor:actor.current,authVersion:authVersion.current,studyId:route?.studyId});
- function forget(){if(actor.current&&route)try{sessionStorage.removeItem(key(actor.current));}catch{}memory.current=null;marker.current=null;setPending(null);setSetupRetry(null);resumeSetup.current=false;waitingForConnection.current=false;}
+ function forget(){retryKey.current=null;if(actor.current&&route)try{sessionStorage.removeItem(key(actor.current));}catch{}memory.current=null;marker.current=null;setPending(null);setSetupRetry(null);resumeSetup.current=false;waitingForConnection.current=false;}
  function clear(message=''){epoch.current++;client.current?.invalidate();forget();actor.current=null;authVersion.current=null;writer.current=null;reader.current=null;current.current=null;restored.current=false;setView(null);setVerified(false);setBusy(false);setChecking(false);setError(message);setNotice('');setLastImport(null);setLastFile(null);reset.current++;setRevision(reset.current);}
  if(!client.current)client.current=createCaptureClient({onAccessLost:e=>{clear(e.message);if(e.status===401)window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));}});
  async function readView({fileSnapshot=false}={}){
@@ -55,8 +57,39 @@ export default function useFormalCapture(route){
   if(value.capture&&value.capture.assignment.subjectId!==value.visit?.subject.id)throw Object.assign(Error('表单与访视不匹配，请从受试者重新进入。'),{clear:true});
   return value;
  }
- async function load({quiet=false,resetDraft=false}={}){
-  if(!route||writer.current||reader.current||quiet&&confirmationHolds.current.size)return false;if(!actor.current){if(!quiet)window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));return false;}const token=++epoch.current,id=actor.current,r={before:current.current};r.done=new Promise(resolve=>{r.resolve=resolve;});reader.current=r;setChecking(true);if(!quiet)setBusy(true);
+ // The receipt proves attribution. A committed revision alone only proves
+ // that another submission is no longer safe, never who submitted it.
+ function notifySubmission(){
+  try{submissionChannel.current?.postMessage('refresh');}catch{} // notification failure cannot undo a saved operation
+ }
+ async function checkSubmission(p,next){
+  let received=false,receipt;
+  try{
+   receipt=await client.current.request(captureReceiptPath(p));
+   if(!validCaptureResult(receipt,p))throw Error('提交回执与原请求不符，请核对原表单。');
+   received=true;
+  }catch(e){
+   if(e.status!==404||e.code!=='FORM_RECEIPT_NOT_FOUND')throw e;
+  }
+  if(marker.current!==p||!validCaptureMarker(p,scope()))return null;
+  const record=next.capture?.assignment.id===p.assignmentId?next.capture:
+   await client.current.request(base+'/assignments/'+p.assignmentId);
+  const {assignment:a,response:r,capabilities}=record;
+  if(record.studyId!==p.studyId||a?.id!==p.assignmentId||!p.visitId||a.subjectVisitId!==p.visitId||
+     !a.subjectId||next.visit?.id===p.visitId&&a.subjectId!==next.visit.subject.id)
+   throw Error('无法核实原访视的表单，请从受试者详情重新核对。');
+  const ref=r?.ref,body=memory.current?.body;
+  if(r?.status==='submitted'&&!r.legacyUnversioned&&ref?.assignmentId===p.assignmentId&&
+     ref.responseId&&(!r.id||r.id===ref.responseId)&&Number.isSafeInteger(ref.revisionNo)&&ref.revisionNo>0&&/^[a-f0-9]{64}$/.test(ref.contentHash)){
+   return {submitted:true,received,receipt};
+  }
+  if(next.capture===record&&!received&&r?.status==='draft'&&!ref&&!r.locked&&capabilities?.canSubmit===true&&body&&
+     r.version===body.expectedVersion&&Date.now()-memory.current.createdAt<900000)
+   return {retry:true};
+  return {received};
+ }
+ async function load({quiet=false,resetDraft=false,checkSubmit=false,peer=false}={}){
+  if(!route||writer.current||reader.current||quiet&&confirmationHolds.current.size&&!isSubmit(marker.current)&&!(peer&&[...confirmationHolds.current.values()].every(isSubmit)))return false;if(!actor.current){if(!quiet)window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));return false;}const token=++epoch.current,id=actor.current,r={before:current.current};r.done=new Promise(resolve=>{r.resolve=resolve;});reader.current=r;setChecking(true);if(!quiet)setBusy(true);
   try{
    const initialAssignment=route.page==='s09'&&route.assignmentId&&!current.current;
    const read=async()=>{
@@ -78,12 +111,51 @@ export default function useFormalCapture(route){
    if(initialAssignment)setNotice('');
    current.current=next;setView(next);setVerified(true);if(!marker.current)setError('');
    if(marker.current?.setup&&waitingForConnection.current&&quiet)resumeSetup.current=true;
+   const restoring=!restored.current;
    if(!restored.current){restored.current=true;let p;try{p=JSON.parse(sessionStorage.getItem(key(id))||'null');}catch{}if(validCaptureMarker(p,scope())){marker.current=p;resumeSetup.current=!!p.setup;setPending(p);setError('上次操作结果尚未确认，请先核对。');}else if(p)forget();}
+   const submission=marker.current;
+   if(isSubmit(submission)&&!resetDraft&&(quiet||restoring||checkSubmit)){
+    retryKey.current=null;
+    const result=await checkSubmission(submission,next);
+    if(!result||token!==epoch.current||marker.current!==submission)return false;
+    if(result.submitted){
+     forget();setError('');
+     if(result.received)notifySubmission();
+     setNotice(next.capture?.assignment.id!==submission.assignmentId?'已核实上次待核对的表单已提交，无需重复操作。':result.received?'已核对原提交回执，表单已提交，无需重复操作。':'原请求未查到回执，但该表单已提交。请核对已保存内容，无需再次提交。');
+     if(checkSubmit)return result.receipt||false;
+    }else{
+     if(result.retry)retryKey.current=submission.requestKey;
+     setNotice('');
+     setError(result.received?'提交回执已收到，正在等待核对答卷，请勿重复提交。':result.retry?'暂未查到上次结果，原草稿未变。可等待自动核对或以原内容重试。':'暂未查到上次结果，当前无法安全重试，请保留页面并核对原表单。');
+    }
+   }
    if(resetDraft){reset.current++;setRevision(reset.current);}return true;
   }catch(e){if(token===epoch.current&&!e.stale){if(!current.current)setNotice('');setVerified(false);setError(e.message);if(e.clear||e.status===404){current.current=null;setView(null);}}return false;}
   finally{r.resolve(token===epoch.current&&!!current.current&&current.current!==r.before);if(reader.current===r){reader.current=null;setChecking(false);if(!quiet)setBusy(false);}}
  }
  useEffect(()=>{if(!route)return;const identity=e=>{const u=e.detail??getPlatformUser(),id=u.authenticated&&u.id?u.id:null;if(id===actor.current&&(u.authVersion===undefined||authVersion.current===null||u.authVersion===authVersion.current))return;clear();actor.current=id;if(id)void load();else setError('请登录后继续。');};window.addEventListener('qiyan:user-change',identity);identity({detail:getPlatformUser()});const check=()=>{if(document.visibilityState==='visible')void load({quiet:true});};window.addEventListener('focus',check);document.addEventListener('visibilitychange',check);const timer=setInterval(check,10000);return()=>{epoch.current++;client.current.invalidate();clearInterval(timer);window.removeEventListener('qiyan:user-change',identity);window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',check);};},[route?.studyId,route?.visitId,route?.assignmentId,route?.queryId]);
+ useEffect(()=>{
+  if(route?.page!=='s09')return;
+  // A notification is only a wake-up signal. No identifiers or answers leave the tab.
+  const online=()=>{if(isSubmit(marker.current))void load({quiet:true});};
+  const changed=()=>{if(isSubmit(marker.current)||route.assignmentId)void load({quiet:true,peer:true});};
+  window.addEventListener('online',online);
+  let channel;
+  try{
+   channel=new window.BroadcastChannel('rh-visit-submit');
+   channel.onmessage=changed;submissionChannel.current=channel;
+  }catch{} // focus and the existing polling interval also reconcile
+  return()=>{window.removeEventListener('online',online);channel?.close();submissionChannel.current=null;};
+ },[route?.page,route?.studyId,route?.visitId,route?.assignmentId,route?.queryId]);
+ useEffect(()=>{
+  if(!isSubmit(pending)||busy||verified||attempted.current===pending)return;
+  const timer=setTimeout(()=>{
+   if(marker.current!==pending)return;
+   attempted.current=pending;
+   void load({quiet:true});
+  },750);
+  return()=>clearTimeout(timer);
+ },[pending,busy,verified]);
  useEffect(()=>{if(!pending)return;const timer=setInterval(()=>{if(memory.current&&Date.now()-memory.current.createdAt>=900000){memory.current=null;setPending({...marker.current});reset.current++;setRevision(reset.current);}},1000);return()=>clearInterval(timer);},[pending]);
  async function waitForCheck(){
   const snapshot=view?.visit;
@@ -188,7 +260,7 @@ export default function useFormalCapture(route){
  },[pending,view?.visit?.id,busy,checking]);
  async function execute(p,body){
   if(writer.current||reader.current||!verified||!validCaptureMarker(p,scope()))return false;const token=++epoch.current,w=Symbol();writer.current=w;setBusy(true);setError('');setNotice('');let acknowledged=false;
-  try{const result=await client.current.request(captureCommandPath(p),{method:'POST',body});if(token!==epoch.current)return false;if(!validCaptureResult(result,p)||p.domain==='file'&&result.sourceSha256!==memory.current?.fileSourceSha256)throw Object.assign(Error('未能确认操作结果，请核对。'),{unknown:true});acknowledged=true;memory.current=null;const checked=await readAcknowledged(p,result);if(token!==epoch.current)return false;writer.current=null;
+  try{const result=await client.current.request(captureCommandPath(p),{method:'POST',body});if(token!==epoch.current)return false;if(!validCaptureResult(result,p)||p.domain==='file'&&result.sourceSha256!==memory.current?.fileSourceSha256)throw Object.assign(Error('未能确认操作结果，请核对。'),{unknown:true});acknowledged=true;if(isSubmit(p))notifySubmission();memory.current=null;const checked=await readAcknowledged(p,result);if(token!==epoch.current)return false;writer.current=null;
    if(!await load({resetDraft:true})){setNotice('已保存，但当前状态暂时无法核对；请先重新核对。');return false;}finishAcknowledged(p,checked);return checked??result;
   }catch(e){if(token===epoch.current&&!e.stale){if(!e.unknown&&!acknowledged)forget();setVerified(false);setError(acknowledged?'操作已保存，但当前状态暂时无法核对；请先核对。':e.unknown?'上次操作结果尚未确认，输入仍保留；请先核对。':e.message);}return false;}
   finally{if(writer.current===w)writer.current=null;setBusy(false);}
@@ -218,6 +290,15 @@ export default function useFormalCapture(route){
   const p=marker.current;
   if(!p||writer.current||reader.current||!validCaptureMarker(p,scope()))return false;
   if(p.setup)return runSetup(p,retry?'retry':'check');
+  if(isSubmit(p)){
+   const allowed=retry&&retryKey.current===p.requestKey;
+   const outcome=await load({checkSubmit:true});
+   if(!outcome||!validCaptureMarker(p,scope()))return false;
+   if(marker.current!==p)return validCaptureResult(outcome,p)?outcome:false;
+   if(!allowed||retryKey.current!==p.requestKey||!memory.current)return false;
+   retryKey.current=null;attempted.current=null;
+   return execute(p,memory.current.body);
+  }
   if(!verified){
    if(retry||p.domain!=='visit'||p.action!=='assign'||!await load())return false;
    if(marker.current!==p||writer.current||reader.current||!validCaptureMarker(p,scope()))return false;
@@ -241,5 +322,5 @@ export default function useFormalCapture(route){
   finally{if(writer.current===w)writer.current=null;setBusy(false);}
  }
  async function more(kind){const page=current.current?.[kind];if(busy||!verified||!page?.nextCursor)return;const token=++epoch.current;setBusy(true);try{const suffix=kind==='visits'?'/visits':'/data-queries',params=new URLSearchParams({limit:'20',cursor:page.nextCursor,...(kind==='queries'&&route.assignmentId?{assignmentId:route.assignmentId}:kind==='queries'&&current.current.capture?{assignmentId:current.current.capture.assignment.id}:{})}),next=await client.current.request(base+suffix+'?'+params);if(token!==epoch.current)return;if(next.nextCursor===page.nextCursor||next.items.some(v=>page.items.some(x=>x.id===v.id)))throw Error('列表无法继续，请重新核对。');const merged={...current.current,[kind]:{...next,items:[...page.items,...next.items]}};current.current=merged;setView(merged);}catch(e){if(token===epoch.current)setError(e.message);}finally{if(token===epoch.current)setBusy(false);}}
- return {lastImport,lastFile,verifyFile,waitForCheck,canVerifyFile:marker.current?.domain==='file'&&!!lastFile&&!fileVerified(lastFile)&&verified&&!busy,view,busy,checking,holdConfirmation:holdConfirmation.current,verified,error,notice,pending,revision,load,send,recover,more,setError,setNotice,request:(...args)=>client.current.request(...args),canRetry:pending?.setup?setupRetry===pending.requestKey:!['email','import','file'].includes(marker.current?.domain)&&!!memory.current&&Date.now()-memory.current.createdAt<900000,blocked:busy||!verified||!!pending,actor:actor.current,authVersion:authVersion.current};
+ return {lastImport,lastFile,verifyFile,waitForCheck,canVerifyFile:marker.current?.domain==='file'&&!!lastFile&&!fileVerified(lastFile)&&verified&&!busy,view,busy,checking,holdConfirmation:holdConfirmation.current,verified,error,notice,pending,revision,load,send,recover,more,setError,setNotice,request:(...args)=>client.current.request(...args),canRetry:isSubmit(pending)?verified&&!!memory.current&&retryKey.current===pending.requestKey:pending?.setup?setupRetry===pending.requestKey:!['email','import','file'].includes(marker.current?.domain)&&!!memory.current&&Date.now()-memory.current.createdAt<900000,blocked:busy||!verified||!!pending,actor:actor.current,authVersion:authVersion.current};
 }

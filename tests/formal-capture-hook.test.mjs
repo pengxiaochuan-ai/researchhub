@@ -343,3 +343,76 @@ test('a timed-out visit receipt read does not stop verification or repeat the st
   assert.equal(h.posts().length,1);assert.equal(h.render().view.visit.status,'in_progress');
  }finally{h.cleanup();}
 });
+
+async function interruptSubmit(h){
+ await ready(h);
+ h.post(()=>{throw Error('synthetic disconnect');});
+ await h.render().send('assignment','submit',command);
+ assert(h.render().pending);
+}
+const missingSubmit=()=>response({code:'FORM_RECEIPT_NOT_FOUND'},404);
+test('another tab submits while confirmation is held: reconnect reads the revision but never attributes it to the lost key',async()=>{
+ const h=mount();
+ try{
+  const release=h.render().holdConfirmation();
+  await interruptSubmit(h);
+  h.save({requestKey:'different',answers:{value:3,completed:true}});
+  h.receipt(missingSubmit);
+  h.online();await until(()=>!h.render().pending);
+  assert.equal(h.store.size,0);assert.equal(h.posts().length,1);
+  assert.match(h.render().notice,/未查到回执/);
+  assert.equal(h.render().view.capture.response.answers.value,3);release();
+ }finally{h.cleanup();}
+});
+test('refresh on visit-only route verifies the original assignment, no POST or saved answers',async()=>{
+ const h=mount();
+ await interruptSubmit(h);
+ const store=h.store;h.cleanup();
+ assert(![...store.values()][0].includes('answers'));
+ const next=mount({store,useRoute:{...route,assignmentId:null}});
+ try{
+  next.save({requestKey:'other',answers:originalAnswers});next.receipt(missingSubmit);
+  await until(()=>next.render().verified&&!next.render().checking);
+  assert.equal(next.render().pending,null);assert.equal(store.size,0);
+  assert(next.calls.some(c=>c.path.endsWith('/assignments/assignment')));
+  assert.equal(next.posts().length,0);
+ }finally{next.cleanup();}
+});
+for(const variant of ['wrong key','wrong ref','unknown 404','unavailable','legacy','different visit']){
+ test('unsafe submission proof remains pending: '+variant,async()=>{
+  const h=mount();
+  try{
+   await interruptSubmit(h);
+   h.save({requestKey:'other',answers:originalAnswers});
+   const c=h.capture();
+   if(variant==='wrong ref')c.response.ref.assignmentId='wrong';
+   if(variant==='legacy')c.response.legacyUnversioned=true;
+   if(variant==='different visit')c.assignment.subjectVisitId='elsewhere';
+   h.assignment(()=>response(c));
+   if(variant!=='wrong key')h.receipt(variant==='unknown 404'?()=>response({},404):variant==='unavailable'?()=>response({},503):missingSubmit);
+   await h.render().load({quiet:true});
+   assert(h.render().pending);assert(!h.render().canRetry);assert.equal(h.posts().length,1);
+  }finally{h.cleanup();}
+ });
+}
+for(const mode of ['same draft','late receipt','lost permission','newer draft','session changed']){
+ test('explicit retry rechecks original key and assignment: '+mode,async()=>{
+  const h=mount();
+  try{
+   await interruptSubmit(h);
+   const c=h.capture();c.capabilities={canSubmit:true};h.assignment(()=>response(c));
+   assert.equal(h.render().canRetry,false);
+   await h.render().load({quiet:true});await until(()=>!h.render().checking&&h.render().canRetry);
+   if(mode==='late receipt'){h.save(h.posts()[0].body);h.assignment(null);}
+   if(mode==='newer draft')c.response.version++;
+   if(mode==='lost permission')c.capabilities.canSubmit=false;
+   if(mode==='session changed')h.auth(()=>response({...h.me(),authVersion:3}));
+   h.post(call=>{h.assignment(null);return h.save(call.body);});
+   await h.render().recover(true);
+   assert.equal(h.posts().length,mode==='same draft'?2:1);
+   if(mode==='same draft')assert.deepEqual(h.posts()[1].body,h.posts()[0].body);
+   if(['same draft','late receipt'].includes(mode))assert.equal(h.render().pending,null);
+   assert(!h.render().canRetry);
+  }finally{h.cleanup();}
+ });
+}
