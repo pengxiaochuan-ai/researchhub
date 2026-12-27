@@ -1,3 +1,4 @@
+import {isTranslationPolicy} from '../../src/article-translation-policy.js';
 import{articleDeliveryStatus,articleReadingText}from'../../src/article-delivery.js';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Button} from './Components.jsx';
@@ -18,7 +19,7 @@ export function articleCitedFragmentIds(message){
   const p=message?.meta?.provenance;
   if(message?.meta?.sourceStatus!=='current'||!Array.isArray(p?.articleEvidence?.fragments))return [];
   const ids=new Set();
-  if(p.articleResponseValidation?.schema==='rh-article-response.v13'){
+  if(isTranslationPolicy(p.articleResponseValidation?.schema)){
     for(const anchor of p.articleResponseValidation.anchors??[])ids.add(anchor.fragmentId);
   }
   for(const section of Object.values(p.articleResponseValidation?.response??{}))

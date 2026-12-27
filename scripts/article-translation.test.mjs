@@ -99,3 +99,23 @@ test('case report sections keep their specific roles and selected scale rows ret
  assert.deepEqual(old.fragments.filter(f=>f.field==='table').map(f=>f.locator.rowIndex),[1,2]);
  assertArticlePackMatches(old,copy,{blocks});assertArticlePackMatches(p,copy,{blocks});
 });
+
+test('English possessives are not seconds; new and historical receipts stay distinct',()=>{
+ const question='翻译方法第1段';
+ const original="Rubin’s rules and Fisher's test were used after 20 s and 5s.";
+ const sample=buildArticleEvidencePack({...item,body:original},{blocks:[{type:'section',title:'Methods',children:[{type:'p',id:'p1',text:original}]}]},articleSelectionOptions(question));
+ const legacy={policy:'rh-article-response.v13'};
+ const now=encode(['鲁宾规则和费舍尔检验在 ⟦A⟧ ⟦B⟧ 和 ⟦C⟧⟦D⟧ 后使用。']);
+ const old=encode(['鲁宾⟦A⟧规则和费舍尔⟦B⟧检验在 ⟦C⟧ ⟦D⟧ 和 ⟦E⟧⟦F⟧ 后使用。']);
+ const current=parseArticleResponse(now,sample,opts);
+ const history=parseArticleResponse(old,sample,legacy);
+ parseArticleResponse(now.replace('鲁宾规则','Rubin’s 规则'),sample,opts);
+ assert.throws(()=>parseArticleResponse(now.replace('鲁宾规则','鲁宾 s 规则'),sample,opts));
+ assert.match(current.text,/鲁宾规则和费舍尔检验在 20 s 和 5s/);
+ assert.match(history.text,/鲁宾s规则和费舍尔s检验在 20 s 和 5s/);
+ for(const v of [current,history])verifyArticleResponse(v.validation,sample,v.text);
+ assert.throws(()=>parseArticleResponse(old,sample,opts));
+ assert.throws(()=>parseArticleResponse(now,sample,legacy));
+ assert.throws(()=>parseArticleResponse(now.replace('⟦B⟧',''),sample,opts));
+ assert.throws(()=>verifyArticleResponse(history.validation,sample,current.text));
+});
