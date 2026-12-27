@@ -7,6 +7,7 @@ test('C2 fixed source uses isolated routes, exact review context and safe login 
  assert(canRegisterReportAsset({user,studyId:c.studyId,report}));
  const path=reportAssetSourcePath(c.reportId);assert(reportAssetRequestAllowed('GET',path));assert(reportAssetRequestAllowed('POST',reportAssetSourcePath(c.reportId,'registrations')));
  for(const bad of[path+'&extra=1',path.replace(c.studyId,'other'),path+'#x'])assert(!reportAssetRequestAllowed('GET',bad));
+ for(const action of ["registrations","revisions"])assert(!reportAssetRequestAllowed("POST",reportAssetSourcePath(c.reportId,action,{studyId:"other"})));
  const review=reportAssetReviewUrl(c.reportId);assert(validReportAssetReview(new URL(review,'http://local').searchParams));assert.equal(safeSessionReturn(review),review);
  assert(!validReportAssetReview(new URL(review+'&reportId='+c.reportId,'http://local').searchParams));
 });

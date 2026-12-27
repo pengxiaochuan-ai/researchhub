@@ -1,3 +1,4 @@
+import {readCurrentReportSource} from './report-source.mjs';
 import{randomUUID,createHash}from'node:crypto';
 import{assetDigest}from'../../scripts/research-assets-registration-contract.mjs';
 import{catalogError}from'../../scripts/research-assets-catalog-contract.mjs';
@@ -16,6 +17,44 @@ export function deriveMaterialBasis(p,ref,value){
 export async function lockMaterialBasis(tx,basisKey){
  if(!/^rhmab-[a-f0-9]{64}$/.test(basisKey??''))fail('INPUT_INVALID',400);
  await tx.$queryRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended($1,0))::text','rh-material-ai:'+basisKey);
+}
+// Review the native fixed report as the actual reviewer. The owner-only asset
+// registration and personal AI routes keep their own, stricter identity checks.
+export function createMaterialReportReader(readReport){
+ return async(tx,p,ref)=>{
+  if(!id(p?.accountId)||!p.permissions?.includes('artifact.review')||!p.permissions.includes('artifact.read'))fail('MATERIAL_AI_REVIEW_REQUIRED',403);
+  if(typeof readReport!=='function')fail('REPORT_SOURCE_UNAVAILABLE',503);
+  const value=await readCurrentReportSource(readReport,tx,p,ref);
+  const {artifact,version}=value??{};
+  if(!id(artifact?.ownerAccountId)||artifact.approvedVersionNo!==ref.version||artifact.currentVersionNo!==ref.version||
+     version?.artifactId!==ref.reportId||!['tenantId','studyGroupId','researchProjectId'].every(k=>version[k]===p[k]))fail('MATERIAL_AI_SOURCE_INVALID');
+  return value;
+ };
+}
+
+function validateReference(ref){
+ if(!ref||Object.keys(ref).sort().join(',')!=='reportId,studyId,version'||!id(ref.studyId)||!id(ref.reportId)||ref.version!==1)fail('INPUT_INVALID',400);
+}
+export async function latestMaterial(tx,p,a){
+ await lockMaterialBasis(tx,a.materialBasisKey);
+ try{
+  const [row]=await tx.$queryRawUnsafe(`SELECT id,basis_hash,decision,expires_at,revision,evidence_ref,rights_evidence->>'summary' AS evidence
+   FROM rh_asset.material_ai_basis_event WHERE tenant_id=$1 AND basis_key=$2 ORDER BY revision DESC LIMIT 1`,p.tenantId,a.materialBasisKey);
+  return row;
+ }catch(error){
+  if([error.code,error.meta?.code].includes('42P01'))fail('REPORT_AI_UNAVAILABLE',503);
+  throw error;
+ }
+}
+export function presentMaterial(p,a,row,now){
+ const expired=!!row&&!(Date.parse(row.expires_at)>now());
+ const state=!row?'pending':expired?'expired':row.decision==='approve'?'approved':'revoked';
+ if(!p.permissions?.includes('artifact.review'))return{state};
+ return{state,revision:row?.revision??0,reportId:a.sourceReportId,version:a.sourceReportVersion,
+  canApprove:state==='pending'||state==='revoked',canRevoke:state==='approved',
+  ...(state==='approved'?{eventId:row.id}:{}),
+  ...(state==='revoked'?{rightsEvidence:row.evidence,evidenceRef:row.evidence_ref}:{}),
+  expiresAt:row?new Date(row.expires_at).toISOString():null};
 }
 // Must be composed with the native same-transaction T17 reader and the existing
 // official-before-tenant authorization transaction. Never accepts a browser
@@ -37,15 +76,25 @@ export function createMaterialAiBasisService({withAccess,readNativeReport,now=Da
   if(!input||Object.keys(input).sort().join(',')!==fields||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0||!key(input.requestKey)||!text(input.reason,2000)||approve&&(!text(input.rightsEvidence,4000)||!text(input.evidenceRef,160)))fail('INPUT_INVALID',400);
  }
  return{
+  status:(user,ref)=>{
+   validateReference(ref);
+   return withAccess(user,'artifact.review',async(tx,p)=>{
+    const {basisKey}=deriveMaterialBasis(p,ref,await readNativeReport(tx,p,ref));
+    const source={materialBasisKey:basisKey,sourceReportId:ref.reportId,sourceReportVersion:ref.version};
+    const row=await latestMaterial(tx,p,source);
+    return {studyId:ref.studyId,material:presentMaterial(p,source,row,now)};
+   });
+  },
   approve:(user,ref,input)=>{
-   validate(input,true);if(!ref||Object.keys(ref).sort().join(',')!=='reportId,studyId,version')fail('INPUT_INVALID',400);
+   validate(input,true);validateReference(ref);
    return withAccess(user,'artifact.review',async(tx,p)=>{
     const value=await readNativeReport(tx,p,ref),binding=deriveMaterialBasis(p,ref,value);await lockMaterialBasis(tx,binding.basisKey);
     // Re-read after lock waits; the native reader owns run/basis validity checks.
     if(assetDigest(deriveMaterialBasis(p,ref,await readNativeReport(tx,p,ref)))!==assetDigest(binding))fail();
     const requestHash=assetDigest({ref,input,binding,actor:p.accountId}),old=await saved(tx,p,input.requestKey,requestHash);if(old)return old;
     const [prior]=await tx.$queryRawUnsafe('SELECT * FROM rh_asset.material_ai_basis_event WHERE tenant_id=$1 AND basis_key=$2 ORDER BY revision DESC LIMIT 1',p.tenantId,binding.basisKey);
-    if((prior?.revision??0)!==input.expectedRevision)fail();
+    if((prior?.revision??0)!==input.expectedRevision||prior&&(prior.decision!=='revoke'||!(Date.parse(prior.expires_at)>now())||
+       prior.rights_evidence?.summary!==input.rightsEvidence.trim()||prior.evidence_ref!==input.evidenceRef.trim()))fail();
     const evidence={summary:input.rightsEvidence.trim()},instant=now(),starts=prior?.starts_at??new Date(instant).toISOString(),expires=prior?.expires_at??new Date(instant+7*86400000).toISOString();
     const [digest]=await tx.$queryRawUnsafe("SELECT encode(sha256(convert_to(jsonb_build_array($1::text,$2::jsonb,$3::text)::text,'UTF8')),'hex') AS hash",binding.basisKey,JSON.stringify(evidence),input.evidenceRef.trim());
     return append(tx,p,{basis_key:binding.basisKey,revision:(prior?.revision??0)+1,previous_event_id:prior?.id??null,study_id:ref.studyId,source_report_id:ref.reportId,source_report_version:ref.version,content_hash:binding.contentHash,material_manifest_hash:binding.materialManifestHash,rights_evidence:evidence,evidence_ref:input.evidenceRef.trim(),basis_hash:digest.hash,starts_at:starts,expires_at:expires},{...input,action:'approve'},requestHash);

@@ -74,7 +74,7 @@ export async function createRuntimeFoundation({config,env,load,require,prisma,jw
   createGovernanceAuditController({env:transactionEnv,ids,require,load}),createGovernanceSystemController({env:transactionEnv,ids,require,readState}),createGovernanceUsersController({require,service:users,origin:config.origin}),
   createMyResearchController({ids,prisma,load,require,runtime:true,canOpenHubCopy:(...args)=>hubCopyWorkspace?hubCopyWorkspace(...args):false})];
  const providers=createRuntimeProviders({load,require,prisma,scope:config.scope,cookieName:config.cookieName,jwt,storage,embeddingMode,stopGates,modelEnabled:env.HUB_PAID_AI_ENABLED==='true',chatBudget,coreDigest:config.core.digest,executionProfile:config.executionProfile,createChat:async services=>(chat=await createRuntimeChat({getAgentAnalysis,drafts,config,env,transactionEnv,prisma,load,services,chatBudget}))});
- return{Controllers,providers,storage,transactionEnv,runtimePolicy,ids,agentOrigin,readPreparationDraft:drafts?.inDraft,
+ return{Controllers,providers,storage,transactionEnv,runtimePolicy,ids,agentOrigin,readPreparationDraft:drafts?.inDraft,bindPrivatePlanReader:drafts?.bindPrivatePlanReader,
   generateReport:config.executionProfile==='standard'&&env.HUB_PAID_AI_ENABLED==='true'?input=>{
    if(!chat?.generateReport)throw Error('REPORT_AI_UNAVAILABLE');
    return chat.generateReport(input);

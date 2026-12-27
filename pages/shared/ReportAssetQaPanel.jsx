@@ -13,7 +13,7 @@ function statusText(value){
  if(value.state==='revoked')return '本报告的AI用途已撤销。';
  return '仅用于本人在当前研究中的报告问答。';
 }
-function MaterialDialog({dialog,value,busy,error,onClose,onSubmit,onRefresh}){
+export function MaterialDialog({dialog,value,busy,error,onClose,onSubmit,onRefresh}){
  const {material}=value,approve=dialog.action==='approve',fixed=material.state==='revoked';
  const [rightsEvidence,setEvidence]=useState(material.rightsEvidence??''),[evidenceRef,setRef]=useState(material.evidenceRef??''),[reason,setReason]=useState('');
  const input={expectedRevision:material.revision,reason:reason.trim()};

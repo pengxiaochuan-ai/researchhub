@@ -1,3 +1,5 @@
+import ReportMaterialReview from './ReportMaterialReview.jsx';
+import ReportManuscript from './ReportManuscript.jsx';
 import {useReportAssetRegistration} from './ReportAssetRegistration.jsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {Button} from './Components.jsx';
@@ -51,6 +53,10 @@ export function FormalReportsView({route,invalid,session,fullStudy=false}){
    {run&&<section className="fr-section" aria-labelledby="report-create-title"><h3 id="report-create-title">{view.preview.title}</h3><p>尚未保存。请核对正文与来源；保存后进入报告审核。</p><label className="wf-field">报告标题（可选）<input aria-label="报告标题（可选）" maxLength={200} value={title} disabled={session.blocked||!canCreate} placeholder="留空使用本次分析的默认标题" onChange={e=>setTitle(e.target.value)}/></label>{!view.capabilities.canCreate&&<p>当前账号可以查看此来源，尚无生成报告权限。</p>}<Button primary disabled={session.blocked||!canCreate} onClick={()=>open('create')}>保存固定报告</Button><p><a href={sourceUrl(run.id)}>查看本次分析与人工确认</a></p>{reportBody}</section>}
    {report&&<>
     {reportBody}
+    {session.verified&&!session.pending&&view.sourceCurrent&&['approved','released'].includes(report.status)&&report.reviews.at(-1)?.decision==='approved'&&<ReportManuscript key={JSON.stringify([session.actor,session.revision,route.studyId,report.artifactId,report.contentHash,report.snapshotId,report.runId,report.runGroupId,report.reviews.at(-1).id])} report={report} studyId={route.studyId} session={session}/>}
+    {session.verified&&!session.pending&&view.sourceCurrent&&!fullStudy&&!report.runGroupId&&report.status==='released'&&report.versionNo===1&&
+     report.ownerAccountId&&session.user?.accountId&&report.ownerAccountId!==session.user.accountId&&report.capabilities?.canReview&&
+     <ReportMaterialReview key={signature} report={report} user={session.user} blocked={session.blocked}/>}
     {(canReview||reviewReason)&&<section className="fr-section" aria-labelledby="report-review-title"><h3 id="report-review-title">审核固定报告</h3><label className="wf-field">报告审核结论<select aria-label="报告审核结论" value={decision} disabled={session.blocked||!canReview} onChange={e=>setDecision(e.target.value)}>{Object.entries(decisions).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label><label className="wf-field">报告审核理由<textarea aria-label="报告审核理由" rows={3} maxLength={5000} value={reviewReason} disabled={session.blocked} readOnly={!canReview} onChange={e=>setReviewReason(e.target.value)}/></label><Button primary disabled={session.blocked||!canReview||!reviewReason.trim()} onClick={()=>open('review')}>保存审核结论</Button></section>}
     {report.status==='changes_requested'&&<p>请依据审核理由返回分析来源核对。需要重新分析时，请使用新分析生成新的固定报告。</p>}
     {(canRelease||releaseReason)&&<section className="fr-section" aria-labelledby="report-release-title"><h3 id="report-release-title">发布固定报告</h3><p>发布本研究当前固定版，保留审核与责任记录。</p><label className="wf-field">报告发布理由<textarea aria-label="报告发布理由" rows={3} maxLength={5000} value={releaseReason} disabled={session.blocked} readOnly={!canRelease} onChange={e=>setReleaseReason(e.target.value)}/></label><Button primary disabled={session.blocked||!canRelease||!releaseReason.trim()} onClick={()=>open('release')}>发布固定报告</Button></section>}

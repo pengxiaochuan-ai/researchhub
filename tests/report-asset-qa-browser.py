@@ -41,6 +41,7 @@ calls, errors = [], []
 
 
 lost = []
+first_request = []
 
 
 def serve(route):
@@ -57,9 +58,10 @@ def serve(route):
     assert request.headers['x-study-group-id'] == 'group'
     assert request.headers['x-research-project-id'] == 'project'
     calls.append(u.path.split('/')[-1])
-    if request.method == 'GET' and u.path.endswith('/history'):
-        return route.fulfill(json={'items': [dict(title='本课题的会话', id='synthetic', kind='hub',
-                                                 updatedAt='2026-12-22T12:00:00Z')], 'page': 1})
+    if request.method == 'POST' and u.path.endswith('/history/search'):
+        assert request.post_data_json == {'page': 1, 'limit': 20}
+        return route.fulfill(json={'items': [dict(title='本课题的会话', id='synthetic', kind='hub', studyGroupId='group', researchProjectId='project',
+                                                 updatedAt='2026-12-22T12:00:00Z')], 'page': 1, 'hasMore': False})
     if request.method == 'GET' and u.path.endswith('/report-qa'):
         return route.fulfill(json=status)
     if request.method == 'POST' and u.path.endswith(('/generate', '/result')):
@@ -75,12 +77,17 @@ def serve(route):
                 lost.append(request.post_data_json['requestKey'])
             else:
                 assert request.post_data_json['requestKey'] == lost[0]
+                if calls.count('result') == 4:
+                    return route.fulfill(status=503, json=dict(code='ASSET_CATALOG_REPORT_RESULT_UNAVAILABLE', message='请核对上次生成用量。'))
             return route.abort()
         if calls.count('generate') == 1:
             if u.path.endswith('/generate'):
+                first_request.append(request.post_data_json.copy())
                 lost.append(request.post_data_json['requestKey'])
                 return route.fulfill(json={'schema':'rh-report-qa-wait.v1','state':'pending'})
-            assert request.post_data_json['requestKey'] == lost.pop()
+            assert request.post_data_json == first_request[0]
+            if lost:
+                assert request.post_data_json['requestKey'] == lost.pop()
         return route.fulfill(json=dict(schema='rh-report-qa-generation.v1', status='ready', generated=True,
                                        scope='配对变化按受试者逐人计算复查减基线，再汇总差值。',
                                        paragraphs=[dict(sourceId=part['id'], text='样本标准差描述差值的离散程度。')],
@@ -117,17 +124,27 @@ with sync_playwright() as pw:
         assert 'startLine=10&endLine=14' in cite.get_attribute('href')
         assert cite.get_attribute('target') == '_blank'
         page.screenshot(path=out / 'paired.png', full_page=True)
-        status.update(validForMs=1800)
+        status.update(validForMs=60000)
         page.reload()
-        expect(button).to_be_enabled()
+        recover = page.get_by_role('button', name='找回上次解读（不计费）')
+        expect(recover).to_be_enabled()
         expect(q).to_have_value(question)
         expect(result).to_have_count(0)
         assert calls.count('generate') == 1 and calls.count('result') == 1
-        button.click()
+        assert '离散程度' not in page.evaluate('JSON.stringify(sessionStorage)')
+        recover.click()
+        expect(result).to_contain_text('复查减基线')
+        assert calls.count('generate') == 1 and calls.count('result') == 2
+        page.screenshot(path=out / 'recovered.png', full_page=True)
+        status.update(validForMs=2000)
+        page.get_by_role('button', name='重新核对', exact=True).click()
+        page.get_by_role('button', name='重新生成（另计费）').click()
         expect(result).to_be_visible()
         status.update(canSearch=False, canGenerate=False, validForMs=0, accessRevision=None)
         expect(page.get_by_text(re.compile('已撤销或到期'))).to_be_visible()
         expect(result).to_have_count(0)
+        expect(recover).to_have_count(0)
+        assert 'requestKey' not in page.evaluate('JSON.stringify(sessionStorage)')
         page.screenshot(path=out / 'expired.png', full_page=True)
         # Simulate a different access revision arriving from another tab.
         status.update(canSearch=True, canGenerate=True, validForMs=60000, accessRevision='b' * 64)
@@ -146,6 +163,10 @@ with sync_playwright() as pw:
         page.reload()
         expect(receipt).to_be_visible()
         expect(button).to_have_count(0)
+        recover.click()
+        expect(page.get_by_role('alert')).to_contain_text('未重新生成或扣费')
+        expect(recover).to_have_count(0)
+        expect(receipt).to_be_enabled()
         receipt.click()
         expect(page.get_by_text(re.compile('待对账，已预留 8480 Token，实际用量尚未确认'))).to_be_visible()
         expect(page.get_by_text(re.compile('已结算'))).to_have_count(0)
@@ -154,7 +175,7 @@ with sync_playwright() as pw:
         receipt.click()
         expect(page.get_by_text(re.compile('已结算 321 Token'))).to_be_visible()
         expect(page.get_by_role('button', name='重新生成（另计费）')).to_be_enabled()
-        assert calls.count('generate') == 4 and calls.count('charge') == 2 and calls.count('result') == 2
+        assert calls.count('generate') == 4 and calls.count('charge') == 2 and calls.count('result') == 4
         page.screenshot(path=out / 'charge-only.png', full_page=True)
         page.get_by_role('button', name='重新生成（另计费）').click()
         expect(page.get_by_role('alert')).to_contain_text('模型服务余额不足')
@@ -164,7 +185,15 @@ with sync_playwright() as pw:
         expect(result).to_have_count(0)
         receipt.click()
         expect(page.get_by_text(re.compile('已预留 8480 Token'))).to_be_visible()
-        assert calls.count('generate') == 5 and calls.count('charge') == 3 and calls.count('result') == 2
+        page.reload()
+        expect(recover).to_be_enabled()
+        q.fill('请解释另一项指标')
+        expect(recover).to_have_count(0)
+        expect(receipt).to_be_visible()
+        page.reload()
+        expect(receipt).to_be_visible()
+        expect(recover).to_have_count(0)
+        assert calls.count('generate') == 5 and calls.count('charge') == 3 and calls.count('result') == 4
         page.screenshot(path=out / 'provider-balance.png', full_page=True)
         assert not errors, errors
         print(json.dumps(dict(browser=browser.version, calls=calls, output=str(out))))

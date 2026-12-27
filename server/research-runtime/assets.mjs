@@ -5,9 +5,10 @@ import{createHubAssetBridge}from'./hub-asset-bridge.mjs';
 import{authorizeBusinessAssetStudy}from'../research-assets/business-access.mjs';
 import{createBusinessAssetRegistration}from'../research-assets/business-registration.mjs';
 import{createReportSourceService}from'../research-assets/report-source-service.mjs';
-import{createMaterialAiBasisService}from'../research-assets/material-ai-basis.mjs';
+import{createMaterialAiBasisService,createMaterialReportReader}from'../research-assets/material-ai-basis.mjs';
 import{createBusinessReportAiService}from'../research-assets/report-ai-business.mjs';
 import{createBusinessAssetSources}from'../research-assets/business-sources.mjs';
+import{createPrivatePlanReader}from'../research-assets/private-plan-citation.mjs';
 import{createBusinessAssetReuse}from'../research-assets/business-reuse.mjs';
 import{createBusinessAssetUploads}from'../research-assets/business-uploads.mjs';
 import{createAssetDetailFiles}from'../../scripts/research-assets-detail-files.mjs';
@@ -85,12 +86,13 @@ export function createRuntimeAssets({config,foundation,load,require,readReport})
   const remediation=new(load('remediation/remediation.service','RemediationCasesService'))(facade),features=new(load('tenants/tenant-features.service','TenantFeaturesService'))(facade);
   return new(load('research-artifacts/research-artifacts.service','ResearchArtifactsService'))(facade,foundation.storage,remediation,features,config.scope);
  };
+ foundation.bindPrivatePlanReader?.(createPrivatePlanReader({assertSources,readSource}));
  const reuse=createBusinessAssetReuse({withAccess,assertSources,loadRecords,artifacts});
  const readOptions={withAccess,assertSources,loadRecords},baseReader=createAssetCatalogReader({...readOptions,previewProjection:previewAssetView}),views=createAssetViewReader(readOptions);
  const reader={...baseReader,async detail(user,id,v){const result=await baseReader.detail(user,id,v);if(legacy?.has(id))return{...result,compatibilityReadOnly:true};
   if(result.family==='business'&&result.ownerAccountId===user.accountId){const bindings=await withDeploymentTransaction(env,'direct',tx=>tx.$queryRawUnsafe('SELECT id FROM rh_research.study_binding WHERE tenant_id=$1 AND study_group_id=$2 AND execution_project_id=$3',result.tenantId,result.studyGroupId,result.researchProjectId),{readOnly:true});if(bindings.length===1)result.hubSourceStudyId=bindings[0].id;}
   return result.ownerAccountId===user.accountId&&result.kind==='publication'&&result.state==='approved'&&result.sourceOrigin?{...result,reportQaEligible:true}:result;}};
- const materialBasis=createMaterialAiBasisService({withAccess,readNativeReport:async(tx,p,ref)=>{const s=await readSource(tx,p,{studyId:ref.studyId,reportId:ref.reportId});if(s.target.version!==ref.version)fail('REPORT_SOURCE_CHANGED',409);return s.value;}});
+ const materialBasis=createMaterialAiBasisService({withAccess,readNativeReport:createMaterialReportReader(readReport)});
  const reportQa=createBusinessReportAiService({withAccess,assertSources,readSource,generateReport:foundation.generateReport});
  const registration=createBusinessAssetRegistration({withAccess,assertSources,listRecipients,uploads,resolveSource:(tx,p,v,c)=>originalAssetInputOnly(tx,p,v,c,{allowUpload:true})}),reportSource=createReportSourceService({withAccess,assertSources,readSource,syntheticOnly:false});
  const governance=createAssetGovernance({...readOptions,validate:v=>validateAssetGovernance(v,{family:'business',runtimeBusiness:true}),permissionFor:v=>v.action==='submit'?'artifact.edit':v.action==='review'?'artifact.review':'artifact.release'});

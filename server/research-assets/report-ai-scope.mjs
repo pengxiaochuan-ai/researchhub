@@ -75,17 +75,28 @@ export function scopedReportEvidence(question,parts,profile,metrics,{free=false}
   }
   [role]=found;
   candidates=tables.filter((_,i)=>roles[i%3]===role);
-  const named=candidates.filter(p=>rest.includes(normalize(p.headingPath[0])));
-  if(named.length===1){
-   candidates=named;
-   rest=rest.replace(normalize(named[0].headingPath[0]),'');
+  // A short label can be part of another label, e.g. 观察值 / 可选观察值.
+  // Remove only a contained match. Separate mentions and duplicate labels
+  // must remain ambiguous, even if one happens to be longer.
+  const unique=(labels)=>{
+   const hits=labels.filter(label=>label&&rest.includes(label));
+   const top=hits.filter(label=>!hits.some(other=>other!==label&&other.includes(label)));
+   if(top.length!==1)return null;
+   const remaining=rest.replace(top[0],'');
+   return hits.some(label=>remaining.includes(label))?null:top[0];
+  };
+  const titles=candidates.map(p=>normalize(p.headingPath[0]));
+  const title=unique(titles);
+  if(title){
+   candidates=[candidates[titles.indexOf(title)]];
+   rest=rest.replace(title,'');
   }else{
    rest=rest.replace(roleWords,'').replace(/[()]/gu,'');
    const names=candidates.map(p=>normalize(p.headingPath[0].split(' · ').slice(0,-1).join(' · ')));
-   const matches=names.filter(name=>name&&rest.includes(name));
-   if(matches.length===1){
-    candidates=[candidates[names.indexOf(matches[0])]];
-    rest=rest.replace(matches[0],'');
+   const name=unique(names);
+   if(name){
+    candidates=[candidates[names.indexOf(name)]];
+    rest=rest.replace(name,'');
    }
   }
  }else{

@@ -171,11 +171,11 @@ test('combined questions use only metrics present in a single table and preserve
 
 // Use the real T17 renderer so the section order, appendix and line offsets
 // exercise the same contract as released fixed-version reports.
-function formal({metric,fields=1}={}){
+function formal({metric,fields=1,secondLabel='心率'}={}){
  const source=run(),fixed={...basis,purposeKey:'synthetic-research-only',...(metric?rawVersions:pairedVersions)};
  source.dataSources.analysisBasis=fixed;
  const variables=metric?[rawReportVariable(metric.variable.key)]:
-  pairColumns(presentation.variables.slice(0,fields)).map(v=>({...v,label:pairedLabel('RECHECK',v,v.key.startsWith('v1')?'观察值':'心率')}));
+  pairColumns(presentation.variables.slice(0,fields)).map(v=>({...v,label:pairedLabel('RECHECK',v,v.key.startsWith('v1')?'观察值':secondLabel)}));
  const layout={schemaVersion:presentation.schemaVersion,variables,...(metric?{sourceKind:'raw_technical',subjectCount:1,samples:123456}: {})};
  const {outputs}=source.artifactRefs,column=outputs.columns.v1;
  const rowCount=metric?1:3;
@@ -435,4 +435,24 @@ test('paired report returns balance refusal with evidence only, never generated 
  const r=await f.service.generate({},f.id,2,{...input,requestKey:randomUUID(),question:'请解释配对变化的样本标准差，并引用原文。'});
  assert.equal(r.providerStatus,'provider_balance');assert.equal(r.generated,false);assert.deepEqual(r.paragraphs,[]);
  assert.equal(r.evidence.length,1);assert(!JSON.stringify(r).includes('private provider body'));
+});
+
+test('nested variable names in paired reports require exactly one complete name and role',async()=>{
+ let calls=0;
+ for(const secondLabel of ['可选观察值','观察值']){
+  const f=await ready({...formal({fields:2,secondLabel}),generateReport:async()=>{calls++;return modelText('样本标准差描述观测值的离散程度。');}});
+  for(const term of ['可选观察值','观察值','观察值和可选观察值','','其他可选观察值','未完成的观察值']){
+   const question='请解释'+term+'配对变化的样本标准差';
+   const expected=secondLabel==='可选观察值'&&['观察值','可选观察值'].includes(term);
+   const search=await f.service.search({},f.id,2,{question});
+   const answer=await f.service.generate({},f.id,2,{requestKey:randomUUID(),question});
+   for(const result of [search,answer]){
+    assert.equal(result.status,expected?'ready':'no_evidence',question);
+    assert.equal(result.evidence.length,expected?1:0);
+    if(expected)assert(result.evidence[0].headingPath[0].startsWith(term+' · 配对变化'));
+   }
+   assert.equal(answer.generated,expected);
+  }
+ }
+ assert.equal(calls,2);
 });

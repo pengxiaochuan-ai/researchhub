@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {reportProfile} from '../research-assets/report-ai-scope.mjs';
+import {fragmentReport} from '../research-assets/report-ai-search.mjs';
+import {selectReportEvidence,selectInterpretationEvidence} from '../research-assets/report-ai-generation.mjs';
+import {reportManuscript} from '../../src/report-manuscript.js';
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -20,6 +24,8 @@ import {assertHubAgent} from '../hub-sources/visible-repository.mjs';
 import {readMethodsCurrent} from '../../src/formal-methods-read.js';
 import {pairedVersions} from '../../src/paired-analysis.js';
 
+const withMaterial=process.env.RH_PAIR_MATERIAL==='1';
+const withAssets=withMaterial||process.env.RH_PAIR_PRIVATE==='1';
 const {load,require}=runtimeDependencies();
 const native=(file,name)=>load('study-operations/'+file,name);
 const assign=native('formal-response-assignment','assignVisitFormInTransaction');
@@ -33,9 +39,13 @@ async function setupActors(tx,f){
  const {id,scope}=f,tenantId=id.tenant,agentId=tenantId+'-kb-research';
  await approveNewAnalysisFixtureAccount(tx,f);
  const account=await tx.account.create({data:{tenantId,username:'paired',displayName:'Synthetic analyst',passwordHash:'synthetic-only',role:'researcher'}});
- const role=await tx.permissionRole.create({data:{tenantId,key:'researcher',name:'Synthetic researcher',menuPermissions:['workbench','artifacts'],buttonPermissions:['data.analyze','chat.use','artifact.create','artifact.read']}});
+ const role=await tx.permissionRole.create({data:{tenantId,key:'researcher',name:'Synthetic researcher',menuPermissions:['workbench','artifacts',...(withAssets?['knowledge']:[])],buttonPermissions:['data.analyze','chat.use','artifact.create','artifact.read',...(withAssets?['artifact.edit']:[])]}});
  await tx.studyGroupMembership.create({data:{tenantId,studyGroupId:id.group,accountId:account.id,roleId:role.id}});
  await tx.researchProjectMembership.create({data:{...scope,accountId:account.id,roleKey:'researcher'}});
+ if(withAssets){
+  const project=await tx.researchProject.create({data:{id:id.project+'-target',tenantId,studyGroupId:id.group,code:'TARGET',name:'后续合成研究'}});
+  await tx.researchProjectMembership.create({data:{...scope,researchProjectId:project.id,accountId:account.id,roleKey:'researcher'}});
+ }
  await approveNewAnalysisFixtureAccount(tx,f,account.id);
  await tx.tenantFeatureEntitlement.create({data:{tenantId,featureKey:'research_methods_worker',enabled:true}});
  await tx.agent.create({data:{id:agentId,tenantId,key:'synthetic-analysis',type:'research',name:'Synthetic',opencodeRoot:'test-only'}});
@@ -187,10 +197,45 @@ async function cycle(ctx,round){
  assert.match(persisted.contentMd,/复查减基线/);
  const reportCheck=await reports.review(user,studyId,artifactId,{requestKey:key+'-report-check',versionNo:1,decision:'approved',reason:'Independently checked paired report and current evidence'});
  assert.equal(reportCheck.status,'approved');
- record.rounds.push({choices,ready,submitted,confirmed,plots:current.pairedPlots,manifestHash:current.source.basis.manifestHash,
+ const published=await reports.release(user,studyId,artifactId,{requestKey:key+'-publish',versionNo:1,reason:'Independent review verified against paired source'});
+ assert.equal(published.status,'released');
+ const delivered=await reports.read(analyst,studyId,artifactId);
+ assert.equal(delivered.contentMd,persisted.contentMd);
+ assert.equal(delivered.contentHash,report.contentHash);
+ const nativeReport=await scoped(db=>reports.readForAssetInTransaction(db,analyst,scope,studyId,artifactId));
+ const profile=reportProfile(nativeReport);
+ assert.deepEqual(profile,{kind:'paired',tableCount:6});
+ const parts=fragmentReport(delivered.contentMd,delivered.contentHash);
+ for(const select of [selectReportEvidence,selectInterpretationEvidence]){
+  for(const name of ['观察值','可选观察值','','观察值和可选观察值']){
+   const selected=select('请解释'+name+'配对变化的均值',parts,{reportProfile:profile});
+   if(!name||name.includes('和'))assert.equal(selected.status,'no_evidence');
+   else{
+    assert.equal(selected.status,'ready');
+    assert.equal(selected.evidence.length,1);
+    assert(selected.evidence[0].headingPath[0].startsWith(name+' · 配对变化'));
+   }
+  }
+ }
+ // The browser receives ISO timestamps, not the raw Prisma Date instances.
+ const manuscript=await reportManuscript(JSON.parse(JSON.stringify(delivered)),{studyId,artifactId});
+ assert(manuscript);
+ assert.equal(manuscript.methods.length,2);
+ assert.equal(manuscript.results.length,6);
+ for(const part of [...manuscript.methods,...manuscript.results]){
+  assert.equal(part.quote,delivered.contentMd.split('\n').slice(part.startLine-1,part.endLine).join('\n'));
+ }
+ const bodyExport={requestKey:key+'-export',versionNo:1,format:'docx'};
+ const job=await reports.export(user,studyId,artifactId,bodyExport);
+ assert.deepEqual(await reports.export(user,studyId,artifactId,bodyExport),job);
+ assert.equal((await reports.processExport(user,studyId,job.jobId)).status,'ready');
+ const download=await reports.download(user,studyId,job.jobId);
+ assert.equal(download.buffer.subarray(0,2).toString(),'PK');
+ assert(download.buffer.length>1000);
+ record.rounds.push({delivered,profile,manuscript,exportBytes:download.buffer.length,choices,ready,submitted,confirmed,plots:current.pairedPlots,manifestHash:current.source.basis.manifestHash,
   artifactId,approvedReport:reportCheck.reviewId,contentHash:report.contentHash});
  console.log({round,deltas:values[0].map(v=>v[2]),mean:result.results[0].change.mean,worker:calls.length,reviewed:reviewed.status,report:reportCheck.status});
- return {...ids,jobId,artifactId,hash:report.contentHash};
+ return {...ids,jobId,artifactId,exportJobId:job.jobId,hash:report.contentHash};
 }
 
 async function correctAndCheck(ctx,target,old){
@@ -219,12 +264,23 @@ async function correctAndCheck(ctx,target,old){
   assert.equal(rechecked.completionIntegrity,'current');
  });
  for(const action of [
+  ()=>reports.download(user,studyId,old.exportJobId),
   ()=>ai.check(old.snapshotId),()=>ai.start(old.snapshotId,true),()=>analysis.readSnapshot(user,studyId,old.snapshotId),
   ()=>reports.preview(user,studyId,{runId:old.runId}),()=>reports.read(user,studyId,old.artifactId),
   ()=>reports.release(user,studyId,old.artifactId,{requestKey:prefix+'-stale-release',versionNo:1,reason:'Stale report must not release'})
  ])await assert.rejects(action,e=>{ctx.record.rejected.push({status:e.status??e.getStatus?.(),code:code(e)});return code(e)==='ANALYSIS_BASIS_STALE';});
+ if(ctx.checkStale)await ctx.checkStale();
  const stale=await chart(ctx,old);
  assert.equal(stale.resultValid,false);assert.equal(stale.pairedPlots,undefined);
+ if(withAssets){
+  assert.equal(ctx.record.citation.staleDenied,true);
+  await ctx.prisma.withTenantTransaction(scope.tenantId,scope.studyGroupId,scope.researchProjectId,async db=>{
+   const where={tenantId:scope.tenantId};
+   assert.equal(await db.usageRecord.count({where}),0);
+   assert.equal(await db.tokenQuotaReservation.count({where}),0);
+  });
+  return;
+ }
  const corrected=await cycle(ctx,2);
  for(const key of ['jobId','snapshotId','runId','artifactId','hash'])assert.notEqual(old[key],corrected[key]);
  for(const kind of ['analysis','report']){
@@ -256,7 +312,7 @@ async function correctAndCheck(ctx,target,old){
 }
 
 // The native job consumer takes wp01:official until rollback. Run only in a coordinated local window.
-test('same PG study: scoped chat -> paired job -> charts -> correction invalidation -> new release and report',{
+test(withAssets?'PG private citation: independent review, save, reopen and deny after correction':'same PG study: scoped chat -> paired job -> charts -> correction invalidation -> new release and report',{
  skip:process.env.RH_PAIRED_PG_WINDOW==='explicit'?false:'Requires a local PG window for the native authorization lock'
 },async()=>{
  const root=process.env.RH_TEST_WORKSPACE_ROOT||fileURLToPath(new URL('../../../',import.meta.url));
@@ -274,6 +330,8 @@ test('same PG study: scoped chat -> paired job -> charts -> correction invalidat
   checkFixtureIdentity(cfg,'direct',await readFixtureIdentity(tx));
   const f=await createT15AnalysisFixture(tx,prefix),{id,user,studyId}=f;
   const {analyst,agentId}=await setupActors(tx,f);
+  const targetUser={...analyst,researchProjectId:id.project+'-target'};
+  const targetId=withAssets?await (await import('./p2-asset-fixture.mjs')).createTarget(tx,targetUser,agentId):null;
   await visits(tx,f);
   await setContext(tx,user,id.group,id.project);
   await tx.$executeRawUnsafe('SET LOCAL ROLE aisci_app');
@@ -296,7 +354,11 @@ test('same PG study: scoped chat -> paired job -> charts -> correction invalidat
    return pending;
   }};
   const studies=createResearchStudiesService({prisma,scope,lockAuthorization:lock,createResearchProject:()=>{throw Error('unexpected creation');}});
-  const runtime=runtimeAnalysisFactory({prisma,scope,load:methodTransport(calls),env:{RESEARCH_METHODS_WORKER_URL:'http://isolated.invalid',RESEARCH_METHODS_WORKER_TOKEN:randomUUID()}});
+  // Keep the renderer, access checks and native export jobs. The byte store
+  // lives only for this rollback fixture and never touches a real bucket.
+  const blobs=new Map();
+  const storage={available:true,put:async(k,b)=>blobs.set(k,Buffer.from(b)),getBuffer:async k=>Buffer.from(blobs.get(k)),remove:async k=>blobs.delete(k)};
+  const runtime=runtimeAnalysisFactory({prisma,scope,storage,reportExportEnabled:true,load:methodTransport(calls),env:{RESEARCH_METHODS_WORKER_URL:'http://isolated.invalid',RESEARCH_METHODS_WORKER_TOKEN:randomUUID()}});
   const services=runtime.create(studies),{analysis,jobLifecycle}=services;
   const target=await collect(tx,f,prisma,prefix);
   const definition={schemaVersion:'t15-synthetic-plan-v1',dataClassification:'synthetic',purposeKey:'synthetic-research-only',
@@ -310,14 +372,18 @@ test('same PG study: scoped chat -> paired job -> charts -> correction invalidat
   await analysis.reviewPlan(user,studyId,planId,{requestKey:prefix+'-approve',expectedSequence:0,decision:'approved',reason:'Reviewed paired scope'});
   const approved=await ai.list();
   assert.equal(approved.plans[0].planId,planId);assert.deepEqual(approved.plans[0].snapshots,[]);
-  const ctx={tx,prisma,f,prefix,record,studies,analyst,studyId,planId,calls,ai,...services};
+  const ctx={tx,prisma,f,prefix,record,studies,withMaterial,target:targetUser,targetId,analyst,studyId,planId,calls,ai,...services};
   try{
    await jobLifecycle.start();
    const original=await cycle(ctx,1);
+   if(withAssets){
+    const {checkPrivateAsset}=await import('./p2-asset-fixture.mjs');
+    ctx.checkStale=await checkPrivateAsset(ctx,original.artifactId);
+   }
    await correctAndCheck(ctx,target,original);
   }finally{await jobLifecycle.stop();}
   throw rollback;
- },{maxWait:8000,timeout:150000});assert.fail('Transaction must roll back');}
+ },{maxWait:8000,timeout:240000});assert.fail('Transaction must roll back');}
  catch(e){if(e!==rollback)throw e;}
  finally{await client.$disconnect();}
  await withFixtureTransaction(env,'direct',async tx=>{

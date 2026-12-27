@@ -21,7 +21,7 @@ export function createReportSourceService({withAccess,readSource,assertSources,b
   const id=rows[0].asset_id;if(!isBusinessAssetId(id))fail('REPORT_SOURCE_ALREADY_REGISTERED');
   const record=(await loadCatalogRecords(tx,p,assertSources,{family:'business',assetId:id}))[0],r=record?.registry,policy=record?.policies.find(v=>v.version===r.workingVersionNo);
   await assertCurrentReportAsset(tx,p,id,r,policy,target);
-  return{assetId:id,version:r.workingVersionNo,revision:r.revision,workingState:r.workingState,metadata:policy.metadata,rightsEvidence:policy.rightsEvidence,operation:'existing',status:'committed'};
+  return{assetId:id,version:r.workingVersionNo,revision:r.revision,workingState:r.workingState,metadata:policy.metadata,rightsEvidence:policy.rightsEvidence,privateCitation:policy.discoveryRecipientCeiling?.length===1&&policy.discoveryRecipientCeiling[0]===p.accountId,operation:'existing',status:'committed'};
  }
  const registration=(tx,p)=>createBusinessAssetRegistration({withAccess:(_u,_permission,run)=>run(tx,p),assertSources,beforeCommit,syntheticOnly});
  return{
@@ -34,7 +34,7 @@ export function createReportSourceService({withAccess,readSource,assertSources,b
    await source(tx,p,ref);return registration(tx,p).register(user,value);
   }),
   revise:(user,ref,input)=>withAccess(user,'artifact.edit',async(tx,p)=>{
-   if(!input||Array.isArray(input)||Object.keys(input).sort().join(',')!=='baseVersion,expectedRevision,limitations,purpose,requestKey,rightsEvidence')fail('INPUT_INVALID',400);
+   if(!input||Array.isArray(input)||Object.keys(input).sort().join(',')!==(input.privateCitation===true?'baseVersion,expectedRevision,limitations,privateCitation,purpose,requestKey,rightsEvidence':'baseVersion,expectedRevision,limitations,purpose,requestKey,rightsEvidence'))fail('INPUT_INVALID',400);
    const{baseVersion,expectedRevision,...notes}=input,s=await source(tx,p,ref),value={...buildReportSourceRegistration(notes,s.value,p,s.target),baseVersion,expectedRevision},current=await existing(tx,p,s);if(!current)fail('NOT_FOUND',404);
    return registration(tx,p).revise(user,current.assetId,value);
   })

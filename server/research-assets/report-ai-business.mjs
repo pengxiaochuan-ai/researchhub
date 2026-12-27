@@ -8,7 +8,7 @@ import{catalogError}from'../../scripts/research-assets-catalog-contract.mjs';
 import{loadCatalogRecords}from'../../scripts/local-research-assets-catalog-read.mjs';
 import{createReportAiReader,readLatestReportAiConsent}from'./report-ai-reader.mjs';
 import{assertReportAiAccess,reportAiBinding}from'./report-ai-access.mjs';
-import{deriveMaterialBasis,lockMaterialBasis,revalidateMaterialBasis}from'./material-ai-basis.mjs';
+import{deriveMaterialBasis,lockMaterialBasis,revalidateMaterialBasis,latestMaterial,presentMaterial}from'./material-ai-basis.mjs';
 import {assertVerifiedReportSource} from './report-source.mjs';
 import{assertCurrentReportAsset}from'./report-source-service.mjs';
 const fail=(code='REPORT_AI_FORBIDDEN',status=403)=>{throw catalogError(code,status,'当前报告、来源或AI用途许可不可用，请重新核对。');};
@@ -33,30 +33,9 @@ export function createBusinessReportAiService({withAccess,assertSources,readSour
   const materialBasisKey=deriveMaterialBasis(p,{studyId:binding.id,reportId:ref.id,version:ref.version},source.value).basisKey;
   return{tenantId:p.tenantId,studyGroupId:p.studyGroupId,researchProjectId:p.researchProjectId,id,version,studyId:binding.id,ownerAccountId:r.ownerAccountId,kind:r.kind,state:'approved',deletedAt:null,bodyAllowed:true,sourceValid:true,artifactVersionId:v.artifactVersionId,contentHash:v.contentHash,policyHash:v.policyHash,sourceReportId:ref.id,sourceReportVersion:ref.version,title:v.metadata.title,syntheticReport:isSyntheticReport(source.value),reportProfile:reportProfile(source.value),materialBasisKey};
  }
- async function latestMaterial(tx,p,a){
-  await lockMaterialBasis(tx,a.materialBasisKey);
-  try{
-   const [row]=await tx.$queryRawUnsafe(`SELECT id,basis_hash,decision,expires_at,revision,evidence_ref,rights_evidence->>'summary' AS evidence
-    FROM rh_asset.material_ai_basis_event WHERE tenant_id=$1 AND basis_key=$2 ORDER BY revision DESC LIMIT 1`,p.tenantId,a.materialBasisKey);
-   return row;
-  }catch(error){
-   if([error.code,error.meta?.code].includes('42P01'))fail('REPORT_AI_UNAVAILABLE',503);
-   throw error;
-  }
- }
  async function material(tx,p,a,row){
   if(!row||row.decision!=='approve'||!(Date.parse(row.expires_at)>now()))fail('MATERIAL_AI_BASIS_REQUIRED');
   const c={basisReference:row.id,materialBasisHash:row.basis_hash};await revalidateMaterialBasis(tx,p,a,c);return c;
- }
- function presentMaterial(p,a,row){
-  const expired=!!row&&!(Date.parse(row.expires_at)>now());
-  const state=!row?'pending':expired?'expired':row.decision==='approve'?'approved':'revoked';
-  if(!p.permissions?.includes('artifact.review'))return{state};
-  return{state,revision:row?.revision??0,reportId:a.sourceReportId,version:a.sourceReportVersion,
-   canApprove:state==='pending'||state==='revoked',canRevoke:state==='approved',
-   ...(state==='approved'?{eventId:row.id}:{}),
-   ...(state==='revoked'?{rightsEvidence:row.evidence,evidenceRef:row.evidence_ref}:{}),
-   expiresAt:row?new Date(row.expires_at).toISOString():null};
  }
  const readConsent=async(tx,p,a)=>{const c=await readLatestReportAiConsent(tx,p,a);if(c)await revalidateMaterialBasis(tx,p,a,c);return c;};
  const readBody=async(tx,p,a)=>{const v=await tx.researchArtifactVersion.findFirst({where:{id:a.artifactVersionId,artifactId:a.id,versionNo:a.version,tenantId:p.tenantId,studyGroupId:p.studyGroupId,researchProjectId:p.researchProjectId},select:{contentMd:true}});if(!v)fail();return v.contentMd;};
@@ -70,7 +49,7 @@ export function createBusinessReportAiService({withAccess,assertSources,readSour
    if((!c||c.state==='revoked')&&(!c||Date.parse(c.expiresAt)>now()))try{await material(tx,p,a,row);canGrant=true;}catch(e){if(![403,409].includes(e.status))throw e;}
    const providerStatus=reportGenerationStatus({...a,canUseChat:p.canUseChat},generateReport);
    const validForMs=canSearch?Math.max(0,Math.min(Date.parse(c.expiresAt),Date.parse(row.expires_at))-now()):0;
-   return{schema:'rh-report-ai-status.v1',validForMs,...(canSearch&&a.reportProfile?{reportKind:a.reportProfile.kind}:{}),accessRevision:canSearch?assetDigest(reportAiBinding(p,a,c)):null,material:presentMaterial(p,a,row),assetId:a.id,version:a.version,studyId:a.studyId,title:a.title,state:c?c.state==='revoked'?'revoked':Date.parse(c.expiresAt)<=now()?'expired':canSearch?'active':'unavailable':'not_granted',consentRevision:c?.revision??0,expiresAt:c?.expiresAt??null,canGrant,canRevoke:!!c&&c.state==='active',canSearch,canGenerate:canSearch&&providerStatus==='available',providerStatus};
+   return{schema:'rh-report-ai-status.v1',validForMs,...(canSearch&&a.reportProfile?{reportKind:a.reportProfile.kind}:{}),accessRevision:canSearch?assetDigest(reportAiBinding(p,a,c)):null,material:presentMaterial(p,a,row,now),assetId:a.id,version:a.version,studyId:a.studyId,title:a.title,state:c?c.state==='revoked'?'revoked':Date.parse(c.expiresAt)<=now()?'expired':canSearch?'active':'unavailable':'not_granted',consentRevision:c?.revision??0,expiresAt:c?.expiresAt??null,canGrant,canRevoke:!!c&&c.state==='active',canSearch,canGenerate:canSearch&&providerStatus==='available',providerStatus};
   }),
   consent:(user,id,v,input)=>{
    if(!input||Object.keys(input).sort().join(',')!=='action,expectedConsentRevision,requestKey'||!['grant','revoke'].includes(input.action)||!Number.isSafeInteger(input.expectedConsentRevision)||input.expectedConsentRevision<0||!valid(input.requestKey)||input.requestKey.length<8||input.requestKey.length>128)fail('INPUT_INVALID',400);

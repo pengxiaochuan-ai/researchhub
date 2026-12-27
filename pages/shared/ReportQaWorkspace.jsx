@@ -13,7 +13,7 @@ import {Button} from './Components.jsx';
 const providerMessages={
  not_enabled:'AI 解读暂不可用，可免费检索原文。',
  unavailable:'AI 解读服务暂不可用，请先核对原文。',
- unsupported:'仅支持已核准合成研究的描述统计报告，可免费检索本版原文。',
+ unsupported:'仅支持已核准合成研究的描述统计、配对和采集指标报告，可免费检索本版原文。',
  permission_required:'当前账号没有研究 AI 使用权限，可免费检索原文。',
  reconciliation_pending:'近期连续两次调用的用量待核实，本次未发起模型请求。请稍后再试或联系管理员。',
  quota_exceeded:'AI 额度不足，未生成解读。可先核对原文。',
@@ -58,18 +58,19 @@ function ReportSession({storageKey,user,route,paused}){
  const [attempt,setAttempt]=useState(()=>{
   try{
    const item=JSON.parse(sessionStorage.getItem(receiptKey));
-   if(typeof item?.revision==='string'&&/^[A-Za-z0-9_-]{8,128}$/.test(item.requestKey))return item;
+   if(typeof item?.revision==='string'&&/^[A-Za-z0-9_-]{8,128}$/.test(item.requestKey))return {requestKey:item.requestKey,revision:item.revision,answered:item.answered===true,lookupDisabled:item.lookupDisabled===true};
   }catch{}
   return null;
  });
  function remember(item){
   setAttempt(item);
   try{
-   if(item)sessionStorage.setItem(receiptKey,JSON.stringify({requestKey:item.requestKey,revision:item.revision}));
+   if(item)sessionStorage.setItem(receiptKey,JSON.stringify({requestKey:item.requestKey,revision:item.revision,answered:item.answered===true,lookupDisabled:item.lookupDisabled===true}));
    else sessionStorage.removeItem(receiptKey);
   }catch{}
  }
- const receipt=status?.canSearch&&attempt?.revision===status.accessRevision?attempt:null;
+ const last=status?.canSearch&&status.accessRevision&&attempt?.revision===status.accessRevision?attempt:null;
+ const receipt=last&&!last.answered?last:null;
  useEffect(()=>{
   if(paused||!result||!status?.canSearch)return;
   let cancelled=false,checking=false;
@@ -100,7 +101,7 @@ function ReportSession({storageKey,user,route,paused}){
    // Focus and citation checks must never trigger another paid request.
    if(!v.canSearch||!v.accessRevision||v.accessRevision!==revision.current)discard();
    if(v.canSearch&&Number.isFinite(v.validForMs)){
-    if(v.validForMs<=0){discard();setStatus({...v,canSearch:false,canGenerate:false});return;}
+    if(v.validForMs<=0){discard();remember(null);setStatus({...v,canSearch:false,canGenerate:false});return;}
     // Either grant may expire while this tab stays in the foreground.
     expiry=setTimeout(()=>{
      if(token!==active.current)return;
@@ -109,15 +110,18 @@ function ReportSession({storageKey,user,route,paused}){
    }
    if(!v.canSearch||attempt&&attempt.revision!==v.accessRevision)remember(null);
    revision.current=v.accessRevision;setStatus(v);
-  }).catch(e=>{if(token===active.current){if([401,403,409].includes(e.status))discard();setError(e.message);}});
+  }).catch(e=>{if(token===active.current){if([401,403,409].includes(e.status)){discard();remember(null);}setError(e.message);}});
   return()=>{clearTimeout(expiry);active.current++;};
  },[api,route.assetId,route.version,paused,tick]);
  async function run(operation){
-  const generate=operation==='generate',check=operation==='charge';
+  const generate=operation==='generate',check=operation==='charge',restore=operation==='result';
+  if(restore&&(!last||last.lookupDisabled))return;
   if(check&&!receipt||generate&&receipt&&(!receipt.state||receipt.state==='started'))return;
   if(pending.current||paused||!status?.canSearch||generate&&!status.canGenerate)return;
   const validation=!check&&agentQuestionError(question);if(validation){setError(validation);return;}
   const marker=Symbol(operation),body=check?{requestKey:receipt.requestKey}:{question};
+  // Result retrieval uses the original key and question. Never fall back to /generate.
+  if(restore)body.requestKey=last.requestKey;
   if(generate){
    body.requestKey=crypto.randomUUID();
    remember({requestKey:body.requestKey,revision:status.accessRevision});
@@ -133,7 +137,7 @@ function ReportSession({storageKey,user,route,paused}){
     response={schema:'rh-report-qa-wait.v1',state:'pending'};
    }
    const deadline=performance.now()+240000;
-   while(generate&&response?.schema==='rh-report-qa-wait.v1'&&response.state==='pending'){
+   while((generate||restore)&&response?.schema==='rh-report-qa-wait.v1'&&response.state==='pending'){
     if(pending.current!==marker)return;
     if(performance.now()>=deadline)throw Error('REPORT_WAIT_TIMEOUT');
     try{response=await post('result');}
@@ -144,19 +148,24 @@ function ReportSession({storageKey,user,route,paused}){
    }
    if(pending.current!==marker)return;
    if(check){setAttempt({...receipt,state:response.state,totalTokens:response.totalTokens,reservedTokens:response.reservedTokens});return;}
-   if(generate&&!['provider_balance','outcome_unknown','failed','request_conflict','output_rejected'].includes(response.providerStatus))remember(null);
+   if((generate||restore)&&response.generated===true){
+    remember({requestKey:body.requestKey,revision:status.accessRevision,answered:true});
+   }else if(generate&&!['provider_balance','outcome_unknown','failed','request_conflict','output_rejected'].includes(response.providerStatus))remember(null);
    setResult(response);
   }catch(e){
    if(pending.current!==marker)return;
    if(generate&&e.status>=400&&e.status<500&&![408,409].includes(e.status))remember(null);
    if([401,403,409].includes(e.status)&&!e.code?.includes('CAPACITY')){
-    revision.current=null;setStatus(null);setError(e.message+' 请重新核对报告权限和来源。');
+    revision.current=null;remember(null);setResult(null);setStatus(null);setError(e.message+' 请重新核对报告权限和来源。');
+   }else if(restore){
+    if(e.code==='ASSET_CATALOG_REPORT_RESULT_UNAVAILABLE')remember(last.answered?null:{...last,lookupDisabled:true});
+    setError('暂未找回上次解读，可能已过期或连接中断。未重新生成或扣费。');
    }else if(generate&&(!e.status||e.status>=500))setError(providerMessages.outcome_unknown);
    else setError(e.message+' 问题已保留。');
   }finally{if(pending.current===marker){pending.current=null;setBusy('');}}
  }
  const disabled=paused||Boolean(busy)||!status?.canSearch||[...question.trim()].length<2;
- const again=receipt||result?.generated||result?.providerStatus==='request_conflict';
+ const again=last||result?.generated||result?.providerStatus==='request_conflict';
  return <div className="workspace report-qa-workspace"><section className="conversationList" aria-label="会话列表"><button className="newChat" onClick={()=>location.assign(hubAiHref(null,null,route.scope))}>＋ 新建对话</button><AgentHistory client={historyClient} paused={paused} /></section>
   <section className="chat" aria-label="科研 Agent 对话"><div className="thread">
    <p><a href={makeCatalogAssetUrl(route.scope,route.assetId,route.version)}>返回报告资产</a></p>
@@ -165,6 +174,7 @@ function ReportSession({storageKey,user,route,paused}){
    {!status&&!error&&<p role="status">正在核对报告与用途许可…</p>}
    {status&&!status.canSearch&&<p role="status">当前报告用途尚未启用、已撤销或到期，请返回报告核对。</p>}
    {status?.canSearch&&<p>{status.canGenerate?'解读只说明本版合成报告的指标含义和使用限制。生成消耗 AI 额度，检索原文免费。':providerMessages[status.providerStatus]??providerMessages.not_enabled}</p>}
+   {last&&!last.lookupDisabled&&!paused&&!result&&busy!=='generate'&&<Button disabled={Boolean(busy)||!question.trim()} onClick={()=>void run('result')}>{busy==='result'?'正在核对…':'找回上次解读（不计费）'}</Button>}
    {receipt&&!paused&&busy!=='generate'&&<section aria-label="上次生成用量">
     <p role="status">{receipt.state==='settled'?'上次已结算 '+receipt.totalTokens+' Token。用量记录无法还原解读。':
      receipt.state==='reconciliation_required'?'上次生成待对账，已预留 '+receipt.reservedTokens+' Token，实际用量尚未确认。请联系管理员核对，重新生成会另计用量。':
@@ -176,7 +186,7 @@ function ReportSession({storageKey,user,route,paused}){
    {result&&status?.canSearch&&!paused&&<ReportResult route={route} result={result} reportKind={status.reportKind}/>}
   </div><div className="composer"><form onSubmit={e=>{e.preventDefault();void run('search');}}>
    <label htmlFor="report-qa-question">研究问题</label>
-   <textarea id="report-qa-question" rows={3} maxLength={8000} value={question} onChange={e=>{setQuestion(e.target.value);setResult(null);setError('');}} placeholder={status?.reportKind==='paired'?'例如：请解释配对变化的样本标准差':status?.reportKind==='technical'?'例如：请解释采集指标的均值':'例如：请解释样本标准差'} disabled={paused||Boolean(busy)}/>
+   <textarea id="report-qa-question" rows={3} maxLength={8000} readOnly={Boolean(busy)} value={question} onChange={e=>{if(last&&!last.lookupDisabled)remember(last.answered?null:{...last,lookupDisabled:true});setQuestion(e.target.value);setResult(null);setError('');}} placeholder={status?.reportKind==='paired'?'例如：请解释配对变化的样本标准差':status?.reportKind==='technical'?'例如：请解释采集指标的均值':'例如：请解释样本标准差'} disabled={paused||Boolean(busy)}/>
    <div className="composerTools">
     {status?.canGenerate&&(!receipt||receipt.state&&receipt.state!=='started'||busy==='generate')&&<Button primary disabled={disabled} onClick={()=>void run('generate')}>{busy==='generate'?'正在生成…':again?'重新生成（另计费）':'生成解读'}</Button>}
     <Button type="submit" primary={!status?.canGenerate} disabled={disabled}>{busy==='search'?'正在检索…':'检索报告依据'}</Button>

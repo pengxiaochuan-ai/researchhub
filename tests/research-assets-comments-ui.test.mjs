@@ -1,4 +1,9 @@
 import {test,after} from 'node:test';import assert from 'node:assert/strict';import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {createServer} from 'vite';import react from '@vitejs/plugin-react';
+const prior=globalThis.location,priorWindow=globalThis.window;
+globalThis.location=new URL('http://127.0.0.1:19501/pages/a02/');
+globalThis.window={location:globalThis.location,addEventListener(){},dispatchEvent(){}};
+after(()=>{if(priorWindow===undefined)delete globalThis.window;else globalThis.window=priorWindow;});
+after(()=>{if(prior===undefined)delete globalThis.location;else globalThis.location=prior;});
 const server=await createServer({configFile:false,plugins:[react()],optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,hmr:false},appType:'custom'});after(()=>server.close());
 test('comment tab uses plain text, real role actions and original layout instead of an asset-center placeholder',async()=>{const {default:View}=await server.ssrLoadModule('/pages/shared/ResearchAssetCatalogDetail.jsx');const asset={id:'asset',kind:'protocol',version:1,currentVersion:4,revision:9,state:'draft',bodyAccess:'allowed',family:'detail',metadata:{title:'方案',summary:'合成'},canActions:['read','versions'],versions:[{version:1},{version:4}]};const html=renderToStaticMarkup(React.createElement(View,{asset,scope:{studyGroupId:'g',researchProjectId:'p'},initialTab:4}));assert(html.includes('正在读取讨论'));assert(!html.includes('评论与讨论请在资产中心'));assert(html.includes('500px'));});
 

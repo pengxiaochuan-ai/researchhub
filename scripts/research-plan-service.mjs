@@ -76,7 +76,7 @@ export async function createResearchPlans({ids,prisma,knowledge,storage,load,req
   const state=await sourcesState(tx,user,plan.block.sources,plan.block.kbId);
   if(state==='restricted')return{id:plan.a.id,version:plan.a.currentVersionNo,stage:'restricted',sourceStatus:state,message:'资料撤审、删除或访问失效，原草稿和摘录不再交付。'};
   const pending=state==='current'?await pendingResult(tx,user,plan):{};
-  return{extensions,executionCandidates,preparation:preparationSummary(plan.block,plan.a.currentVersionNo),id:plan.a.id,version:plan.a.currentVersionNo,title:plan.a.title,stage:plan.block.stage,sourceStatus:state,sources:plan.block.sources,sessionId:plan.block.sessionId,pico:plan.block.pico??null,picoCandidate:plan.block.picoProposal??null,confirmation:plan.block.confirmation??null,contentMd:plan.block.stage==='protocol_draft'?editablePlanContent(plan.v.contentMd):'',versions:await tx.researchArtifactVersion.findMany({where:{artifactId:plan.a.id},select:{versionNo:true,changeSummary:true,createdAt:true},orderBy:{versionNo:'desc'},take:30}),...pending,quota:await quota.status(user,tx)};
+  return{...(privateReader&&plan.block.stage==='protocol_draft'?{privateReportCount:plan.block.privateReportCitations?.length??0}:{}),extensions,executionCandidates,preparation:preparationSummary(plan.block,plan.a.currentVersionNo),id:plan.a.id,version:plan.a.currentVersionNo,title:plan.a.title,stage:plan.block.stage,sourceStatus:state,sources:plan.block.sources,sessionId:plan.block.sessionId,pico:plan.block.pico??null,picoCandidate:plan.block.picoProposal??null,confirmation:plan.block.confirmation??null,contentMd:plan.block.stage==='protocol_draft'?editablePlanContent(plan.v.contentMd):'',versions:await tx.researchArtifactVersion.findMany({where:{artifactId:plan.a.id},select:{versionNo:true,changeSummary:true,createdAt:true},orderBy:{versionNo:'desc'},take:30}),...pending,quota:await quota.status(user,tx)};
  }
  async function checkedOrigin(tx,user,token){
   if(!agentOrigin||!validateAgentSources)throw error('PLAN_AGENT_DISABLED','当前无法接收岐研 AI 来源，请先核对原会话。');
@@ -231,15 +231,71 @@ export async function createResearchPlans({ids,prisma,knowledge,storage,load,req
    const block={...plan.block,stage:'protocol_draft',protocolProposal:proposal??plan.block.protocolProposal,pending:null};await version(tx,user,plan,block,input.contentMd,'保存方案草稿',input.requestKey,requestHash);
   });return read(user,artifactId);
  }
+ // A private citation never joins the KB sources sent to an agent. Only its
+ // fixed locator is sealed in a new target version, and reopening reads it again.
+ let privateReader;
+ const unavailable=()=>error('PLAN_CITATION_UNAVAILABLE','报告已更正、许可失效或研究范围变化。请先在科研资产核对固定版和使用期限。');
+ async function privateReport(tx,user,plan,selection){
+  if(!privateReader||plan.block.stage!=='protocol_draft')throw unavailable();
+  await current(tx,user,plan);
+  try{return await privateReader(tx,user,plan.a.id,selection);}
+  catch(e){
+   if([400,401,403,404,409,422].includes(e.status??e.getStatus?.()))throw unavailable();
+   throw error('PLAN_CITATION_BUSY','暂时无法核对报告，请稍后重新读取。',503);
+  }
+ }
+ async function previewPrivate(user,artifactId,input){
+  const saved=Object.hasOwn(input??{},'savedIndex');
+  return locked(user,saved?'artifact.read':'artifact.edit',async tx=>{
+   const plan=await loadPlan(tx,user,artifactId);
+   if(!saved){
+    body(input,['baseVersionNo','selection']);expected(plan,input.baseVersionNo);
+    const result=await privateReport(tx,user,plan,input.selection);
+    return result.preview??result;
+   }
+   body(input,['baseVersionNo','savedIndex']);expected(plan,input.baseVersionNo);
+   if(!Number.isSafeInteger(input.savedIndex)||input.savedIndex<0)throw unavailable();
+   const fixed=plan.block.privateReportCitations?.[input.savedIndex];
+   if(!fixed)throw unavailable();
+   const {studyGroupId,researchProjectId,assetId,version,fragmentId}=fixed;
+   const result=await privateReport(tx,user,plan,{studyGroupId,researchProjectId,assetId,version,fragmentId});
+   if(canonicalArtifactJson(result.reference)!==canonicalArtifactJson(fixed))throw unavailable();
+   return result.preview;
+  });
+ }
+ async function citePrivate(user,artifactId,input){
+  writeInput(input,['baseVersionNo','requestKey','selection','proof']);
+  if(typeof input.proof!=='string'||!/^[a-f0-9]{64}$/.test(input.proof))invalid('请重新核对原引用。');
+  const kind='引用本人报告片段';
+  await locked(user,'artifact.edit',async tx=>{
+   const plan=await loadPlan(tx,user,artifactId);
+   const result=await privateReport(tx,user,plan,input.selection);
+   if(!result.reference||result.preview.proof!==input.proof)throw unavailable();
+   const requestHash=hashText(canonicalArtifactJson(input));
+   if(repeat(plan,kind,input.requestKey,requestHash))return;
+   expected(plan,input.baseVersionNo);
+   await designIdle(tx,plan);
+   if(plan.block.pending)throw error('PLAN_JOB_PENDING','请先处理当前方案候选。');
+   const prior=plan.block.privateReportCitations??[];
+   if(prior.some(r=>canonicalArtifactJson(r)===canonicalArtifactJson(result.reference)))return;
+   if(Date.parse(result.reference.expiresAt)<=Date.now())throw unavailable();
+   const block={...plan.block,privateReportCitations:[...prior,result.reference]};
+   await version(tx,user,plan,block,plan.v.contentMd,kind,input.requestKey,requestHash);
+  });
+  return read(user,artifactId);
+ }
  class LocalResearchPlansController{
+  privatePreview(req,p,b){return previewPrivate(req.user,p,b);}
+  privateCite(req,p,b){return citePrivate(req.user,p,b);}
   agentEquipment(req,b){return locked(req.user,'knowledge.edit',tx=>submitAgentEquipment(tx,req.user,b,literature,error));}
   agentLiterature(req,b){return agentLiterature(req.user,b);}agentEvidence(req,b){return agentEvidence(req.user,b);}create(req,b){return create(req.user,b);}list(req,q){return list(req.user,q);}read(req,p){return read(req.user,p);}history(req,p,n){return history(req.user,p,n);}run(req,p,b){return run(req.user,p,b);}confirm(req,p,b){return confirm(req.user,p,b);}save(req,p,b){return save(req.user,p,b,req.researchDesignBytes);}}
  Controller('research-plan-drafts')(LocalResearchPlansController);RequireStudyGroup()(LocalResearchPlansController);RequireResearchProject()(LocalResearchPlansController);RequireStudyGroupMenu('artifacts')(LocalResearchPlansController);RequireStudyGroupPermission('artifact.read')(LocalResearchPlansController);
- for(const[method,verb,path]of[['agentEquipment',Post,'agent-equipment'],['agentLiterature',Post,'agent-literature'],['agentEvidence',Post,'agent-evidence'],['create',Post,''],['read',Get,':id'],['run',Post,':id/jobs'],['confirm',Post,':id/pico-confirmations'],['save',Post,':id/versions']]){verb(path)(LocalResearchPlansController.prototype,method,Object.getOwnPropertyDescriptor(LocalResearchPlansController.prototype,method));Req()(LocalResearchPlansController.prototype,method,0);if(method==='create'||method==='agentEvidence'||method==='agentLiterature'||method==='agentEquipment')Body()(LocalResearchPlansController.prototype,method,1);else{Param('id')(LocalResearchPlansController.prototype,method,1);if(method!=='read')Body()(LocalResearchPlansController.prototype,method,2);}}
+ for(const[method,verb,path]of[['agentEquipment',Post,'agent-equipment'],['agentLiterature',Post,'agent-literature'],['agentEvidence',Post,'agent-evidence'],['create',Post,''],['read',Get,':id'],['run',Post,':id/jobs'],['confirm',Post,':id/pico-confirmations'],['save',Post,':id/versions'],['privatePreview',Post,':id/private-report-preview'],['privateCite',Post,':id/private-report-citations']]){verb(path)(LocalResearchPlansController.prototype,method,Object.getOwnPropertyDescriptor(LocalResearchPlansController.prototype,method));Req()(LocalResearchPlansController.prototype,method,0);if(method==='create'||method==='agentEvidence'||method==='agentLiterature'||method==='agentEquipment')Body()(LocalResearchPlansController.prototype,method,1);else{Param('id')(LocalResearchPlansController.prototype,method,1);if(method!=='read')Body()(LocalResearchPlansController.prototype,method,2);}}
  Get('')(LocalResearchPlansController.prototype,'list',Object.getOwnPropertyDescriptor(LocalResearchPlansController.prototype,'list'));Req()(LocalResearchPlansController.prototype,'list',0);Query()(LocalResearchPlansController.prototype,'list',1);
  Get(':id/versions/:version')(LocalResearchPlansController.prototype,'history',Object.getOwnPropertyDescriptor(LocalResearchPlansController.prototype,'history'));Req()(LocalResearchPlansController.prototype,'history',0);Param('id')(LocalResearchPlansController.prototype,'history',1);Param('version')(LocalResearchPlansController.prototype,'history',2);
  const AppraisalController=createAppraisalController({ids,prisma,load,require,scopeAllowed,literature,withCurrentKnowledgeRead,canonicalArtifactJson,error});
  return{extensions,executionCandidates,Controller:LocalResearchPlansController,AppraisalController,canUse:user=>locked(user,'artifact.create',async tx=>{await authorize(tx,user,'artifact.edit');return true;}),setQueue:q=>{queue=q;},formatContent:content,
+  bindPrivatePlanReader(reader){if(privateReader||typeof reader!=='function')throw Error('PLAN_READER_ALREADY_BOUND');privateReader=reader;},
   withScope:locked,
   inDraft:async(tx,user,artifactId,permission,callback)=>{await authorize(tx,user,permission);const plan=await loadPlan(tx,user,artifactId);return callback(tx,plan,await sourcesState(tx,user,plan.block.sources,plan.block.kbId));},
   withDraft:(user,artifactId,permission,callback)=>locked(user,permission,async tx=>{const plan=await loadPlan(tx,user,artifactId);const state=await sourcesState(tx,user,plan.block.sources,plan.block.kbId);return callback(tx,plan,state);}),

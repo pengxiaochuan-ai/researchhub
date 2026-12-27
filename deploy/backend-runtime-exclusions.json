@@ -2,6 +2,8 @@
   "schema": "hub-manual-tools-not-runtime.v1",
   "reason": "Manual database installation, migration candidates and synthetic fixture operators stay in the repository but are not runtime image entry points. Their SQL execution remains separately authorized.",
   "paths": [
+    "deploy/p2-local-alignment.mjs",
+    "server/research-analysis/p2-asset-fixture.mjs",
     "server/research-analysis/feature-flow-fixture.mjs",
     "deploy/demo-restore-server.py",
     "deploy/manual-rds-package.mjs",

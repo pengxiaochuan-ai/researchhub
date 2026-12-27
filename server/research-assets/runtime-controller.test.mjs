@@ -5,3 +5,16 @@ test('runtime asset controllers use private decorators, awaited real scope and d
 test('runtime catalog retains stale actor rejection and never hardcodes the development origin for writes',async()=>{const h=harness(),C=createAssetCatalogController({...h,reader:{catalog:async p=>p},ai:{run:async p=>p}}),c=new C();const r=await c.aiRun({method:'POST',headers,user,query:{}},'asset','1',{});assert.equal(r.researchProjectId,'actual-project');await assert.rejects(c.aiRun({method:'POST',headers:{...headers,'x-researchhub-actor':'stale'},user,query:{}},'asset','1',{}),e=>e.status===409);assert(h.metadata.some(x=>x.key==='requireStudyGroup'&&x.value===false&&x.name==='comments'));});
 test('runtime material approvals carry only actual report/Study and current scoped actor to the review service',async()=>{const h=harness(),calls=[],C=createAssetRegistrationController({...h,materialBasis:{approve:async(p,ref,body)=>{calls.push({p,ref,body});return{revision:1};}}}),c=new C(),req={method:'POST',user,headers,query:{studyId:'actual-study'}};const input={version:1,expectedRevision:0,reason:'Approved synthetic reuse',requestKey:'material_request_1',rightsEvidence:'Synthetic-only rights',evidenceRef:'test-evidence'};await c.materialApprove({...req},'actual-report',input);assert.deepEqual(calls[0].ref,{studyId:'actual-study',reportId:'actual-report',version:1});assert.equal(calls[0].p.researchProjectId,'actual-project');assert.equal('version'in calls[0].body,false);await assert.rejects(c.materialApprove({...req,headers:{...headers,'x-researchhub-actor':'stale'}},'actual-report',input),e=>e.status===409);assert.equal(calls.length,1);});
 test('business applied draft route retains actual current scope instead of substituting the legacy Study B',async()=>{const h=harness(),C=createAssetCatalogController({...h,reuse:{readTarget:async(user,id)=>({scope:user.researchProjectId,id})}}),c=new C();assert.deepEqual(await c.appliedRead({method:'GET',headers,user,query:{}},'actual-draft'),{scope:'actual-project',id:'actual-draft'});});
+test('material status is a no-store review read with one fixed study and version, rejecting duplicate or extra context',async()=>{
+ const h=harness(),calls=[],C=createAssetRegistrationController({...h,materialBasis:{status:async(p,ref)=>{calls.push({p,ref});return {studyId:ref.studyId};}}});
+ const c=new C(),query={studyId:'actual-study',version:'1'},cache=[];
+ const req={method:'GET',user,headers,query,res:{setHeader:(k,v)=>cache.push([k,v])}};
+ assert.deepEqual(await c.materialStatus({...req},'report'),{studyId:query.studyId});
+ assert.equal(calls[0].p.researchProjectId,'actual-project');
+ assert.deepEqual(calls[0].ref,{studyId:query.studyId,reportId:'report',version:1});
+ assert.deepEqual(cache[0],['Cache-Control','no-store']);
+ for(const patch of [{version:['1','1']},{version:'01'},{version:'2'},{studyId:['a','b']},{accountId:'other'}]){
+  await assert.rejects(c.materialStatus({...req,query:{...query,...patch}},'report'),e=>e.status===400);
+ }
+ assert.equal(calls.length,1);
+});

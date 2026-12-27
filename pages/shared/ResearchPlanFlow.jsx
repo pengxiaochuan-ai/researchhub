@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import PrivatePlanCitation from './PrivatePlanCitation.jsx';
 import {Shell} from './Shell.jsx';
 import {Card,Button,Stepper} from './Components.jsx';
 import {createKnowledgeClient,resolveKnowledgeScope,canUseResearchPlans} from '../../src/knowledge-session.js';
@@ -98,7 +99,9 @@ export default function ResearchPlanFlow(){
       {plan.extensions===true&&<SyntheticQualityPanel key={plan.id} plan={plan} client={client.current} parentDirty={dirty.current} parentBusy={busy||running} onActivity={activity=>{trialActivity.current=activity;}}/>}
      </div>
      <div className="stack">
-      <Card title="本次输入与可追溯来源" className="form-block"><p>本次绑定 {plan.sources?.length||0} 个已审核片段。资料变化后需重新核对。</p>{plan.sources?.map((s,i)=><details className="plan-source" key={s.chunkId+'-'+i}><summary>来源 [{i+1}]《{s.docTitle}》· v{s.version}</summary><blockquote className="plan-reading">{s.quote}</blockquote>{s.planExcerpt&&s.publicUrl?.startsWith('https://')&&<p><a href={s.publicUrl} target="_blank" rel="noopener noreferrer">核对公开原文 · {s.planQuery}</a></p>}<p className="plan-meta">{s.page?`第${s.page}页 · `:''}{s.section||'未提供章节定位'}</p><p className="plan-meta">正文SHA256：{s.contentHash}</p><p className="plan-meta">分块：{s.chunkId} · {s.retrievedAt}</p></details>)}</Card>
+      <Card title="本次输入与可追溯来源" className="form-block"><p>本次绑定 {plan.sources?.length||0} 个已审核资料片段{plan.privateReportCount>0&&<>，另引用 {plan.privateReportCount} 个私有报告片段</>}。资料变化后需重新核对。</p>{plan.sources?.map((s,i)=><details className="plan-source" key={s.chunkId+'-'+i}><summary>来源 [{i+1}]《{s.docTitle}》· v{s.version}</summary><blockquote className="plan-reading">{s.quote}</blockquote>{s.planExcerpt&&s.publicUrl?.startsWith('https://')&&<p><a href={s.publicUrl} target="_blank" rel="noopener noreferrer">核对公开原文 · {s.planQuery}</a></p>}<p className="plan-meta">{s.page?`第${s.page}页 · `:''}{s.section||'未提供章节定位'}</p><p className="plan-meta">正文SHA256：{s.contentHash}</p><p className="plan-meta">分块：{s.chunkId} · {s.retrievedAt}</p></details>)}
+       {!restricted&&plan.stage==='protocol_draft'&&Number.isSafeInteger(plan.privateReportCount)&&profile&&<PrivatePlanCitation key={plan.id+'-'+plan.version} plan={plan} projectId={params.get('researchProjectId')} profile={profile} client={client.current} busy={busy||running} dirty={dirty.current} onSave={mutate}/>}
+      </Card>
       <Card title="费用与能力边界" className="form-block"><p>模型用量统一计入租户及账号 Token 额度，调用前预留、完成后按实际用量结算。</p><p>AI仅提出候选。样本量、效应量与统计值未计算；没有审批、发布、导出入口。</p></Card>
       <Card title="修订记录" className="form-block"><ol>{plan.versions?.map(v=><li key={v.versionNo}>v{v.versionNo} · {v.changeSummary} · <span className="plan-meta">{v.createdAt}</span></li>)}</ol>{plan.confirmation&&<p className="plan-meta">PICO确认人：{plan.confirmation.accountId}<br/>确认时间：{plan.confirmation.at}<br/>确认SHA256：{plan.confirmation.hash}</p>}</Card>
      </div>

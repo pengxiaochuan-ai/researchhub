@@ -3,6 +3,8 @@ const fail=(code,status=409,message='资产状态已变化，请重新核对后�
 const positive=x=>Number.isSafeInteger(x)&&x>0;
 export const governanceScope=p=>({tenantId:p.tenantId,studyGroupId:p.studyGroupId,researchProjectId:p.researchProjectId});
 export const assetSelfReview=(record,policy,actor)=>record.registry.ownerAccountId===actor.accountId||policy.createdBy===actor.accountId;
+export const privateReportCitationScope=(record,policy)=>record.registry.kind==='publication'&&policy.sourceKind==='artifact'&&
+ policy.sourceBindings?.[0]?.id?.startsWith('rh-formal-report-')===true&&policy.discoveryRecipientCeiling?.length===1&&policy.discoveryRecipientCeiling[0]===record.registry.ownerAccountId;
 export function assetEventBudgetAllows(record,action,now=Date.now()){
  const n=record.registry.revision,limit=record.family?.maxOperations??24;
  if(n>=limit)return false;
@@ -31,7 +33,7 @@ export function governanceActions(record,p,version,now=Date.now()){
  if(r.revision>=(record.family?.maxOperations??24))return actions;
  if(admin&&effectiveAssetRelease(record.events,version,now).active)actions.push('withdraw');
  if(!head)return actions.filter(action=>assetEventBudgetAllows(record,action,now));
- if(admin&&r.workingState==='in_review')actions.push('review');
+ if(admin&&r.workingState==='in_review'&&!(privateReportCitationScope(record,policy)&&assetSelfReview(record,policy,p)))actions.push('review');
  if(policy.sourceValid!==true)return actions.filter(action=>assetEventBudgetAllows(record,action,now));
  if((admin||own&&p.permissions?.includes('artifact.edit'))&&['draft','changes_requested'].includes(r.workingState))actions.push('submit');
  if(record.family?.family!=='report_context'&&admin&&r.workingState==='approved'&&!record.events.some(e=>e.type==='released'&&e.version===version))actions.push('release');
@@ -46,6 +48,7 @@ export function governanceTransition(record,input,p,now=Date.now()){
  // Identity and immutable seals are never accepted from a previously opened account or draft.
  if(input.identityRevision!==p.identityRevision)fail('IDENTITY_CHANGED',409,'账号或授权已变化，请重新打开操作。');
  if(!policy||input.policyHash!==policy.policyHash||input.contentHash!==policy.contentHash)fail('VERSION_CONFLICT');
+ if(input.action==='review'&&privateReportCitationScope(record,policy)&&assetSelfReview(record,policy,p))fail('INDEPENDENT_REVIEW_REQUIRED',403,'请由另一位有权审核人核对本版报告和引用范围。');
  if(!assetEventBudgetAllows(record,input.action,now))fail('FIXTURE_CAPACITY',409,'当前操作额度需保留用于停止已发布版本的使用。');
  if(input.action==='release'&&record.events.some(e=>e.type==='released'&&e.version===input.version))fail('ALREADY_RELEASED',409,'该固定版已有发布记录；重新发布须修订后重新审核。');
  const payload={contentHash:policy.contentHash,policyHash:policy.policyHash};

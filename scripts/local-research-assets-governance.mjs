@@ -1,5 +1,5 @@
 import {effectiveAssetRelease,catalogError} from './research-assets-catalog-contract.mjs';
-import {validateAssetGovernance,governanceActions,governanceTransition,governanceScope,assetSelfReview} from './research-assets-governance-contract.mjs';
+import {validateAssetGovernance,governanceActions,governanceTransition,governanceScope,assetSelfReview,privateReportCitationScope} from './research-assets-governance-contract.mjs';
 import {assetDigest} from './research-assets-registration-contract.mjs';
 import {loadCatalogRecords} from './local-research-assets-catalog-read.mjs';
 import {lockCatalogAsset,findCatalogOperation,appendCatalogEvent} from './local-research-assets-registration.mjs';
@@ -21,7 +21,7 @@ export function createAssetGovernance({ids,withAccess,assertSources=async()=>fal
    return withAccess(user,'artifact.read',async(tx,p)=>{
     const record=await current(tx,p,id),r=record.registry,policy=record.policies.find(x=>x.version===Number(version));if(!policy||r.deletedAt)fail('NOT_FOUND',404);
     const accounts=await tx.account.findMany({where:{tenantId:p.tenantId,id:{in:policy.discoveryRecipientCeiling},status:'active'},select:{id:true,displayName:true}});
-    return{schemaVersion:'rh-asset-governance.v1',scope:scope(p),assetId:id,version:policy.version,expectedRevision:r.revision,identityRevision:p.identityRevision,contentHash:policy.contentHash,policyHash:policy.policyHash,title:policy.metadata.title,summary:policy.metadata.summary,rightsEvidence:policy.rightsEvidence,sourceValid:policy.sourceValid===true,selfReview:assetSelfReview(record,policy,p),actions:governanceActions(record,p,policy.version,now()).filter(a=>!record.availableActions||record.availableActions.includes(a)),recipients:accounts.map(a=>({accountId:a.id,displayName:a.displayName})),workingState:r.workingState,releaseActive:effectiveAssetRelease(record.events,policy.version,now()).active};
+    return{schemaVersion:'rh-asset-governance.v1',scope:scope(p),assetId:id,version:policy.version,expectedRevision:r.revision,identityRevision:p.identityRevision,contentHash:policy.contentHash,policyHash:policy.policyHash,title:policy.metadata.title,summary:policy.metadata.summary,rightsEvidence:policy.rightsEvidence,...(privateReportCitationScope(record,policy)?{privateCitation:true,purpose:policy.metadata.purpose,limitations:policy.metadata.limitations}:{}),sourceValid:policy.sourceValid===true,selfReview:assetSelfReview(record,policy,p),actions:governanceActions(record,p,policy.version,now()).filter(a=>!record.availableActions||record.availableActions.includes(a)),recipients:accounts.map(a=>({accountId:a.id,displayName:a.displayName})),workingState:r.workingState,releaseActive:effectiveAssetRelease(record.events,policy.version,now()).active};
    });
   },
   async execute(user,id,input){

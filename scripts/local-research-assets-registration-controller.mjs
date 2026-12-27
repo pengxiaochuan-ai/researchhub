@@ -29,6 +29,11 @@ export function createAssetRegistrationController({root,require,registration,rep
   sourcePreview(req,id){return this.run(req,false,()=>reportSource.preview(req.user,this.reportRef(req,id)));}
   sourceRegister(req,id,body){return this.run(req,true,()=>reportSource.register(req.user,this.reportRef(req,id),body));}
   sourceRevise(req,id,body){return this.run(req,true,()=>reportSource.revise(req.user,this.reportRef(req,id),body));}
+  materialStatus(req,id){return this.run(req,false,()=>{
+   const {version,...query}=req.query??{};
+   if(version!=='1')fail('INPUT_INVALID',400,'请选择固定报告版本。');
+   return materialBasis.status(req.user,{...this.reportRef({query},id),version:1});
+  });}
   materialApprove(req,id,body){return this.run(req,true,()=>{if(!body||!Number.isSafeInteger(body.version)||body.version<1)fail('INPUT_INVALID',400,'请选择固定报告版本。');const {version,...input}=body;return materialBasis.approve(req.user,{...this.reportRef(req,id),version},input);});}
   materialRevoke(req,id,body){return this.run(req,true,()=>{this.noQuery(req);return materialBasis.revoke(req.user,id,body);});}
   requireOriginalRegistrationScope(req){if(req.user?.researchProjectId===REPORT_CONTEXT.projectId)fail('FORBIDDEN',403,'请从原方法报告登记或完善资产说明。');}
@@ -57,7 +62,15 @@ export function createAssetRegistrationController({root,require,registration,rep
   upload(req,body,file){return this.run(req,true,()=>{this.noQuery(req);if(!body||Object.keys(body).length!==1||typeof body.requestKey!=='string')fail('INPUT_INVALID',400,'上传请求字段无效。');return uploads.stage(req.user,file,body.requestKey);});}
  }
  Controller('research-assets')(AssetRegistrationController);RequireStudyGroup()(AssetRegistrationController);RequireResearchProject()(AssetRegistrationController);RequireStudyGroupMenu('artifacts')(AssetRegistrationController);RequireStudyGroupPermission('artifact.read')(AssetRegistrationController);
- if(materialBasis)for(const[method,path]of[['materialApprove','report-sources/:id/material-ai-approvals'],['materialRevoke','material-ai-basis/:id/revocations']]){Post(path)(AssetRegistrationController.prototype,method,Object.getOwnPropertyDescriptor(AssetRegistrationController.prototype,method));Req()(AssetRegistrationController.prototype,method,0);Param('id')(AssetRegistrationController.prototype,method,1);Body()(AssetRegistrationController.prototype,method,2);}
+ if(materialBasis)for(const[method,path,write]of [
+  ['materialStatus','report-sources/:id/material-ai-status',false],
+  ['materialApprove','report-sources/:id/material-ai-approvals',true],
+  ['materialRevoke','material-ai-basis/:id/revocations',true]
+ ]){
+  (write?Post:Get)(path)(AssetRegistrationController.prototype,method,Object.getOwnPropertyDescriptor(AssetRegistrationController.prototype,method));
+  Req()(AssetRegistrationController.prototype,method,0);Param('id')(AssetRegistrationController.prototype,method,1);
+  if(write)Body()(AssetRegistrationController.prototype,method,2);
+ }
  if(scopedUser)for(const method of ['options','operation','edit','register','revise','governance','submit','review','lifecycle','trashAsset','restoreAsset'])SetMetadata('requireStudyGroup',false)(AssetRegistrationController.prototype,method,Object.getOwnPropertyDescriptor(AssetRegistrationController.prototype,method));
  for(const [method,path,write]of [['reportPreview','report-context-source',false],['reportRegister','report-context-registrations',true],['reportRevise','report-context-revisions',true]]){
   (write?Post:Get)(path)(AssetRegistrationController.prototype,method,Object.getOwnPropertyDescriptor(AssetRegistrationController.prototype,method));Req()(AssetRegistrationController.prototype,method,0);if(write)Body()(AssetRegistrationController.prototype,method,1);

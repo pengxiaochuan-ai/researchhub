@@ -8,10 +8,12 @@ export function readReportQaRoute(search){
 }
 export function reportQaHref(scope,assetId,version){const p=new URLSearchParams({reportQa:'1',assetId,version:String(version),...scope});if(readReportQaRoute(p)?.invalid)throw Error('报告问答入口无效。');return'/pages/ai01/?'+p;}
 export const reportQaPath=(id,v,suffix='')=>'/research-assets/'+encodeURIComponent(id)+'/versions/'+v+'/report-qa'+suffix;
+export const materialStatusPath=(reportId,studyId)=>'/research-assets/report-sources/'+encodeURIComponent(reportId)+'/material-ai-status?studyId='+encodeURIComponent(studyId)+'&version=1';
 export const materialApprovalPath=(reportId,studyId)=>'/research-assets/report-sources/'+encodeURIComponent(reportId)+'/material-ai-approvals?studyId='+encodeURIComponent(studyId);
 export const materialRevocationPath=eventId=>'/research-assets/material-ai-basis/'+encodeURIComponent(eventId)+'/revocations';
 export function reportQaRequestAllowed(method,path){
- if(method==='GET')return /^\/research-assets\/[A-Za-z0-9_-]{1,160}\/versions\/[1-9][0-9]{0,5}\/report-qa$/.test(path);
+ if(method==='GET')return /^\/research-assets\/report-sources\/rh-formal-report-[A-Za-z0-9_-]{1,143}\/material-ai-status\?studyId=[A-Za-z0-9_-]{1,160}&version=1$/.test(path)
+  ||/^\/research-assets\/[A-Za-z0-9_-]{1,160}\/versions\/[1-9][0-9]{0,5}\/report-qa$/.test(path);
  if(method!=='POST')return false;
  return /^\/research-assets\/[A-Za-z0-9_-]{1,160}\/versions\/[1-9][0-9]{0,5}\/(?:ai-consents|report-qa\/(?:search|fragment|generate|result|charge))$/.test(path)
   ||/^\/research-assets\/report-sources\/[A-Za-z0-9_-]{1,160}\/material-ai-approvals\?studyId=[A-Za-z0-9_-]{1,160}$/.test(path)

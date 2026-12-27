@@ -29,5 +29,8 @@ test('unproved knowledge or upload cannot be admitted as self-authored',async()=
  const service=createBusinessAssetRegistration({withAccess:async(_u,_p,run)=>run(tx,principal)});
  await assert.rejects(service.register({}, {...input(),sourceKind:'knowledge',sourceBindings:[{kind:'knowledge',id:'doc',version:1,contentHash:'a'.repeat(64)}]}),e=>e.code==='ASSET_CATALOG_SOURCE_INVALID');
  const upload=input();delete upload.contentMd;
- await assert.rejects(service.register({}, {...upload,sourceKind:'upload',uploadId:'file-123'}),e=>e.code==='ASSET_CATALOG_SOURCE_INVALID');
+ const request={...upload,sourceKind:'upload',uploadId:'file-123'};
+ await assert.rejects(service.register({},request),e=>e.code==='ASSET_CATALOG_UPLOAD_UNAVAILABLE'&&e.status===503);
+ const unverified=createBusinessAssetRegistration({withAccess:async(_u,_p,run)=>run(tx,principal),uploads:{resolve:async()=>request}});
+ await assert.rejects(unverified.register({},request),e=>e.code==='ASSET_CATALOG_SOURCE_INVALID');
 });
