@@ -171,3 +171,33 @@ test('a conflicting statistical timepoint never changes the EEG collection sched
  assert.match(c.statistics.comparison,/核对结局与访视映射/);
  assert(preparationRules(c,'current').findings.some(f=>f.ruleKey==='R09'));
 });
+
+test('S11 retains the full parenthesized PICO outcome in the candidate, CRF and saved preparation',()=>{
+ const o='抑郁症状较基线的变化（合成演练拟定结局，量表版本与时点待确认）';
+ const source=plan(undefined,{o}), {config}=buildExecutionCandidates(source);
+ assert.equal(config.outcomes[0].label,o);
+ assert.equal(config.form.name,o+'评估表');
+ assert.equal(config.form.schema.fields.find(f=>f.key==='observation').label,o+' · 本次观测值');
+ assert.equal(config.collection.instrument,'');
+ const saved=nextPreparation({config,basis:preparationBasis(source),baseVersionNo:5});
+ assert.equal(saved.config.outcomes[0].label,o);
+ assert.equal(source.block.pico.o,o);
+});
+
+test('only top-level metadata ends a PICO label, preserving nested notes and parallel outcomes',()=>{
+ for(const [label,suffix] of [
+  ['睡眠评分(自评，测量工具待确认)；活动时长','，评估时点待确认'],
+  ['症状评分（合成(初访；待确认)，具体版本待定）、睡眠质量','。测量工具待确认'],
+  ['主结局：症状评分；次要结局：睡眠评分（自评。评估时点待定）','；量表版本待确认'],
+  ['疼痛评分，睡眠时长、活动能力','\n具体内容待确认'],
+  ['评分变化','，待确认采用哪份工具']
+ ]){
+  const {config}=buildExecutionCandidates(plan(undefined,{o:label+suffix}));
+  assert.deepEqual(config.outcomes.map(x=>x.label),[label]);
+ }
+ const combined='睡眠评分（自评，量表版本待确认）及静息态 EEG 频带功率变化';
+ const c=candidateFor('EEG：V1、V4',combined);
+ assert.equal(c.outcomes[0].label,combined);
+ assert.deepEqual(c.mappings[0].visitKeys,[]);
+ assert(preparationRules(c,'current').findings.some(f=>f.ruleKey==='R03'));
+});

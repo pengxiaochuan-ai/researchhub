@@ -86,6 +86,19 @@ export function visitCandidates(body){
  return visits;
 }
 
+// PICO notes may mention the instrument or timepoint inside the outcome.
+// Only a top-level metadata clause ends the label. Keep parallel outcomes intact.
+function outcomeTarget(value){
+ let depth=0;
+ for(const match of value.matchAll(/[（()）]|[，。；\n](?=测量工具|评估时点|待确认|具体|量表版本)/g)){
+  const mark=match[0];
+  if(mark==='（'||mark==='(')depth++;
+  else if(mark==='）'||mark===')')depth=Math.max(0,depth-1);
+  else if(depth===0)return value.slice(0,match.index).trim()||value;
+ }
+ return value.trim();
+}
+
 export function buildExecutionCandidates(plan){
  const {pico,confirmation,stage}=plan.block;
  if(stage!=='protocol_draft'||!confirmation?.hash||!['question','p','i','c','o'].every(k=>typeof pico?.[k]==='string'&&pico[k].trim()))return null;
@@ -96,7 +109,7 @@ export function buildExecutionCandidates(plan){
  const once=/横断面|单次测量/.test(pico.question)||/^(?:本研究(?:拟)?采用)?横断面/.test(section(body,['研究设计','候选研究设计'])?.[0]??'');
  const visits=explicit?.length?explicit:once?[visit('assessment','研究评估',1)]:
   [visit('baseline','基线评估',1),visit('followup','结局评估',2)];
- const target=pico.o.split(/[，。；\n](?=测量工具|评估时点|待确认|具体|量表版本)/)[0].trim()||pico.o;
+ const target=outcomeTarget(pico.o);
  const label=short(target,'研究结局');
  const raw=short(label.replace(/(?:的)?(?:变化量?|差值)$/,'')||label,'结局');
  const eeg=eegVisitKeys(target,body,explicit);
