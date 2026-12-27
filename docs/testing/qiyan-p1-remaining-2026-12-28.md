@@ -72,3 +72,5 @@ console.log(reading.evidence)
 ## 首次生产复查
 
 普通研究者 03.1 实际模型任务完成，研究设计因未核实计数被扣留，交付不完整。29,260 → 20,067 可用 Token。未修改原结果。[精读修正与反测](../technical/p1-reading-recheck-28.md)。03.2 可打开原文但提交返回 409，读回无消息、无任务后重新核对，错误码 HUB_SKILL_NOT_EQUIPPED。未用管理员替代验证。
+
+翻译复查已确认后端发布时少了一份审核版只读附件，组装后摘要变化。[修复和校验](../technical/p1-translation-packaging-28.md)。不扩大 Python 文件范围，不在应用中执行附件。待生产以原题新提交复验。

@@ -65,23 +65,32 @@ function copyCode(source,target,root=repository,excluded=runtimeExclusions(root)
  }
 }
 
-// The approved monitoring v1 digest includes this reference file. Preserve its
-// exact bytes as data without adding Python to the general code allowlist.
-const monitorDir='skill/doubao-medical-literature-monitoring';
-const monitorAsset=monitorDir+'/scripts/render_overview_whiteboard.py';
-function readMonitorAsset(root){
- if(!existsSync(join(root,'server/research-runtime/start.mjs'))&&!existsSync(join(root,monitorDir)))return null;
- const file=join(root,monitorAsset);
- let path=root;
- for(const part of monitorAsset.split('/')){
-  path=join(path,part);
-  const stat=lstatSync(path,{throwIfNoEntry:false});
-  if(stat?.isSymbolicLink())throw Error('BACKEND_CODE_SYMLINK_REJECTED');
-  if(!(path===file?stat?.isFile():stat?.isDirectory()))throw Error('BACKEND_MONITOR_RESOURCE_REQUIRED');
+// These files belong to the versioned Skill snapshots. Copy as read-only data
+// without adding Python to the general code allowlist.
+const skillResources=[
+ {dir:'skill/doubao-medical-literature-monitoring',file:'scripts/render_overview_whiteboard.py',
+  sha256:'acf8d2071ed147abda95a60f1b89bd4733c17e3cb587eb296b516444ff6e5444',code:'BACKEND_MONITOR_RESOURCE'},
+ {dir:'skill/doubao-medical-literature-translation',file:'scripts/validate_translation_fidelity.py',
+  sha256:'093251dee49dd28fa5d37e5f8c9262b0a50f40c3f0ac35db5ea30d0d5c56d4c5',code:'BACKEND_TRANSLATION_RESOURCE'}
+];
+function readSkillResources(root){
+ const runtime=existsSync(join(root,'server/research-runtime/start.mjs'));
+ const files=[];
+ for(const {dir,file,sha256,code} of skillResources){
+  if(!runtime&&!existsSync(join(root,dir)))continue; // Partial package fixtures.
+  const asset=dir+'/'+file;
+  let path=root;
+  for(const part of asset.split('/')){
+   path=join(path,part);
+   const stat=lstatSync(path,{throwIfNoEntry:false});
+   if(stat?.isSymbolicLink())throw Error('BACKEND_CODE_SYMLINK_REJECTED');
+   if(!(path===join(root,asset)?stat?.isFile():stat?.isDirectory()))throw Error(code+'_REQUIRED');
+  }
+  const bytes=readFileSync(path);
+  if(createHash('sha256').update(bytes).digest('hex')!==sha256)throw Error(code+'_MISMATCH');
+  files.push({asset,bytes});
  }
- const bytes=readFileSync(path);
- if(createHash('sha256').update(bytes).digest('hex')!=='acf8d2071ed147abda95a60f1b89bd4733c17e3cb587eb296b516444ff6e5444')throw Error('BACKEND_MONITOR_RESOURCE_MISMATCH');
- return bytes;
+ return files;
 }
 
 const researchFiles=['server/eeglab/inspect.py','server/research-analysis/feature-decode.py','services/research-methods/loopback.py',
@@ -113,11 +122,11 @@ export function refreshBackendHub({context,source=repository,sourceGit}){
  if(hubPackage.dependencies?.nodemailer!==sealedPackage.dependencies?.nodemailer)throw Error('BACKEND_CORE_DEPENDENCY_REAPPROVAL_REQUIRED');
  const resources=['pages/h01/src/china.json','docs/reference/china-administrative-divisions/mca-2024.html','docs/reference/city-map-2026-11-10/manifest.json',...['Q74881-2548806680','Q956-2565775546','Q8686-2554225580'].map(id=>'docs/reference/city-map-2026-11-10/wikidata/'+id+'.json')];
  const bytes=resources.map(path=>({path,bytes:readFileSync(join(existsSync(join(source,path))?source:join(context,'hub'),path))}));
- const monitor=readMonitorAsset(source);
+ const skillFiles=readSkillResources(source);
  rmSync(join(context,'hub'),{recursive:true});
  for(const dir of ['server','src','scripts','integrations','skill','deploy'])if(existsSync(join(source,dir)))copyCode(join(source,dir),join(context,'hub',dir),source);
  copyPlatformTools(source,join(context,'hub'));
- if(monitor)save(join(context,'hub',monitorAsset),monitor,0o400);
+ for(const {asset,bytes} of skillFiles)save(join(context,'hub',asset),bytes,0o400);
  copyKnowledgeServices(source,join(context,'hub'));
  copyResearchServices(source,join(context,'hub'));
  for(const file of bytes)save(join(context,'hub',file.path),file.bytes);
@@ -157,13 +166,13 @@ function prepareRuntimeCore(core,expectedDigest,output){
 export function prepareBackendPackage({core,expectedDigest,output}){
  core=resolve(core);output=resolve(output);
  if(existsSync(output)||output===repository||output.startsWith(core+'/'))throw new Error('BACKEND_OUTPUT_REJECTED');
- const monitor=readMonitorAsset(repository);
+ const skillFiles=readSkillResources(repository);
  const verified=verifyCoreBundle(core,expectedDigest);mkdirSync(output,{recursive:true,mode:0o700});
  for(const item of verified.files)save(join(output,'core',item.path),readFileSync(join(core,item.path)));
  const result=prepareRuntimeCore(core,expectedDigest,output);
  for(const dir of ['server','src','scripts','integrations','skill','deploy'])if(existsSync(join(repository,dir)))copyCode(join(repository,dir),join(output,'hub',dir));
  copyPlatformTools(repository,join(output,'hub'));
- if(monitor)save(join(output,'hub',monitorAsset),monitor,0o400);
+ for(const {asset,bytes} of skillFiles)save(join(output,'hub',asset),bytes,0o400);
  const resources=['pages/h01/src/china.json','docs/reference/china-administrative-divisions/mca-2024.html','docs/reference/city-map-2026-11-10/manifest.json',...['Q74881-2548806680','Q956-2565775546','Q8686-2554225580'].map(id=>'docs/reference/city-map-2026-11-10/wikidata/'+id+'.json')];
  copyKnowledgeServices(repository,join(output,'hub'));
  copyResearchServices(repository,join(output,'hub'));

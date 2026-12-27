@@ -134,3 +134,48 @@ test('fresh and refreshed backend include only the exact read-only monitoring sn
   verifyBackendPackage(context);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('translation keeps its approved read-only resource alongside monitoring, before and after refresh',async()=>{
+ const root=mkdtempSync(join(tmpdir(),'hub-translation-')),context=join(root,'package');
+ const dir='skill/doubao-medical-literature-translation',asset=dir+'/scripts/validate_translation_fidelity.py';
+ const monitor='skill/doubao-medical-literature-monitoring/scripts/render_overview_whiteboard.py';
+ const definitions=SKILL_DEFINITIONS.filter(s=>'skill/'+s.key===dir||monitor.startsWith('skill/'+s.key+'/'));
+ const read=async source=>(await loadSkillCatalog(source,definitions)).skills;
+ try{
+  const {save,build,verifyBackendPackage}=await approvedFixture(root);
+  const original=await read(new URL('../',import.meta.url));
+  assert.equal(original.length,2);
+  const translation=original.find(s=>'skill/'+s.key===dir);
+  assert.equal(translation.resources.length,11);
+  assert.equal(translation.snapshotHash,'2c6ef3c91eefe67185cf8b67277224242188f89275ad3bb12cf1fd71217ab01b');
+  for(const skill of original)for(const r of skill.resources){
+   const path=skill.sourcePath+'/'+r.path;
+   save(path,readFileSync(new URL('../'+path,import.meta.url)));
+  }
+  const other='skill/other/scripts/validate_translation_fidelity.py';
+  save(other,readFileSync(join(root,asset)));
+  save(dir+'/scripts/extra.py','not approved');
+  const check=async release=>{
+   assert.deepEqual(verifyBackendPackage(context),release);
+   assert.deepEqual(release.hubFiles.filter(f=>f.path.startsWith('skill/')&&f.path.endsWith('.py')),[
+    {path:monitor,sha256:'acf8d2071ed147abda95a60f1b89bd4733c17e3cb587eb296b516444ff6e5444'},
+    {path:asset,sha256:'093251dee49dd28fa5d37e5f8c9262b0a50f40c3f0ac35db5ea30d0d5c56d4c5'}
+   ]);
+   assert.equal(statSync(join(context,'hub',asset)).mode&0o777,0o400);
+   assert.deepEqual(await read(join(context,'hub')),original);
+  };
+  await check(build('package'));
+  const refresh=()=>refreshBackendHub({context,source:root,sourceGit:'a'.repeat(40)});
+  await check(refresh());
+  for(const [name,pattern,change] of [
+   ['tampered',/BACKEND_TRANSLATION_RESOURCE_MISMATCH/,()=>save(asset,'unexpected revision')],
+   ['missing',/BACKEND_TRANSLATION_RESOURCE_REQUIRED/,()=>rmSync(join(root,asset))],
+   ['symlink',/BACKEND_CODE_SYMLINK_REJECTED/,()=>symlinkSync(join(root,other),join(root,asset))]
+  ]){
+   change();
+   assert.throws(()=>build(name),pattern);
+   assert.throws(refresh,pattern);
+   verifyBackendPackage(context);
+  }
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
