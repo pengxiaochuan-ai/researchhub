@@ -10,6 +10,7 @@ import {agentQuestionError} from '../../src/agent-question.js';
 import Markdown from '../../src/knowledge-reuse/components/Markdown';
 import {Button} from './Components.jsx';
 
+const missingResult=e=>e.status===404&&e.code==='ASSET_CATALOG_REPORT_RESULT_UNAVAILABLE';
 const providerMessages={
  not_enabled:'AI 解读暂不可用，可免费检索原文。',
  unavailable:'AI 解读服务暂不可用，请先核对原文。',
@@ -142,7 +143,7 @@ function ReportSession({storageKey,user,route,paused}){
     if(performance.now()>=deadline)throw Error('REPORT_WAIT_TIMEOUT');
     try{response=await post('result');}
     catch(e){
-     if([401,403,409].includes(e.status))throw e;
+     if(missingResult(e)||[401,403,409].includes(e.status))throw e;
      throw Error('REPORT_RESULT_UNKNOWN');
     }
    }
@@ -154,11 +155,18 @@ function ReportSession({storageKey,user,route,paused}){
    setResult(response);
   }catch(e){
    if(pending.current!==marker)return;
+   if((generate||restore)&&missingResult(e)){
+    // Preserve the exact pending billing key, including after a lost /generate response.
+    // Losing the temporary answer neither voids the charge nor authorizes a retry.
+    const previous=restore?last:{requestKey:body.requestKey,revision:status.accessRevision};
+    remember({...previous,lookupDisabled:true});
+    setError(previous.answered?'上次解读已过期或不可用。未重新生成。':'上次解读已过期或不可用。未重新生成，请先核对上次用量。');
+    return;
+   }
    if(generate&&e.status>=400&&e.status<500&&![408,409].includes(e.status))remember(null);
    if([401,403,409].includes(e.status)&&!e.code?.includes('CAPACITY')){
     revision.current=null;remember(null);setResult(null);setStatus(null);setError(e.message+' 请重新核对报告权限和来源。');
    }else if(restore){
-    if(e.code==='ASSET_CATALOG_REPORT_RESULT_UNAVAILABLE')remember(last.answered?null:{...last,lookupDisabled:true});
     setError('暂未找回上次解读，可能已过期或连接中断。未重新生成或扣费。');
    }else if(generate&&(!e.status||e.status>=500))setError(providerMessages.outcome_unknown);
    else setError(e.message+' 问题已保留。');

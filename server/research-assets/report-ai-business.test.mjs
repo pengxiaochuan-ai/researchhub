@@ -389,6 +389,25 @@ test('charge is receipt-only, scoped to current account, report, consent and req
  f.setAllowed(false);await assert.rejects(charge(),e=>e.status===403);
 });
 
+const resultMiss=e=>{
+ assert.equal(e.status,404);
+ assert.equal(e.code,'ASSET_CATALOG_REPORT_RESULT_UNAVAILABLE');
+ assert.equal(e.message,'上次解读已过期或不可用，请核对上次生成用量。');
+ assert.deepEqual(Object.keys(e).sort(),['code','status']);
+ return true;
+};
+
+test('absent results cannot reveal report existence, consult the source or dispatch; actual capacity is still a service fault',async()=>{
+ let reads=0,calls=0;
+ const args=[p,'rhab-do-not-disclose',2,input];
+ const jobs=createReportJobs({search:async()=>{reads++;throw Error('no read');}},()=>{calls++;},{capacity:0});
+ await assert.rejects(jobs.result(...args),resultMiss);
+ await assert.rejects(jobs.result(p,'other',2,{...input,requestKey:randomUUID()}),resultMiss);
+ await assert.rejects(jobs.result(p,'other',2,{...input,requestKey:''}),e=>e.status===400);
+ await assert.rejects(jobs.generate(...args),e=>e.status===503);
+ assert.equal(reads,0);assert.equal(calls,0);
+});
+
 test('one charged call across long polls and gateway duplicates, fresh permission and body required for retrieval',async()=>{
  let finish,started=0;
  const f=await ready({generateReport:async()=>{
@@ -400,9 +419,9 @@ test('one charged call across long polls and gateway duplicates, fresh permissio
  while(!finish)await new Promise(resolve=>setImmediate(resolve));
  const duplicate=s.generate(p,id,2,{...input});
  for(const k of ['tenantId','accountId','studyGroupId','researchProjectId','authVersion'])
-  await assert.rejects(s.result({...p,[k]:'other'},id,2,input),e=>e.status===503);
- await assert.rejects(s.result(p,id,2,{...input,question:'解读均值'}),e=>e.status===503);
- await assert.rejects(s.result(p,id,1,input),e=>e.status===503);
+  await assert.rejects(s.result({...p,[k]:'other'},id,2,input),resultMiss);
+ await assert.rejects(s.result(p,id,2,{...input,question:'解读均值'}),resultMiss);
+ await assert.rejects(s.result(p,id,1,input),resultMiss);
  finish();
  const response=await first;
  assert(response.generated);assert.deepEqual(await duplicate,response);
@@ -426,7 +445,7 @@ test('slow reads stay bounded, no content in pending, no regeneration for change
  pack.packHash='changed';
  await assert.rejects(jobs.result(...args),e=>e.status===409);
  await new Promise(resolve=>setTimeout(resolve,95));
- await assert.rejects(jobs.result(...args),e=>e.status===503);
+ await assert.rejects(jobs.result(...args),resultMiss);
  assert.equal(calls,3);
 });
 

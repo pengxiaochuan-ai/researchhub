@@ -24,7 +24,9 @@ export function createReportJobs(reader,model,{waitMs=12000,retainMs=45000,capac
  async function result(user,id,v,input){
   const version=Number(v),key=identity(user,id,version,input);
   const job=jobs.get(key);
-  if(!job)unavailable();
+  // Expired, restarted and wrong-scope lookups are intentionally indistinguishable.
+  // A missing ephemeral answer says nothing about the separate billing receipt.
+  if(!job)throw catalogError('REPORT_RESULT_UNAVAILABLE',404,'上次解读已过期或不可用，请核对上次生成用量。');
   if(!await wait(job))return pending;
   if(job.failure)throw job.failure;
   // Never replay the original quotes. Rebuild and compare the full pack,

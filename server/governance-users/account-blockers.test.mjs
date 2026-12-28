@@ -29,3 +29,20 @@ test('ready exports and succeeded queries are finished history, while unknown st
  assert(f.seen.find(x=>x.model==='dataAnalysisQuery').where.status.notIn.includes('succeeded'));
  assert(!f.seen.find(x=>x.model==='dataAnalysisQuery').where.status.notIn.includes('unknown'));
 });
+test('only a positive proof for every outstanding method in scope can clear the method blocker',async()=>{
+ const f=fixture();
+ f.db.researchMethodRun.findFirst=async({where})=>where.researchProjectId==='first'?{id:'pending'}:null;
+ for(const proof of [true,false,null,undefined]){
+  f.db.$queryRaw=async(strings,...values)=>{
+   assert.deepEqual(values,['t','g','first','member',['completed','failed','cancelled']]);
+   assert.match(strings.join(''),/bool_and\(EXISTS/);
+   return proof===undefined?[]:[{replaced:proof}];
+  };
+  assert.equal((await inspectAccountBlockers(f.db,principal,target)).length,proof===true?0:1);
+ }
+ f.db.$queryRaw=async()=>[{replaced:true}];
+ f.db.processingTask.findFirst=async()=>({id:'running'});
+ assert.equal((await inspectAccountBlockers(f.db,principal,target)).length,1);
+ f.db.$queryRaw=async()=>{throw Error('proof-unavailable')};
+ await assert.rejects(inspectAccountBlockers(f.db,principal,target),/proof-unavailable/);
+});

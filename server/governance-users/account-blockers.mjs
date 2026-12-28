@@ -1,3 +1,4 @@
+import {allPendingMethodsReplaced} from './replaced-method.mjs';
 import {setContext} from '../research-studies/repository.mjs';
 // Closed, deployment-specific inventory. Unknown status remains a blocker;
 // completed historical rows and unrelated actors are never modified.
@@ -34,7 +35,10 @@ export async function inspectAccountBlockers(tx,principal,target){
    }
    for(const[model,actor,terminal]of executions){
     const where=model==='knowledgeImportTask'?{tenantId:principal.tenantId,studyGroupId:group.id,[actor]:target.id,status:{notIn:terminal}}:{...scope,[actor]:target.id,status:{notIn:terminal}};
-    if(await tx[model].findFirst({where,select:{id:true}}))messages.add('仍有待处理或执行中的任务，请先完成或取消任务');
+    const first=await tx[model].findFirst({where,select:{id:true}});
+    if(!first)continue;
+    if(model==='researchMethodRun'&&await allPendingMethodsReplaced(tx,scope,target.id,terminal))continue;
+    messages.add('仍有待处理或执行中的任务，请先完成或取消任务');
    }
   }
  }
