@@ -28,7 +28,7 @@ function projectHeader(config,title,description,crumbs){
 }
 const projectParent=()=>['我的课题','q02',{researchProjects:'1'}];
 export function studyOverviewHeader(config){
- return projectHeader(config,'研究概览','查看当前研究与准备情况。',[projectParent(),['研究概览']]);
+ return projectHeader(config,'研究概览','',[projectParent(),['研究概览']]);
 }
 export function researchCreationHeader(config,page,search){
  if(!(page==='q02'&&!search)&&!isResearchProjectRoute(page,search))return config;

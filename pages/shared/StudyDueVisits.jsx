@@ -6,7 +6,7 @@ import {createResearchProjectsClient} from '../../src/research-projects-session.
 import {createStudyDueVisitsSession,dueVisitUrl,formatDueVisitDate} from '../../src/study-due-visits-session.js';
 import './study-due-visits.css';
 const attention={due:'今日待访视',overdue:'逾期',in_progress:'进行中'};
-export default function StudyDueVisits({studyId,enabled=true}){
+export default function StudyDueVisits({studyId,enabled=true,compact=false}){
  const [state,setState]=useState({kind:'idle',busy:false,items:[],nextCursor:null,day:null,message:''});
  const latest=useRef(null),alive=useRef(true),client=useRef(null),session=useRef(null);latest.current={studyId,enabled};
  function currentScope(){const p=latest.current,user=getPlatformUser(),query=new URLSearchParams(location.search);return p.enabled&&user.authenticated&&query.get('researchStudy')==='1'&&query.get('studyId')===p.studyId?{accountId:user.id,authVersion:user.authVersion,studyId:p.studyId,url:location.pathname+location.search}:null;}
@@ -21,9 +21,21 @@ export default function StudyDueVisits({studyId,enabled=true}){
  },[studyId,enabled,url]);
  const actual=currentScope(),visible=actual&&state.scope&&['accountId','authVersion','studyId','url'].every(key=>actual[key]===state.scope[key]);
  const shown=visible?state:{kind:actual?'loading':'restricted',busy:!!actual,items:[],nextCursor:null,day:null,message:''};
+ const summary=shown.summary,batch=summary?.next;
  return <section id="study-due-visits" tabIndex={-1} style={{scrollMarginTop:'calc(var(--layout-topbar) + 16px)'}} className="card mini-list updates study-due-visits" aria-label="今日待访视" aria-busy={shown.busy}>
-  <div className="card-title"><h2>今日待访视</h2></div>
-  {shown.day&&<p className="study-due-visits-day">{shown.day} · 北京时间</p>}
+  {compact?<div className="rs-heading"><h2>访视进度</h2>
+   {shown.kind==='ready'&&<Button disabled={shown.busy} onClick={()=>void session.current.load()}>刷新待访视</Button>}
+  </div>:<div className="card-title"><h2>今日待访视</h2></div>}
+  {compact&&summary&&<>
+   <div className="rs-schedule"><strong>已完成 {summary.completed} / {summary.total} 次</strong>
+    {summary.total>0&&<progress aria-label="已安排访视完成进度" value={summary.completed} max={summary.total}/>}
+   </div>
+   {summary.pendingAnchor>0&&<p>另有 {summary.pendingAnchor} 次待确定日期</p>}
+   {batch&&<div className="rs-next"><strong>下一批 · {batch.planName||'访视'}</strong>
+    <span>{batch.day} · {batch.subjects} 人{batch.visits!==batch.subjects?' · '+batch.visits+' 次':''}</span></div>}
+   {summary.due>0&&<p>今日待访视 {summary.due} 次{summary.overdue>0&&'，其中逾期 '+summary.overdue+' 次'}</p>}
+  </>}
+  {shown.day&&(!compact||shown.items.length>0)&&<p className="study-due-visits-day">{shown.day} · 北京时间</p>}
   {shown.kind==='error'?<div role="alert"><p>{shown.message}</p><Button disabled={shown.busy} onClick={()=>void session.current.load()}>重新读取待访视</Button></div>:shown.kind==='restricted'?<p>当前账号或研究范围已变化，请重新核对。</p>:<>
    {shown.busy&&<p role="status">{shown.message||(shown.loadingMore?'正在读取更多待访视…':'正在读取今日待访视…')}</p>}
    {shown.items.length>0&&<ul className="study-due-visits-list">{shown.items.map(row=><li key={row.visitId}>
@@ -31,7 +43,7 @@ export default function StudyDueVisits({studyId,enabled=true}){
     <a href={dueVisitUrl(studyId,row.visitId)}>进入本次访视</a>
    </li>)}</ul>}
    {shown.kind==='ready'&&!shown.items.length&&<p className="rs-empty">今日暂无待访视安排。</p>}
-   {shown.kind==='ready'&&<div className="study-due-visits-actions">{shown.nextCursor&&<Button disabled={shown.busy} onClick={()=>void session.current.more()}>查看更多待访视</Button>}<Button disabled={shown.busy} onClick={()=>void session.current.load()}>刷新待访视</Button><a href={captureUrl('s09',studyId)}>查看全部访视</a></div>}
+   {shown.kind==='ready'&&(!compact||shown.nextCursor)&&<div className="study-due-visits-actions">{shown.nextCursor&&<Button disabled={shown.busy} onClick={()=>void session.current.more()}>查看更多待访视</Button>}{!compact&&<><Button disabled={shown.busy} onClick={()=>void session.current.load()}>刷新待访视</Button><a href={captureUrl('s09',studyId)}>查看全部访视</a></>}</div>}
   </>}
  </section>;
 }

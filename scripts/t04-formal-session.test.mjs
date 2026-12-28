@@ -16,3 +16,43 @@ test('dirty edit retains its original revision after permission probe',async()=>
 test('lost create may recover on the new-draft route but never from an explicit other version',async()=>{const {validFormalPending}=await import('../src/formal-preparation-session.js');const body={requestKey:'request-1',title:'x',purpose:'',primaryOutcomes:[],secondaryOutcomes:[],methodsSummary:'',populationSummary:'',statisticsSummary:'',visitPlans:[]},pending={method:'POST',path:'/research-studies/s1/protocols',body};assert.equal(validFormalPending(pending,'s1','already-created',null),true);assert.equal(validFormalPending(pending,'s1','other','other'),false);});
 test('outcome mapping presents field and visit names with safe fallbacks',async()=>{const {describeOutcomeMapping}=await import('../src/formal-preparation-session.js');const forms=[{id:'f1',schema:{fields:[{key:'value',label:'观察值'}]}}],visits=[{code:'BASELINE',name:'基线访视',requirements:[{kind:'form_response',config:{formVersionId:'f1'}}]}];assert.deepEqual(describeOutcomeMapping({dataFieldKey:'value',timepointCode:'BASELINE'},forms,[],visits),{source:'观察值',visit:'基线访视',sourceKey:'value',visitKey:'BASELINE'});assert.equal(describeOutcomeMapping({scoreKey:'missing',timepointCode:'MISSING'},forms,[],visits).source,'采集字段已指定');assert.equal(describeOutcomeMapping({},forms,[],visits).source,'来源待确认');assert.equal(describeOutcomeMapping({timepointCode:'MISSING'},forms,[],visits).visit,'访视已指定');});
 test('scale labels use only the fixed version and ambiguous field labels do not guess',async()=>{const {describeOutcomeMapping}=await import('../src/formal-preparation-session.js');const scales=[{id:'s1',schema:{fields:[{key:'score',label:'总分'}]}},{id:'s2',schema:{fields:[{key:'score',label:'其他分数'}]}}];assert.equal(describeOutcomeMapping({scoreKey:'score',scaleVersionId:'s1'},[],scales,[]).source,'总分');const forms=[{id:'f1',schema:{fields:[{key:'value',label:'数值一'}]}},{id:'f2',schema:{fields:[{key:'value',label:'数值二'}]}}],visits=[{code:'V',name:'访视',requirements:forms.map(f=>({kind:'form_response',config:{formVersionId:f.id}}))}];assert.equal(describeOutcomeMapping({dataFieldKey:'value',timepointCode:'V'},forms,[],visits).source,'采集字段已指定');});
+
+import {selectFormalProtocol,formalPendingTarget,formalStatusHint} from '../src/formal-preparation-session.js';
+
+const versions=['draft','executing','draft','pending_review','approved','archived','superseded'].map((status,index)=>({id:'p'+index,status,versionNumber:index+1}));
+test('S11 without a version shows newest draft, executing, pending, approved or latest history, in that order',()=>{
+ const choose=rows=>selectFormalProtocol(rows,null).protocol?.id;
+ assert.equal(choose(versions),'p2');
+ assert.equal(choose(versions.toReversed()),'p2');
+ assert.equal(choose(versions.slice(1).filter(p=>p.status!=='draft')),'p1');
+ assert.equal(choose(versions.slice(3)),'p3');
+ assert.equal(choose(versions.slice(4)),'p4');
+ assert.equal(choose(versions.slice(5)),'p6');
+ assert.equal(choose([versions[1]]),'p1');
+ assert.match(formalStatusHint(versions[1]),/执行.*只读/);
+ assert.doesNotMatch(formalStatusHint(versions[1]),/保存后/);
+ assert.match(formalStatusHint(versions[3]),/待审核/);
+ assert.match(formalStatusHint(versions[4]),/启用/);
+ assert.match(formalStatusHint(null),/新建草稿/);
+ assert.doesNotMatch(formalStatusHint(versions[0],false),/保存/);
+});
+test('S11 explicit version never falls back, dirty selection stays pinned and blank draft stays detached',()=>{
+ assert.equal(selectFormalProtocol(versions,'p1').protocol.id,'p1');
+ assert.deepEqual(selectFormalProtocol(versions,'missing'),{missing:true,protocol:null});
+ assert.equal(selectFormalProtocol(versions,null,{pinnedId:'p0'}).protocol.id,'p0');
+ assert.deepEqual(selectFormalProtocol(versions,null,{pinnedId:'missing'}),{missing:true,protocol:null});
+ assert.deepEqual(selectFormalProtocol(versions,null,{newDraft:true}),{missing:false,protocol:null});
+ assert.equal(selectFormalProtocol(versions,'p1',{newDraft:true}).protocol.id,'p1');
+});
+test('interrupted creation never inherits a current version, pending update never lands on a different draft',()=>{
+ const route={studyId:'study',protocolId:null};
+ const body={requestKey:'key',title:'saved',purpose:'',primaryOutcomes:[],secondaryOutcomes:[],visitPlans:[],methodsSummary:null,populationSummary:null,statisticsSummary:null};
+ const create={method:'POST',path:'/research-studies/study/protocols',body};
+ const update={method:'PUT',path:create.path+'/p0/configuration',body:{...body,expectedRevision:'before'}};
+ assert.deepEqual(formalPendingTarget(create,route,versions),{newDraft:true});
+ assert.deepEqual(formalPendingTarget(update,route,versions),{pinnedId:'p0'});
+ assert.equal(formalPendingTarget(update,route,versions.slice(1)),null);
+ assert.equal(formalPendingTarget(update,{...route,protocolId:'p2'},versions),null);
+ assert.equal(formalPendingTarget(create,{...route,protocolId:'p2'},versions),null);
+ assert.equal(formalPendingTarget(update,{studyId:'other'},versions),null);
+});

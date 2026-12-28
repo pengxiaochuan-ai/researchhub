@@ -5,6 +5,16 @@ const same=(a,b)=>!!a&&!!b&&['accountId','authVersion','studyId','url'].every(k=
 const validScope=s=>!!s&&id(s.accountId)&&Number.isSafeInteger(s.authVersion)&&s.authVersion>=0&&id(s.studyId)&&typeof s.url==='string';
 const empty=kind=>({kind,busy:false,loadingMore:false,items:[],nextCursor:null,day:null,timeZone:'Asia/Shanghai',message:''});
 const badResult=()=>Error('待访视结果暂时无法核对，请重新读取。');
+function checkedSummary(value,day){
+ const count=n=>Number.isSafeInteger(n)&&n>=0;
+ if(!value||!['total','completed','pendingAnchor','due','overdue'].every(k=>count(value[k]))||
+    value.completed+value.due>value.total||value.overdue>value.due)return null;
+ const batch=value.next;
+ if(batch!==null&&(!validDay(batch?.day)||batch.day<=day||!count(batch.visits)||!count(batch.subjects)||
+    !batch.subjects||batch.subjects>batch.visits||batch.visits>value.total-value.completed-value.due||
+    !(batch.planName===null||typeof batch.planName==='string')))return null;
+ return value;
+}
 function validate(result,studyId,requestLimit){
  if(result?.studyId!==studyId||result.timeZone!=='Asia/Shanghai'||!validDay(result.day)||!Array.isArray(result.items)||result.items.length>requestLimit||result.nextCursor!==null&&(typeof result.nextCursor!=='string'||!result.nextCursor.length||result.nextCursor.length>2048||!/^[A-Za-z0-9_-]+$/.test(result.nextCursor)))throw badResult();
  const seen=new Set();for(const row of result.items){if(!id(row?.visitId)||seen.has(row.visitId)||!id(row.subject?.id)||typeof row.subject.subjectId!=='string'||!row.subject.subjectId.length||!id(row.enrollmentId)||!id(row.protocolVersionId)||!id(row.visitPlan?.id)||typeof row.visitPlan.name!=='string'||typeof row.visitPlan.code!=='string'||!['due','overdue','in_progress'].includes(row.attention)||!['planned','due_soon','overdue','in_progress','deviation'].includes(row.status)||row.scheduleState!=='scheduled'||['targetDate','windowStart','windowEnd'].some(k=>row[k]!==null&&(typeof row[k]!=='string'||!Number.isFinite(Date.parse(row[k])))))throw badResult();seen.add(row.visitId);}
@@ -29,7 +39,7 @@ export function createStudyDueVisitsSession({request,scope,onChange=()=>{}}){
     catch(error){if(!current())return false;if(cursor&&attempt===0&&error.status===409&&error.code==='DUE_VISIT_DAY_CHANGED'){cursor=null;previous=null;state={...empty('loading'),busy:true,message:'北京时间日期已更新，正在读取今天的安排…'};emit();continue;}throw error;}
     if(!current())return false;validate(result,bound.studyId,requestLimit);
     if(previous&&(result.day!==previous.day||result.nextCursor===cursor||result.items.some(row=>previous.items.some(old=>old.visitId===row.visitId))))throw badResult();
-    state={kind:'ready',busy:false,loadingMore:false,items:[...(previous?.items??[]),...result.items],nextCursor:result.nextCursor,day:result.day,timeZone:result.timeZone,message:''};emit();return true;
+    state={kind:'ready',busy:false,loadingMore:false,summary:previous?previous.summary:checkedSummary(result.summary,result.day),items:[...(previous?.items??[]),...result.items],nextCursor:result.nextCursor,day:result.day,timeZone:result.timeZone,message:''};emit();return true;
    }
   }catch(error){if(current()){state={...empty('error'),message:error.message||'暂时无法读取待访视，请重新读取。'};emit();}}
   finally{if(current()){controller=null;if(state.busy){state={...state,busy:false,loadingMore:false};emit();}}}

@@ -18,7 +18,7 @@ export function createFormalTaskSource({readVisit,readResponse,readRevision,lock
   const detail=await readVisit(tx,user,s,visitId),fresh=await tx.subjectVisit.findFirst({where:{...s,id:visitId,acceptanceFixture:false},include:{visitPlan:true}});
   if(!fresh||fresh.subjectId!==initial.subjectId||fresh.enrollmentId!==initial.enrollmentId||fresh.protocolVersionId!==initial.protocolVersionId||fresh.visitPlanId!==initial.visitPlanId||fresh.version!==initial.version||fresh.status!==initial.status||fresh.visitPlan?.protocolVersionId!==enrollment.protocolVersionId||Object.entries(s).some(([k,v])=>fresh.visitPlan[k]!==v))rejected();
   const context={kind:'formal_visit',sourceId:fresh.id,parentId:fresh.enrollmentId,rootId:fresh.subjectId,sourceVersion:fresh.version};context.sourceHash=edcDigest({...context,protocolVersionId:fresh.protocolVersionId,visitPlanId:fresh.visitPlanId,status:fresh.status});
-  return {context,subjectId:fresh.subjectId,visitId:fresh.id,label:detail.visitPlan.name,subjectCode:detail.subject.subjectId,visitName:detail.visitPlan.name};
+  return {context,subjectId:fresh.subjectId,visitId:fresh.id,label:detail.visitPlan.name,subjectCode:detail.subject.subjectId,visitName:detail.visitPlan.name,visitStatus:fresh.status,canCapture:!!(detail.capabilities?.canStart||detail.capabilities?.canAssign)};
  }
  async function response(tx,user,s,ref,requireCurrent=true){
   ref=parseFormalRef(ref);const current=await readResponse(tx,user,s,ref.assignmentId);if(!current.assignment.subjectVisitId)rejected();
@@ -29,7 +29,7 @@ export function createFormalTaskSource({readVisit,readResponse,readRevision,lock
   const form=await tx.formVersion.findFirst({where:{...s,id:historical.formVersionId,status:{in:['published','locked']}},select:{template:{select:{name:true,tenantId:true,studyGroupId:true,researchProjectId:true}}}});if(!form?.template||Object.entries(s).some(([k,v])=>form.template[k]!==v))rejected();
   const isCurrent=JSON.stringify(current.response.ref)===JSON.stringify(target);if(requireCurrent&&!isCurrent)throw taskError('STUDY_TASK_SOURCE_CHANGED',409,'答卷已有新修订，请重新核对');
   const context={kind:'formal_response_ref',sourceId:ref.responseId,parentId:ref.assignmentId,rootId:parent.visitId,sourceVersion:ref.revisionNo,sourceHash:ref.contentHash};
-  return {context,subjectId:parent.subjectId,visitId:parent.visitId,assignmentId:ref.assignmentId,current:isCurrent,label:parent.label,subjectCode:parent.subjectCode,visitName:parent.visitName,formTitle:form.template.name,revisionNo:ref.revisionNo};
+  return {context,subjectId:parent.subjectId,visitId:parent.visitId,assignmentId:ref.assignmentId,current:isCurrent,label:parent.label,subjectCode:parent.subjectCode,visitName:parent.visitName,visitStatus:parent.visitStatus,canCapture:parent.canCapture,formTitle:form.template.name,revisionNo:ref.revisionNo};
  }
  async function current(tx,user,s,assignmentId){const value=await readResponse(tx,user,s,assignmentId);if(!value.response.ref)rejected();return value.response.ref;}
  return {visit,response,current};

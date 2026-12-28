@@ -41,7 +41,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
  const forms=formAdapter??createResearchFormAdapter({require,load}),formLoad=forms.load;
  const {Controller,Get,Post,Patch,Put,Param,Query,Req,Res,Body,HttpException,HttpCode}=require('@nestjs/common');
  const core=new(load('study-groups/study-groups.service','StudyGroupsService'))(prisma);
- const service=createResearchStudiesService({prisma,scope,agentOrigin,lockAuthorization:load('common/worker-publication','lockAuthorizationMutation'),createResearchProject:(tx,user,group,input)=>core.createResearchProjectInTransaction(tx,user,group,input)});
+ const service=createResearchStudiesService({prisma,scope,agentOrigin,taskPreview:(...args)=>tasks.preview(...args),lockAuthorization:load('common/worker-publication','lockAuthorizationMutation'),createResearchProject:(tx,user,group,input)=>core.createResearchProjectInTransaction(tx,user,group,input)});
  const analysisServices=createAnalysisServices?.(service),analysis=analysisServices?.analysis,analysisRuns=analysisServices?.runs,reports=analysisServices?.reports,jobs=analysisServices?.jobs,jobLifecycle=analysisServices?.jobLifecycle;
  const simulation=createSimulation?.(service);
  const simulate=(tx,user,s,fn,options)=>simulation?simulation.withExecutionTx(tx,user,s,fn,options):fn(tx);

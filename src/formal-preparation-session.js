@@ -42,11 +42,45 @@ export function protocolLengthIssue(draft){
  }
  return '';
 }
-export function selectFormalProtocol(protocols,protocolId){const protocol=protocolId?protocols?.find(p=>p.id===protocolId):protocols?.find(p=>p.status==='draft');return {protocol:protocol??null,missing:Boolean(protocolId&&!protocol)};}
+const priority=['draft','executing','pending_review','approved'];
+export function selectFormalProtocol(protocols=[],protocolId,{pinnedId,newDraft=false}={}){
+ const id=protocolId||pinnedId;
+ if(id){
+  const protocol=protocols.find(p=>p.id===id)??null;
+  return {protocol,missing:!protocol};
+ }
+ if(newDraft)return {protocol:null,missing:false};
+ const rank=p=>priority.indexOf(p.status)<0?priority.length:priority.indexOf(p.status);
+ const protocol=protocols.reduce((best,p)=>{
+  if(!best||rank(p)<rank(best)||rank(p)===rank(best)&&p.versionNumber>best.versionNumber)return p;
+  return best;
+ },null);
+ return {protocol,missing:false};
+}
+export function formalStatusHint(protocol,canConfigure=true){
+ if(!canConfigure&&(!protocol||protocol.status==='draft'))return protocol?'当前草稿仅供查阅。':'当前没有可查看的研究方案。';
+ if(!protocol)return '新建草稿。保存后可继续配置访视和采集要求。';
+ const hint={
+  draft:'保存后可继续完善，批准与启动另行办理。',
+  executing:'当前版本正在执行，配置只读。调整安排请另建草稿并重新审核。',
+  pending_review:'当前版本待审核，配置只读。请在下方核对审核进度。',
+  approved:'当前版本已批准，配置只读。请在下方核对启用条件。',
+  superseded:'当前版本已被替代，仅供查阅。',
+  archived:'当前版本已归档，仅供查阅。'
+ };
+ return '方案 v'+protocol.versionNumber+' · '+(hint[protocol.status]??'当前版本仅供查阅。');
+}
+export function formalPendingTarget(value,route,protocols){
+ if(!value||!route)return null;
+ if(value.method==='POST'&&validFormalPending(value,route.studyId,null,route.protocolId))
+  return {newDraft:true};
+ const target=protocols.find(p=>(!route.protocolId||route.protocolId===p.id)&&validFormalPending(value,route.studyId,p.id,route.protocolId));
+ return target?{pinnedId:target.id}:null;
+}
 export function formalExpectedRevision(draft,protocol){return draft?.id===protocol?.id?draft?.revision:undefined;}
 export function validFormalPending(value,studyId,protocolId,routeProtocolId=null){
  if(!valid(studyId)||!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['path','method','body'].includes(k)))return false;
- const root='/research-studies/'+encodeURIComponent(studyId)+'/protocols',isCreate=!routeProtocolId&&value.method==='POST'&&value.path===root,isUpdate=valid(protocolId)&&value.method==='PUT'&&value.path===root+'/'+encodeURIComponent(protocolId)+'/configuration';if(!isCreate&&!isUpdate)return false;
+ const root='/research-studies/'+encodeURIComponent(studyId)+'/protocols',isCreate=!routeProtocolId&&value.method==='POST'&&value.path===root,isUpdate=valid(protocolId)&&(!routeProtocolId||routeProtocolId===protocolId)&&value.method==='PUT'&&value.path===root+'/'+encodeURIComponent(protocolId)+'/configuration';if(!isCreate&&!isUpdate)return false;
  const b=value.body,allowed=['requestKey','title','purpose','primaryOutcomes','secondaryOutcomes','methodsSummary','populationSummary','statisticsSummary','visitPlans',...(isUpdate?['expectedRevision']:[])];
  if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!allowed.includes(k))||!valid(b.requestKey)||typeof b.title!=='string'||typeof b.purpose!=='string'||!['methodsSummary','populationSummary','statisticsSummary'].every(k=>b[k]===null||typeof b[k]==='string')||isUpdate&&(typeof b.expectedRevision!=='string'||!b.expectedRevision)||!['primaryOutcomes','secondaryOutcomes','visitPlans'].every(k=>Array.isArray(b[k])))return false;
  if(![...b.primaryOutcomes,...b.secondaryOutcomes].every(x=>x&&typeof x==='object'&&(x.formVersionId!==undefined?Object.keys(x).length===3&&valid(x.formVersionId)&&valid(x.scoreKey)&&typeof x.timepointCode==='string'&&x.timepointCode.length>0&&x.timepointCode.length<=200:Object.keys(x).every(k=>['outcomeDefinitionId','versionNumber'].includes(k))&&valid(x.outcomeDefinitionId)&&Number.isSafeInteger(x.versionNumber))))return false;

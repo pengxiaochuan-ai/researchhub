@@ -63,3 +63,34 @@ test('task_list_exposes_apply_filters_and_bounded_previous_next_controls_in_orig
  for(const label of ['搜索任务','任务状态筛选','验收状态筛选','负责人筛选','仅逾期','每页条数','应用任务筛选','上一页','下一页'])assert(html.includes(label),label);
  assert.equal((html.match(/class="wf-panel"/g)??[]).length,2);
 });
+
+async function formalTaskMarkup(source,{outside=false,name='data_capture',canLink=false}={}){
+ const {StudyTasksLayout}=await server.ssrLoadModule('/pages/shared/StudyTasks.jsx');
+ const {FormalTaskMode}=await server.ssrLoadModule('/pages/shared/FormalTaskSourcePicker.jsx');
+ const selected={id:'selected',version:3,status:'open',reviewStatus:'not_submitted',name,context:source,capabilities:{transitions:[],canLink},history:[]};
+ const page={items:outside?[]:[{...selected,context:{...source,subjectCode:'stale-subject'}}]};
+ const context={actor:{id:'current'},capabilities:{canCreate:false}};
+ return renderToStaticMarkup(React.createElement(FormalTaskMode.Provider,{value:{studyId:'study'}},
+  React.createElement(StudyTasksLayout,{formal:true,context,selected,page})));
+}
+const enrolled={kind:'formal_visit',origin:'enrollment',status:'current',visitStatus:'completed',subjectCode:'SYN-002',visitName:'第 2 周',context:{kind:'formal_visit',sourceId:'visit'},navigation:{href:'/pages/s09/?formalCapture=1&studyId=study&visitId=visit'}};
+test('formal selected task places native visit in its details, including when absent from current page',async()=>{
+ for(const outside of [true,false]){
+  const html=await formalTaskMarkup(enrolled,{outside});
+  assert.equal((html.match(/任务详情/g)??[]).length,1);
+  assert.equal(html.includes('此任务不在当前列表页内'),outside);
+  for(const value of ['数据采集','SYN-002','第 2 周','入组时关联','访视已完成，任务待核对','核对关联访视','操作记录'])assert(html.includes(value),value);
+  assert(html.indexOf('任务详情')<html.indexOf('受试者与访视')&&html.indexOf('受试者与访视')<html.indexOf('操作记录'));
+  assert.doesNotMatch(html,/data_capture|调整关联|解除当前关联|尚未关联|stale-subject|当前范围暂无任务/);
+ }
+});
+test('restricted source hides old labels and links, unlinked and changed sources remain distinct',async()=>{
+ const restricted=await formalTaskMarkup({...enrolled,status:'restricted'},{name:'核对随访记录'});
+ assert.match(restricted,/核对随访记录/);
+ assert.match(restricted,/关联来源当前受限/);
+ assert.doesNotMatch(restricted,/SYN-002|第 2 周|入组时关联|访视已完成|s09|尚未关联/);
+ const unlinked=await formalTaskMarkup({kind:'none',status:'unlinked'},{canLink:true});
+ assert.match(unlinked,/尚未关联受试者或访视/);assert.doesNotMatch(unlinked,/解除当前关联/);
+ const changed=await formalTaskMarkup({...enrolled,status:'changed',navigation:{href:'/pages/s09/?formalCapture=1&studyId=study&visitId=other'}},{canLink:true});
+ assert.match(changed,/来源已变化/);assert.match(changed,/解除当前关联/);assert.doesNotMatch(changed,/访视已完成|s09/);
+});

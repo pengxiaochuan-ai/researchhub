@@ -28,7 +28,7 @@ const formats={
  audio:'使用单声道 PCM WAV（16 或 24 位），核对采样率和有声片段。',
  eeg:'使用单段 EEGLAB SET（MAT v5，含 µV 单位和导联名），外置数据须附 FDT。请核对导联、参考和静息频段。'
 };
-export default function FeatureSetup({studyId,value,onChange}){
+export default function FeatureSetup({studyId,value,onChange,readOnly=false}){
  const [epoch,refresh]=useState(0),[data,setData]=useState(null),[error,setError]=useState(false);
  const setup=value??{collectorId:'',reviewerId:'',variables:blankVariables()};
  const {variables,collectorId,reviewerId}=setup;
@@ -47,6 +47,13 @@ export default function FeatureSetup({studyId,value,onChange}){
  const issue=checkParameters(variables);
  const empty=kinds.every(k=>Object.keys(variables[k].conditions).length===1&&!Object.keys(variables[k].selection).length);
  const patch=next=>onChange({...setup,...next});
+ if(readOnly)return <fieldset className="ep-feature-setup">
+  <legend>原件归档与特征审批</legend>
+  {error?<p role="alert">人员权限暂时无法核对，请重新读取方案。</p>:!people?<p>正在核对研究人员权限…</p>:
+   !assigned&&<p role="alert">人员安排已不可用，请核对原归档人与独立审批人的权限。</p>}
+  <SetupReview value={value} names={{collector:people?.collectors.find(a=>a.id===collectorId)?.name,
+   reviewer:people?.reviewers.find(a=>a.id===reviewerId)?.name}}/>
+ </fieldset>;
  return <fieldset className="ep-feature-setup">
   <legend>首例采集前核验</legend>
   <p role="status">{assigned?'人员安排已核对':'人员待核对'} · {issue?'提取参数待核对':'三项提取参数已匹配'}</p>

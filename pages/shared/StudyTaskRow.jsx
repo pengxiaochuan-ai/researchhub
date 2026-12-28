@@ -85,12 +85,13 @@ export function TaskReviewForm({task,actorId,busy=false,onSave=noop,onDirty=noop
  </form>;
 }
 
-function TaskDetails({task,actorId,participants,relations,busy,unknown,onEdit,onAssign,onMoreDependencies,onTransition,onReview,onRemind,loadEvidence,onError,onDirty=noop}){
+function TaskDetails({task,detailHeading,source,actorId,participants,relations,busy,unknown,onEdit,onAssign,onMoreDependencies,onTransition,onReview,onRemind,loadEvidence,onError,onDirty=noop}){
  const formal=useFormalTaskMode();
  const parts=useRef({assign:false,transition:false,review:false}),[dirty,setDirty]=useState(false);
  const report=useCallback((part,value)=>{parts.current[part]=value;const next=Object.values(parts.current).some(Boolean);setDirty(next);onDirty(next);},[onDirty]);
  const assignDirty=useCallback(value=>report('assign',value),[report]),transitionDirty=useCallback(value=>report('transition',value),[report]),reviewDirty=useCallback(value=>report('review',value),[report]);
- return <div className="s08-task-detail"><h3>任务详情</h3>
+ return <div className="s08-task-detail"><h3 ref={detailHeading} tabIndex={formal?-1:undefined}>任务详情</h3>
+  {source}
   {task.capabilities.readOnlyReason&&<p>{task.capabilities.readOnlyReason}</p>}
   {task.blockedReason&&<p>受阻说明：{task.blockedReason}</p>}
   <div className="s08-reading"><p>{task.completionNote??'尚无完成说明'}</p></div>
@@ -109,8 +110,11 @@ function TaskDetails({task,actorId,participants,relations,busy,unknown,onEdit,on
  </div>;
 }
 
-export default function StudyTaskRow({task,selected,...props}){
- return <li className="s08-task-item"><div><strong>{task.name}</strong><small>{task.assignee?.displayName??'未分派'} · {date(task.dueAt)} · v{task.version}{task.overdue?' · 已逾期':''}</small></div>
+export default function StudyTaskRow({task:row,selected,outsidePage,...props}){
+ const formal=useFormalTaskMode();
+ const task=formal&&selected?.id===row.id?selected:row;
+ const title=formal&&task.name==='data_capture'&&(!task.taskType||task.taskType==='data_capture')?'数据采集':task.name;
+ return <li className="s08-task-item"><div>{outsidePage&&<small>此任务不在当前列表页内</small>}<strong>{title}</strong><small>{task.assignee?.displayName??'未分派'} · {date(task.dueAt)} · v{task.version}{task.overdue?' · 已逾期':''}</small></div>
   <span>{taskLabels[task.status]} · {taskLabels[task.reviewStatus]}</span><Button disabled={props.busy} aria-expanded={selected?.id===task.id} onClick={()=>props.onSelect(task.id)}>查看详情</Button>
   {selected?.id===task.id&&<TaskDetails key={selected.id+':'+selected.version} task={selected} {...props}/>}
  </li>;

@@ -26,7 +26,7 @@ test('unbound project keeps authorized membership, hides ungranted tasks, design
   assert.doesNotMatch(html,/designWorkspace|crfMethodAssets|s08\/|studyId=|study-due-visits|查看受试者|查看执行任务/);
 });
 
-test('legacy and formal projects use the same scoped draft workspace and metric labels',async()=>{
+test('formal versions, personal drafts and legacy project actions keep distinct scopes',async()=>{
   const legacy=render(ExecutionOverview,{scope,data:{...data,project:{...data.project,canReadTasks:true,canOpenDesignWorkspace:true}}});
   assert.doesNotMatch(legacy,/s08\//);assert.match(legacy,/联系负责人/);
   assert.ok(links(legacy).includes(design));
@@ -38,7 +38,7 @@ test('legacy and formal projects use the same scoped draft workspace and metric 
     const props={studyId:'study-B',authenticated:false,item:{
       study:{id:'study-B',studyGroupId:'group-A',executionProjectId:'exec-X',status:'active'},
       project:{id:'intent-Y',title:'正式课题'},
-      preparation:{status:'protocol_executing',label:'方案执行中',executingProtocol:{title:'随访方案',versionNumber:2}},
+      preparation:{status:'protocol_executing',label:'方案执行中',executingProtocol:{id:'approved',title:'随访方案',versionNumber:2}},
       myTasks:[{id:'t1',title:'核对问卷',status:'blocked',dueAt:'2026-12-16T23:00:00.000Z'}],
       counts:{subjects:1,protocols:1,members:2,tasks:0},
       capabilities:{canRead:true,canOpenDesignWorkspace:true,canOpenMembers:true},
@@ -46,25 +46,29 @@ test('legacy and formal projects use the same scoped draft workspace and metric 
     }};
     const formal=render(FormalOverview,props);
     const labels=html=>Array.from(html.matchAll(/class="metric-title">([^<]+)/g),m=>m[1]);
-    assert.deepEqual(labels(formal),['受试者','研究成员','研究任务','研究方案']);
+    assert.deepEqual(labels(formal),[]);
+    assert.match(formal,/个人研究设计草稿/);
+    assert.ok(links(formal).includes('/pages/s02/?formalPreparation=1&studyId=study-B'));
+    assert.ok(links(formal).includes('/pages/s11/?formalPreparation=1&studyId=study-B&protocolId=approved'));
     assert.deepEqual(labels(legacy),['受试者','研究成员','研究方案']);
-    assert.match(formal,/随访方案 · 第 2 版/);assert.match(formal,/我的待办/);assert.match(formal,/核对问卷/);
+    assert.match(formal,/执行方案 v2/);assert.match(formal,/我的待办/);assert.match(formal,/核对问卷/);
     assert.match(formal,/2026\/12\/17/);
     assert.ok(links(formal).includes('/pages/s08/?formalTasks=1&studyId=study-B&taskId=t1'));
-    assert.match(formal,/href="#study-due-visits" aria-current="step"/);
+    assert.match(formal,/aria-current="step"/);
+    assert.ok(links(formal).includes('/pages/s09/?formalCapture=1&studyId=study-B'));
     props.item.workflowCapabilities.canReadVisits=false;
     const denied=render(FormalOverview,props);
-    assert.doesNotMatch(denied,/核对问卷|查看受试者|查看执行任务|study-due-visits|aria-current="step"/);
+    assert.doesNotMatch(denied,/核对问卷|受试者与数据|全部任务|study-due-visits|aria-current="step"/);
     props.item.workflowCapabilities.canReadVisits=true;
     props.item.preparation={status:'protocol_required',label:'研究准备中'};
     props.item.counts.subjects=0;
     const preparing=render(FormalOverview,props);
     assert.match(preparing,/核对方案和入组条件/);
-    assert.ok(preparing.includes('aria-current="step"'));assert.ok(preparing.includes('查看全部访视'));
+    assert.ok(preparing.includes('aria-current="step"'));assert.ok(preparing.includes('访视与采集'));
     assert.ok(links(formal).includes(design));
     assert.ok(links(formal).includes(aiEntry));
     assert.ok(links(formal).includes(members));
-    assert.match(formal,/查看受试者/);assert.match(formal,/分析结果/);
+    assert.match(formal,/受试者与数据/);assert.match(formal,/分析结果/);
     assert.match(formal,/studyId=study-B/);
     assert.doesNotMatch(formal,/researchProjectId=(intent-Y|study-B)|studyId=exec-X/);
     props.item.capabilities={canRead:true,canOpenMembers:true};
@@ -110,4 +114,29 @@ test('AI01 invalid research entry returns to projects, without changing invalid 
     if(previous===undefined)delete globalThis.location;
     else globalThis.location=previous;
   }
+});
+test('capture shortcut requires matching source, actionable visit and allowed status',async()=>{
+ const {default:Work}=await server.ssrLoadModule('/pages/shared/StudyOverviewWork.jsx');
+ const href='/pages/s09/?formalCapture=1&studyId=study&visitId=v1';
+ const context={kind:'formal_visit',context:{kind:'formal_visit',sourceId:'v1'},status:'current',visitStatus:'planned',subjectCode:'SYN-1',visitName:'基线',canCapture:true,navigation:{href}};
+ const task={title:'data_capture',status:'open',id:'t1',context};
+ const html=(patch,status='open')=>render(Work,{studyId:'study',tasks:[{...task,status,context:{...context,...patch}}]});
+ assert.deepEqual(links(html({})),[href]);
+ assert.match(html({}),/SYN-1 · 基线/);
+ const detail='/pages/s08/?formalTasks=1&studyId=study&taskId=t1';
+ for(const patch of [{visitStatus:'completed'},{status:'restricted'},{status:'changed'},{canCapture:false},{navigation:{href:href.replace('=study','=other')}},{context:{kind:'formal_visit',sourceId:'v2'}}]){
+  assert.deepEqual(links(html(patch)),[detail]);
+ }
+ assert.deepEqual(links(html({},'blocked')),[detail]);
+ assert.doesNotMatch(html({status:'restricted'}),/SYN-1|基线|data_capture/);
+});
+test('same Beijing deadline day groups preview without conflating distinct times or task links',async()=>{
+ const {default:Work}=await server.ssrLoadModule('/pages/shared/StudyOverviewWork.jsx');
+ const tasks=[54,56,57].map(min=>({id:'t'+min,title:'data_capture',status:'open',dueAt:'2027-01-04T07:'+min+':00Z'}));
+ const markup=render(Work,{tasks,studyId:'study'});
+ assert.match(markup,/数据采集 · 3 项/);
+ assert.equal(markup.match(/2027\/1\/4/g).length,1);
+ assert.equal(new Set(links(markup)).size,3);
+ assert.match(markup,/15:56/);
+ assert.doesNotMatch(markup,/data_capture|visitId=/);
 });

@@ -81,3 +81,46 @@ html:has(.real-study-overview),body:has(.real-study-overview),body:has(.real-stu
  .rs-focus .rs-work{grid-row:2}
  .rs-focus .rs-work:empty+.rs-reference{grid-column:auto}
 }
+
+/* Formal studies keep the daily work ahead of reference and administration. */
+.rs-workbench .rs-progress .rh-study-summary{justify-content:flex-start}
+.rs-workbench .rh-study-flow ol{gap:8px}
+.rs-workbench .rh-study-flow :is(a,li>div){text-align:center;padding:10px 6px}
+.rs-workbench .rs-current{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.rs-workbench .rs-current>:only-child{grid-column:1/-1}
+.rs-workbench :is(.rs-heading,.rs-work-group,.rs-next,.rs-schedule,.rs-my-work li){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}
+.rs-workbench :is(.rs-my-work,.study-due-visits,.rs-tools){font-size:14px;line-height:22px}
+.rs-workbench .rs-heading{margin-bottom:12px;min-height:28px}
+.rs-workbench .rs-heading button{padding:2px 0;min-height:28px;border:0}
+.rs-workbench :is(.rs-work-group,.rs-my-work li,.rs-next,.rs-actions small){color:var(--text-secondary)}
+.rs-workbench .rs-my-work ul{list-style:none;padding:0;margin:6px 0 0}
+.rs-workbench .rs-my-work li{border-top:1px solid var(--border);padding:8px 0}
+.rs-workbench .rs-my-work li:last-child{padding-bottom:0}
+.rs-workbench .rs-my-work li a{flex:1 1 160px;min-width:0}
+.rs-workbench .rs-my-work li [data-status=blocked]{color:var(--danger,#b42318)}
+.rs-workbench .rs-schedule progress{flex:1;min-width:80px;height:12px;accent-color:var(--brand-primary)}
+.rs-workbench .rs-next{background:var(--canvas);padding:12px;border-radius:6px;margin:12px 0}
+.rs-workbench :is(.rs-next,.rs-work-group) strong{color:var(--text-primary)}
+.rs-workbench .rs-tools{padding-block:0}
+.rs-workbench .rs-tools summary{font-size:14px;padding:12px 0;cursor:pointer;font-weight:500}
+.rs-workbench .rs-tools details{border-top:1px solid var(--border)}
+.rs-workbench .rs-tools details[open]{padding-bottom:12px}
+.rs-workbench .rs-actions{gap:8px 28px;padding:14px 0}
+.rs-workbench .rs-reference .rs-actions{padding-top:0}
+.rs-workbench .rs-actions small{margin-left:8px;font-size:14px}
+@media(max-width:1150px){
+ .rs-workbench .rs-current{grid-template-columns:minmax(0,1fr);gap:12px}
+}
+@media(max-width:760px){
+ .rs-workbench .rs-progress .rh-study-summary strong{font-size:17px;line-height:24px}
+ .rs-workbench .rs-actions{gap:10px 18px}
+ .rs-workbench .rs-current .study-due-visits{grid-row:1}
+ .rs-workbench .rh-study-flow :is(a,li>div){font-size:14px}
+}
+main:has(.rs-workbench) [data-page-context="s01"] .qiyan-page-heading{min-height:0;margin-bottom:10px}
+.rs-workbench .rs-progress .rs-step:empty{display:none}
+main:has(.rs-workbench) [data-page-context="s01"] .qiyan-page-actions:empty{display:none}
+@media(max-width:760px){
+ .rs-workbench .rs-my-work li a{flex-basis:100%}
+ .rs-workbench .rs-my-work li{gap:2px 6px}
+}

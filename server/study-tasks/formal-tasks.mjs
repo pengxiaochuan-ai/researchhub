@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {taskError} from './authorization.mjs';
 import {parseTaskCommand,parseTaskContext} from './contract.mjs';
+import {attachTaskLinks,safeTaskSource} from './formal-task-links.mjs';
 import {parseFormalRef} from './formal-task-source.mjs';
 import {findReadableTask,readTaskPage,readTaskDetail,createTaskCursor,parseTaskQuery} from './repository.mjs';
 import {verifyTaskEvidence} from './evidence.mjs';
@@ -37,6 +38,7 @@ export function createFormalTaskService({studies,core,cursorSecret}){
   if(input.sourceVersion!==undefined&&hash(input)!==hash(result.context))throw taskError('STUDY_TASK_CONTEXT_CHANGED',409,'关联记录版本已变化，请重新核对');
   return {...result,navigation:{href:nav(studyId,result)}};
  }
+ const resolveSource=(db,user,s,studyId)=>input=>source(db,user,s,studyId,input,false);
  async function checkSource(db,user,s,studyId,cmd,task){
   const c=cmd.input.context,ev=cmd.input.evidenceRefs?.find(x=>x.kind==='formal_response_ref');if(!c&&!ev)return null;
   if(c?.kind==='none')return null;
@@ -46,6 +48,18 @@ export function createFormalTaskService({studies,core,cursorSecret}){
   return value;
  }
  return {
+  // Called only inside the overview's authorized, study-scoped transaction.
+  preview:async(db,user,s,studyId,items)=>{
+   let a;
+   try{a=await auth(db,user,s,'read');}
+   catch(error){
+    const code=error.code??error.getResponse?.()?.code;
+    if(['FEATURE_NOT_ENABLED','STUDY_TASK_AUTH_REQUIRED','STUDY_TASK_SCOPE_REJECTED'].includes(code))return undefined;
+    throw error;
+   }
+   if(!a.actorAccountId||a.actorAccountId!==user.accountId)throw taskError('STUDY_TASK_SCOPE_REJECTED');
+   return attachTaskLinks(db,s,items,resolveSource(db,user,s,studyId),a.actorAccountId);
+  },
   context:(user,studyId)=>run(user,studyId,async(db,s)=>{
    const a=await auth(db,user,s,'read');const [actor,project]=await Promise.all([db.account.findFirst({where:{id:a.actorAccountId,tenantId:s.tenantId,status:'active'},select:{id:true,displayName:true,tenant:{select:{name:true}}}}),db.researchProject.findFirst({where:{tenantId:s.tenantId,studyGroupId:s.studyGroupId,id:s.researchProjectId,status:'active'},select:{id:true,name:true,status:true}})]);
    if(!actor||!project)throw taskError('STUDY_TASK_SCOPE_REJECTED');return {studyId,study:{id:studyId,name:project.name,status:project.status},actor:{id:actor.id,displayName:actor.displayName||'未设置姓名',tenantName:actor.tenant.name,roleLabel:a.isTenantAdmin?'租户管理员':a.canConfigure?'Study任务管理者':'科研人员'},capabilities:{canCreate:a.canConfigure,canConfigure:a.canConfigure,canExecute:a.canExecute,canReview:a.canReview,readAll:a.readAll}};
@@ -57,7 +71,8 @@ export function createFormalTaskService({studies,core,cursorSecret}){
    const items=[];for(const account of accounts.slice(0,parsed.limit)){try{const candidate=await auth(db,{tenantId:s.tenantId,accountId:account.id,role:account.role,isTenantAdmin:account.isTenantAdmin,authVersion:account.authVersion},s,'read');if(candidate.canExecute||candidate.canConfigure||candidate.canReview)items.push({id:account.id,displayName:account.displayName||'未设置姓名'});}catch(error){const code=error.code??error.getResponse?.()?.code;if(!['STUDY_TASK_AUTH_REQUIRED','STUDY_TASK_AUTH_STALE','STUDY_TASK_SCOPE_REJECTED'].includes(code))throw error;}}
    return {studyId,items,nextCursor:accounts.length>parsed.limit?cursor.encode(a,parsed,accounts[parsed.limit-1]):null};
   }),
-  list:(user,studyId,query)=>run(user,studyId,async(db,s)=>{const a=await auth(db,user,s,'read'),parsed=parseTaskQuery(new URLSearchParams(query));parsed.__study=studyId;parsed.__authVersion=user.authVersion;return {studyId,...await readTaskPage(db,a,parsed,cursor)};}),
+  list:(user,studyId,query)=>run(user,studyId,async(db,s)=>{const a=await auth(db,user,s,'read'),parsed=parseTaskQuery(new URLSearchParams(query));parsed.__study=studyId;parsed.__authVersion=user.authVersion;const page=await readTaskPage(db,a,parsed,cursor);
+   return {studyId,...page,items:await attachTaskLinks(db,s,page.items,resolveSource(db,user,s,studyId))};}),
   receipt:(user,studyId,key)=>{if(typeof key!=='string'||!/^[A-Za-z0-9_-]{8,128}$/.test(key))inputError();return run(user,studyId,async(db,s)=>{
    const a=await auth(db,user,s,'read');const [op]=await db.$queryRaw`SELECT id,task_id,action,receipt FROM rh_study_tasks.operation WHERE tenant_id=${s.tenantId} AND study_group_id=${s.studyGroupId} AND research_project_id=${s.researchProjectId} AND actor_account_id=${a.actorAccountId} AND request_key=${key}`;
    if(!op)throw taskError('STUDY_TASK_RECEIPT_NOT_FOUND',404,'尚未查到提交回执，不代表提交必未发生');const task=await findReadableTask(db,a,op.task_id);
@@ -68,11 +83,12 @@ export function createFormalTaskService({studies,core,cursorSecret}){
   });},
   detail:(user,studyId,taskId)=>run(user,studyId,async(db,s)=>{
    const a=await auth(db,user,s,'read'),result=await readTaskDetail(db,a,taskId,{});
-   const [record]=await db.$queryRaw`SELECT kind,source_id,parent_id,root_id,source_version,source_hash FROM rh_study_tasks.context WHERE task_id=${taskId} AND tenant_id=${s.tenantId} AND study_group_id=${s.studyGroupId} AND research_project_id=${s.researchProjectId}`;
+   const resolve=resolveSource(db,user,s,studyId);
+   const [item]=await attachTaskLinks(db,s,[result.item],resolve);
+   if(!item)throw taskError('STUDY_TASK_AUTH_REQUIRED');
+   result.item=item;
    const row=await db.studyTask.findFirst({where:{...s,id:taskId,acceptanceFixture:false},select:{evidenceRefs:true}});
-   const safe=async input=>{try{const value=await source(db,user,s,studyId,input,false);return {kind:input.kind,status:value.current===false?'changed':'current',label:value.label,navigation:value.navigation,subjectCode:value.subjectCode,visitName:value.visitName,...(value.formTitle!==undefined?{formTitle:value.formTitle,revisionNo:value.revisionNo}:{}),...(value.context?{context:value.context}:{})};}catch(error){const code=error.code??error.getResponse?.()?.code;if(error.status===403||error.status===404||error.status===409||['RESEARCH_FORBIDDEN','PARTICIPATION_CAPTURE_BLOCKED','FORM_REVISION_NOT_FOUND','FORM_REVISION_INTEGRITY_INVALID','PROTOCOL_BINDING_CHANGED'].includes(code))return {kind:input.kind,status:'restricted'};throw error;}};
-   if(['formal_visit','formal_response_ref'].includes(record?.kind))result.item.context=await safe({kind:record.kind,sourceId:record.source_id,parentId:record.parent_id,rootId:record.root_id,sourceVersion:record.source_version,sourceHash:record.source_hash});
-   if(Array.isArray(row?.evidenceRefs)&&row.evidenceRefs.some(x=>x?.kind==='formal_response_ref'))result.item.evidence=await Promise.all(row.evidenceRefs.map(safe));
+   if(Array.isArray(row?.evidenceRefs)&&row.evidenceRefs.some(x=>x?.kind==='formal_response_ref'))result.item.evidence=await Promise.all(row.evidenceRefs.map(ref=>safeTaskSource(resolve,ref)));
    return {studyId,...result};
   }),
   options:(user,studyId,input)=>{

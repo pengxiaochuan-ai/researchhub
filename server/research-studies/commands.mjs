@@ -17,7 +17,7 @@ export function protocolPreparation(protocols){
  const approved=protocols.some(p=>p.status==='approved'&&scheduled(p));
  return {status:approved?'protocol_approved':'protocol_required',label:approved?'已批准，待启用':'研究准备中',canStartCollection:false,message:approved?'方案已批准，尚待启用；请核对研究启动条件。':'研究已建立，尚需准备并审批研究方案。'};
 }
-export function createResearchStudiesService({prisma,scope,lockAuthorization,createResearchProject,agentOrigin,repository=pg}){
+export function createResearchStudiesService({prisma,scope,lockAuthorization,createResearchProject,agentOrigin,taskPreview,repository=pg}){
  const repo=repository;
  const transactionLane=new AsyncLocalStorage();
  if(scope?.product!=='researchhub'||!Array.isArray(scope.allowedTenantIds)||typeof prisma?.withTenantTransaction!=='function'||typeof lockAuthorization!=='function'||typeof createResearchProject!=='function')throw Error('RESEARCH_DEPENDENCIES_REQUIRED');
@@ -175,7 +175,7 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
    const where={tenantId:u.tenantId,studyGroupId:study.study_group_id,researchProjectId:study.execution_project_id};
    const [execution,subjects,members,tasks,protocols,myTasks]=await Promise.all([
     tx.researchProject.findFirst({where:{id:study.execution_project_id,tenantId:u.tenantId,studyGroupId:study.study_group_id}}),tx.subject.count({where:{...where,deletedAt:null}}),tx.researchProjectMembership.count({where:{...where,status:'active'}}),tx.studyTask.count({where}),tx.studyProtocolVersion.findMany({where:{...where,acceptanceFixture:false},select:{id:true,status:true,versionNumber:true,title:true,visitPlans:{select:{anchor:true,targetDayOffset:true,windowBeforeDays:true,windowAfterDays:true}}},orderBy:{versionNumber:'desc'}}),
-    studyContext.canReadMyTasks?readMyStudyTasks(tx,where,u.accountId):undefined
+    studyContext.canReadMyTasks?readMyStudyTasks(tx,where,u.accountId,{taskPreview,user:u,studyId}):undefined
    ]);if(!execution||execution.status!=='active')missing();const preparation=protocolPreparation(protocols);return{item:{project:repo.present(row,study),study:{id:study.id,executionProjectId:execution.id,studyGroupId:study.study_group_id,groupName:studyContext.groupName,name:execution.name,status:execution.status,createdAt:new Date(study.created_at).toISOString()},counts:{subjects,members,tasks,protocols:protocols.length},...(myTasks?{myTasks}:{}),preparation:{...preparation,protocols:protocols.map(({visitPlans,...p})=>p)},capabilities:studyContext.capabilities,workflowCapabilities:studyContext.workflowCapabilities}};
   }),
   setHubRole:(user,hubKey,accountId,body)=>{only(body,['requestKey','expectedVersion','studyGroupId','role','status']);validateMutation(body);if(body.expectedVersion!==undefined&&(!Number.isSafeInteger(body.expectedVersion)||body.expectedVersion<0)||typeof body.studyGroupId!=='string'||body.role!=='owner'||!['active','disabled'].includes(body.status))throw researchError(400,'RESEARCH_INPUT_INVALID','领域负责人配置无效。');return transact(user,async(tx,u)=>{

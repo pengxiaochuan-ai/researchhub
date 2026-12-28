@@ -13,8 +13,8 @@ function assertVisitLinks(h,count){
  const expected=Array.from({length:count},(_,i)=>all+'&visitId=v'+(i+1));
  assert.deepEqual(h.nodes.filter(n=>n.type==='a').map(n=>n.props.href),[...expected,all]);
 }
-function harness(){
- assert(built,'WF05 actual StudyDueVisits card must exist');let slots=[],cursor=0,effects=[],changed=true,tree,props={studyId:'study',enabled:true};const calls=[],listeners=new Map(),hooks={};
+function harness(compact=false){
+ assert(built,'WF05 actual StudyDueVisits card must exist');let slots=[],cursor=0,effects=[],changed=true,tree,props={studyId:'study',enabled:true,compact};const calls=[],listeners=new Map(),hooks={};
  const React={createElement:(type,props,...children)=>({type,props:{...props,children}}),useRef(v){const i=cursor++;return slots[i]??(slots[i]={current:v});},useState(v){const i=cursor++;if(!(i in slots))slots[i]=typeof v==='function'?v():v;return[slots[i],value=>{slots[i]=typeof value==='function'?value(slots[i]):value;changed=true;}];},useEffect(setup,deps){const i=cursor++,old=slots[i];if(!old||JSON.stringify(old.deps)!==JSON.stringify(deps))effects.push(()=>{old?.cleanup?.();slots[i]={deps,cleanup:setup()};});}};
  const saved=new Map(['window','document','location','fetch','sessionStorage','localStorage','__dueUser'].map(k=>[k,globalThis[k]]));globalThis.__dueUser={id:'actor',authVersion:0,authenticated:true};globalThis.location={pathname:'/pages/s01/',search:'?researchStudy=1&studyId=study'};
  const surface={addEventListener:(name,fn)=>{const set=listeners.get(name)??new Set();set.add(fn);listeners.set(name,set);},removeEventListener:(name,fn)=>listeners.get(name)?.delete(fn)};globalThis.window=surface;globalThis.document={...surface,visibilityState:'visible'};
@@ -32,3 +32,17 @@ test('busy card ignores overlapping focus/more/refresh and day-change more perfo
 
 test('an existing windowStart remains the displayed Beijing arrangement date when windowEnd is absent',async()=>{const h=harness();try{await h.flush();h.hooks.request=()=>({...page(['edge']),items:[{...row('edge'),windowStart:'2026-11-16T16:00:00.000Z',windowEnd:null,targetDate:'2026-11-19T16:00:00.000Z'}]});h.fire('focus');await h.flush();assert(h.text.includes('安排日期：2026-11-17'),h.text);assert(!h.text.includes('安排日期：2026-11-20'));assert(h.calls.every(c=>c.options.method==='GET'&&!c.options.body));}finally{h.dispose();}});
 test('actual 22-row card expands remaining seventeen with one explicit more and only two GETs',async()=>{const h=harness();try{await h.flush();assertVisitLinks(h,5);h.hooks.request=()=>page(Array.from({length:17},(_,i)=>'v'+(i+6)));await h.click('查看更多待访视');assertVisitLinks(h,22);assert.equal(h.button('查看更多待访视'),undefined);assert.equal(h.calls.length,2);assert.equal(new URL(h.calls[1].path,'https://offline').searchParams.get('limit'),'20');assert(h.calls.every(c=>c.options.method==='GET'&&!c.options.body));assert.equal(h.listeners.has('beforeunload'),false);}finally{h.dispose();}});
+test('compact S01 shows next batch even on empty days, no duplicate all-visits link or stale progress',async()=>{
+ const h=harness(true);
+ try{
+  await h.flush();
+  h.hooks.request=()=>({...page([]),summary:{total:12,completed:3,pendingAnchor:0,due:0,overdue:0,next:{day:'2027-01-11',subjects:3,visits:3,planName:'V2 第2周复评'}}});
+  await h.click('刷新待访视');
+  assert.match(h.text,/已完成 3 \/ 12 次/);assert.match(h.text,/下一批 · V2 第2周复评/);
+  assert.match(h.text,/2027-01-11 · 3 人/);assert.match(h.text,/今日暂无/);
+  assert.doesNotMatch(h.text,/查看全部访视/);
+  h.hooks.request=()=>({$http:{status:403,code:'RESEARCH_FORBIDDEN'}});
+  h.fire('focus');await h.flush();
+  assert.doesNotMatch(h.text,/下一批|3 \/ 12|今日暂无/);
+ }finally{h.dispose();}
+});

@@ -7,3 +7,10 @@ test('source navigation only reaches strict same study capture, never external o
 test('formal client uses product study resolver without old scope headers or fixture endpoints',async()=>{const calls=[],client=createFormalTaskClient({studyId:'study',fetchImpl:async(url,options)=>{calls.push({url,options});return {ok:true,json:async()=>({studyId:'study',items:[],nextCursor:null})};}});await client.loadTaskPage({studyId:'study'},{q:'abc',limit:1});assert.equal(calls[0].url,'/api/research-studies/study/tasks?q=abc&limit=1');assert.equal(calls[0].options.headers['X-Study-Group-Id'],undefined);await client.mutateTask({},'create',{requestKey:'original-key',name:'合成任务'});assert.equal(calls[1].url,'/api/research-studies/study/tasks');assert.equal(calls[1].options.method,'POST');});
 
 test('source backlink must match the displayed exact immutable context, beyond sharing a study',()=>{const c={kind:'formal_response_ref',sourceId:'r',parentId:'a',rootId:'v',sourceVersion:1,sourceHash:'a'.repeat(64)},href='/pages/s09/?'+new URLSearchParams({formalCapture:'1',studyId:'study',visitId:'v',assignmentId:'a',responseId:'r',revisionNo:'1',contentHash:c.sourceHash});assert.equal(safeFormalTaskHref(href,'study',{context:c}),href);assert.equal(safeFormalTaskHref(href,'study',{context:{...c,sourceVersion:2}}),null);assert.equal(safeFormalTaskHref(href,'study',{context:{...c,parentId:'other'}}),null);});
+
+test('task detail must identify the requested task before deep-link focus or poll updates',async()=>{
+ const client=createFormalTaskClient({studyId:'study',fetchImpl:async()=>({ok:true,json:async()=>({studyId:'study',item:{id:'other'}})})});
+ await assert.rejects(client.loadTask({},'requested'),/任务与链接不一致/);
+ await assert.rejects(client.loadTask({},'../other'),/链接无效/);
+ assert.equal((await client.loadTask({},'other')).item.id,'other');
+});

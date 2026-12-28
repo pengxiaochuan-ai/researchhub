@@ -3,7 +3,7 @@ import {analysisUrl} from '../../src/formal-analysis-session.js';
 import FeatureSetup,{SetupReview} from './FeatureSetup.jsx';
 import {getFeatureSetup,withFeatureSetup,analysisMessages,hasPair,rawFiles,rawNames,modalities,pairIssues,rawRequirement,setVisitPair,releaseAnalysisIssues} from '../../src/analysis-readiness.js';
 
-export function AnalysisSetup({studyId,visits,onChange,onBaseline,lockedCodes=[]}){
+export function AnalysisSetup({studyId,canConfigure=true,readOnly=false,visits,onChange,onBaseline,lockedCodes=[]}){
  const bases=visits.filter(v=>v.code==='BASELINE');
  const start=bases.length===1?bases[0]:null;
  const follow=visits.find(v=>rawFiles(v).some(r=>r.config.pairRole==='followup'));
@@ -33,7 +33,8 @@ export function AnalysisSetup({studyId,visits,onChange,onBaseline,lockedCodes=[]
   </select></label>}
   {start&&!choices.length&&<p>配对分析还需一次晚于基线的访视。</p>}
   {issues.map(code=><p role="alert" key={code}>{analysisMessages[code]}</p>)}
-  {studyId&&hasPair(visits)&&!issues.length&&<FeatureSetup key={studyId} studyId={studyId} value={getFeatureSetup(visits)} onChange={value=>onChange(withFeatureSetup(visits,value))}/>}
+  {studyId&&hasPair(visits)&&!issues.length&&!canConfigure&&<SetupReview value={getFeatureSetup(visits)}/>}
+  {studyId&&hasPair(visits)&&!issues.length&&canConfigure&&<FeatureSetup readOnly={readOnly} key={studyId} studyId={studyId} value={getFeatureSetup(visits)} onChange={value=>onChange(withFeatureSetup(visits,value))}/>}
   {hasPair(visits)&&<p>两次访视均须采齐三类原件。保存后，请在研究政策中确认合成研究用途和盲态条件。特征须另行审批。</p>}
   {hasPair(visits)&&(!start||!unique||!choices.includes(follow)||issues.length>0)&&<button type="button" onClick={()=>onChange(setVisitPair(visits,''))}>解除不完整配对，保留原件</button>}
   <details><summary>能提取哪些特征？采集前要核对什么？</summary>

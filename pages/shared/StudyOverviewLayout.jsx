@@ -2,7 +2,8 @@ import React from 'react';
 import {hubAiHref} from '../../src/article-ai-session.js';
 import {makeDesignWorkspaceUrl} from '../../src/research-design-session.js';
 import {makeCrfMethodAssetUrl} from '../../src/crf-method-assets-session.js';
-import {formalTasksUrl} from '../../src/formal-tasks-session.js';
+import StudyOverviewWork from './StudyOverviewWork.jsx';
+import {formalUrl} from '../../src/formal-preparation-session.js';
 import OpportunityOrigin from './OpportunityOrigin.jsx';
 import './real-study-overview.css';
 import './research-projects.css';
@@ -12,7 +13,7 @@ const validCount=n=>Number.isSafeInteger(n)&&n>=0;
 const taskLabels=new Map([['open','待处理'],['in_progress','进行中'],['blocked','受阻']]);
 const deadline=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'numeric',day:'numeric'});
 
-function StudyTodos({tasks,studyId}){
+function StudyTodos({tasks}){
  if(!Array.isArray(tasks)||!tasks.length)return null;
  const invalid=tasks.length>3||tasks.some(task=>!/^[A-Za-z0-9_-]{1,160}$/.test(task?.id??'')||!taskLabels.has(task.status)||typeof task.title!=='string'||!task.title);
  if(invalid)return <p role="alert">待办信息不完整，请重新读取概览。</p>;
@@ -20,7 +21,7 @@ function StudyTodos({tasks,studyId}){
   <h2>我的待办</h2>
   <ul>{tasks.map(task=><li key={task.id}>
    <span className="rs-task-state" data-status={task.status}>{taskLabels.get(task.status)}</span>
-   {studyId?<a href={formalTasksUrl({studyId},task.id)}>{task.title}</a>:<strong>{task.title}</strong>}
+   <strong>{task.title}</strong>
    {task.dueAt&&<span>{Number.isFinite(Date.parse(task.dueAt))?'截止 '+deadline.format(new Date(task.dueAt)):'截止时间待核对'}</span>}
   </li>)}</ul>
  </section>;
@@ -28,7 +29,7 @@ function StudyTodos({tasks,studyId}){
 
 export default function StudyOverviewLayout({
  project,groupName,status,summaryAction,counts={},designScope,memberScope,subjectActions,taskAction,
- centers,dueVisits,children,studyId,myTasks,workflow,preparing=false
+ centers,onOpenCenters,dueVisits,children,studyId,myTasks,workflow,preparing=false
 }){
  const actions={
   subjects:subjectActions,
@@ -43,6 +44,43 @@ export default function StudyOverviewLayout({
  const description=project?.question||project?.description;
  const visible=metrics.filter(([key])=>validCount(counts[key])||actions[key]);
  if(!project)return null;
+ if(studyId)return <div className="rs-focus rs-workbench">
+  <section className="rs-panel rs-progress" aria-label="研究进度">
+   <div className="rh-study-summary">
+    <strong>{project.title}</strong><span className="rs-badge">{status}</span>
+   </div>
+   <div className="rs-step">{children}</div>
+   {workflow}
+  </section>
+  {(taskAction||dueVisits)&&<div className="rs-current">
+   {taskAction&&<StudyOverviewWork tasks={myTasks} studyId={studyId} action={taskAction}/>}
+   {dueVisits}
+  </div>}
+  <section className="rs-panel rs-tools" aria-label="研究管理">
+   <div className="rs-actions">
+    {subjectActions&&<span>{subjectActions}{validCount(counts.subjects)&&<small>已建档 {counts.subjects} 人</small>}</span>}
+    <span><a href={formalUrl('s02',studyId)}>正式方案</a>{validCount(counts.protocols)&&<small>{counts.protocols} 个版本</small>}</span>
+    {actions.members&&<span>{actions.members}{validCount(counts.members)&&<small>{counts.members} 人</small>}</span>}
+
+   </div>
+   <details className="rs-reference">
+    <summary>研究信息{designScope?'与个人草稿':''}</summary>
+    <div className="rs-actions">
+     {summaryAction}
+     {designScope&&<a href={hubAiHref(undefined,undefined,designScope)}>与岐研 AI 讨论</a>}
+     {designScope&&<a href={makeDesignWorkspaceUrl('q02',designScope)}>个人研究设计草稿</a>}
+     {designScope&&<a href={makeCrfMethodAssetUrl('a01',designScope)}>本人方法资产</a>}
+    </div>
+    {groupName&&<p className="rs-group">研究组 · {groupName}</p>}
+    {description&&<p>{description}</p>}
+    {facts.length>0&&<dl>{facts.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
+    <OpportunityOrigin origin={project.opportunityOrigin}/>
+   </details>
+   {centers&&<details className="rs-centers" onToggle={e=>{if(e.currentTarget.open)onOpenCenters?.();}}>
+    <summary>研究中心与入组目标{counts.centers>0?' · '+counts.centers+' 个中心':''}</summary>{centers}
+   </details>}
+  </section>
+ </div>;
  return <div className="rs-focus">
   <section className="rs-panel rs-progress" aria-label="研究进度">
    <div className="rh-study-summary">
@@ -50,7 +88,7 @@ export default function StudyOverviewLayout({
    </div>
    {groupName&&<p className="rs-group">研究组 · {groupName}</p>}
    <div className="rs-step">{children}</div>
-   <StudyTodos tasks={myTasks} studyId={studyId}/>
+   <StudyTodos tasks={myTasks}/>
    {workflow}
   </section>
   {visible.length>0&&<div className="metrics-row">{visible.map(([key,label])=>
