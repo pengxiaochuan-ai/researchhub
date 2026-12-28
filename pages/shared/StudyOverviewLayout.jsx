@@ -29,7 +29,7 @@ function StudyTodos({tasks}){
 
 export default function StudyOverviewLayout({
  project,groupName,status,summaryAction,counts={},designScope,memberScope,subjectActions,taskAction,
- centers,onOpenCenters,dueVisits,children,studyId,myTasks,workflow,preparing=false
+ centers,onOpenCenters,dueVisits,outputs,children,studyId,myTasks,workflow,preparing=false
 }){
  const actions={
   subjects:subjectActions,
@@ -56,13 +56,12 @@ export default function StudyOverviewLayout({
    {taskAction&&<StudyOverviewWork tasks={myTasks} studyId={studyId} action={taskAction}/>}
    {dueVisits}
   </div>}
+  {outputs}
   <section className="rs-panel rs-tools" aria-label="研究管理">
-   <div className="rs-actions">
+   <nav className="rs-actions" aria-label="常用入口">
     {subjectActions&&<span>{subjectActions}{validCount(counts.subjects)&&<small>已建档 {counts.subjects} 人</small>}</span>}
     <span><a href={formalUrl('s02',studyId)}>正式方案</a>{validCount(counts.protocols)&&<small>{counts.protocols} 个版本</small>}</span>
-    {actions.members&&<span>{actions.members}{validCount(counts.members)&&<small>{counts.members} 人</small>}</span>}
-
-   </div>
+   </nav>
    <details className="rs-reference">
     <summary>研究信息{designScope?'与个人草稿':''}</summary>
     <div className="rs-actions">
@@ -78,6 +77,10 @@ export default function StudyOverviewLayout({
    </details>
    {centers&&<details className="rs-centers" onToggle={e=>{if(e.currentTarget.open)onOpenCenters?.();}}>
     <summary>研究中心与入组目标{counts.centers>0?' · '+counts.centers+' 个中心':''}</summary>{centers}
+   </details>}
+   {actions.members&&<details className="rs-team">
+    <summary>团队配置</summary>
+    <div className="rs-actions"><span>{actions.members}{validCount(counts.members)&&<small>{counts.members} 人</small>}</span></div>
    </details>}
   </section>
  </div>;

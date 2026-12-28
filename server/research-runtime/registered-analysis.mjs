@@ -50,6 +50,7 @@ export function routeRegisteredAnalysis({admission,ordinary,archive,studies}){
   async list(user,studyId,...args){
    await analysis.configuration(user,studyId);
    const groups=await runs.list(user,studyId,...args);
+   if(args[0]?.overview===true)return groups; // S01 reads only group IDs and verifies reports independently.
    let deliveries=[];
    try{deliveries=(await reports.list(user,studyId)).deliveries;}
    catch(error){if(error.code!=='REPORT_FORBIDDEN')throw error;}

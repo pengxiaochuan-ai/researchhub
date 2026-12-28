@@ -1,3 +1,4 @@
+import {overviewRequested,presentOverviewResults} from './overview-results.mjs';
 import {createPreparationHandoff} from '../research-execution/preparation-handoff.mjs';
 import {migrationPolicyOperations} from '../research-execution/policy-input.mjs';
 import {revisionReader} from '../research-capture/revision-time.mjs';
@@ -275,7 +276,11 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
     }
     if(name.startsWith('formalReport')){
      if(!reports)throw Object.assign(Error('当前研究的报告尚不可用，请联系管理员。'),{status:503,code:'REPORT_SERVICE_UNAVAILABLE'});
-     if(name==='formalReports'){only(query,[]);return await reports.list(req.user,params.id);}
+     if(name==='formalReports'){
+      if(!overviewRequested(query))return await reports.list(req.user,params.id);
+      const result=await withAnalysisListLifetime(res,signal=>reports.list(req.user,params.id,{signal,overview:true}));
+      return presentOverviewResults(result,params.id,'reports');
+     }
      if(name==='formalReportPreview')return await reports.preview(req.user,params.id,query);
      if(name==='formalReportCreate')return await reports.create(req.user,params.id,body);
      if(name==='formalReport')return await reports.read(req.user,params.id,params.artifactId);
@@ -314,7 +319,11 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
      if(name==='analysisSnapshot')return await analysis.readSnapshot(req.user,params.id,params.snapshotId);
      if(name==='analysisReceipt'){only(query,['action','targetId']);return await analysis.receipt(req.user,params.id,params.requestKey,query);}
      if(!analysisRuns)throw Object.assign(Error('分析计算尚不可用，请联系管理员。'),{status:503,code:'ANALYSIS_WORKER_UNAVAILABLE'});
-     if(name==='analysisRuns')return await withAnalysisListLifetime(res,signal=>analysisRuns.list(req.user,params.id,{signal}));
+     if(name==='analysisRuns'){
+      const overview=overviewRequested(query);
+      const result=await withAnalysisListLifetime(res,signal=>analysisRuns.list(req.user,params.id,overview?{signal,overview}:{signal}));
+      return overview?presentOverviewResults(result,params.id,'runs'):result;
+     }
      if(name==='analysisRunCreate')return await analysisRuns.create(req.user,params.id,body);
      if(name==='analysisRun')return await analysisRuns.read(req.user,params.id,params.runId);
      if(name==='analysisRunProcess'){if(typeof analysisRuns.process!=='function')throw Object.assign(Error('当前分析不需要分步执行。'),{status:409,code:'ANALYSIS_PROCESS_UNAVAILABLE'});return await analysisRuns.process(req.user,params.id,params.runId,body);}

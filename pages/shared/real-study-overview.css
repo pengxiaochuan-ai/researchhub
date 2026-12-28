@@ -83,8 +83,8 @@ html:has(.real-study-overview),body:has(.real-study-overview),body:has(.real-stu
 }
 
 /* Formal studies keep the daily work ahead of reference and administration. */
-.rs-workbench .rs-progress .rh-study-summary{justify-content:flex-start}
-.rs-workbench .rh-study-flow ol{gap:8px}
+.rs-workbench .rs-progress .rh-study-summary{justify-content:flex-start;padding:0}
+.rs-workbench .rh-study-flow ol{gap:8px;margin-top:12px}
 .rs-workbench .rh-study-flow :is(a,li>div){text-align:center;padding:10px 6px}
 .rs-workbench .rs-current{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .rs-workbench .rs-current>:only-child{grid-column:1/-1}
@@ -102,11 +102,13 @@ html:has(.real-study-overview),body:has(.real-study-overview),body:has(.real-stu
 .rs-workbench .rs-next{background:var(--canvas);padding:12px;border-radius:6px;margin:12px 0}
 .rs-workbench :is(.rs-next,.rs-work-group) strong{color:var(--text-primary)}
 .rs-workbench .rs-tools{padding-block:0}
-.rs-workbench .rs-tools summary{font-size:14px;padding:12px 0;cursor:pointer;font-weight:500}
-.rs-workbench .rs-tools details{border-top:1px solid var(--border)}
-.rs-workbench .rs-tools details[open]{padding-bottom:12px}
-.rs-workbench .rs-actions{gap:8px 28px;padding:14px 0}
+.rs-workbench .rs-tools>details>summary{font-size:14px;line-height:22px;padding:10px 0;cursor:pointer;font-weight:500}
+.rs-workbench .rs-tools summary:focus-visible{outline:2px solid var(--brand-primary);outline-offset:2px}
+.rs-workbench .rs-tools>details{border-top:1px solid var(--border)}
+.rs-workbench .rs-tools>details[open]{padding-bottom:12px}
+.rs-workbench .rs-actions{gap:8px 24px;padding:12px 0}
 .rs-workbench .rs-reference .rs-actions{padding-top:0}
+.rs-workbench .rs-team .rs-actions{padding:0}
 .rs-workbench .rs-actions small{margin-left:8px;font-size:14px}
 @media(max-width:1150px){
  .rs-workbench .rs-current{grid-template-columns:minmax(0,1fr);gap:12px}
@@ -117,10 +119,11 @@ html:has(.real-study-overview),body:has(.real-study-overview),body:has(.real-stu
  .rs-workbench .rs-current .study-due-visits{grid-row:1}
  .rs-workbench .rh-study-flow :is(a,li>div){font-size:14px}
 }
-main:has(.rs-workbench) [data-page-context="s01"] .qiyan-page-heading{min-height:0;margin-bottom:10px}
+main:has(.rs-workbench) [data-page-context="s01"] .qiyan-page-heading{min-height:0;padding:0;background:transparent;border:0;margin-bottom:8px}
 .rs-workbench .rs-progress .rs-step:empty{display:none}
 main:has(.rs-workbench) [data-page-context="s01"] .qiyan-page-actions:empty{display:none}
 @media(max-width:760px){
- .rs-workbench .rs-my-work li a{flex-basis:100%}
+ .rs-workbench .rs-work-group .rs-task-state{order:1;flex-basis:100%}
+ .rs-workbench .rs-my-work li:has(.rs-task-state) a{flex-basis:100%}
  .rs-workbench .rs-my-work li{gap:2px 6px}
 }

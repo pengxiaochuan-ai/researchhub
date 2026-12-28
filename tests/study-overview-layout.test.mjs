@@ -140,3 +140,43 @@ test('same Beijing deadline day groups preview without conflating distinct times
  assert.match(markup,/15:56/);
  assert.doesNotMatch(markup,/data_capture|visitId=/);
 });
+
+test('formal overview has one subject and task list entry, outputs before optional context, and scoped team disclosure',async()=>{
+ const {default:Layout}=await server.ssrLoadModule('/pages/shared/StudyOverviewLayout.jsx');
+ const link=(label,url)=>React.createElement('a',{href:url},label);
+ const props={studyId:'s1',project:{title:'正式研究',description:'研究目的'},status:'执行中',counts:{subjects:4,members:2,protocols:1},
+  taskAction:link('全部任务','/tasks'),myTasks:[],subjectActions:link('受试者与数据','/subjects'),
+  memberScope:scope,centers:'中心表单',outputs:React.createElement('section',null,'阶段成果')};
+ const html=render(Layout,props);
+ for(const href of ['/subjects','/tasks',members,'/pages/s02/?formalPreparation=1&studyId=s1']){
+  assert.equal(links(html).filter(link=>link===href).length,1,href);
+ }
+ assert.match(html,/已建档 4 人/);
+ assert.doesNotMatch(html,/metrics-row|metric-card|<details[^>]* open/);
+ assert.ok(html.indexOf('rs-current')<html.indexOf('阶段成果')&&html.indexOf('阶段成果')<html.indexOf('rs-tools'));
+ assert.match(html,/<details class="rs-reference"><summary>[^<]+<\/summary>[^]*?研究目的<\/p>/);
+ assert.match(html,/<details class="rs-centers"><summary>研究中心与入组目标<\/summary>中心表单<\/details>/);
+ assert.match(html,/<details class="rs-team"><summary>团队配置<\/summary>[^]*?成员与权限<\/a><small>2 人<\/small>/);
+ const limited=render(Layout,{...props,memberScope:null,taskAction:null,subjectActions:null,outputs:null});
+ assert.doesNotMatch(limited,/团队配置|成员与权限|2 人|受试者与数据|已建档|全部任务|阶段成果/);
+});
+
+test('completed visits share a single reminder without hiding a distinct task or blocked status',async()=>{
+ const {default:Work}=await server.ssrLoadModule('/pages/shared/StudyOverviewWork.jsx');
+ const tasks=[1,2,3].map(i=>({id:'task'+i,title:'data_capture',status:'open',dueAt:'2027-01-04T07:5'+i+':00Z',
+  context:{kind:'formal_visit',status:'current',visitStatus:'completed',subjectCode:'SYN-'+i,visitName:'V1',context:{kind:'formal_visit',sourceId:'v'+i}}}));
+ const html=render(Work,{tasks,studyId:'study'});
+ assert.equal(html.match(/访视已完成，核对待办/g)?.length,1);
+ const id=html.match(/<span class="rs-task-state" id="([^"]+)"/)?.[1];
+ assert.ok(id);
+ assert.deepEqual([...html.matchAll(/aria-describedby="([^"]+)"/g)].map(x=>x[1]),[id,id,id]);
+ assert.equal(html.match(/截止/g)?.length,1);
+ for(const [index,task] of tasks.entries()){
+  assert.ok(links(html).includes('/pages/s08/?formalTasks=1&studyId=study&taskId='+task.id));
+  assert.ok(html.includes('15:5'+(index+1)));
+ }
+ tasks[1].status='blocked';
+ const blocked=render(Work,{tasks,studyId:'study'});
+ assert.equal(blocked.match(/访视已完成，核对待办/g)?.length,2);
+ assert.match(blocked,/受阻/);
+});

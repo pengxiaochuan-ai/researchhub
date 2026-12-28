@@ -1,0 +1,12 @@
+.rs-workbench .rs-outputs{font-size:14px;line-height:22px}
+.rs-workbench .rs-results{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px}
+.rs-workbench .rs-results>*{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;background:var(--canvas);border-radius:6px;padding:10px 12px;overflow-wrap:anywhere}
+.rs-workbench .rs-results span{color:var(--text-secondary)}
+.rs-workbench .rs-results strong{font-weight:500}
+.rs-workbench .rs-results a{color:var(--brand-primary)}
+.rs-workbench .rs-results a:hover strong{text-decoration:underline}
+.rs-workbench .rs-results a:focus-visible{outline:2px solid var(--brand-primary);outline-offset:2px}
+@media(max-width:760px){
+ .rs-workbench .rs-results{grid-auto-flow:row;gap:6px}
+ .rs-workbench .rs-results>*{justify-content:space-between}
+}

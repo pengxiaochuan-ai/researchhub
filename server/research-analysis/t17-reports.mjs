@@ -1,3 +1,5 @@
+import {overviewLimit} from '../research-studies/overview-results.mjs';
+import {assertAnalysisListLive} from '../http/analysis-list-lifetime.mjs';
 import {randomUUID} from 'node:crypto';
 import {invalid,only,researchError,requestHash,validateMutation} from '../research-studies/contract.mjs';
 import * as repository from '../research-studies/repository.mjs';
@@ -110,7 +112,32 @@ export function createT17Reports({studies,analysis,storage,load,deploymentScope,
    await tx.researchArtifactSource.createMany({data:built.sources.map(x=>({...s,artifactVersionId:version.id,...x,hash:reportDigest(canonicalReportJson(x.snapshot))}))});return {artifactId,versionNo:1,status:'in_review',...presentSource(source,basis)};
   });},
   read:(user,studyId,artifactId)=>transact(user,studyId,async(tx,s,ctx)=>{const c=await current(tx,user,s,studyId,artifactId);const reviews=await tx.researchArtifactReview.findMany({where:{...s,artifactId},orderBy:{createdAt:'asc'},take:100,include:{reviewer:{select:{id:true,displayName:true}}}});const access=await displayCapabilities(tx,user,s);return {studyId,...studyContext(ctx),...access,...await archivedWord(tx,s,c,access),...metadata(c.artifact),ownerAccountId:c.artifact.ownerAccountId,studyGroupId:s.studyGroupId,researchProjectId:s.researchProjectId,contentMd:c.version.contentMd,contentHash:c.version.contentHash,...presentSource(c.source,c.basis),reviews:reviews.map(x=>({id:x.id,decision:x.conclusion,reason:x.comment,reviewerId:x.reviewerAccountId,reviewerName:x.reviewer.displayName,createdAt:x.createdAt}))};}),
-  list:(user,studyId)=>transact(user,studyId,async(tx,s,ctx)=>{await permission(tx,user,s,'artifact.read');const rows=await tx.researchArtifact.findMany({where:{...s,id:{startsWith:FORMAL_REPORT_PREFIX},deletedAt:null},orderBy:[{createdAt:'desc'},{id:'desc'}],take:50});const items=[],deliveries=[],cache={runs:new Map(),bases:new Map()};for(const row of rows){try{const verified=await current(tx,user,s,studyId,row.id,'artifact.read',cache);if(archiveOnly&&row.status==='released'&&verified.artifact.releasedVersionNo===1)deliveries.push({artifactId:row.id,runGroupId:verified.source.runGroupId});items.push({...metadata(row),analysisState:'current'});}catch(e){if(![403,404,409].includes(e.status??e.getStatus?.()))throw e;items.push({...metadata(row),analysisState:'blocked'});}}return {studyId,...studyContext(ctx),...await displayCapabilities(tx,user,s),items,limit:50,...(archiveOnly?{deliveries}:{})};}),
+  list:(user,studyId,{overview=false,signal}={})=>transact(user,studyId,async(tx,s,ctx)=>{
+   assertAnalysisListLive(signal);
+   if(overview&&ctx.workflowCapabilities?.canReadReports!==true)throw researchError(403,'REPORT_FORBIDDEN','当前账号没有本报告的操作权限。');
+   await permission(tx,user,s,'artifact.read');
+   const limit=overview?overviewLimit:50;
+   const rows=await tx.researchArtifact.findMany({where:{...s,id:{startsWith:FORMAL_REPORT_PREFIX},deletedAt:null},orderBy:[{createdAt:'desc'},{id:'desc'}],take:limit});
+   const items=[],deliveries=[],cache={runs:new Map(),bases:new Map()};
+   for(const row of rows){
+    assertAnalysisListLive(signal);
+    try{
+     const verified=await current(tx,user,s,studyId,row.id,'artifact.read',cache);
+     if(overview&&verified.artifact.status==='released'&&verified.artifact.releasedVersionNo!==verified.version.versionNo)fail('REPORT_RELEASE_REQUIRED');
+     if(archiveOnly&&row.status==='released'&&verified.artifact.releasedVersionNo===1)deliveries.push({artifactId:row.id,runGroupId:verified.source.runGroupId});
+     items.push({...metadata(overview?verified.artifact:row),analysisState:'current'});
+    }catch(e){
+     if(![403,404,409].includes(e.status??e.getStatus?.()))throw e;
+     items.push({...metadata(row),analysisState:'blocked'});
+    }
+   }
+   assertAnalysisListLive(signal);
+   if(overview){
+    await permission(tx,user,s,'artifact.read');
+    return {studyId,items,limit};
+   }
+   return {studyId,...studyContext(ctx),...await displayCapabilities(tx,user,s),items,limit,...(archiveOnly?{deliveries}:{})};
+  }),
   async review(user,studyId,artifactId,body){only(body,['requestKey','versionNo','decision','reason']);if(body.versionNo!==1||!['approved','changes_requested'].includes(body.decision))invalid();reason(body.reason);return mutate(user,studyId,body,'analysis.report.review',artifactId,async(tx,s)=>{const c=await current(tx,user,s,studyId,artifactId,'artifact.review');if(c.artifact.status!=='in_review'||c.artifact.reviewSubmittedVersionNo!==1)fail('REPORT_STATE_CONFLICT');transition(c.artifact.status,body.decision);const r=await tx.researchArtifactReview.create({data:{...s,artifactId,versionId:c.version.id,reviewerAccountId:user.accountId,roleKey:c.role,conclusion:body.decision,comment:reason(body.reason)}});await tx.researchArtifact.update({where:{id:artifactId,status:'in_review'},data:{status:body.decision,approvedVersionNo:body.decision==='approved'?1:null}});return {artifactId,versionNo:1,status:body.decision,reviewId:r.id};});},
   async release(user,studyId,artifactId,body){only(body,['requestKey','versionNo','reason']);if(body.versionNo!==1)invalid();reason(body.reason);return mutate(user,studyId,body,'analysis.report.release',artifactId,async(tx,s)=>{const c=await current(tx,user,s,studyId,artifactId,'artifact.release');if(c.artifact.status!=='approved'||c.artifact.approvedVersionNo!==1||!await tx.researchArtifactReview.findFirst({where:{...s,artifactId,versionId:c.version.id,conclusion:'approved',comment:{not:null}}}))fail('REPORT_REVIEW_REQUIRED');transition(c.artifact.status,'released');await tx.researchArtifact.update({where:{id:artifactId,status:'approved'},data:{status:'released',releasedVersionNo:1}});return {artifactId,versionNo:1,status:'released'};});},
   async export(user,studyId,artifactId,body){only(body,['requestKey','versionNo','format']);if(body.versionNo!==1||!['docx','pdf','markdown'].includes(body.format))invalid();configured();return mutate(user,studyId,body,'analysis.report.export',artifactId,async(tx,s)=>{const c=await current(tx,user,s,studyId,artifactId,'artifact.export');if(c.artifact.status!=='released'||c.artifact.releasedVersionNo!==1)fail('REPORT_RELEASE_REQUIRED');if(!deploymentScope.allowedTenantIds?.includes(s.tenantId))throw researchError(403,'REPORT_EXPORT_SCOPE_DENIED','本研究尚未启用文件导出。');const job=await tx.researchArtifactExportJob.create({data:{...s,artifactId,artifactVersionId:c.version.id,format:body.format,requestedBy:user.accountId}});return {artifactId,jobId:job.id,status:job.status,versionNo:1};});},

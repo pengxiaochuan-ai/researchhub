@@ -10,6 +10,7 @@ import {overviewProgress} from '../../src/study-overview-progress.js';
 import {selectFormalProtocol} from '../../src/formal-preparation-session.js';
 import {protocolStatusLabel} from '../../src/execution-release-session.js';
 import StudyDueVisits from './StudyDueVisits.jsx';
+import StudyOutputs from './StudyOutputs.jsx';
 import StudyCenters from './StudyCenters.jsx';
 import StudyWorkflowNav from './StudyWorkflowNav.jsx';
 import StudyOverviewLayout from './StudyOverviewLayout.jsx';
@@ -41,6 +42,7 @@ export function FormalOverview({item,studyId,authenticated,onRetry}){
     studyId={studyId} myTasks={canVisit?item.myTasks:undefined}
     centers={readCenters?<StudyCenters key={studyId} studyId={studyId} onCount={setCenterCount}/>:<p role="status">正在读取研究中心…</p>}
     onOpenCenters={()=>setReadCenters(true)}
+    outputs={authenticated&&<StudyOutputs studyId={studyId} scope={scope} capabilities={item.workflowCapabilities}/>}
     dueVisits={visits} preparing={preparing}
     workflow={<StudyWorkflowNav item={item} studyId={studyId} active={active} onRetry={onRetry}/>}
   >
