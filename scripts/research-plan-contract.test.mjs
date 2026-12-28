@@ -87,3 +87,11 @@ test('unmatched material yields no draft sources and authorization failures stop
  await assert.rejects(contract.retrievePlanSources(async()=>{calls++;throw Error('AUTHORIZATION_REVOKED');}),/AUTHORIZATION_REVOKED/);
  assert.equal(calls,1);
 });
+test('proposed discrimination design cannot present a paper as confirming an untested hypothesis',()=>{
+ const proposal={outline:{title:'辨识',hypothesis:'联合更优[1]。',design:{summary:'待验证设计[1]。'},analysisPlan:{},unresolvedMethodParameters:[]},limitations:['仅用于分组']};
+ const text=contract.renderCandidate({},proposal,[{planExcerpt:true}]);
+ assert(text.indexOf('仅用于分组')<text.indexOf('联合更优'));
+ assert(!text.includes('联合更优[1]'));
+ assert.equal(text.match(/设计参考 \[1\]/g).length,2);
+ assert(contract.renderCandidate({},proposal,[]).includes('联合更优[1]'));
+});

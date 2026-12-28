@@ -16,13 +16,15 @@ function snapshot(state='released'){
   plans:[{id:'plan',own:false,reason:'合成',version:trail.length,inventory:[],definition,status:state,
    decisions:trail.map(action=>({action,reason:''})),actions:state==='extracted'?['release']:[]}]};
 }
-function mount(initial,withMarker=true){
- const prior={...scope,action:'release',requestKey:'original',planId:'plan',version:3};
+function mount(initial,withMarker=true,marker={}){
+ const prior={...scope,action:'release',requestKey:'original',planId:'plan',version:3,...marker};
  let store=withMarker?JSON.stringify(prior):null,cursor=0,view=initial;
- const slots=[],requests=[];
+ const slots=[],requests=[],messages=[];
  const deps={...feature,
   getPlatformUser:()=>({authenticated:true,id:scope.accountId}),
-  useEffect:()=>{},
+  window:{addEventListener:()=>{}},
+  BroadcastChannel:class {postMessage(value){messages.push(value);}},
+  useEffect:effect=>{effect();},
   useState:init=>{const i=cursor++;if(!(i in slots))slots[i]=typeof init==='function'?init():init;
    return [slots[i],v=>{slots[i]=typeof v==='function'?v(slots[i]):v;}];},
   useRef:value=>{const i=cursor++;return slots[i]??(slots[i]={current:value});},
@@ -36,7 +38,7 @@ function mount(initial,withMarker=true){
  const code=readFileSync(new URL('../pages/shared/useFeaturePairs.js',import.meta.url),'utf8')
   .replace(/^import .*;\n/gm,'').replace('export default function useFeaturePairs','return function useFeaturePairs');
  const hook=new Function(...Object.keys(deps),code)(...Object.values(deps));
- return {get:()=>{cursor=0;return hook(scope,true);},saved:()=>store,requests,set:value=>{view=value;}};
+ return {get:()=>{cursor=0;return hook(scope,true);},saved:()=>store,requests,messages,set:value=>{view=value;}};
 }
 for(const state of ['released','paired','revoked','rejected','stale']){
  test('release interrupted, independent decision '+state+' stops retry without claiming own receipt',async()=>{
@@ -56,7 +58,7 @@ for(const issue of ['other actor','other study','other plan','incomplete trail',
   if(issue==='other receipt')v.receipt={action:'release',planId:'plan',version:4,requestKey:'different'};
   if(issue==='wrong previous action')p.decisions[2].action='submit';
   const h=mount(v);await h.get().read();
-  assert(h.saved());assert.equal(h.get().completed,null);assert.equal(h.get().retry,null);
+  assert(h.saved());assert.equal(h.get().completed,null);assert.deepEqual(h.messages,[]);assert.equal(h.get().retry,null);
   assert(!h.requests.some(r=>r.method==='POST'));
  });
 }
@@ -75,3 +77,22 @@ test('late receipt before explicit retry prevents another write',async()=>{
  assert.deepEqual(h.get().completed,done.receipt);assert(!h.saved());
  assert.deepEqual(h.requests.map(r=>r.method),['GET','POST','GET','GET']);
 });
+
+for(const [action,state,version] of [
+ ['submit','submitted',1],['approve','approved',2],['reject','rejected',2],['extract','extracted',3],
+ ['release','released',4],['pair','paired',5],['revoke','revoked',6]
+]){
+ test('confirmed '+action+' receipt notifies peer tabs exactly once, without disclosing the plan',async()=>{
+  const v=snapshot(state),p=v.plans[0];
+  p.version=version;
+  p.decisions=['submit','approve','extract','release','pair','revoke'].slice(0,version-1)
+   .concat(action).map(action=>({action,reason:''}));
+  v.receipt={requestKey:'original',action,planId:'plan',version};
+  const h=mount(v,true,{action,planId:version===1?null:'plan',version:version===1?null:version-1});
+  await h.get().read();
+  assert.deepEqual(h.get().completed,v.receipt);
+  await h.get().read();
+  assert.deepEqual(h.messages,['refresh']);
+  assert.deepEqual(h.requests.map(r=>r.method),['GET','GET']);
+ });
+}

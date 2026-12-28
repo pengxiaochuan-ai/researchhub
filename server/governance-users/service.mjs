@@ -1,3 +1,4 @@
+import {featureAccessList,changeFeatureAccess} from './feature-access.mjs';
 import {withoutPlatformOperators} from '../platform/operator-scope.mjs';
 import {createHash} from 'node:crypto';
 import {setContext} from '../research-studies/repository.mjs';
@@ -48,6 +49,15 @@ export function createGovernanceUsers({transact,legacyUpdate,legacyChangeMember,
    await current(tx,p);const groups=await tx.studyGroup.findMany({where:{tenantId:p.tenantId,status:'active'},select:{id:true},take:1001});if(groups.length>1000)throw Error('HUB_USERS_SCOPE_LIMIT');const items=[];
    for(const g of groups){await setContext(tx,p,g.id);const projects=await tx.researchProject.findMany({where:{tenantId:p.tenantId,studyGroupId:g.id,status:'active'},select:{id:true},take:1001});if(projects.length>1000)throw Error('HUB_USERS_SCOPE_LIMIT');for(const project of projects){try{const b=await boundary(tx,p,g.id,project.id);items.push({studyGroupId:g.id,researchProjectId:project.id,name:b.project.name,groupName:b.group.name});}catch(e){if(e.code!=='HUB_MEMBERS_FORBIDDEN')throw e;}}}
    return{items};
+  }),
+  featureAccess:(p,pid,input,write=false)=>transact(p,async tx=>{
+   const gid=input?.studyGroupId;
+   await current(tx,p,true);
+   const {group,project}=await boundary(tx,p,gid,pid);
+   const scope={tenantId:p.tenantId,studyGroupId:gid,researchProjectId:pid};
+   if(!write)return {group,project,...await featureAccessList(tx,scope,p.accountId,input)};
+   await assertMutationScope('member',pid);
+   return changeFeatureAccess(tx,scope,p.accountId,input);
   }),
   members:(p,gid,pid)=>transact(p,async tx=>{
    const b=await boundary(tx,p,gid,pid);

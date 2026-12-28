@@ -51,8 +51,12 @@ export async function knowledgeEntryAvailability(authorize){
 // checked study-scoped draft capability can enable this shortcut. A transient
 // failure checking the optional destination must not hide a verified answer.
 export async function withReviewPlanAccess(messages,user,drafts){
- const review=m=>m.role==='assistant'&&m.meta?.sourceStatus==='snapshot'&&
-  !m.meta.provenance?.webOutput?.review?.evidenceFocus&&m.meta.provenance?.webOutput?.review?.rows?.some(row=>row.summary&&row.quote);
+ const review=m=>{
+  if(m.role!=='assistant'||m.meta?.sourceStatus!=='snapshot')return false;
+  const data=m.meta.provenance?.webOutput?.review;
+  if(data?.evidenceFocus==='syndrome-measures')return data.rows.some(row=>row.summary&&row.quote&&m.meta.reviewPlanBasisIds?.includes(row.id));
+  return !data?.evidenceFocus&&data?.rows?.some(row=>row.summary&&row.quote);
+ };
  if(!messages.some(review))return messages;
  let allowed=false;
  if(user.studyGroupId&&user.researchProjectId&&drafts){

@@ -3,11 +3,13 @@ export function createGovernanceUsersController({require,service,origin}){
  const {Controller,Get,Post,Req,Res,Body,Param,Query,HttpCode,HttpException}=require('@nestjs/common');
  class GovernanceUsersController{}
  Controller('governance-users')(GovernanceUsersController);
- for(const[name,verb,path]of [['accounts',Get,'accounts'],['detail',Get,'accounts/:id'],['receipt',Get,'account-receipts/:requestKey'],['studies',Get,'studies'],['memberReceipt',Get,'studies/:id/member-receipts/:requestKey'],['members',Get,'studies/:id/members'],['status',Post,'accounts/:id/status'],['changeMember',Post,'studies/:id/members/:accountId']]){
+ for(const[name,verb,path]of [['featureAccess',Get,'studies/:id/feature-access'],['setFeatureAccess',Post,'studies/:id/feature-access'],['accounts',Get,'accounts'],['detail',Get,'accounts/:id'],['receipt',Get,'account-receipts/:requestKey'],['studies',Get,'studies'],['memberReceipt',Get,'studies/:id/member-receipts/:requestKey'],['members',Get,'studies/:id/members'],['status',Post,'accounts/:id/status'],['changeMember',Post,'studies/:id/members/:accountId']]){
   GovernanceUsersController.prototype[name]=async function(req,res,body,params,query){
    res.setHeader('Cache-Control','no-store');
    try{
     if(verb===Post){assertSessionOrigin(req,origin);if(Buffer.byteLength(JSON.stringify(body??null))>4096)throw Object.assign(Error('提交内容过长，请核对后重试。'),{status:413,code:'HUB_USERS_INPUT_TOO_LARGE'});}
+    if(name==='featureAccess')return await service.featureAccess(req.user,params.id,query);
+    if(name==='setFeatureAccess')return await service.featureAccess(req.user,params.id,body,true);
     if(name==='accounts')return await service.accounts(req.user,query);
     if(name==='detail')return await service.detail(req.user,params.id);
     if(name==='receipt')return await service.receipt(req.user,params.requestKey);

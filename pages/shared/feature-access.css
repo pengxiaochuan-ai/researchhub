@@ -1,0 +1,23 @@
+.feature-access {
+  min-width: 0;
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+  font: 14px/22px var(--font-zh);
+}
+.feature-access > summary {
+  padding: 8px 0;
+  cursor: pointer;
+  color: var(--brand-primary);
+}
+.feature-access-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.feature-access-person > div { min-width: 0; flex: 1 1 240px; }
+.feature-access-person p { margin: 4px 0; }
+.feature-access [role=alert] { color: var(--danger); }
+.feature-access dialog label { display: grid; gap: 8px; }

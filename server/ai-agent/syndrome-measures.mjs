@@ -65,7 +65,9 @@ export function renderMeasurements(view){
   if(!methods.has(method))methods.set(method,[]);
   methods.get(method).push(row.id);
  }
- if(methods.size){
+ if(view.discrimination){
+  lines.push(...renderDiscrimination(view.discrimination));
+ }else if(methods.size){
   if(view.linked)lines.push('**研究现状**',...linkedStatus(view.rows));
   else if(view.direction)lines.push('**研究现状**　已核对的摘要涉及以下测量方法。方法线索仍需结合研究对象和验证样本判断。');
   else lines.push('本批摘要能核对到客观测量方法，尚不足以认定已有经过独立验证、可跨机构使用的证候判定标准。');
@@ -139,9 +141,9 @@ export function populationExcerpt(source){
  const list=sentences(source).filter(t=>target.test(t)&&!mixed.test(t)&&!unmeasured.test(t));
  return list.find(groups)??list.find(t=>clinical.test(t))??list[0];
 }
-export function linkedFields(source,row){
+export function linkedFields(source,row,allowSharedSentence=true){
  const sentence=populationExcerpt(source);
- if(!sentence||row.quote===sentence)return [];
+ if(!sentence||(row.quote===sentence&&(!allowSharedSentence||!groups(sentence))))return [];
  return [{field:groups(sentence)?'证候分组':'证候与研究对象',quote:sentence,offset:source.text.indexOf(sentence),mentions:[]}];
 }
 function linkedStatus(rows){
@@ -161,3 +163,42 @@ function linkedStatus(rows){
 }
 
 export {labels as measurementLabels,sentences as abstractSentences};
+
+// A verified abstract can inform the design of the comparison, not certify
+// the proposed modalities. Call only after checking its signed review.
+export function eligibleSyndromeBasis(row,source){
+ if(!row?.id||row.id!==source?.id||source.coverage!=='abstract'||!source.title||
+   row.preprint!==false||row.methodComparison||source.comparisonOnly||!row.summary||
+   !row.methods?.length||!row.quote||!measured(row.quote)||!Array.isArray(row.fields))return false;
+ const group=row.fields.find(f=>f.field==='证候分组'&&Number.isInteger(f.offset)&&f.offset>=0);
+ if(!group||!target.test(group.quote)||mixed.test(group.quote)||!groups(group.quote)||!depressionStudy.test(group.quote))return false;
+ if(/case report|case series|study protocol|animal model|retract|病例报告|个案|动物实验|撤稿/i.test(source.title))return false;
+ return typeof source.text==='string'&&source.text.slice(group.offset,group.offset+group.quote.length)===group.quote
+  &&sentences(source).includes(row.quote)&&sentences(source).includes(group.quote)
+  &&row.methods.every(name=>labels(row.quote,true).includes(name));
+}
+
+export function discriminationEvidence(topic,rows,sources){
+ const named=/^抑郁症肝郁气滞证((?:舌象|语音|脑电)(?:、(?:舌象|语音|脑电))*)客观化$/.exec(topic);
+ if(!named)return null;
+ const methods=named[1].split('、');
+ const measured=[],comparison=[],cases=[];
+ for(const row of rows){
+  const s=sources.find(x=>x.id===row.id);
+  if(!s||!row.methods?.some(m=>methods.includes(m)))continue;
+  measured.push({id:row.id,methods:row.methods.filter(m=>methods.includes(m))});
+  if(/case report|case series|个案|病例报告/i.test(s.title))cases.push(row.id);
+  else if(eligibleSyndromeBasis(row,s))comparison.push(row.id);
+ }
+ return {methods,measured,comparison,cases};
+}
+function renderDiscrimination({methods,measured,comparison,cases}){
+ const missing=methods.filter(m=>!measured.some(r=>r.methods.includes(m)));
+ const lines=['**研究现状**　按测量方式分别查找线索。同一篇文献提及多项测量，不等于做过联合验证。'];
+ if(measured.length)lines.push(measured.map(r=>r.methods.join('、')+'〔'+r.id+'〕').join('，')+'。');
+ if(cases.length)lines.push('病例报告或病例系列〔'+cases.join('、')+'〕只能提示采集方法，无法据此评价证型辨识能力。');
+ if(missing.length)lines.push('本批可核实的摘要中未确认'+missing.join('、')+'的测量依据。');
+ lines.push('**证据不足**　'+(comparison.length?'同病异证分组线索见〔'+comparison.join('、')+'〕，须核对具体对照、标签与独立验证结果。':'本批选段未核实同病异证分组与目标测量的直接比较。')+'现有摘要不足以确认辨识效度，也不能断言该领域尚无研究。');
+ lines.push('**待验证的研究方向**　在抑郁症人群中，'+methods.join('、')+'能否区分肝郁气滞证与其他证型？固定辨证参照，按受试者划分训练和验证样本，比较'+(methods.length>1?'单项与联合模型的':'模型的')+'判别和校准表现。健康人仅作参照。');
+ return lines;
+}

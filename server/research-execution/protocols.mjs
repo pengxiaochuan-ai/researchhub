@@ -81,7 +81,7 @@ async function configurationAccess(tx,user,ctx,required){
   canConfigure=Boolean(m?.role?.status==='active'&&m.role.tenantId===ctx.tenantId&&Array.isArray(m.role.buttonPermissions)&&m.role.buttonPermissions.includes('study.configure'));
  }
  if(required&&!canConfigure)forbidden();
- return {context:{...ctx,capabilities:{...ctx.capabilities,canConfigure}},intent};
+ return {admin,context:{...ctx,capabilities:{...ctx.capabilities,canConfigure}},intent};
 }
 
 // Project text is a starting point for the first editable version only.
@@ -143,11 +143,12 @@ async function fixAndValidate(tx,user,ctx,data,requestKey){
 }
 export function createProtocolConfigurationService({studies,core}){
  const run=(user,id,operation,fn)=>studies.withResearchStudyTransaction(user,id,operation,async(tx,ctx)=>{
-  const {context,intent}=await configurationAccess(tx,user,ctx,operation==='configure');
-  return fn(tx,context,intent);
+  const {context,intent,admin}=await configurationAccess(tx,user,ctx,operation==='configure');
+  return fn(tx,context,intent,admin);
  });
  return{
-  featurePeople:(user,id)=>run(user,id,'configure',async(tx,ctx)=>({
+  featurePeople:(user,id)=>run(user,id,'configure',async(tx,ctx,_intent,admin)=>({
+   ...(admin?{management:{studyGroupId:ctx.studyGroupId,researchProjectId:ctx.executionProjectId}}:{}),
    studyId:id, ...await featurePersonnel(tx,where(ctx))
   })),
   get:(user,id)=>run(user,id,'read',async(tx,ctx,intent)=>{

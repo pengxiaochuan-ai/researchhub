@@ -1,3 +1,4 @@
+import {broaderMeasurementQuestion} from '../../src/syndrome-review-scope.js';
 import {ReviewDiscovery} from './ReviewDiscovery.jsx';
 import React,{useState} from 'react';
 import {Button} from './Components.jsx';
@@ -87,7 +88,7 @@ function RequestedConditions({row,fields}){
 
 function SourceFields({row,observation}){
  const quote=observation?.quote??row.quote;
- const shownInFields=observation&&row.fields.some(field=>field.quote===quote);
+ const shownInFields=row.fields.some(field=>field.quote===quote&&(observation||field.field==='证候分组'));
  const [open,setOpen]=useState(observation?.withheld===true);
  return <details open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
   <summary>核对原文与研究条件</summary>
@@ -104,9 +105,12 @@ export function ResearchReview({message,context}){
  const review=out?.review;
  const [error,setError]=useState(''),[busy,setBusy]=useState(false);
  if(!review||message.meta?.sourceStatus!=='snapshot')return null;
+ const expand=broaderMeasurementQuestion(review,message.meta.reviewRange);
  const fields=review.requestedFields??[];
  const measurements=review.evidenceFocus==='syndrome-measures';
- const canTransfer=!measurements&&context?.sessionId&&review.rows.some(r=>r.summary);
+ const canTransfer=!review.evidenceFocus&&context?.sessionId&&review.rows.some(r=>r.summary);
+ const methodPapers=measurements&&context?.sessionId&&message.meta.reviewPlanAllowed===true&&Array.isArray(message.meta.reviewPlanBasisIds)
+  ?review.rows.filter(row=>row.quote&&row.summary&&row.methods?.length&&message.meta.reviewPlanBasisIds.includes(row.id)):[];
  const transfer=async plan=>{
   if(busy)return;
   setBusy(true);setError('');
@@ -146,11 +150,30 @@ export function ResearchReview({message,context}){
    </div>)}
    <p>本批未列入 {review.excluded} 条。{Object.entries(review.exclusions??{}).map(([k,n])=>k+' '+n+' 条').join('，')} 数量按记录计算，同一试验可能有多篇论文。</p>
   </details>}
+  {expand&&context?.search&&context.sessionId&&<MeasurementExpansion key={message.id} context={context} question={expand}/>}
   {!measurements&&<ReviewDiscovery context={context} message={message}/>}
+  {methodPapers.length>0&&<div className="review-actions">
+   <Button primary onClick={()=>transfer(true)} disabled={busy||context.disabled}>核对方案依据</Button>
+   <span>{methodPapers.map(row=>'〔'+row.id+'〕'+row.methods.join('、')).join('、')}仅供分组与测量方法参考，不能据此确认辨证效度。</span>
+  </div>}
   {canTransfer&&<div className="review-actions">
    <Button primary onClick={()=>transfer(false)} disabled={busy||context.disabled}>形成课题草稿</Button>
    {message.meta.reviewPlanAllowed===true&&<Button onClick={()=>transfer(true)} disabled={busy||context.disabled}>核对方案依据</Button>}
   </div>}
   {error&&<p role="alert">{error}</p>}
  </section>;
+}
+
+function MeasurementExpansion({context,question}){
+ const [status,setStatus]=useState('ready');
+ async function search(){
+  if(status==='pending'||status==='sent')return;
+  setStatus('pending');
+  try{setStatus(await context.search(question,true)?'sent':'check');}
+  catch{setStatus('check');}
+ }
+ return <div className="review-actions">
+  <Button onClick={search} disabled={context.disabled||context.quotaBlocked||status!=='ready'}>{status==='sent'?'已提交扩展检索':status==='pending'?'正在提交…':'查找其他客观测量方法'}</Button>
+  <span role="status">{status==='check'?'请先核对指令队列和会话记录，避免重复提交。':question+' 仍查原有两个公开索引，可能消耗额度。'}</span>
+ </div>;
 }

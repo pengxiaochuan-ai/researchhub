@@ -4,7 +4,7 @@ import {adjacentEvidence} from './adjacent-methods.mjs';
 import {directionRows,continuedDirection,actualMeasurement,comparisonRequested,evidenceFields,nearestPlan,knownPaper,comparisonIdentifiers,methodSearchPlan,methodSearchRequested,priorIdentifiers,renderMatrix,renderSimilar,similarities} from './syndrome-evidence.mjs';
 import {prioritizeLinks,trialCrosswalk,renderTrialCrosswalk} from './trial-crosswalk.mjs';
 import {syndromeFocus} from './syndrome-topic.mjs';
-import {linkedInstruction,linkedFields,populationExcerpt,hasMeasurement,measurementInstruction,measurementChoices,measured,synthesisInstruction,analysisDirection,measureItem,renderMeasurements} from './syndrome-measures.mjs';
+import {discriminationEvidence,linkedInstruction,linkedFields,populationExcerpt,hasMeasurement,measurementInstruction,measurementChoices,measured,synthesisInstruction,analysisDirection,measureItem,renderMeasurements} from './syndrome-measures.mjs';
 import {searchResearchIndexes} from './research-index.mjs';
 import {modelTokenBound} from './smart-search-runtime.mjs';
 import {runOpenCodeSynthesis} from './opencode-synthesis.mjs';
@@ -354,7 +354,8 @@ function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query
   return row;
  });
  const partial=receipts.some(r=>r.status!=='complete'||r.total>r.returned||r.omitted>0)||omitted.length>0||accepted.items.length<selected.length;
- const device=/脑电|EEG|设备/i.test(query);
+ const discrimination=plan.evidenceFocus===syndromeFocus&&!prior&&!frozen&&discriminationEvidence(plan.topic,rows,sources);
+ const device=discrimination?/设备/.test(query):/脑电|EEG|设备/i.test(query);
  const counts=receipts.map(({index,status,returned,total,omitted,omissions,matchedButUnread,reason,design,scope,queries,retrievedAt})=>{
   const reasons=['missingOrUnmatchedRecord','title','dateUnverified','dateOutsideRange','designUnverified']
    .filter(key=>Number.isSafeInteger(omissions?.[key])&&omissions[key]>0);
@@ -366,10 +367,10 @@ function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query
  });
  const exclusions={};
  for(const row of omitted)exclusions[row.reason]=(exclusions[row.reason]??0)+1;
- const basisRows=directionRows(rows,accepted.direction);
- const direction=accepted.direction&&analysisDirection(basisRows,{focus:accepted.direction.focus,ids:basisRows.map(r=>r.id)});
+ const basisRows=discrimination?rows.filter(r=>discrimination.comparison.includes(r.id)):directionRows(rows,accepted.direction);
+ const direction=accepted.direction&&analysisDirection(basisRows,{focus:discrimination?'external':accepted.direction.focus,ids:basisRows.map(r=>r.id)});
  const linkRegistry=plan.evidenceFocus!==syndromeFocus&&plan.indexes?.includes('trials')&&plan.indexes.some(index=>index!=='trials');
- return {...plan.trialQuality&&{trialQuality:true},...linkRegistry&&{crosswalk:trialCrosswalk(selected)},...plan.evidenceFocus===syndromeFocus&&{evidenceFocus:syndromeFocus,linked:true,direction,
+ return {...plan.trialQuality&&{trialQuality:true},...linkRegistry&&{crosswalk:trialCrosswalk(selected)},...plan.evidenceFocus===syndromeFocus&&{evidenceFocus:syndromeFocus,linked:true,groupBindingVersion:2,direction,...discrimination&&{discrimination},
   ...comparisonRequested(query)&&{matrix:true},...prior&&{similar:similarities(rows,selected,prior)}},topic:plan.topic,date:plan.date??null,requestedFields:requestedFields(query),counts,exclusions,excluded:omitted.length,frozen,device,compareNeedling:/电针.{0,10}(?:普通针|手针)/.test(query),partial,rows,hypothesis:accepted.hypothesis};
 }
 
@@ -570,6 +571,8 @@ export function assertReviewOutput(out,evidence){
  const data=out?.review;
  const legacy=out?.schema==='hub-research-review-output.v1'&&out.policy===originalPolicy;
  const measures=data?.evidenceFocus===syndromeFocus;
+ if(data?.discrimination&&(!measures||data.frozen||!Array.isArray(data.rows)||
+   routeDigest(discriminationEvidence(data.topic,data.rows,evidence.sources))!==routeDigest(data.discrimination)))fail('HUB_WEB_CONTEXT_CHANGED');
  const methodSearch=measures&&out.policy===methodPolicy;
  const continued=measures&&(methodSearch||out.policy===continuityPolicy);
  const expanded=continued||measures&&out.policy===matrixPolicy;
@@ -584,6 +587,9 @@ export function assertReviewOutput(out,evidence){
  if(methodSearch&&routeDigest(data.rows.map(r=>r.id))!==routeDigest(evidence.sources.map(s=>s.id)))fail('HUB_WEB_CONTEXT_CHANGED');
  if((data?.similar||prior)&&(!expanded||data.frozen||!prior||!data.similar||routeDigest(data.similar)!==routeDigest(similarities(data.rows,evidence.sources,prior))))fail('HUB_WEB_CONTEXT_CHANGED');
  if(data?.matrix&&(!expanded||data.matrix!==true))fail('HUB_WEB_CONTEXT_CHANGED');
+ // Historical reviews did not attach the group label to a measurement
+ // in the same sentence. Preserve their field digest and source positions.
+ if(data&&Object.hasOwn(data,'groupBindingVersion')&&(!linked||data.groupBindingVersion!==2))fail('HUB_WEB_CONTEXT_CHANGED');
  if(linked?data.linked!==true:data&&Object.hasOwn(data,'linked'))fail('HUB_WEB_CONTEXT_CHANGED');
  const enhanced=linked||measures&&out.policy===synthesisPolicy;
  if(enhanced){
@@ -592,7 +598,8 @@ export function assertReviewOutput(out,evidence){
   if(expanded&&routeDigest(evidence.runtime.measureDirection??null)!==routeDigest(data.direction??null))fail('HUB_WEB_CONTEXT_CHANGED');
   const basis=data.frozen?evidence.runtime?.fixedBasis:prior?.basis;
   if(continued&&(!basis||data.frozen&&!data.matrix))fail('HUB_WEB_CONTEXT_CHANGED');
-  const expected=continued?continuedDirection(rows,basis,data.frozen):analysisDirection(rows,data.direction);
+  const expected=data.discrimination?analysisDirection(rows.filter(r=>data.discrimination.comparison.includes(r.id)),{focus:'external',ids:data.discrimination.comparison}):
+   continued?continuedDirection(rows,basis,data.frozen):analysisDirection(rows,data.direction);
   if(!Object.hasOwn(data,'direction')||routeDigest(expected)!==routeDigest(data.direction))fail('HUB_WEB_CONTEXT_CHANGED');
  }else if(data&&Object.hasOwn(data,'direction'))fail('HUB_WEB_CONTEXT_CHANGED');
  const current=out?.schema===REVIEW_OUTPUT&&(measures?(enhanced||out.policy===measurementPolicy):(data?.trialQuality?out.policy===trialPolicy:[registryPolicy,policy,fieldPolicy].includes(out.policy)));
@@ -616,7 +623,7 @@ export function assertReviewOutput(out,evidence){
    if(!trialCandidate(src,data))fail('HUB_WEB_CONTEXT_CHANGED');
    expected.clues=trialClues(src);
   }
-  if(linked&&r.methods)expected.fields.push(...linkedFields(src,r));
+  if(linked&&r.methods)expected.fields.push(...linkedFields(src,r,data.groupBindingVersion===2));
   if(expanded&&r.methods)expected.fields.push(...evidenceFields(src,r,prior?.basis.focus));
   if(r.quote&&!src.text.includes(r.quote)||(registry||out.policy===policy||out.policy===trialPolicy)&&r.summary&&!(data.trialQuality?trialComparison(src,r.quote,r.summary):supportedComparison(src,r.quote,r.summary))||
      Object.entries(expected).some(([k,v])=>routeDigest(v)!==routeDigest(r[k]??null)))fail('HUB_WEB_CONTEXT_CHANGED');

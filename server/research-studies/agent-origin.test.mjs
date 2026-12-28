@@ -22,7 +22,7 @@ function fixture(){
  const origin=createAgentOrigin({secret:'synthetic-unit-test-only',now:()=>state.time,
   readResult:async(actor,input,db)=>{
    assert.equal(actor.accountId,user.accountId);assert.equal(actor.researchProjectId,scope.researchProjectId);
-   assert.deepEqual(input,{sessionId:ref.sessionId,messageId:ref.messageId});assert.equal(db,tx);
+   assert(['project','plan'].includes(input.purpose));assert.deepEqual(input,{sessionId:ref.sessionId,messageId:ref.messageId,purpose:input.purpose});assert.equal(db,tx);
    state.reads++;return state.answer;
   }});
  const service=createResearchStudiesService({prisma:{withTenantTransaction:async(_t,_g,_p,fn)=>fn(tx)},scope:{product:'researchhub',allowedTenantIds:['tenant']},

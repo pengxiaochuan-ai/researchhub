@@ -53,3 +53,14 @@ test('clarification shows approved guidance, never echoes a rejected question or
   assert.equal(h.inputs.length,1);assert.equal(h.messages.length+h.jobs.length,0);
  }
 });
+
+test('only current server-selected syndrome method passages can expose the plan handoff',async()=>{
+ const review={evidenceFocus:'syndrome-measures',rows:[{id:'W1',summary:'分组测量',quote:'eligible'}]};
+ const meta={sourceStatus:'snapshot',provenance:{webOutput:{review}}};
+ const user={studyGroupId:'g',researchProjectId:'p'};
+ const rows=[undefined,[],['W2'],['W1']].map(reviewPlanBasisIds=>({role:'assistant',meta:{...meta,reviewPlanBasisIds}}));
+ for(const enabled of [true,false]){
+  const actual=await withReviewPlanAccess(rows,user,{enabled:async()=>enabled});
+  assert.deepEqual(actual.map(m=>!!m.meta.reviewPlanAllowed),[false,false,false,enabled]);
+ }
+});

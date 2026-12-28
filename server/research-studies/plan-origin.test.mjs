@@ -169,3 +169,13 @@ test('T13 submission is idempotent, has no self-approval and binds the reviewed 
  state.doc.contentMd+=' edited';
  await assert.rejects(preview(),{code:'PLAN_EXCERPT_CHANGED'});
 });
+test('a syndrome-method transfer cannot reuse a title/DOI hit instead of its reviewed passage',async()=>{
+ const exact={...article,requireExactExcerpt:true};
+ const {controller,state}=await harness(exact),selected={...input,sourceIndex:0};
+ const preview=await controller.agentEvidence({user},selected);
+ assert.equal(preview.intake.state,'available');
+ assert.equal(preview.intake.quote,exact.quote);
+ assert.deepEqual(state.searches,[]);
+ await assert.rejects(controller.create({user},{...selected,previewHash:'a'.repeat(64),requestKey:'require-an-exact-review'}),{code:'PLAN_NO_EVIDENCE'});
+ assert.deepEqual(state.searches,[]);assert.deepEqual(state.writes,[]);
+});

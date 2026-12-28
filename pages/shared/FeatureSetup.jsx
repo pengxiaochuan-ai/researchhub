@@ -1,3 +1,4 @@
+import FeatureAccess from './FeatureAccess.jsx';
 import React,{useEffect,useState} from 'react';
 import {Button} from './Components.jsx';
 import {ParameterFields,ParameterDetails,ParameterSummary} from './FeatureProposal.jsx';
@@ -30,6 +31,7 @@ const formats={
 };
 export default function FeatureSetup({studyId,value,onChange,readOnly=false}){
  const [epoch,refresh]=useState(0),[data,setData]=useState(null),[error,setError]=useState(false);
+ const [management,setManagement]=useState(null);
  const setup=value??{collectorId:'',reviewerId:'',variables:blankVariables()};
  const {variables,collectorId,reviewerId}=setup;
  useEffect(()=>{
@@ -37,8 +39,8 @@ export default function FeatureSetup({studyId,value,onChange,readOnly=false}){
   setData(null);setError(false);
   client.request('/research-studies/'+encodeURIComponent(studyId)+'/feature-personnel').then(result=>{
    if(result?.studyId!==studyId||!Array.isArray(result.collectors)||!Array.isArray(result.reviewers))throw Error();
-   if(current)setData(result);
-  }).catch(()=>{if(current)setError(true);});
+   if(current){setData(result);setManagement(result.management??null);}
+  }).catch(()=>{if(current){setError(true);setManagement(null);}});
   return ()=>{current=false;client.invalidate();};
  },[studyId,epoch]);
  const people=data?.studyId===studyId?data:null;
@@ -53,6 +55,7 @@ export default function FeatureSetup({studyId,value,onChange,readOnly=false}){
    !assigned&&<p role="alert">人员安排已不可用，请核对原归档人与独立审批人的权限。</p>}
   <SetupReview value={value} names={{collector:people?.collectors.find(a=>a.id===collectorId)?.name,
    reviewer:people?.reviewers.find(a=>a.id===reviewerId)?.name}}/>
+  {management&&<a href="/pages/g03/">前往用户与权限核对采集授权</a>}
  </fieldset>;
  return <fieldset className="ep-feature-setup">
   <legend>首例采集前核验</legend>
@@ -64,6 +67,7 @@ export default function FeatureSetup({studyId,value,onChange,readOnly=false}){
   {people&&!independent&&<p role="alert">当前研究缺少可独立配合的两人。请核对研究成员的访视、文件上传、岐研 AI 和分析权限，并安排另一位在用的租户管理员审批。</p>}
   {people&&independent&&!assigned&&<p>请指定同一人归档两次原件并提交申请，另一位管理员独立审批。</p>}
   <Button type="button" disabled={!people&&!error} onClick={()=>refresh(x=>x+1)}>重新核对人员</Button>
+  {management&&<FeatureAccess key={studyId} studyGroupId={management.studyGroupId} researchProjectId={management.researchProjectId} onChanged={()=>refresh(x=>x+1)}/>}
   <p>两次访视沿用同一套设备和提取参数。请对照设备导出设置填写，归档时再核对实际文件。</p>
   {empty&&<Button type="button" onClick={()=>patch({variables:calibrationVariables()})}>填入合成校准参数</Button>}
   {!empty&&issue&&<p role="alert">{issue.message}</p>}

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Readable} from 'node:stream';
 import {featureController,withFeatureFlowFixture} from './feature-flow-fixture.mjs';
+import {approveNewAnalysisFixtureAccount} from './analysis-admission-fixture.mjs';
 import {validFeatureView} from '../../src/feature-pairs.js';
 
 const write='analysisFeatureWrite',read='analysisFeatureList';
@@ -138,3 +139,71 @@ for(const faults of [false,true]){
   },{faults});
  });
 }
+
+
+test('bound personnel retain independent decisions and lose access when either grant ceases',async()=>{
+ await withFeatureFlowFixture(async f=>{
+  const {tx,id,owner,admin,definition}=f,api=await featureController(f);
+  const get=user=>api(user,read,undefined,{});
+  const send=async(user,cmd)=>validate(await api(user,write,cmd),f,user);
+  // Only these new synthetic rows are changed, in the guard's rollback transaction.
+  // Every read and command still executes under the application role.
+  async function fixtureChange(fn){
+   await tx.$executeRawUnsafe('RESET ROLE');
+   try{return await fn();}
+   finally{await tx.$executeRawUnsafe('SET LOCAL ROLE aisci_app');}
+  }
+  const other=await fixtureChange(async()=>{
+   const a=await tx.account.create({data:{tenantId:id.tenant,username:'other-reviewer',displayName:'另一名合成管理员',
+    passwordHash:'synthetic-test-only',role:'tenant_admin',isTenantAdmin:true}});
+   await approveNewAnalysisFixtureAccount(tx,{...f,user:admin},a.id);
+   return {...admin,accountId:a.id,authVersion:a.authVersion};
+  });
+  async function withoutAccess(mutation,run){
+   await tx.$executeRawUnsafe('SAVEPOINT temporarily_disabled');
+   await fixtureChange(mutation);
+   try{await run();}
+   finally{await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT temporarily_disabled');}
+  }
+  const noReviewer=()=>tx.account.update({where:{id:admin.accountId},data:{status:'disabled'}});
+  const noCollector=async()=>{
+   const {count}=await tx.agentAccess.updateMany({where:{tenantId:id.tenant,accountId:owner.accountId},data:{enabled:false}});
+   assert.equal(count,1);
+  };
+  assert.equal((await get(owner)).featureAssignment,'collector');
+  assert.equal((await get(admin)).featureAssignment,'reviewer');
+  const pending=await send(owner,{action:'submit',requestKey:'check-bound-submit',definition,protocolVersionId:id.protocol,reason});
+  assert.equal((await get(other)).featureAssignment,'other');
+  for(const wrong of [owner,other])await assert.rejects(send(wrong,change('approve',pending)),status(403));
+  await withoutAccess(noCollector,async()=>{
+   const v=await get(admin);
+   assert.equal(v.featureAssignment,'blocked');
+   assert.deepEqual(v.plans[0].inventory,[]);
+   await assert.rejects(send(admin,change('approve',pending)),status(403));
+  });
+  const approved=await send(admin,change('approve',pending));
+  await withoutAccess(noReviewer,async()=>{
+   assert.equal((await get(owner)).featureAssignment,'blocked');
+   await assert.rejects(send(owner,change('extract',approved)),status(403));
+  });
+  const extracted=await send(owner,change('extract',approved));
+  for(const wrong of [owner,other])await assert.rejects(send(wrong,change('release',extracted)),status(403));
+  await withoutAccess(noCollector,()=>assert.rejects(send(admin,change('release',extracted)),status(403)));
+  const released=await send(admin,change('release',extracted));
+  await withoutAccess(noReviewer,()=>assert.rejects(send(owner,change('pair',released)),status(403)));
+  const paired=await send(owner,change('pair',released));
+  assert.equal(paired.projection.statistics.method,'paired-descriptive-v1');
+  for(const mutation of [noCollector,noReviewer]){
+   await withoutAccess(mutation,async()=>{
+    const stale=validate(await get(owner),f,owner);
+    assert.equal(stale.status,'stale');
+    assert.equal(stale.projection,undefined);
+    assert.deepEqual(stale.inventory,[]);
+   });
+  }
+  assert.equal((await send(admin,change('revoke',paired))).status,'revoked');
+  const retired=validate(await get(owner),f,owner);
+  assert.equal(retired.projection,undefined);
+  assert.deepEqual(retired.actions,[]);
+ },{fixedPair:true,preflight:true});
+});

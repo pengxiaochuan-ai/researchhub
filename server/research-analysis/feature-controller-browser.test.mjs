@@ -90,15 +90,15 @@ try{
   definition:{...f.definition,visits:['BASELINE','V3']},protocolVersionId:f.id.protocol}),e=>e.getStatus?.()===409);
  let tail=Promise.resolve();
  const ctrl=(...args)=>{const task=tail.then(()=>call(...args));tail=task.catch(()=>{});return task};
- for(const {p,who} of contexts){
+ for(const {c,who} of contexts){
   const actor=f[who];
-  await p.route('**/api/**',r=>r.fulfill({status:403,json:{code:'NO_FIXTURE_ROUTE'}}));
+  await c.route('**/api/**',r=>r.fulfill({status:403,json:{code:'NO_FIXTURE_ROUTE'}}));
   // Keep the isolated fixture identity active during real user gestures.
   // This does not mint cookies or exercise the login/renewal endpoints.
-  await p.route('**/api/auth/renew',r=>r.fulfill({json:{ok:true,expiresAt:Date.now()+120000}}));
-  await p.route('**/api/auth/me',r=>r.fulfill({json:{...actor,displayName:who==='admin'?'独立审核人':'采集研究员',tenantName:'原件配对核验',username:who,studyGroups:[{id:f.id.group,name:'双访视研究组',researchProjects:[{id:f.id.project,name:'三模态配对'}]}]}}));
+  await c.route('**/api/auth/renew',r=>r.fulfill({json:{ok:true,expiresAt:Date.now()+120000}}));
+  await c.route('**/api/auth/me',r=>r.fulfill({json:{...actor,displayName:who==='admin'?'独立审核人':'采集研究员',tenantName:'原件配对核验',username:who,studyGroups:[{id:f.id.group,name:'双访视研究组',researchProjects:[{id:f.id.project,name:'三模态配对'}]}]}}));
   const prefix='/api/research-studies/'+f.studyId+'/';
-  await p.route('**'+prefix+'**',async r=>{
+  await c.route('**'+prefix+'**',async r=>{
    const req=r.request(),url=new URL(req.url()),path=url.pathname.slice(prefix.length),start=Date.now();
    const method=({'configuration':'configuration','analysis/configuration':'analysisConfiguration','analysis/plans':'analysisPlans',
     'analysis/feature-pairs':req.method()==='GET'?'analysisFeatureList':'analysisFeatureWrite'})[path];
@@ -165,7 +165,19 @@ try{
  await shot(p,'05-details');
  await p.setViewportSize({width:390,height:850});await p.waitForTimeout(200);
  await shot(p,'06-mobile');assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
- await p.setViewportSize({width:1440,height:960});await select(a,{refresh:true});await perform(a,'撤销批准','本机合成复核结束');
+ await p.setViewportSize({width:1440,height:960});await select(a,{refresh:true});
+ // The same reviewer also has a second tab open. Do not focus or manually refresh it.
+ const peer=await a.context().newPage();
+ peer.on('pageerror',e=>errors.push(e.name));
+ await open(peer,f.studyId);
+ const peerPlan=await select(peer);
+ await btn(peerPlan,'撤销批准').waitFor();
+ await perform(a,'撤销批准','本机合成复核结束');
+ await peerPlan.getByText(/已撤销/).first().waitFor({timeout:5000});
+ assert.equal(await btn(peerPlan,'撤销批准').count(),0);
+ await shot(peer,'07-reviewer-peer');
+ trace.push({reviewerPeer:'revoked'});
+ await peer.close();
  await select(p,{refresh:true});await shot(p,'07-revoked');assert.match(await area.innerText(),/已撤销/);
  for(const page of [p,a])assert.doesNotMatch(await page.locator('body').innerText(),/连接暂不可用/);
  const results=trace.find(e=>e.action==='pair');

@@ -173,6 +173,7 @@ test('existing measurements can be reopened without retroactively adding a direc
  const v=r.validation;
  delete v.review.direction;
  delete v.review.linked;
+ delete v.review.groupBindingVersion;
  v.reviewHash=r.runtimeEvidence.reviewHash=routeDigest(v.review);
  v.policy=routeDigest(measurementInstruction);
  const previous=renderMeasurements(v.review);

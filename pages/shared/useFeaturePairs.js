@@ -91,7 +91,8 @@ export default function useFeaturePairs(scope,enabled){
    }
    if(m.action==='release'&&data.receipt.version!==m.version+1)throw Object.assign(Error('放行回执版本不匹配，请重新核对。'),{unknown:true});
    clearMarker();setCompleted(data.receipt);
-   if(m.action==='release')notify();
+   // Every verified transition invalidates other tabs. Send no plan or account data.
+   notify();
    const current=data.plans.find(p=>p.id===data.receipt.planId);
    setNotice(current.version===data.receipt.version&&current.status!=='stale'?
     current.noMeasuredPair?'提取结束，无有效配对，请核对逐件结果。':next[m.action]:'已核对上次操作，当前状态已变化，请以计划记录为准。');

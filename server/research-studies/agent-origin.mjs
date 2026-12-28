@@ -54,7 +54,7 @@ export function createAgentOrigin({secret,readResult,now=Date.now}){
  async function current(tx,user,ref){
   const principal=await authorized(tx,user,ref);
   let answer;
-  try{answer=await readResult(principal,{sessionId:ref.sessionId,messageId:ref.messageId},tx);}
+  try{answer=await readResult(principal,{sessionId:ref.sessionId,messageId:ref.messageId,purpose:ref.purpose},tx);}
   catch(err){if(err?.code?.startsWith?.('P20'))throw err;changed();}
   if(!answer||answer.version!==ref.version||!Array.isArray(answer.sources)||!answer.sources.length||answer.hubKey&&answer.hubKey!==hubKey)changed();
   return answer;

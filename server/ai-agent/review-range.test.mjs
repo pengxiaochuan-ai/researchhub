@@ -89,7 +89,7 @@ async function batches({defer=false}={}){
  const quote='Participants were assigned to acupuncture or usual care.';
  const source=id=>({id,pmid:id,url:'https://example.org/'+id,text:quote,title:'Acupuncture for depression: randomized controlled trial',
   date:id==='1'?'2026-01-01':'2024-01-01',coverage:'abstract',index:'pubmed'});
- const run=async(id,query,decision,sources)=>{
+ const run=async(id,query,decision,sources,synthesize)=>{
   const skillRoute={snapshotHash:routeDigest(decision),decision};
   const job={...owner,id,sessionId:session.id,status:'processing',payload:{hubSkillRoute:skillRoute}};
   jobs.push(job);
@@ -100,10 +100,10 @@ async function batches({defer=false}={}){
     assert(await authorize());calls.push({type:'read',plan});
     return {sources,receipts:[{source:'pubmed',index:'pubmed',returned:sources.length,total:sources.length,status:'complete'}]};
    },
-   synthesize:async()=>{
+   synthesize:synthesize??(async()=>{
     calls.push({type:'synthesize'});
     return {text:JSON.stringify({items:[{id:'W1',summary:'比较针刺与常规照护。',quote}],hypothesis:{ids:['W1'],text:id==='source'?'针刺与常规照护相比效果如何？':'针刺与常规照护的效果能否持续？'}}),runtimeEvidence:{runtime:'hub-opencode',providerCalls:1}};
-   },tokenBudget:24576,recordUsage:()=>{},filterText:t=>t,
+   }),tokenBudget:24576,recordUsage:()=>{},filterText:t=>t,
   });
   const message={id:'msg-'+id,role:'assistant',tenantId:owner.tenantId,sessionId:'s',content:result.text,meta:{provenance:service.provenance(turn,result.text)}};
   messages.push(message);job.assistantMessageId=message.id;job.status='completed';
@@ -111,7 +111,7 @@ async function batches({defer=false}={}){
  await run(parent.jobId,q,route(q,null,origin),[source('1')]);
  const expand=()=>run('expanded',follow,route(follow,parent),[source('1'),source('2')]);
  if(!defer)await expand();
- return {jobs,messages,calls,owner,service,tx,expand,read:(messages,user=owner)=>service.project(user,session,messages)};
+ return {jobs,messages,calls,owner,service,tx,expand,run,read:(messages,user=owner)=>service.project(user,session,messages)};
 }
 
 test('02.4 and 04.4 reopening a derived batch is read-only, including across message pages',async()=>{
@@ -190,4 +190,39 @@ test('04.4 saved project origin remains bound to the first answer after another 
  const wrong=await origin().savedProject(tx,user,{...prior,locator:current.locator});
  assert(wrong.unavailable);assert(!wrong.titles);
  assert.equal(calls.length,4);
+});
+
+for(const shared of [false,true])test('syndrome methods require the exact independently reviewable passage, shared sentence='+shared,async()=>{
+ const {messages,owner,service,tx,run,read}=await batches({defer:true});
+ const user={...owner,authVersion:1};
+ const api=createAgentOrigin({secret:'synthetic-unit-test-only',readResult:(u,ref)=>service.readReview(tx,u,ref)});
+ const query='在PubMed检索近三年抑郁症肝郁气滞证客观化研究的5篇论文';
+ const group='Patients with depression were classified into liver qi stagnation or heart and spleen deficiency subtypes according to TCM diagnosis.';
+ const method='EEG was recorded during rest.';
+ const passage=shared?'Patients with depression were classified into liver qi stagnation syndrome and other subtypes and underwent EEG recording.':group+' '+method;
+ const row=(id,title)=>({title,id,pmid:id,url:'https://pubmed.ncbi.nlm.nih.gov/'+id+'/',index:'pubmed',types:[],date:'2025-11-02',coverage:'abstract',text:passage+' No differences were found.'});
+ const sources=[row('12345678','Major depressive disorder and clinical subtypes'),row('23456789','Case report of major depressive disorder'),
+  row('2','Clinical classification of depressive disorders'),{...row('34567890','EEG classification study'),text:group+' '+('Other details were described. '.repeat(21))+method}];
+ await run('methods',query,route(query),sources,async({text})=>({
+  text:JSON.stringify({items:JSON.parse(text).sources.map(s=>({id:s.id,key:s.choices[0].key}))}),runtimeEvidence:{runtime:'hub-opencode',providerCalls:1}
+ }));
+ const m=messages.at(-1);
+ // Before this change old stored messages had no capability or derived IDs.
+ assert(!m.meta.reviewPlanBasisIds);
+ const [view]=await read([m]);
+ assert.deepEqual(view.meta.reviewPlanBasisIds,['W1']);
+ const ref={purpose:'plan',studyGroupId:'g',researchProjectId:'p',sessionId:'s',messageId:m.id,version:m.meta.provenance.webEvidence.hash};
+ const {token}=await api.issue(tx,user,ref),plan=await api.plan(tx,user,token);
+ assert.equal(plan.sources.length,1);
+ assert.equal(plan.sources[0].quote,passage);
+ assert.equal(m.meta.provenance.webOutput.review.groupBindingVersion,2);
+ assert.equal(plan.sources[0].requireExactExcerpt,true);
+ assert(!plan.sources[0].text&&!plan.sources[0].summary);
+ const denied=e=>e.code==='RESEARCH_AGENT_ORIGIN_CHANGED';
+ await assert.rejects(api.issue(tx,user,{...ref,purpose:'project'}),denied);
+ await assert.rejects(api.project(tx,user,token),denied);
+ await assert.rejects(api.plan(tx,{...user,accountId:'other'},token),denied);
+ m.meta.provenance.webOutput.review.rows[0].quote='A revised sentence.';
+ assert.equal((await read([m]))[0].meta.sourceStatus,'restricted');
+ await assert.rejects(api.plan(tx,user,token),denied);
 });

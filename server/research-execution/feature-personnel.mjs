@@ -5,6 +5,20 @@ const contains=(values,keys)=>Array.isArray(values)&&keys.every(k=>values.includ
 const menus=['workbench','subjects','data','knowledge'];
 const actions=['study.execute','form.fill','data.upload','data.analyze','knowledge.edit','chat.use'];
 
+export const collectionPermissions=Object.freeze({menuPermissions:Object.freeze(menus),buttonPermissions:Object.freeze(actions)});
+
+export async function attachmentAccess(tx,tenantId,ids){
+ const agentId=tenantId+'-kb-research';
+ const config=await tx.agentConfig.findFirst({where:{tenantId,agentId,active:true,archivedAt:null,agent:{tenantId,status:'active',type:'research'}},
+   orderBy:{version:'desc'},select:{tools:true}});
+ if(!ids.length||!contains(config?.tools,['file.read']))return new Set();
+ // A disabled account override wins over the tenant wildcard.
+ const rows=await tx.agentAccess.findMany({where:{tenantId,agentId,scopeKey:{in:['*',...ids]}},
+  select:{scopeKey:true,enabled:true}});
+ const grants=new Map(rows.map(r=>[r.scopeKey,r.enabled]));
+ return new Set(ids.filter(id=>grants.get(grants.has(id)?id:'*')===true));
+}
+
 // Candidate projection, not a permission grant. Caller owns the study context
 // and authorization lock. Never switch RLS to another researcher's session.
 async function eligible(tx,scope,ids){
@@ -19,19 +33,14 @@ async function eligible(tx,scope,ids){
  if(!project||!enabled)return result;
  const activeGroup={tenantId,studyGroupId,status:'active',role:{tenantId,status:'active'}};
  const activeProject={tenantId,studyGroupId,researchProjectId,status:'active'};
- const agentId=tenantId+'-kb-research';
- const [people,config]=await Promise.all([
-  tx.account.findMany({
+ const people=await tx.account.findMany({
    where:{tenantId,status:'active',tenant:{status:'active'},...(ids?{id:{in:ids}}:{}),
     OR:[{role:'tenant_admin',isTenantAdmin:true},
      {role:'researcher',isTenantAdmin:false,researchProjectMemberships:{some:activeProject},studyGroupMemberships:{some:activeGroup}}]},
    select:{id:true,displayName:true,role:true,isTenantAdmin:true,
     studyGroupMemberships:{where:activeGroup,select:{role:{select:{menuPermissions:true,buttonPermissions:true}}}}},
    orderBy:[{displayName:'asc'},{id:'asc'}]
-  }),
-  tx.agentConfig.findFirst({where:{tenantId,agentId,active:true,archivedAt:null,agent:{tenantId,status:'active',type:'research'}},
-   orderBy:{version:'desc'},select:{tools:true}})
- ]);
+  });
  const possible=[];
  for(const account of people){
   const person={id:account.id,name:account.displayName};
@@ -42,13 +51,8 @@ async function eligible(tx,scope,ids){
    possible.push(person);
   }
  }
- // Same file.read prerequisites as session-materials-controller. An account
- // override wins even when disabled. Missing grants must not imply consent.
- if(!possible.length||!contains(config?.tools,['file.read']))return result;
- const rows=await tx.agentAccess.findMany({where:{tenantId,agentId,scopeKey:{in:['*',...possible.map(p=>p.id)]}},
-  select:{scopeKey:true,enabled:true}});
- const grants=new Map(rows.map(r=>[r.scopeKey,r.enabled]));
- result.collectors=possible.filter(p=>grants.get(grants.has(p.id)?p.id:'*')===true);
+ const allowed=await attachmentAccess(tx,tenantId,possible.map(p=>p.id));
+ result.collectors=possible.filter(p=>allowed.has(p.id));
  return result;
 }
 

@@ -1,3 +1,6 @@
+import {eligibleSyndromeBasis} from './syndrome-measures.mjs';
+import {syndromeFocus} from './syndrome-topic.mjs';
+import {excerptOf} from '../research-studies/plan-literature.mjs';
 import {isHubConversation} from '../../scripts/hub-agent-contract.mjs';
 import {candidateBasis,comparisonRequested,comparisonIdentifiers} from './syndrome-evidence.mjs';
 import {reviewRange} from './review-range.mjs';
@@ -12,6 +15,23 @@ function checked(value,schema){if(!value||value.schema!==schema)fail();const {ha
 export function assertWebEvidence(value){
  checked(value,'hub-web-evidence.v1');
  if(!Array.isArray(value.sources)||!value.sources.length||new Set(value.sources.map(s=>s.id)).size!==value.sources.length||value.sources.some(s=>!/^W\d+$/.test(s.id)||!s.url?.startsWith('https://')||typeof s.text!=='string'))fail();return value;
+}
+// Call only after validating the signed review and full sources. Keep a single
+// verbatim passage so the reviewer sees the study population with the method.
+function syndromePapers(review,evidence){
+ if(review?.evidenceFocus!==syndromeFocus||evidence.policyHash!==SMART_POLICY_HASH)return [];
+ return evidence.sources.flatMap(source=>{
+  const row=review.rows.find(r=>r.id===source.id);
+  if(!row||source.coverage!=='abstract'||source.comparisonOnly||row.methodComparison||row.preprint||
+     !row.quote||!row.summary||!eligibleSyndromeBasis(row,source))return [];
+  const {quote:population,offset:a}=row.fields.find(field=>field.field==='证候分组');
+  const b=source.text.indexOf(row.quote);
+  if(a<0||b<0)return [];
+  const quote=source.text.slice(Math.min(a,b),Math.max(a+population.length,b+row.quote.length));
+  const {id,title,url,doi,pmid}=source;
+  const paper={id,title,url,doi,pmid,quote,requireExactExcerpt:true};
+  return excerptOf('eligibility',paper)?[paper]:[];
+ });
 }
 export function createSmartSearchSession({root,tenantId,transaction,routing,executionCurrent=async()=>{},run=runSmartSearch,runReview=runResearchReview}){
  const owned=(user,sid)=>({tenantId,accountId:user.accountId,studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId,sessionId:sid});
@@ -103,7 +123,7 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
    if(!message||message.meta?.provenance?.webEvidence?.hash!==version)fail();
    return verifyMessage(tx,user,session,message,'plan');
   },
-  async readReview(tx,user,{sessionId,messageId}){
+  async readReview(tx,user,{sessionId,messageId,purpose}){
    if(user.tenantId!==tenantId)fail();
    const {sessionId:_,...owner}=owned(user,sessionId);
    const session=await tx.session.findFirst({where:{...owner,id:sessionId,status:'active',deletedAt:null}});
@@ -112,7 +132,12 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
    if(!message?.meta?.provenance?.webEvidence?.runtime?.reviewHash)fail();
    const evidence=await verifyMessage(tx,user,{id:sessionId},message);
    const review=message.meta.provenance.webOutput.review;
-   if(review.evidenceFocus)fail();
+   if(review.evidenceFocus){
+    if(purpose!=='plan')fail();
+    const sources=syndromePapers(review,evidence);
+    if(!sources.length)fail();
+    return {version:evidence.hash,sources};
+   }
    // Keep history readable but recheck comparisons before using an older answer for a new draft.
    const included=new Map(review.rows.filter(r=>supportedComparison(evidence.sources.find(s=>s.id===r.id),r.quote,r.summary)).map(r=>[r.id,r.quote]));
    if(!included.size)fail();
@@ -161,8 +186,9 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
    const p=message.meta?.provenance;if(!p?.webEvidence)return message;
    try{
     const range=await transaction(tx=>verifyMessage(tx,user,session,message,'range'),user);
-    const {reviewRange:ignored,...meta}=message.meta;
-    return{...message,meta:{...meta,sourceStatus:'snapshot',...range&&{reviewRange:range}}};
+    const {reviewRange:ignored,reviewPlanAllowed:priorAccess,reviewPlanBasisIds:priorIds,...meta}=message.meta;
+    const ids=syndromePapers(p.webOutput.review,p.webEvidence).map(s=>s.id);
+    return{...message,meta:{...meta,sourceStatus:'snapshot',...ids.length&&{reviewPlanBasisIds:ids},...range&&{reviewRange:range}}};
    }catch{return{...message,content:'此回答的访问授权或网页证据快照已变化，当前无法交付。',meta:{sourceStatus:'restricted'}};}
   }));},
  };
