@@ -11,8 +11,9 @@ class ReleaseTests(unittest.TestCase):
   class Store:
    def get_object(self,key):raise Missing('private diagnostic')
   err=io.StringIO()
-  with contextlib.redirect_stderr(err),self.assertRaisesRegex(ValueError,'HUB_RELEASE_MANIFEST_MISSING'):
+  with contextlib.redirect_stderr(err),self.assertRaisesRegex(ValueError,'HUB_RELEASE_MANIFEST_MISSING') as exc:
    m.manifest(Store(),'hub-runtime-aaaaaaaa-1','b'*64)
+  self.assertEqual(exc.exception.status,404)
   self.assertEqual(json.loads(err.getvalue()),{'code':'HUB_RELEASE_MANIFEST_MISSING','object':'releases/researchhub/hub-runtime-aaaaaaaa-1/runtime-release.json','httpStatus':404})
   Missing.status=403
   with self.assertRaises(Missing):m.manifest(Store(),'hub-runtime-aaaaaaaa-1','b'*64)

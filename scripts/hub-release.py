@@ -11,6 +11,9 @@ PREFIX='releases/researchhub/';POINTER=PREFIX+'current-release.json'
 
 def digest(raw):return hashlib.sha256(raw).hexdigest()
 
+class MissingManifest(ValueError):
+ status=404
+
 def manifest(store,tag,sha):
  need(re.fullmatch('hub-runtime-[a-f0-9]{8}-[0-9]+',tag or '') and re.fullmatch('[a-f0-9]{64}',sha or ''),'HUB_RELEASE_REFERENCE_REJECTED')
  key=PREFIX+tag+'/runtime-release.json'
@@ -18,7 +21,7 @@ def manifest(store,tag,sha):
  except Exception as e:
   if getattr(e,'status',None)!=404:raise
   print(json.dumps({'code':'HUB_RELEASE_MANIFEST_MISSING','object':key,'httpStatus':404}),file=sys.stderr,flush=True)
-  raise ValueError('HUB_RELEASE_MANIFEST_MISSING') from e
+  raise MissingManifest('HUB_RELEASE_MANIFEST_MISSING') from e
  need(len(raw)<262144 and digest(raw)==sha,'HUB_RELEASE_MANIFEST_MISMATCH');body=json.loads(raw)
  need(body.get('tag')==tag and body.get('architecture')=='amd64' and body.get('schema')=='researchhub-runtime-images.v1','HUB_RELEASE_MANIFEST_REJECTED');return raw,body
 

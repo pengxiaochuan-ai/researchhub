@@ -9,3 +9,5 @@
 管理员确认清理过 OSS 历史发布目录。排障按最后成功任务 52253881813 的版本和双摘要锁定范围，在生产发布锁内只读比对服务器本机指针、容器、发布副本与 OSS 对象，不查看业务文件，不切换服务。恢复前须核实副本来源，禁止用初始版本或本轮未上线的候选替换基线。
 
 17:57 的[只读检查](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/52270880552)与 [plan](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/52270901059) 一致。OSS 当前指针与服务器副本一致，均指向 hub-runtime-0807b449-52253881813001。前后端在运行，镜像标识、服务器清单、控制文件与两份本地安装包核验通过。OSS 中该版本的清单、控制文件、前后端包与模板均为 404，核心源包仍在。前一次成功为 hub-runtime-e2abfe7a-52250280745001。未据此推定可用的 OSS 历史版本数。
+
+17:59:47 的[生产只读计划](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/52271168111)已报告 HUB_RELEASE_MANIFEST_MISSING 与准确路径 releases/researchhub/hub-runtime-0807b449-52253881813001/runtime-release.json，未进入切换。停止摘要也应保留原始 HTTP 404。已恢复通用只读排障脚本，工作流定义不变。该时点尚未完成本轮生产页面验收。
