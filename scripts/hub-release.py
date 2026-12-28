@@ -43,6 +43,10 @@ def main():
  p=argparse.ArgumentParser();p.add_argument('action',choices=['prepare','reuse','collect']);p.add_argument('--directory',required=True);p.add_argument('--component',choices=['frontend','backend']);p.add_argument('--mode',choices=['plan','rehearse','release','rollback'],default='release');p.add_argument('--tag');p.add_argument('--manifest-sha');a=p.parse_args();directory=pathlib.Path(a.directory);directory.mkdir(mode=0o700,parents=True,exist_ok=True);policy=json.loads((HERE.parent/'deploy/release-policy.json').read_text());store=artifacts.bucket()
  if a.action=='prepare':
   validate_core_policy(policy)
+  if a.mode=='plan':
+   for label,bucket,key in [('core',artifacts.bucket(os.environ['HUB_CORE_SOURCE_BUCKET']),policy['coreSourceKey']),('pointer',store,POINTER),('current',store,PREFIX+'hub-runtime-0807b449-52253881813001/runtime-release.json')]:
+    try:print('HubObject',label,bucket.head_object(key).content_length)
+    except Exception as e:print('HubObject',label,getattr(e,'status',None),type(e).__name__)
   raw,previous,pointer=read_current(store,policy);(directory/'previous-release.json').write_bytes(raw);(directory/'baseline-pointer.json').write_text(json.dumps(pointer))
   if a.mode=='rollback':
    target_raw,target=manifest(store,a.tag,a.manifest_sha);need(target['coreDigest'] in [policy['coreDigest'],policy.get('coreUpgrade',{}).get('sourceCoreDigest'),policy.get('articleCoreUpgrade',{}).get('sourceCoreDigest'),policy.get('privateCoreUpgrade',{}).get('sourceCoreDigest'),policy.get('pdfUploadCoreUpgrade',{}).get('sourceCoreDigest')],'HUB_RELEASE_ROLLBACK_CORE_REJECTED');(directory/'runtime-release.json').write_bytes(target_raw)

@@ -1,80 +1,67 @@
-#!/usr/bin/env python3
-"""Bounded, read-only incident metadata through the existing Hub API container."""
-import json
-import re
-import subprocess
+"""Cloud Assistant bootstrap. Only Hub files and reviewed Hub components."""
+import hashlib,json,os,pathlib,re,subprocess,sys,tempfile,shutil
+OPS=pathlib.Path('/srv/researchhub/ops')
 
-NODE = r'''
+def need(ok,code):
+ if not ok:raise ValueError(code)
 
-import{readResearchRuntimeConfig}from'./server/research-runtime/config.mjs';
-import{runtimeDependencies}from'./server/research-runtime/dependencies.mjs';
-import{bindRuntimeTransactions,withDeploymentTransaction}from'./server/database/transactions.mjs';
-import{storageSettings,createRuntimeStorage}from'./server/research-runtime/storage.mjs';
-import{createRuntimeArticle}from'./server/research-runtime/article-runtime.mjs';
-import{createPmcObjectReader}from'./server/research-runtime/pmc-storage.mjs';
-import{loadArticleEvidence}from'./server/hub-sources/article-evidence.mjs';
-const config=readResearchRuntimeConfig(process.env),tenant='rh-kb-local-b0e2af9d-tenant';let prisma;
-try{
- if(config.identity.database!=='researchhub'||config.identity.tenantId!==tenant)throw Error('INSPECT_TARGET_REJECTED');
- const{load,require}=runtimeDependencies(config.core);prisma=new(load('prisma/prisma.service','PrismaService'))();await prisma.app.$connect();await prisma.elevated.$connect();const env=bindRuntimeTransactions({prisma,expected:config.identity});
- const a=await withDeploymentTransaction(env,'direct',tx=>tx.account.findUnique({where:{id:tenant.replace(/-tenant$/,'-admin')},select:{id:true,role:true,isTenantAdmin:true,authVersion:true}}),{readOnly:true});
- const user={tenantId:tenant,accountId:a.id,role:a.role,isTenantAdmin:a.isTenantAdmin,authVersion:a.authVersion,studyGroupId:tenant.replace(/-tenant$/,'-group'),researchProjectId:tenant.replace(/-tenant$/,'-project')};
- const storage=createRuntimeStorage({load,require,settings:storageSettings(process.env)});await storage.onModuleInit();const readPmcAsset=createPmcObjectReader(storage,tenant),result={status:'hub-production-inspected',databaseWrites:0,modelCalls:0,workersStarted:0};
- for(const kind of['source','runtime'])try{
-  let pack;
-  if(kind==='source')pack=(await withDeploymentTransaction(env,'app',async tx=>{await tx.$executeRawUnsafe("SELECT set_config('app.tenant_id',$1,true),set_config('app.account_id',$2,true),set_config('app.auth_version',$3,true),set_config('app.study_group_id',$4,true),set_config('app.research_project_id',$5,true)",tenant,user.accountId,String(user.authVersion),user.studyGroupId,user.researchProjectId);return loadArticleEvidence({db:tx,tenantId:tenant,hubKey:'lingshu-xinyu',principal:user,recordId:'pmc-PMC13691533',readPmcAsset})},{readOnly:true})).pack;
-  else pack=(await createRuntimeArticle({config,prisma,load,services:{storage,pool:{},provider:{},billing:{},tools:{},grounding:{}},status:async()=>({enabled:true,quota:{canStart:true}}),readPmcAsset}).context(user,'pmc-PMC13691533')).evidence;
-  result[kind]={status:'current',binding:pack.binding,fragments:pack.fragments.length};
- }catch(e){result[kind]={status:'failed',code:/^[A-Za-z][A-Za-z0-9_:.-]{0,100}$/.test(e.code||e.message||'')?(e.code||e.message):e.name||'ARTICLE_READ_FAILED'};}
- console.log(JSON.stringify(result));
-}catch(e){console.log(JSON.stringify({status:'stopped',code:'INSPECT_ARTICLE_FAILED'}));process.exitCode=1;}finally{await prisma?.app?.$disconnect();await prisma?.elevated?.$disconnect();}
+def read_release_storage():
+ p=OPS/'.env.release';need(p.is_file() and not p.is_symlink() and p.stat().st_mode&0o022==0 and p.stat().st_size<65536,'HUB_RELEASE_STORAGE_CONFIG_REJECTED');values={}
+ for line in p.read_text().splitlines():
+  m=re.match(r'^\s*(?:export\s+)?(S3_ENDPOINT|S3_BUCKET|S3_ACCESS_KEY|S3_SECRET_KEY)\s*=\s*(.*?)\s*$',line)
+  if m:
+   key,value=m.groups()
+   if len(value)>1 and value[0] in ('"',"'") and value[-1]==value[0]:value=value[1:-1]
+   need(key not in values,'HUB_RELEASE_STORAGE_DUPLICATE');values[key]=value
+ need(len(values)==4 and all(values.values()),'HUB_RELEASE_STORAGE_MISSING');return values
 
-'''
+def file_sha(path):
+ h=hashlib.sha256()
+ with path.open('rb') as f:
+  for b in iter(lambda:f.read(1024*1024),b''):h.update(b)
+ return h.hexdigest()
 
-
-def run(args, stdin=None):
-    result = subprocess.run(args, input=stdin, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, universal_newlines=True, timeout=100)
-    if result.returncode:
-        # Never echo stderr: database libraries may include connection details.
-        raise ValueError('INSPECT_COMMAND_FAILED')
-    return result.stdout.strip()
-
-
-def legacy_key_presence():
-    # Read only this already-authorized model field; do not source shell config.
-    try:
-        with open('/srv/aisci/ops/.env.prod', encoding='utf-8') as file:
-            matches = [line.partition('=')[2].strip().strip('"\'') for line in file
-                       if re.match(r'^(?:export\s+)?DEEPSEEK_API_KEY\s*=', line)]
-        return len(matches) == 1 and bool(matches[0])
-    except (IOError, OSError):
-        return False
-
-
-def main():
-    ids = run(['docker', 'ps', '-q', '--filter', 'label=com.docker.compose.project=researchhub-backend',
-               '--filter', 'label=com.docker.compose.service=researchhub-api']).splitlines()
-    if len(ids) != 1 or not re.match(r'^[a-f0-9]{12,64}$', ids[0]):
-        raise ValueError('INSPECT_HUB_CONTAINER_REQUIRED')
-    before = run(['docker', 'ps', '--format', '{{.ID}} {{.Image}} {{.Status}}'])
-    raw = run(['docker', 'exec', '-i', ids[0], 'node', '--input-type=module', '-'], NODE)
-    value = json.loads(raw.splitlines()[-1])
-    if value.get('status') != 'hub-production-inspected':
-        raise ValueError('INSPECT_DATABASE_READ_FAILED')
-    # Only identity/image/state, not uptime text, are relevant for a read-only probe.
-    after_ids = run(['docker', 'ps', '--format', '{{.ID}} {{.Image}}'])
-    if [' '.join(line.split()[:2]) for line in before.splitlines()] != after_ids.splitlines():
-        raise ValueError('INSPECT_CONTAINER_IDENTITY_CHANGED')
-    value['legacyDeepSeekKeyPresent'] = legacy_key_presence()
-    value['containerIdentitiesUnchanged'] = True
-    print(json.dumps(value, sort_keys=True))
-
-
-if __name__ == '__main__':
-    try:
-        main()
-    except Exception as error:
-        code = str(error) if re.match(r'^INSPECT_[A-Z_]+$', str(error)) else 'INSPECT_FAILED'
-        print(json.dumps({'status': 'stopped', 'code': code, 'automaticRetry': False}))
-        raise SystemExit(1)
+"""Read only the last successful ResearchHub deployment's release objects."""
+import subprocess,oss2
+tag='hub-runtime-0807b449-52253881813001'
+sha='9959edc04ac186f4695d57a709ee9a6b89099ccbe19a73113449d90fcca3bcdd'
+digest='0bc38c993491aa9c3a9e5dda878de72898d57e22dd01cfcdf7788a4a18f4be19'
+root=OPS/'runtime-releases'/tag/('control-'+sha[:16])
+prefix='releases/researchhub/'
+base=prefix+tag+'/'
+ctrl=base+'runtime-controls-'+sha[:16]+'/'
+v=read_release_storage()
+endpoint=v['S3_ENDPOINT'].replace('https://','').replace('http://','').rstrip('/')
+need(re.fullmatch(r'oss-[a-z0-9-]+\.aliyuncs\.com',endpoint),'endpoint')
+store=oss2.Bucket(oss2.Auth(v['S3_ACCESS_KEY'],v['S3_SECRET_KEY']),'https://'+endpoint,v['S3_BUCKET'],connect_timeout=15)
+def check(key,expected=None):
+ try:
+  obj=store.head_object(key)
+  if expected and obj.content_length<1048576:
+   return 'match' if hashlib.sha256(store.get_object(key).read()).hexdigest()==expected else 'MISMATCH'
+  return obj.content_length
+ except Exception as e:return 'HTTP-'+str(getattr(e,'status',0))
+def local(path,expected):
+ return path.is_file() and not path.is_symlink() and file_sha(path)==expected
+def inspect():
+ print('HubInventory',json.dumps(dict(pointer=check(prefix+'current-release.json'),manifest=check(base+'runtime-release.json',digest),control=check(ctrl+'control-manifest.json',sha),copy=check(ctrl+'runtime-release.json',digest),core=check(prefix+'backend-demo-20261119-45651761fc8b/context.tar.gz'),candidate=check(prefix+'hub-runtime-a3cd42fd-52264242685003/runtime-release.json'))))
+ pointer=OPS/'paired-current.json'
+ print('HubLocal',local(root/'runtime-release.json',digest),local(root/'control-manifest.json',sha),pointer.is_file())
+ need(local(root/'runtime-release.json',digest) and local(root/'control-manifest.json',sha),'local')
+ rel=json.loads((root/'runtime-release.json').read_text())
+ p=json.loads(pointer.read_text())
+ print('HubPointer',p['tag']==tag and p['manifestSha256']==digest,check(prefix+'current-release.json',file_sha(pointer)))
+ images=subprocess.check_output(['docker','ps','--format','{{.ID}}']).decode().split()
+ live=subprocess.check_output(['docker','inspect','--format','{{.Image}} {{.Config.Image}}']+images).decode().splitlines()
+ for kind in ('frontend','backend'):
+  img=rel['images'][kind]
+  print('HubImage',kind,(img.get('configId',img['id'])+' '+rel[kind+'Image']) in live)
+ for name,item in rel['files'].items():
+  path=root/('frontend-compose.yml' if name=='docker-compose.ecs.yml' else name)
+  print('HubFile',name,local(path,item['sha256']),check(base+name,item['sha256']))
+ try:
+  print('HubVersions',sum(1 for o in oss2.ObjectVersionIterator(store,prefix=base+'runtime-release.json',max_keys=20) if o.key==base+'runtime-release.json' and not o.is_delete_marker))
+ except Exception as e: print('HubVersions',type(e).__name__,getattr(e,'status',0))
+try:inspect()
+except Exception as err:
+ print('HubStopped',type(err).__name__,getattr(err,'status',0));sys.exit(1)
