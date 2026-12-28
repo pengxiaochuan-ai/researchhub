@@ -2,7 +2,7 @@ import {validFullReportResult,verifiedFullReportDetail} from '../../src/full-stu
 import {useEffect,useRef,useState} from 'react';
 import {getPlatformUser} from '../../src/platform-user.js';
 import {createCaptureClient,sameValue} from '../../src/formal-capture-session.js';
-import {isReportAccessLoss,reportsBase,reportsUrl,validReportMarker,reportCommandPath,reportReceiptPath,validReportResult,validReportList,verifiedReportDetail,verifiedReportPreview,validReportJob,canReportAction,canDownloadReportWord,verifyReportFile,DOCX_MIME} from '../../src/formal-reports-session.js';
+import {archivedReportJob,isReportAccessLoss,reportsBase,reportsUrl,validReportMarker,reportCommandPath,reportReceiptPath,validReportResult,validReportList,verifiedReportDetail,verifiedReportPreview,validReportJob,canReportAction,canDownloadReportWord,verifyReportFile,DOCX_MIME} from '../../src/formal-reports-session.js';
 const sensitive=isReportAccessLoss;
 const stale=()=>Object.assign(Error('登录或研究范围已变化，旧请求已丢弃。'),{stale:true});
 export default function useFormalReports(route,{fullStudy=false}={}){
@@ -24,7 +24,9 @@ export default function useFormalReports(route,{fullStudy=false}={}){
  async function readView(token){
   const ids=selection.current,list=await client.current.request(base+'/reports');guard(token);if(!validReportList(list,route.studyId))throw Error('本研究报告列表暂不可核对。');const value={list,...(list.studyTitle?{studyTitle:list.studyTitle}:{}),capabilities:list.capabilities,docxExportStatus:list.docxExportStatus,sourceCurrent:false};
   if(ids.artifactId){const report=await client.current.request(base+'/reports/'+ids.artifactId);guard(token);if(!await checkDetail(report,{studyId:route.studyId,artifactId:ids.artifactId,runId:ids.expectedRunId}))throw Error('固定报告与当前研究、版本或正文摘要不匹配，已停止展示。');guard(token);value.report=report;if(report.studyTitle)value.studyTitle=report.studyTitle;value.capabilities=report.capabilities;value.docxExportStatus=report.docxExportStatus;value.sourceCurrent=true;
-   if(ids.jobId){if(!report.capabilities.canExport)value.jobRestricted=true;else{try{const job=await client.current.request(base+'/report-exports/'+ids.jobId);guard(token);if(!validReportJob(job,{studyId:route.studyId,artifactId:ids.artifactId,jobId:ids.jobId}))throw Object.assign(Error('所选文件任务不属于此固定报告，已停止交付。'),{jobMismatch:true});value.job=job;}catch(e){if(e.stale||sensitive(e)||e.status!==404&&!e.jobMismatch)throw e;value.jobError=e.message;}}}
+   const existing=archivedReportJob(report,route.studyId,ids.jobId);
+   if(existing)value.job=existing;
+   else if(ids.jobId){if(!report.capabilities.canExport)value.jobRestricted=true;else{try{const job=await client.current.request(base+'/report-exports/'+ids.jobId);guard(token);if(!validReportJob(job,{studyId:route.studyId,artifactId:ids.artifactId,jobId:ids.jobId}))throw Object.assign(Error('所选文件任务不属于此固定报告，已停止交付。'),{jobMismatch:true});value.job=job;}catch(e){if(e.stale||sensitive(e)||e.status!==404&&!e.jobMismatch)throw e;value.jobError=e.message;}}}
   }else if(ids.runId){const selector=fullStudy?{runGroupId:ids.runId}:{runId:ids.runId},preview=await client.current.request(base+'/report-preview?'+new URLSearchParams(selector));guard(token);if(!await verifiedReportPreview(preview,{studyId:route.studyId,...selector}))throw Error('报告预览与本次研究、分析或正文摘要不匹配，已停止展示。');guard(token);value.preview=preview;if(preview.studyTitle)value.studyTitle=preview.studyTitle;value.run={id:ids.runId,status:'completed',reviewStatus:'confirmed'};value.capabilities=preview.capabilities;value.docxExportStatus=preview.docxExportStatus;value.sourceCurrent=true;}
   return value;
  }
@@ -33,7 +35,7 @@ export default function useFormalReports(route,{fullStudy=false}={}){
   const report=await client.current.request(base+'/reports/'+artifactId);guard(token);if(!await checkDetail(report,{studyId:route.studyId,artifactId}))throw Error('固定报告与当前研究、版本或正文摘要不匹配，已停止交付。');guard(token);
   const next={list,report,...(report.studyTitle?{studyTitle:report.studyTitle}:list.studyTitle?{studyTitle:list.studyTitle}:{}),capabilities:report.capabilities,docxExportStatus:report.docxExportStatus,sourceCurrent:true};
   if(!report.capabilities.canExport)return next;
-  const job=await client.current.request(base+'/report-exports/'+jobId);guard(token);if(!validReportJob(job,{studyId:route.studyId,artifactId,jobId}))throw Error('所选文件任务不属于此固定报告，已停止交付。');next.job=job;return next;
+  const job=archivedReportJob(report,route.studyId,jobId)??await client.current.request(base+'/report-exports/'+jobId);guard(token);if(!validReportJob(job,{studyId:route.studyId,artifactId,jobId}))throw Error('所选文件任务不属于此固定报告，已停止交付。');next.job=job;return next;
  }
  function apply(next){current.current=next;setView(old=>sameValue(old,next)?old:next);setVerified(true);}
  function failed(e,{preserveMarker=true}={}){if(e.stale)return;if(sensitive(e)){restrict(e.message,e.status===401);if(e.status===401)window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));}else safeView(e.message);if(!preserveMarker)forget();setError(e.message);}

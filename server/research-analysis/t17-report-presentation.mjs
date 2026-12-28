@@ -1,3 +1,4 @@
+import {sourceField} from './t15-source-field.mjs';
 import {pairedLabel} from '../../src/paired-analysis.js';
 import {researchError} from '../research-studies/contract.mjs';
 import {isRawPlan,validRawSelection,validRawCell} from '../../src/raw-technical-analysis.js';
@@ -31,9 +32,9 @@ export function deriveT17Presentation(manifest,forms,normalizeSchema,canonicalMa
  const variables=manifest.variables.map(v=>{
   const form=forms.find(f=>f.id===v.formVersionId);if(!form||!['published','locked'].includes(form.status))fail();
   let fields;try{fields=normalizeSchema(form.schema).fields;}catch{fail();}
-  const field=fields.find(f=>f.key===v.fieldKey),formDefinitionHash=canonicalManifestHash({schema:form.schema,scoring:form.scoring??null});
-  if(!field||field.type!==v.valueType||(typeof field.unit==='string'&&field.unit.trim()?field.unit:null)!==v.unit)fail();
-  for(const row of manifest.rows){const cells=row?.cells;if(!Array.isArray(cells)||cells.length!==manifest.variables.length||new Set(cells.map(c=>c.key)).size!==cells.length)fail();const source=cells.find(c=>c.key===v.key)?.source;if(source?.formVersionId!==v.formVersionId||source?.fieldKey!==v.fieldKey||source?.formDefinitionHash!==formDefinitionHash)fail();}
+  const field=sourceField(v,form,fields),formDefinitionHash=canonicalManifestHash({schema:form.schema,scoring:form.scoring??null});
+  if(!field)fail();
+  for(const row of manifest.rows){const cells=row?.cells;if(!Array.isArray(cells)||cells.length!==manifest.variables.length||new Set(cells.map(c=>c.key)).size!==cells.length)fail();const source=cells.find(c=>c.key===v.key)?.source;if(source?.formVersionId!==v.formVersionId||source?.fieldKey!==v.fieldKey||source?.kind!==v.source||source?.formDefinitionHash!==formDefinitionHash)fail();}
   return {key:v.key,formVersionId:v.formVersionId,fieldKey:v.fieldKey,label:pairedLabel(manifest.pairedVisitCode,v,field.label),valueType:field.type,unit:v.unit,formDefinitionHash};
  });
  const result={schemaVersion:PRESENTATION_SCHEMA,variables};assertT17Presentation(result);return result;

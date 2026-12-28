@@ -17,3 +17,9 @@ body:has(.research-plan-flow) .platform-main { min-width:0; }
 @media(max-width:1000px) { body:has(.research-plan-flow) header.global-platform-header .qiyan-header-search { display:none !important; } }
 
 .research-plan-flow .plan-actions a.rp-prepare-link{display:inline-flex;align-items:center;padding:9px 16px;border-radius:8px;background:var(--brand-primary,#5246db);color:white;font-size:14px;line-height:22px;font-weight:600;text-decoration:none}
+@media(max-width:900px) {
+ .research-plan-flow > .stepper { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap:var(--space-3); padding:var(--space-3); height:auto; }
+ .research-plan-flow > .stepper > i { display:none; }
+ .research-plan-flow > .stepper > div { white-space:normal; }
+ .research-plan-flow > .stepper > div span { flex-shrink:0; }
+}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-const require=createRequire(new URL('../../../app/server/package.json',import.meta.url));require('ts-node').register({project:new URL('../../../app/server/tsconfig.json',import.meta.url).pathname,transpileOnly:true});
+import {runtimeDependencies} from '../research-runtime/dependencies.mjs';
+const {require}=runtimeDependencies();
 const {StudyOperationsService}=require('./src/study-operations/study-operations.service.ts');
 const user={tenantId:'tenant',studyGroupId:'group',researchProjectId:'project',accountId:'actor'};
 for(const method of ['createQuery','closeQuery','createDeviation','closeDeviation'])test(method+' serializes whole-study quality changes before record read and audit in one transaction',async()=>{

@@ -1,3 +1,4 @@
+import {declaresOriginal,validOriginal} from './required-originals.mjs';
 import {isPublishedCrf} from '../../src/crf-publication.js';
 import {createHash,createCipheriv,createDecipheriv,randomBytes,randomUUID} from 'node:crypto';
 import {invalid,only,researchError,requestHash,validateMutation} from '../research-studies/contract.mjs';
@@ -31,7 +32,9 @@ export function normalizeTemplateImport(body){
  return body;
 }
 export function templateConfiguration(protocol,mapping={forms:{},outcomes:{}}){
- const p={...pick(protocol,['title','purpose','primaryOutcomes','secondaryOutcomes','methodsSummary','populationSummary','statisticsSummary']),visitPlans:(protocol.visitPlans??[]).map(({id:_,requirements,...v})=>({...pick(v,['code','name','sequence','anchor','anchorEventKey','targetDayOffset','windowBeforeDays','windowAfterDays','required','allowRepeat']),requirements:requirements.map(q=>{const row=pick(q,['kind','code','name','required','config']);row.config=json(q.config??{});if(q.kind==='form_response')row.config.formVersionId=mapping.forms?.[q.config.formVersionId]??q.config.formVersionId;return row;})}))};
+ const p={...pick(protocol,['title','purpose','primaryOutcomes','secondaryOutcomes','methodsSummary','populationSummary','statisticsSummary']),visitPlans:(protocol.visitPlans??[]).map(({id:_,requirements,...v})=>({...pick(v,['code','name','sequence','anchor','anchorEventKey','targetDayOffset','windowBeforeDays','windowAfterDays','required','allowRepeat']),requirements:requirements.map(q=>{const row=pick(q,['kind','code','name','required','config']);row.config=json(q.config??{});
+  if(row.config.featureSetup)row.config.featureSetup={...row.config.featureSetup,collectorId:'',reviewerId:''};
+  if(q.kind==='form_response')row.config.formVersionId=mapping.forms?.[q.config.formVersionId]??q.config.formVersionId;return row;})}))};
  for(const k of ['primaryOutcomes','secondaryOutcomes'])p[k]=(protocol[k]??[]).map(o=>({outcomeDefinitionId:mapping.outcomes?.[o.outcomeDefinitionId]??o.outcomeDefinitionId,versionNumber:o.versionNumber}));
  return normalizeConfiguration(p);
 }
@@ -69,6 +72,7 @@ function copyPlan(source,target){
 function unsupportedRequirements(protocol){
  const profile=new Set(['onsetAge','episodeCount','currentEpisodeMonths','totalEpisodeMonths','hospitalizationCount','familyHistory','onMedication','medication','education','occupation','ethnicity','residence','maritalStatus','collectionDate','dataDate']);
  return protocol.visitPlans.flatMap(v=>v.requirements).filter(q=>{
+  if(declaresOriginal(q))return !validOriginal(q);
   if(['form_response','scale'].includes(q.kind))return false;
   const cfg=q.config??{},keys=Object.keys(cfg);if(!keys.length)return false;
   if(q.kind==='profile_field')return keys.length!==1||keys[0]!=='field'||!profile.has(cfg.field);
@@ -102,7 +106,7 @@ export function createProtocolTemplateService({studies,core,cursorSecret=randomB
   const p=await tx.studyProtocolVersion.findFirst({where:{...scope(src),id:sourceProtocolId,acceptanceFixture:false,status:{in:['approved','executing']}},include});if(!p)missing();
   const sourceDefs=await definitions(tx,src),forms=fixedForms(p,sourceDefs.forms),ids=new Set([...(p.primaryOutcomes??[]),...(p.secondaryOutcomes??[])].map(o=>o.outcomeDefinitionId)),outcomes=sourceDefs.outcomes.filter(o=>ids.has(o.id));
   const fixed=await core.fixedReferenceStatusInTransaction(tx,src.tenantId,src.studyGroupId,src.executionProjectId,p.id);
-  const referenceIssues=[];try{await validateProtocolReferences(tx,src,templateConfiguration(p));}catch(e){if(e.status===400)referenceIssues.push({code:e.code,message:e.message});else throw e;}
+  const referenceIssues=[];try{await validateProtocolReferences(tx,src,templateConfiguration(p));}catch(e){if(e.status===400||e.code==='SCORE_OUTCOME_CHANGED')referenceIssues.push({code:e.code,message:e.message});else throw e;}
   const scaleIds=[...new Set([...p.visitPlans.flatMap(v=>v.requirements.filter(q=>q.kind==='scale').map(q=>q.config.scaleVersionId)),...outcomes.map(o=>o.scaleVersionId).filter(Boolean)])].sort();
   const scales=[];
   for(const sid of scaleIds){

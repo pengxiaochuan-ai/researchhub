@@ -145,3 +145,14 @@ test('material selection rejects mismatched target scope, stale account and a co
  await assert.rejects(()=>h.service.prepareMaterials(h.tx,user,h.target,conflict,selection),{code:'PROTOCOL_TEMPLATE_COPY_CONFLICT'});
  assert.equal(h.state.templates.length,1);assert.equal(h.state.forms.length,1);assert.equal(h.state.outcomes.length,2);
 });
+
+test('approved original requirements survive template import with their paired visit role',async()=>{
+ const h=harness(),requirements=['tongue','audio','eeg'].map(modality=>({
+  id:'raw-'+modality,kind:'modality_file',code:'RAW_'+modality.toUpperCase(),name:modality,required:true,
+  config:{sourceKind:'raw',modality,pairRole:'baseline'}
+ }));
+ h.state.protocols[0].visitPlans[0].requirements.push(...requirements);
+ assert.equal((await h.preview()).canImport,true);
+ const imported=await h.service.import(user,'target',await h.body());
+ for(const q of requirements)assert.deepEqual(imported.protocol.visitPlans[0].requirements.find(x=>x.code===q.code).config,q.config);
+});

@@ -95,6 +95,7 @@ function session(){
  const context={studyId:'study',studyGroupId:'g',executionProjectId:'p'};
  tx.subjectVisit={findFirst:async({where})=>{
   assert.equal(where.visitPlan.is.code,'BASELINE');
+  if(control.repeating&&where.visitPlan.is.allowRepeat===false)return null;
   assert.equal(where.scheduleState,'scheduled');assert.equal(where.status,'completed');
   assert.equal(where.acceptanceFixture,false);
   assert.deepEqual([where.tenantId,where.studyGroupId,where.researchProjectId,where.id,where.subjectId,
@@ -187,6 +188,10 @@ test('technical statistics recheck one owned baseline registration without writi
  assert.equal((await f.review()).technicalAnalysis,undefined);
  Object.assign(f.actor,{role:'tenant_admin',isTenantAdmin:true});
  assert.deepEqual((await f.review()).technicalAnalysis,{protocolVersionId:'protocol'});
+ f.control.repeating=true;
+ assert.equal((await f.review()).technicalAnalysis,undefined);
+ await f.source(); // Existing technical snapshots retain their original read path.
+ f.control.repeating=false;
  const before=[...f.audit];
  const source=await f.source();
  assert.equal(source.auditId,'audit');

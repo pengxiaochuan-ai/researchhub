@@ -86,3 +86,37 @@ test('06.4/07.2 pending markers disclose no selections or results and bind an ex
   assert(!confirmsFeatureAction({...v,receipt:{...v.receipt,...change}},m));
  }
 });
+
+test('the proposal cannot combine visits from different people or different modalities, and rejection remains available',()=>{
+ const v=data(),d=definition();
+ v.fixedPair=true;
+ v.subjects=[{id:'s',code:'01',slots:[{code:'BASELINE',modality:'eeg'},{code:'RECHECK',modality:'audio'}]},
+  {id:'s2',code:'02',slots:[{code:'RECHECK',modality:'eeg'}]}];
+ d.subjectIds.push('s2');
+ assert.ok(validFeatureView(v,scope));
+ assert.equal(checkProposal(d,v).field,'subjects');
+ v.subjects[1].slots.push({code:'BASELINE',modality:'eeg'});
+ assert.equal(checkProposal(d,v),null);
+ assert.equal(checkProposal({...d,subjectIds:['s']},v).field,'subjects');
+ assert.equal(checkProposal({...d,visits:['BASELINE','V2']},v).field,'visits');
+ assert.deepEqual(featureActions({status:'extracted',own:false,noMeasuredPair:true,actions:['release','reject']}),['reject']);
+});
+
+test('approved variables remain read-only across refresh and recovery, with no approval role fallback',()=>{
+ const d=definition();
+ const v={...data(),fixedPair:true,subjects:[{id:'s',code:'01',slots:d.visits.map(code=>({code,modality:'eeg'}))}],
+  featureAssignment:'collector',fixedVariables:calibrationVariables()};
+ assert.equal(validFeatureView(v,scope),true);
+ assert.equal(checkProposal(d,v),null);
+ d.variables.eeg.conditions.leadId='other';
+ assert.match(checkProposal(d,v).message,/与方案不一致/);
+ assert.equal(validFeatureView({...v,fixedVariables:undefined},scope),false);
+ assert.equal(validFeatureView({...v,fixedVariables:blankVariables()},scope),false);
+ for(const featureAssignment of ['reviewer','other','blocked']){
+  const restricted={...v,featureAssignment,canSubmit:false,fixedVariables:undefined};
+  assert(validFeatureView(restricted,scope));
+  assert(!validFeatureView({...restricted,canSubmit:true},scope));
+  assert(!validFeatureView({...restricted,fixedVariables:v.fixedVariables},scope));
+  assert(checkProposal(definition(),restricted));
+ }
+});

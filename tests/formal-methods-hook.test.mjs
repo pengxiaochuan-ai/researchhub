@@ -1,9 +1,10 @@
+import {displayField} from '../src/analysis-form-options.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import React from 'react';
 import {transformWithEsbuild} from 'vite';
-import {createCaptureClient,sameValue,schemaFields} from '../src/formal-capture-session.js';
+import {createCaptureClient,sameValue} from '../src/formal-capture-session.js';
 import * as methods from '../src/formal-methods-session.js';
 import {readMethodsCurrent,createMethodsListReader,isMethodsAccessLoss} from '../src/formal-methods-read.js';
 import {analysisUrl} from '../src/formal-analysis-session.js';
@@ -53,8 +54,13 @@ test('actual Methods Workspace uses the Job control, preserves the active-intent
  let posts=0;const h=mount({listFetch:async()=>response({studyId:'study',limit:50,items:[]}),postFetch:async()=>{posts++;return response({},503);}});
  try{await until(()=>h.render().verified&&!h.render().busy);const text=readFileSync(new URL('../pages/shared/FormalMethodsWorkspace.jsx',import.meta.url),'utf8').replace(/^import .*;\n/gm,''),{code}=await transformWithEsbuild(text,'FormalMethodsWorkspace.jsx',{loader:'jsx',jsx:'transform'});
   const slots=[];let cursor=0;const Button=()=>{},Card=()=>{},ConfirmDialog=()=>{},AnalysisStartControl=()=>{},useState=v=>{const i=cursor++;if(!(i in slots))slots[i]=v;return[slots[i],v=>slots[i]=v];},useRef=v=>{const i=cursor++;return slots[i]??(slots[i]={current:v});};
-  const deps={React,useState,useRef,useEffect:()=>{},Button,Card,ConfirmDialog,AnalysisStartControl,useAnalysisStart:()=>({scope:'actor:0:study',dirty:false}),useFormalMethods:()=>h.render(),...methods,analysisUrl,schemaFields,reportsUrl:()=>'',location:{search:'?formalMethods=1&studyId=study&planId=plan&snapshotId=snap'},document:{activeElement:{}},window:{}};
-  const Workspace=new Function(...Object.keys(deps),code.replace('export default function','return function'))(...Object.values(deps)),render=()=>{cursor=0;return Workspace();},all=(tree,predicate)=>!tree||typeof tree!=='object'?[]:[...(predicate(tree)?[tree]:[]),...React.Children.toArray(tree.props?.children).flatMap(c=>all(c,predicate))];
+  const FullStudyModeGate=()=>{},FullStudyAnalysisWorkspace=()=>{};
+  const deps={FullStudyModeGate,FullStudyAnalysisWorkspace,React,useState,useRef,useEffect:()=>{},Button,Card,ConfirmDialog,AnalysisStartControl,useAnalysisStart:()=>({scope:'actor:0:study',dirty:false}),useFormalMethods:()=>h.render(),...methods,analysisUrl,displayField,reportsUrl:()=>'',location:{search:'?formalMethods=1&studyId=study&planId=plan&snapshotId=snap'},document:{activeElement:{}},window:{}};
+  const Workspace=new Function(...Object.keys(deps),code.replace('export default function','return function'))(...Object.values(deps)),render=()=>{cursor=0;const child=Workspace();assert.notEqual(child.type,FullStudyModeGate);return child.type(child.props);},all=(tree,predicate)=>!tree||typeof tree!=='object'?[]:[...(predicate(tree)?[tree]:[]),...React.Children.toArray(tree.props?.children).flatMap(c=>all(c,predicate))];
+  const explicit=deps.location.search;
+  deps.location.search='?formalMethods=1&studyId=study';
+  const root=Workspace();assert.equal(root.type,FullStudyModeGate);assert.equal(root.props.full,FullStudyAnalysisWorkspace);assert.deepEqual(root.props.route,{studyId:'study'});
+  deps.location.search=explicit;
   const tree=render();assert.equal(all(tree,n=>n.type===AnalysisStartControl).length,1);assert.equal(all(tree,n=>n.type===Button&&n.props.children==='运行描述统计').length,0);
   h.store.set('rh-analysis-start:v1:actor:0:study',JSON.stringify({actor:'actor',authVersion:0,studyId:'study',pending:'create'}));assert(all(render(),n=>n.type==='a'&&n.props.children==='返回原分析意图核对').length);await h.render().send('create');assert.equal(posts,0);assert.equal(h.render().view.capabilities.capabilities.canReview,true);
  }finally{h.cleanup();}

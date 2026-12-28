@@ -33,7 +33,7 @@ export const issueLabels={
 };
 
 export function featureActions(plan){
- return (allowed[plan.status]??[]).filter(action=>plan.actions.includes(action)&&
+ return (allowed[plan.status]??[]).filter(action=>plan.actions.includes(action)&&!(plan.noMeasuredPair&&action==='release')&&
   (['extract','pair'].includes(action)?plan.own:!plan.own));
 }
 
@@ -67,11 +67,26 @@ export function featureFields(kind){
 }
 const precision=new Set(['maxRelativeDifference','lowHz','highHz']);
 const fieldId=(kind,part,key)=>[kind,part,key].join('-');
+export function matchedKinds(slots,visits){
+ if(!slots||!visits[0]||!visits[1]||visits[0]===visits[1])return [];
+ return kinds.filter(k=>visits.every(code=>slots.some(s=>s.modality===k&&s.code===code)));
+}
+// JSON object key order can change when an approved protocol is reloaded.
+function sameVariables(a,b){
+ if(a===b)return true;
+ if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)||Array.isArray(b))return false;
+ return Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&sameVariables(a[k],b[k]));
+}
 export function checkProposal({visits,subjectIds,variables},view){
+ if(view.featureAssignment&&view.featureAssignment!=='collector')return {field:'subjects',message:'请由方案指定的归档人申请。'};
+ if(view.fixedVariables&&!sameVariables(variables,view.fixedVariables))return {field:'subjects',message:'当前参数与方案不一致，请刷新后核对。'};
  const [start,end]=visits.map(code=>view.visits.findIndex(v=>v.code===code));
- if(start<0||!(end>start))return {field:'visits',message:'请按先后选择两次不同访视。'};
+ if(visits.length!==2||start<0||!(end>start))return {field:'visits',message:'请按先后选择两次不同访视。'};
  if(!subjectIds.length||subjectIds.length>24||!unique(subjectIds)||!subjectIds.every(id=>view.subjects.some(s=>s.id===id)))
   return {field:'subjects',message:'请选择 1 至 24 名当前可用的受试者。'};
+ const roster=view.subjects.filter(s=>subjectIds.includes(s.id));
+ if(roster.every(s=>s.slots)&&!roster.some(s=>matchedKinds(s.slots,visits).length))
+  return {field:'subjects',message:'所选人员中没有同一人两次访视均有的同类原件。请核对归档、质控和访视完成状态。'};
  return checkParameters(variables);
 }
 export function checkParameters(variables){
@@ -85,13 +100,23 @@ export function checkParameters(variables){
     return issue(part,key,'请核对'+name+(numeric?'。':'，仅可使用字母、数字、短横线和下划线。'));
   }
   if(kind==='tongue'){
+   if(c.width>20_000||c.height>20_000)
+    return issue('conditions',c.width>20_000?'width':'height','图像任一边不能超过 20000 像素。');
    if(c.width*c.height>16_000_000)return issue('conditions','width','图像不能超过 1600 万像素。');
    if(s.x+s.width>c.width||s.y+s.height>c.height||s.width*s.height>=c.width*c.height)
     return issue('selection','x','请在图像内圈定局部矩形，不可使用整张图。');
   }else{
+   if(kind==='audio'&&c.sampleRateHz>768_000)
+    return issue('conditions','sampleRateHz','WAV 采样率不能超过 768000 Hz。');
    if(c.sampleRateHz>1_000_000)return issue('conditions','sampleRateHz','采样率不能超过 100 万 Hz。');
    if(c.samples>1_000_000||!Number.isSafeInteger(s.start+c.samples))
     return issue('conditions','samples','请核对起点与片段长度，最多 100 万个采样点。');
+   // Even one channel must fit the upload cap. More channels and container
+   // overhead are verified with the original, not inferred from a plan.
+   if(kind==='audio'&&(s.start+c.samples)*(c.pcmBits/8)+44>200*1024*1024)
+    return issue('selection','start','片段终点已超出可上传的 WAV 文件范围，请核对起点和长度。');
+   if(kind==='eeg'&&(s.start+c.samples)*4>=500*1024*1024)
+    return issue('selection','start','采样窗口已超出可上传的脑电文件范围，请核对起点和长度。');
    if(c.lowHz>=c.highHz||c.highHz>c.sampleRateHz/2)
     return issue('conditions','highHz','上限须高于下限，且不能超过采样率的一半。');
    if(kind==='audio'&&c.maxRelativeDifference>=1)
@@ -116,6 +141,17 @@ function validProjection(v,d){
  if(!v||v.schema!=='feature-pair-check-v1'||!Array.isArray(v.visits)||v.visits.length!==2||
     !d.visits.every((code,i)=>v.visits[i]===code)||!Array.isArray(v.results)||v.results.length!==d.subjectIds.length)return false;
  const rows=v.results;
+ if(v.statistics!==undefined){
+  const t=v.statistics;
+  if(t?.method!=='paired-descriptive-v1'||!v.sourceHash||t.sourceHash!==v.sourceHash||!kinds.every(k=>{
+   const m=t.byModality?.[k],n=m?.n;
+   if(!Number.isSafeInteger(n)||n!==v.counts?.[k]?.paired)return false;
+   return ['baseline','followUp','difference'].every(field=>{
+    const item=m[field];
+    return !!item&&(n?isNumber(item.mean):item.mean===null)&&(n>1?isNumber(item.sd)&&item.sd>=0:item.sd===null);
+   });
+  }))return false;
+ }
  if(!rows.every((r,i)=>r?.row===i+1&&kinds.every(k=>{
   const cell=r[k];
   return cell&&Object.hasOwn(pairLabels,cell.status)&&cell.status!=='measured'&&(cell.status==='paired'?
@@ -133,6 +169,7 @@ function validPlan(p){
  if(!id(p?.id)||!version(p.version)||!Object.hasOwn(stateLabels,p.status)||typeof p.own!=='boolean'||!label(p.reason)||
     !listOf(p.actions,k=>Object.hasOwn(actionLabels,k))||!listOf(d?.subjectIds,id)||!unique(d.subjectIds)||!d.subjectIds.length||
     !listOf(d.visits,label)||d.visits.length!==2||!unique(d.visits))return false;
+ if(p.noMeasuredPair!==undefined&&(typeof p.noMeasuredPair!=='boolean'||p.noMeasuredPair&&p.status!=='extracted'))return false;
  if(p.subjectCodes!==undefined&&(!listOf(p.subjectCodes,label)||!unique(p.subjectCodes)||p.subjectCodes.length!==d.subjectIds.length))return false;
  if(!kinds.every(k=>!!d.variables?.[k]?.selection&&!!d.variables[k].conditions&&
   featureFields(k).every(({key,part,numeric})=>(numeric?isNumber:label)(d.variables[k][part][key]))))return false;
@@ -144,11 +181,23 @@ function validPlan(p){
  return p.status==='paired'&&p.own?validProjection(p.projection,d):p.projection==null;
 }
 
+function validAssignment(v){
+ if(v.featureAssignment===undefined)return v.fixedVariables===undefined;
+ if(!v.fixedPair)return false;
+ if(v.featureAssignment!=='collector')return ['reviewer','blocked','other'].includes(v.featureAssignment)&&!v.canSubmit&&v.fixedVariables===undefined;
+ const variables=v.fixedVariables;
+ return kinds.every(k=>variables?.[k]?.conditions&&variables[k].selection&&
+  Object.entries(fixed[k]).every(([key,value])=>variables[k].conditions[key]===value))&&!checkParameters(variables);
+}
+
 export function validFeatureView(v,scope){
- return !!v&&v.studyId===scope.studyId&&v.accountId===scope.accountId&&typeof v.canSubmit==='boolean'&&
+ return !!v&&v.studyId===scope.studyId&&v.accountId===scope.accountId&&typeof v.canSubmit==='boolean'&&validAssignment(v)&&
   (id(v.protocolVersionId)||!v.canSubmit&&v.protocolVersionId==null)&&
   listOf(v.visits,t=>label(t?.code)&&label(t.name))&&unique(v.visits.map(t=>t.code))&&
-  listOf(v.subjects,s=>id(s?.id)&&label(s.code))&&unique(v.subjects.map(s=>s.id))&&
+  (v.fixedPair===undefined||v.fixedPair===true&&v.visits.length===2&&v.visits[0].code==='BASELINE')&&
+  listOf(v.subjects,s=>id(s?.id)&&label(s.code)&&
+   (s.slots===undefined&&!v.fixedPair||listOf(s.slots,x=>kinds.includes(x?.modality)&&v.visits.some(t=>t.code===x.code))))&&
+  unique(v.subjects.map(s=>s.id))&&
   listOf(v.plans,validPlan)&&unique(v.plans.map(p=>p.id));
 }
 export const featurePath=(studyId,requestKey)=>'/research-studies/'+studyId+'/analysis/feature-pairs'+

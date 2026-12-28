@@ -1,3 +1,5 @@
+import FullStudyModeGate from './FullStudyModeGate.jsx';
+import FullStudyAnalysisWorkspace from './FullStudyAnalysisWorkspace.jsx';
 import PairedResultCharts from './PairedResultCharts.jsx';
 import {rawMetric} from '../../src/raw-technical-analysis.js';
 import {pairedLabel} from '../../src/paired-analysis.js';
@@ -11,7 +13,7 @@ import ConfirmDialog from './ConfirmDialog.jsx';
 import useFormalMethods from './useFormalMethods.js';
 import {readMethodsRoute,methodsUrl,methodStatus,methodReviewStatus,canReviewMethods,canCancelMethods,displayMethodNumber} from '../../src/formal-methods-session.js';
 import {analysisUrl} from '../../src/formal-analysis-session.js';
-import {schemaFields} from '../../src/formal-capture-session.js';
+import {displayField} from '../../src/analysis-form-options.js';
 import './workflow-pages.css';
 import './research-execution-preparation.css';
 import './formal-methods.css';
@@ -22,8 +24,14 @@ function field(source,variable,withRole=true){
   const metric=rawMetric(variable);
   return metric?{name:metric.label,form:metric.scope,unit:variable.unit}:null;
  }
- const f=source?.configuration.forms.find(x=>x.id===variable.formVersionId),v=schemaFields(f?.schema)?.find(x=>x.key===variable.fieldKey);return v?.label?{name:withRole&&source.manifest.pairedVisitCode?pairedLabel(source.manifest.pairedVisitCode,variable,v.label):v.label,form:f.name+' · 第'+f.versionNumber+'版',unit:variable.unit??'未声明'}:null;}
+ const f=source?.configuration.forms.find(x=>x.id===variable.formVersionId),v=displayField(f,variable);return v?.label?{name:withRole&&source.manifest.pairedVisitCode?pairedLabel(source.manifest.pairedVisitCode,variable,v.label):v.label,form:f.name+' · 第'+f.versionNumber+'版',unit:variable.unit??'未声明'}:null;}
 export default function FormalMethodsWorkspace(){
+ let route;
+ try{route=readMethodsRoute(location.search);}catch{return <OrdinaryMethods/>;}
+ if(route.runId||route.snapshotId)return <OrdinaryMethods/>;
+ return <FullStudyModeGate route={{studyId:route.studyId}} legacy={OrdinaryMethods} full={FullStudyAnalysisWorkspace}/>;
+}
+function OrdinaryMethods(){
  let route,invalid;try{route=readMethodsRoute(location.search);}catch(e){invalid=e.message;}
  const session=useFormalMethods(route,{createTransport:'jobs'}),startLock=useRef(true),start=useAnalysisStart({branch:'ordinary',route,session:{...session,view:{...session.view,plan:session.view?.source?.plan}},lock:startLock}),host=useRef(null),allowLeave=useRef(false),[leave,setLeave]=useState(null),[confirm,setConfirm]=useState(null),[comment,setComment]=useState(''),[conclusion,setConclusion]=useState('confirmed'),[guardIssue,setGuardIssue]=useState('');
  useEffect(()=>{document.title='研究分析结果｜岐研';},[]);

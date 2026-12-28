@@ -1,3 +1,5 @@
+import {AnalysisSetup} from './AnalysisSetup.jsx';
+import {pairIssues,rawNames} from '../../src/analysis-readiness.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,Card} from './Components.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
@@ -22,6 +24,9 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
  const {studyGroupId,researchProjectId}=scope;
  const source={studyGroupId,researchProjectId,version:view.version,revisionNo:view.revisionNo};
  const visits=[...view.config.visits].sort((a,b)=>a.order-b.order);
+ const [raw,setRaw]=useState({});
+ const plans=visits.map(v=>({code:v.key.toUpperCase(),name:v.name,sequence:v.order,anchor,targetDayOffset:v.targetDayOffset,requirements:raw[v.key.toUpperCase()]??[]}));
+ const rawPlan=plans.flatMap(v=>v.requirements.map(r=>({visitCode:v.code,...r.config})));
  const materials=template??fixed;
  const possible=materials?availableOutcomes(rows,visits,materials):[];
  const approvedOutcomes=outcomes.filter(id=>possible.some(o=>o.id===id));
@@ -35,9 +40,9 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
  useEffect(()=>()=>{seq.current++;client.current.invalidate();},[]);
  useEffect(()=>{if(error||existing)status.current?.focus();},[error,existing]);
  useEffect(()=>{
-  const warn=e=>{if((busy||unknown||chosen.length)&&!existing){e.preventDefault();e.returnValue='';}};
+  const warn=e=>{if((busy||unknown||chosen.length||rawPlan.length)&&!existing){e.preventDefault();e.returnValue='';}};
   window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
- },[busy,unknown,chosen.length,existing]);
+ },[busy,unknown,chosen.length,rawPlan.length,existing]);
  async function run(fn,kind='formal'){
   if(running.current||blocked)return;
   const token=++seq.current;
@@ -85,13 +90,13 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
   setTemplate(data);useMaterials(data);setList(null);
  }
  async function save(){
-  const body={...source,planId:view.id,anchor,forms:chosen,outcomeIds:approvedOutcomes,template:templateReference(template)};
+  const body={...source,planId:view.id,anchor,...(rawPlan.length?{rawPlan}:{}),forms:chosen,outcomeIds:approvedOutcomes,template:templateReference(template)};
   const result=await request(path(selected.id)+'/preparation-imports',{method:'POST',body});
   if(result.existing?.studyId!==selected.id)throw Object.assign(Error('请核对正式配置。'),{unknown:true});
   setTargets(result);
  }
  function update(index,patch){setRows(old=>old.map((row,i)=>i===index?{...row,...patch}:row));}
- const canSave=!!chosen.length&&!missing.length&&possible.some(o=>o.role==='primary'&&outcomes.includes(o.id));
+ const canSave=!pairIssues(plans).length&&!!chosen.length&&!missing.length&&possible.some(o=>o.role==='primary'&&outcomes.includes(o.id));
  return <Card title="正式研究配置" className="ep-handoff">
   {error&&<p className="ep-error" role="alert" tabIndex={-1} ref={status}>{error}</p>}
   {existing?<div tabIndex={-1} ref={status} className="ep-notice">
@@ -117,7 +122,7 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
       <details><summary>核对将共享给研究团队的配置</summary>
        {Object.entries(targets.summary).map(([k,v])=><p style={{whiteSpace:'pre-line'}} key={k}>{v}</p>)}
       </details>
-      {!targets.bound&&<Button onClick={()=>{setSelected(null);setFixed(null);setTemplate(null);setRows([]);}}>改选目标研究</Button>}
+      {!targets.bound&&<Button onClick={()=>{setRaw({});setSelected(null);setFixed(null);setTemplate(null);setRows([]);}}>改选目标研究</Button>}
       <label className="ep-label">访视时间起点<select value={anchor} onChange={e=>setAnchor(e.target.value)}>
        <option value="enrollment">入组</option><option value="randomization">随机分组</option><option value="first_intervention">首次干预</option><option value="intervention_start">干预开始</option>
       </select></label>
@@ -165,6 +170,7 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
        </fieldset>;
       })}
       {missing.length>0&&<p>待分配表单　{missing.map(v=>v.name).join('、')}</p>}
+      <AnalysisSetup studyId={selected.id} visits={plans} onChange={next=>setRaw(Object.fromEntries(next.map(v=>[v.code,v.requirements])))}/>
       <h3>核对正式结局</h3>
       {possible.map(o=><label key={o.id} className="ep-checkbox"><input type="checkbox" checked={approvedOutcomes.includes(o.id)} onChange={()=>setOutcomes(toggle(approvedOutcomes,o.id))}/>{o.role==='primary'?'主要':'次要'}结局 · {o.name} v{o.versionNumber} · {visits.find(v=>v.key.toUpperCase()===o.timepointCode)?.name}</label>)}
       {!possible.some(o=>o.role==='primary')&&<p>需要已发布的主要结局。请核对访视、表单及结局对应字段，或更换已审核方案。</p>}
@@ -178,6 +184,7 @@ export default function PreparationHandoff({scope,view,blocked,onLost}){
   {confirm&&<ConfirmDialog title="将配置保存到正式研究？" confirmLabel="确认保存" danger={false} onCancel={()=>setConfirm(false)} onConfirm={()=>{setConfirm(false);void run(save);}}>
    <p>{selected.title} 将新增一版方案草稿。{visits.length} 次访视共选用 {chosen.length} 张表单。</p>
    <ul>{visits.map(v=><li key={v.key}>{v.name} · {chosen.filter(r=>r.visitKeys.includes(v.key)).map(r=>materials.forms.find(f=>f.id===r.formVersionId).name+(r.required?'（必采）':'（选采）')).join('、')}</li>)}</ul>
+   {plans.filter(v=>v.requirements.length).map(v=><p key={v.code}>{v.name} · 必采 {v.requirements.map(r=>rawNames[r.config.modality]).join('、')}{v.requirements.some(r=>r.config.pairRole)?'（配对）':''}</p>)}
    <p>该研究的授权人员可查看转入的配置。已有方案和入组记录保持原状，提交、审核和启用需另行办理。</p>
   </ConfirmDialog>}
  </Card>;

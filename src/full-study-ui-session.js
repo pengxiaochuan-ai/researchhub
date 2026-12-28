@@ -13,10 +13,16 @@ export const FULL_STUDY_SOURCE_MESSAGE='数据依据变化，请预览最新来�
 const sourceErrors=new Set(['ANALYSIS_BASIS_STALE','ANALYSIS_SOURCE_CHANGED','ANALYSIS_SOURCE_NOT_REVIEWED','SOURCE_NOT_LOCKED','FULL_STUDY_VISIT_CHANGED','FULL_STUDY_SOURCE_NOT_LOCKED','FULL_STUDY_SOURCE_CHANGED','FULL_STUDY_FORM_CHANGED','FULL_STUDY_SCORE_ALGORITHM_CHANGED','FULL_STUDY_SLICE_CHANGED','FULL_STUDY_ENROLLMENT_CHANGED']);
 export const isFullStudySourceError=error=>error?.status===409&&sourceErrors.has(error.code);
 function latest(items=[]){return items.reduce((chosen,item)=>!chosen||(Date.parse(item.createdAt)||0)>(Date.parse(chosen.createdAt)||0)?item:chosen,null);}
+// Only the backend's current, released reports may suggest an archive entry.
+// Explicit navigation, including recovery of a pending task, always wins.
+export function archivedDeliveries(runs,studyId){
+ if(!id(studyId)||runs?.studyId!==studyId||runs.archiveOnly!==true||!Array.isArray(runs.items)||!Array.isArray(runs.deliveries))return [];
+ return runs.deliveries.filter(x=>id(x?.artifactId)&&/^rh-formal-report-[\w-]+$/.test(x.artifactId)&&id(x.runGroupId)&&runs.items.some(item=>item?.id===x.runGroupId));
+}
 export function selectFullStudySources({route={},selection=null,plans,runs,group,plan}){
  const chosen=selection??route;
  const explicitPlan=!!chosen.planId,explicitSnapshot=!!chosen.snapshotId;
- const runGroupId=Object.hasOwn(chosen,'runGroupId')?chosen.runGroupId:explicitPlan||explicitSnapshot||chosen.jobId?null:latest(runs?.items)?.id??null;
+ const runGroupId=Object.hasOwn(chosen,'runGroupId')?chosen.runGroupId:explicitPlan||explicitSnapshot||chosen.jobId?null:archivedDeliveries(runs,route.studyId)[0]?.runGroupId??latest(runs?.items)?.id??null;
  const metadata=group??runs?.items?.find(g=>g.id===runGroupId);
  if(runGroupId&&metadata&&(chosen.planId&&chosen.planId!==metadata.planId||chosen.snapshotId&&chosen.snapshotId!==metadata.snapshotId))throw Error('运行与所选计划或快照不匹配，请从原来源重新进入。');
  return{runGroupId,planId:chosen.planId??metadata?.planId??latest(plans?.items)?.planId??null,snapshotId:chosen.snapshotId??metadata?.snapshotId??null};

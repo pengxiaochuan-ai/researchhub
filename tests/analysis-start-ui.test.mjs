@@ -1,3 +1,4 @@
+import {analysisOptions,displayField} from '../src/analysis-form-options.js';
 import {studyDataHref} from '../src/study-data-navigation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +8,7 @@ import React from 'react';
 import {analysisUrl} from '../src/formal-analysis-session.js';
 import {methodsUrl} from '../src/formal-methods-session.js';
 import * as analysis from '../src/formal-analysis-session.js';
-import {captureUrl,schemaFields} from '../src/formal-capture-session.js';
+import {captureUrl} from '../src/formal-capture-session.js';
 
 // Execute the actual control and its handlers with deterministic hooks, no browser or server.
 const source=readFileSync(new URL('../pages/shared/AnalysisStartControl.jsx',import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
@@ -49,7 +50,7 @@ test('V2 actual ordinary plan keeps its recovery Control without preview and its
  const h=mountAdapter('ordinary');h.render();h.render();h.emit({restored:true,busy:false,requiresProof:false,checkpoint:{actor:'actor',authVersion:0,studyId:'study',planId:'plan',stage:'completed',pending:null,runId:'run'},result:{id:'run',status:'needs_review'}});const start=h.render();assert.equal(start.result.id,'run');assert.equal(h.lock.current,false);assert(!h.calls.includes('save own URL'));
  const text=readFileSync(new URL('../pages/shared/FormalAnalysisWorkspace.jsx',import.meta.url),'utf8').replace(/^import .*;\n/gm,''),{code}=await transformWithEsbuild(text,'FormalAnalysisWorkspace.jsx',{loader:'jsx',jsx:'transform'});
  const Control=()=>{},plan={studyId:'study',planId:'plan',definition:{protocolVersionId:'protocol',subjectIds:[],variables:[],reason:'synthetic'},contentHash:'a'.repeat(64),review:{decision:'approved',sequence:1},capabilities:{canReviewPlan:false,canReleaseSnapshot:true},snapshots:[]},session={actor:'actor',revision:0,view:{plan,configuration:{forms:[],protocols:[]}},busy:false,blocked:false,verified:true,pending:null};
- const deps={studyDataHref,React,useEffect:()=>{},useState:v=>[v,()=>{}],useRef:v=>({current:v}),useCallback:fn=>fn,Button:()=>{},Card:()=>{},ConfirmDialog:()=>{},FullStudyModeGate:()=>{},FullStudyAnalysisWorkspace:()=>{},AnalysisStartControl:Control,useFormalAnalysis:()=>session,useAnalysisStart:()=>start,...analysis,methodsUrl,captureUrl,schemaFields,visitStatus:{},location:{search:'?formalAnalysis=1&studyId=study&planId=plan'},document:{},window:{}};
+ const deps={studyDataHref,React,useEffect:()=>{},useState:v=>[v,()=>{}],useRef:v=>({current:v}),useCallback:fn=>fn,Button:()=>{},Card:()=>{},ConfirmDialog:()=>{},FullStudyModeGate:()=>{},FullStudyAnalysisWorkspace:()=>{},AnalysisStartControl:Control,useFormalAnalysis:()=>session,useAnalysisStart:()=>start,...analysis,methodsUrl,captureUrl,analysisOptions,displayField,visitStatus:{},location:{search:'?formalAnalysis=1&studyId=study&planId=plan'},document:{},window:{}};
  const {LegacyFormalAnalysisWorkspace,PlanDetail}=new Function(...Object.keys(deps),code.replace('export default function','function')+'\nreturn {LegacyFormalAnalysisWorkspace,PlanDetail};')(...Object.values(deps)),all=(tree,predicate)=>!tree||typeof tree!=='object'?[]:[...(predicate(tree)?[tree]:[]),...React.Children.toArray(tree.props?.children).flatMap(c=>all(c,predicate))];
  const detail=PlanDetail({route:{studyId:'study'},session,onDirty:()=>{},start});assert.equal(all(detail,n=>n.type===Control).length,1);assert.equal(all(detail,n=>n.type===Control)[0].props.start.result.id,'run');
  const workspace=LegacyFormalAnalysisWorkspace(),list=all(workspace,n=>n.type==='a'&&n.props.children==='查看分析计划列表')[0];assert.equal(list.props.href,analysisUrl('study'));const next=mountAdapter('ordinary');next.render();assert.equal(next.render().checkpoint,null);
@@ -57,3 +58,56 @@ test('V2 actual ordinary plan keeps its recovery Control without preview and its
 
 test('existing Methods run does not request a new analysis preview',()=>{const h=mountAdapter('ordinary',{studyId:'study',runId:'run'});delete h.session.preview;assert.doesNotThrow(()=>{h.render();h.render();h.render();});assert(!h.calls.includes('preview GET'));});
 test('a read adapter without preview capability never invents an automatic preview',()=>{const h=mountAdapter('ordinary');delete h.session.preview;assert.doesNotThrow(()=>{h.render();h.render();h.render();});assert(!h.calls.includes('preview GET'));});
+
+test('a fixed Table 5 with no numeric answer offers a paired score, marks the matching visit and sends no answers',async()=>{
+ const text=readFileSync(new URL('../pages/shared/FormalAnalysisWorkspace.jsx',import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
+ const {code}=await transformWithEsbuild(text,'FormalAnalysisWorkspace.jsx',{loader:'jsx',jsx:'transform'});
+ const slots=[],effects=[],calls=[];
+ let at=0;
+ const useState=value=>{
+  const i=at++;if(!(i in slots))slots[i]=value;
+  return [slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next;}];
+ };
+ const useRef=value=>slots[at++]??={current:value};
+ const useEffect=(fn,deps)=>{
+  const i=at++;if(!slots[i]||deps.some((x,n)=>slots[i][n]!==x))effects.push(fn);
+  slots[i]=deps;
+ };
+ const Button=()=>{},ConfirmDialog=()=>{};
+ const deps={React,useState,useRef,useEffect,Button,ConfirmDialog,analysisOptions,displayField,...analysis,rawMetrics:[],document:{activeElement:{}}};
+ const NewPlan=new Function(...Object.keys(deps),code.replace('export default function','function')+'\nreturn NewPlan;')(...Object.values(deps));
+ const form={id:'form',name:'表5',versionNumber:1,schema:{fields:[{key:'item',label:'症状',type:'select',options:['有','无']}]},
+  scoreField:{key:'fang_total',label:'表5 肝郁气滞证总分',type:'number',unit:'分'}};
+ const requirements=[{kind:'form_response',config:{formVersionId:'form'}}];
+ const visitPlans=[{id:'v1',name:'入组',code:'BASELINE',sequence:1,requirements},{id:'v4',name:'复查',code:'V4',sequence:4,requirements}];
+ const outcome={id:'outcome',versionNumber:1,role:'primary',sourceType:'form_score',scoreFormId:'form',scoreKey:'fang_total',timepointCode:'V4'};
+ const protocol={id:'protocol',status:'executing',versionNumber:1,visitPlans,primaryOutcomes:[{outcomeDefinitionId:'outcome',versionNumber:1}]};
+ const items=['s1','s2','s3'].map(id=>({id,subjectId:id}));
+ const session={view:{configuration:{forms:[form],outcomes:[outcome],protocols:[protocol]}},
+  request:async path=>path.includes('?')?{items}:{subject:items.find(s=>path.endsWith('/'+s.id)),enrollment:{protocolVersionId:'protocol'},
+   visits:visitPlans.map(p=>({visitPlanId:p.id,protocolVersionId:'protocol',status:'completed',scheduleState:'scheduled'}))},
+  send:(...args)=>calls.push(args)};
+ const props={session,route:{studyId:'study'},onDirty:()=>{}};
+ const flatten=x=>!x||typeof x!=='object'?[]:[x,...React.Children.toArray(x.props?.children).flatMap(flatten)];
+ const render=()=>{at=0;const tree=NewPlan(props);if(effects.length){effects.splice(0).forEach(fn=>fn());return render();}return flatten(tree);};
+ const input=name=>render().find(x=>x.props['aria-label']===name).props;
+ const button=name=>render().find(x=>x.type===Button&&x.props.children===name).props;
+ const score=()=>render().find(x=>x.type==='input'&&x.props.type==='checkbox'&&!x.props['aria-label']).props;
+ assert.equal(score().checked,false);
+ input('分析时点').onChange({target:{value:'v4'}});
+ assert.equal(score().checked,true);
+ assert(render().some(x=>x.type==='strong'&&x.props.children?.includes('复查 · 主要结局')));
+ button('搜索受试者').onClick();await tick();
+ for(const _ of items){button('选择受试者').onClick();await tick();}
+ input('分析计划理由').onChange({target:{value:'合成数据核对'}});
+ input('确认合成分析范围').onChange({target:{checked:true}});
+ assert.equal(button('提交分析计划').disabled,false);
+ button('提交分析计划').onClick();
+ assert.equal(calls.length,0);
+ render().find(x=>x.type===ConfirmDialog).props.onConfirm();
+ assert.equal(calls.length,1);
+ const [action,{definition}]=calls[0];
+ assert.equal(action,'submit');assert.equal(definition.pairedVisitCode,'V4');
+ assert.deepEqual(definition.subjectIds,['s1','s2','s3']);
+ assert.deepEqual(definition.variables,[{key:'v1',source:'score_total',formVersionId:'form',fieldKey:'fang_total',valueType:'number',unit:'分'}]);
+});

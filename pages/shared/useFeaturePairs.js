@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {createCaptureClient} from '../../src/formal-capture-session.js';
 import {getPlatformUser} from '../../src/platform-user.js';
-import {actionLabels,confirmsFeatureAction,featureActions,featurePath,validFeatureMarker,validFeatureView} from '../../src/feature-pairs.js';
+import {actionLabels,checkProposal,confirmsFeatureAction,featureActions,featurePath,validFeatureMarker,validFeatureView} from '../../src/feature-pairs.js';
 
 const next={
  submit:'特征计划已提交，等待独立审批。',approve:'已批准，请由申请人提取特征。',reject:'已退回，请核对审核意见。',
@@ -9,6 +9,10 @@ const next={
  pair:'已计算配对，请逐项核对有效人数及变化。',revoke:'已撤销，旧依据不能继续使用。'
 };
 const feedback={
+ ANALYSIS_USE_POLICY_UNAVAILABLE:'当前方案未满足合成分析的使用条件。请由方案负责人核对获批的数据用途和适用范围，无需重复上传原件。',
+ ANALYSIS_FORBIDDEN:'当前账号无分析权限，请联系研究负责人核对课题组授权。',
+ FEATURE_VISIT_PAIR_INVALID:'请由方案负责人核对基线和复测访视的舌图、语音和脑电必采设置。',
+ FEATURE_NO_PAIR:'没有可配对的同类原件。请核对同一人两次访视的质量、图像尺寸、采样率和申请参数。',
  FEATURE_SOURCE_CHANGED:'访视、原件或审批状态已变化，请重新核对。',
  FEATURE_AUTHORITY_REQUIRED:'请核对研究权限、原件归属与独立审核身份。',
  FEATURE_STUDY_UNAVAILABLE:'请先核对当前执行方案、获批的数据用途和访视安排。',
@@ -77,7 +81,7 @@ export default function useFeaturePairs(scope,enabled){
     // The server can still be processing the request. Keep plans read-only.
     // Only no-input commands can be reconstructed after a refresh.
     const plan=data.plans.find(p=>p.id===m.planId&&p.version===m.version);
-    const allowed=m.action==='submit'?data.canSubmit&&data.protocolVersionId===original.current?.protocolVersionId:
+    const allowed=m.action==='submit'?data.canSubmit&&data.protocolVersionId===original.current?.protocolVersionId&&!checkProposal(original.current.definition,data):
       !!plan&&featureActions(plan).includes(m.action);
     if(allowed&&!original.current&&['extract','pair'].includes(m.action))
      original.current={action:m.action,planId:m.planId,version:m.version};
@@ -89,7 +93,8 @@ export default function useFeaturePairs(scope,enabled){
    clearMarker();setCompleted(data.receipt);
    if(m.action==='release')notify();
    const current=data.plans.find(p=>p.id===data.receipt.planId);
-   setNotice(current.version===data.receipt.version&&current.status!=='stale'?next[m.action]:'已核对上次操作，当前状态已变化，请以计划记录为准。');
+   setNotice(current.version===data.receipt.version&&current.status!=='stale'?
+    current.noMeasuredPair?'提取结束，无有效配对，请核对逐件结果。':next[m.action]:'已核对上次操作，当前状态已变化，请以计划记录为准。');
   }else setNotice('');
   setError('');setView(data);return true;
  }

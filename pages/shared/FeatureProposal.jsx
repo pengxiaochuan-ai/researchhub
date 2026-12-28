@@ -1,8 +1,8 @@
 import React,{useRef,useState} from 'react';
 import {Button} from './Components.jsx';
-import {blankVariables,calibrationVariables,checkParameters,checkProposal,features,featureFields,kinds} from '../../src/feature-pairs.js';
+import {blankVariables,calibrationVariables,checkParameters,checkProposal,matchedKinds,features,featureFields,kinds} from '../../src/feature-pairs.js';
 
-function ParameterFields({kind,item,update}){
+export function ParameterFields({kind,item,update}){
  const meta=features[kind];
  return <fieldset>
   <legend>{meta.name} · {meta.metric}（{meta.unit}）</legend>
@@ -23,6 +23,19 @@ function ParameterFields({kind,item,update}){
   </div>
  </fieldset>;
 }
+export function ParameterDetails({variables}){
+ return <details>
+  <summary>核对采集条件与算子版本</summary>
+  {kinds.map(k=><section key={k} aria-label={features[k].name+'采集条件'}>
+   <strong>{features[k].name} · {features[k].metric}（{features[k].unit}）</strong>
+   <p>算子版本　{features[k].operator}</p>
+   <dl className="fp-settings">
+    {featureFields(k).map(({part,key,name})=><div key={part+key}><dt>{name}</dt><dd>{variables[k][part][key]}</dd></div>)}
+   </dl>
+  </section>)}
+ </details>;
+}
+
 export function ParameterSummary({variables}){
  const {tongue,audio,eeg}=variables;
  return <>
@@ -42,7 +55,7 @@ export function FeatureProposal({view,onChange,draft,blocked,request}){
   const problem=checkProposal(definition,view)||(!reason.trim()?{field:'reason',message:'请填写申请理由。'}:null);
   if(problem){
    setIssue(problem);
-   if(!['visits','subjects','reason'].includes(problem.field))parameters.current.open=true;
+   if(parameters.current&&!['visits','subjects','reason'].includes(problem.field))parameters.current.open=true;
    const field=host.current.querySelector('[data-field="'+problem.field+'"]');
    field?.focus();return;
   }
@@ -50,7 +63,7 @@ export function FeatureProposal({view,onChange,draft,blocked,request}){
  }
  return <fieldset ref={host} disabled={blocked} className="fp-proposal">
   <legend>新建特征计划</legend>
-  <div className="ep-grid">
+  {view.fixedPair?<p>按方案配对　{view.visits[0].name} → {view.visits[1].name}</p>:<div className="ep-grid">
    {['首次访视','复查访视'].map((label,index)=><label className="ep-label" key={label}>{label}
     <select data-field={index===0?'visits':'followUp'} value={visits[index]} onChange={e=>{
      const next=[...visits];next[index]=e.target.value;
@@ -61,18 +74,24 @@ export function FeatureProposal({view,onChange,draft,blocked,request}){
      {view.visits.map((v,i)=><option key={v.code} value={v.code} disabled={index===1?i<=view.visits.findIndex(v=>v.code===visits[0]):i===view.visits.length-1}>{v.name}</option>)}
     </select>
    </label>)}
-  </div>
+  </div>}
   <fieldset>
    <legend>受试者 · 已选 {subjectIds.length} 名（最多 24 名）</legend>
+   {visits.every(Boolean)&&view.subjects.some(s=>s.slots)&&<p className="ep-helper">初筛仅核对本人归档和已完成访视。缺项可保留在名册中，最终按获批条件和提取结果配对。</p>}
    <div className="fp-subjects">
     {view.subjects.map((s,i)=><label className="ep-checkbox" key={s.id}>
      <input type="checkbox" data-field={i===0?'subjects':undefined} checked={subjectIds.includes(s.id)}
       disabled={subjectIds.length>=24&&!subjectIds.includes(s.id)}
       onChange={e=>update({subjectIds:e.target.checked?[...subjectIds,s.id]:subjectIds.filter(id=>id!==s.id)})}/>{s.code}
+     {s.slots&&visits.every(Boolean)&&<span> · {matchedKinds(s.slots,visits).map(k=>features[k].name).join('、')||'暂无配对原件'}</span>}
     </label>)}
    </div>
   </fieldset>
   <h4>特征参数</h4>
+  {view.fixedVariables?<><p>已沿用方案固定的设备与提取参数。</p>
+   <ParameterSummary variables={variables}/>
+   <ParameterDetails variables={variables}/>
+  </>:<>
   {empty?<><p>请按本次采集协议填写。示例仅用于合成色卡、稳态音和已知频带信号。</p>
    <Button onClick={()=>update({variables:calibrationVariables()})}>填入合成校准参数</Button></>:
    !checkParameters(variables)&&<ParameterSummary variables={variables}/>}
@@ -83,6 +102,7 @@ export function FeatureProposal({view,onChange,draft,blocked,request}){
     update({variables:{...variables,[k]:{...variables[k],[part]:{...variables[k][part],[key]:value}}}});
    }}/>)}
   </details>
+  </>}
   <label className="ep-label">申请理由
    <textarea data-field="reason" value={reason} maxLength={500} onChange={e=>update({reason:e.target.value})}/>
   </label>
@@ -93,7 +113,7 @@ export function FeatureProposal({view,onChange,draft,blocked,request}){
 
 export function initialProposal(view){
  return {
-  protocolVersionId:view.protocolVersionId,variables:blankVariables(),visits:view.visits.length===2?view.visits.map(v=>v.code):['',''],
+  protocolVersionId:view.protocolVersionId,variables:view.fixedVariables?structuredClone(view.fixedVariables):blankVariables(),visits:view.visits.length===2?view.visits.map(v=>v.code):['',''],
   subjectIds:[],reason:'',dirty:false
  };
 }

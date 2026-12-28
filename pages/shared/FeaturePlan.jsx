@@ -1,7 +1,7 @@
 import React,{useState} from 'react';
 import {Button} from './Components.jsx';
-import {actionLabels,featureActions,featureFields,features,issueLabels,kinds,pairLabels,reasonActions,stateLabels} from '../../src/feature-pairs.js';
-import {ParameterSummary} from './FeatureProposal.jsx';
+import {actionLabels,featureActions,features,issueLabels,kinds,pairLabels,reasonActions,stateLabels} from '../../src/feature-pairs.js';
+import {ParameterDetails,ParameterSummary} from './FeatureProposal.jsx';
 
 const subjectCode=(view,plan,i)=>plan.subjectCodes?.[i-1]||view.subjects.find(s=>s.id===plan.definition.subjectIds[i-1])?.code||'名册第 '+i+' 人';
 const visitName=(view,code)=>view.visits.find(v=>v.code===code)?.name||code;
@@ -12,19 +12,6 @@ function Scroll({label,children}){
   <table aria-label={label}>{children}</table>
  </div>;
 }
-function Settings({variables}){
- return <details>
-  <summary>核对采集条件与算子版本</summary>
-  {kinds.map(k=><section key={k} aria-label={features[k].name+'采集条件'}>
-   <strong>{features[k].name} · {features[k].metric}（{features[k].unit}）</strong>
-   <p>算子版本　{features[k].operator}</p>
-   <dl className="fp-settings">
-    {featureFields(k).map(({part,key,name})=><div key={part+key}><dt>{name}</dt><dd>{variables[k][part][key]}</dd></div>)}
-   </dl>
-  </section>)}
- </details>;
-}
-
 function Failure({entry}){
  const message=issueLabels[entry.reason];
  return <>{pairLabels[entry.status]||'未通过'}{message?'（'+message+'）':''}</>;
@@ -58,6 +45,25 @@ function Inventory({plan,view}){
   </Scroll>
  </details>;
 }
+function PairedStats({statistics}){
+ if(!statistics)return null;
+ return <>
+  <h4>配对描述统计</h4>
+  <Scroll label="各模态有效配对描述统计">
+   <thead><tr><th>特征（单位）</th><th>有效对数</th><th>首次</th><th>复查</th><th>变化量</th></tr></thead>
+   <tbody>{kinds.map(k=>{
+    const values=statistics.byModality[k];
+    return <tr key={k}><th scope="row">{features[k].metric}（{features[k].unit}）</th><td>{values.n}</td>
+     {['baseline','followUp','difference'].map(field=>{
+      const {mean,sd}=values[field];
+      return <td key={field}>{mean===null?'无有效配对':decimals.format(mean)+(sd===null?'':' ± '+decimals.format(sd))}</td>;
+     })}
+    </tr>;
+   })}</tbody>
+  </Scroll>
+  <p>各列按同一批有效配对计算，显示均值 ± 样本标准差。仅一对时只列该对数值。</p>
+ </>;
+}
 function Comparison({plan,view}){
  const {projection:{results,complete,counts}}=plan;
  return <div className="fp-comparison">
@@ -71,6 +77,7 @@ function Comparison({plan,view}){
      <div key={s}>{pairLabels[s]} {countsByState[s]} 人</div>)}
    </li>;
   })}</ul>
+  <PairedStats statistics={plan.projection.statistics}/>
   <p>变化量按复查减首次计算。缺访、缺原件、提取失败或条件不可比时，保留原因，不计入该项有效人数。</p>
   {kinds.map(k=><details key={k}>
    <summary>{features[k].name} · {features[k].metric}（{features[k].unit}）逐人明细</summary>
@@ -100,14 +107,17 @@ export default function FeaturePlan({plan,view,blocked,request,onChange,reason,s
   request({action,planId:plan.id,version:plan.version,...needsReason&&{reason:reason.trim()}},plan);
  }
  return <details open={selected} className="fp-plan" onToggle={e=>onSelect(e.currentTarget.open)}>
-  <summary>{plan.own?'我的计划':'研究计划'} · {stateLabels[status]} · {subjectTitle(view,definition)}</summary>
+  <summary>{plan.own?'我的计划':'研究计划'} · {plan.noMeasuredPair?'无有效配对，待退回':stateLabels[status]} · {subjectTitle(view,definition)}</summary>
   <p><strong>申请理由</strong>　{plan.reason}</p>
   {plan.decisions?.length>0&&<details><summary>操作记录 · 第 {plan.version} 版</summary><ol>{plan.decisions.map((d,i)=>
    <li key={i}>{actionLabels[d.action]}　{d.at&&new Date(d.at).toLocaleString('zh-CN')}　{d.reason}</li>)}</ol></details>}
   {stale?<p>这份计划已停止使用，请核对当前原件与审批记录。</p>:<>
    <p>受试者　{definition.subjectIds.map((_,i)=>subjectCode(view,plan,i+1)).join('、')}</p>
+   {plan.noMeasuredPair?<p role="alert">没有同一人两次有效的同类特征，无法放行。{plan.own?'请核对下方失败原因，待独立审核人退回后再申请。':'请核对下方记录并退回计划。'}</p>:
+    plan.own&&['submitted','extracted'].includes(status)?<p>请由另一位有权限的租户管理员{status==='submitted'?'审批计划':'核对并放行提取结果'}。</p>:
+    !plan.own&&['approved','released'].includes(status)&&<p>下一步由申请人{status==='approved'?'提取特征':'计算配对'}。</p>}
    <ParameterSummary variables={definition.variables}/>
-   <Settings variables={definition.variables}/>
+   <ParameterDetails variables={definition.variables}/>
    <Inventory view={view} plan={plan}/>
    {status==='paired'&&plan.projection&&<Comparison plan={plan} view={view}/>}
   </>}

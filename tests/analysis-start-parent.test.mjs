@@ -1,3 +1,4 @@
+import {analysisOptions,displayField} from '../src/analysis-form-options.js';
 import {studyDataHref} from '../src/study-data-navigation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +8,7 @@ import {transformWithEsbuild} from 'vite';
 import * as analysis from '../src/formal-analysis-session.js';
 import * as full from '../src/full-study-ui-session.js';
 import {methodsUrl} from '../src/formal-methods-session.js';
-import {createCaptureClient as createReadClient,captureUrl,schemaFields} from '../src/formal-capture-session.js';
+import {createCaptureClient as createReadClient,captureUrl} from '../src/formal-capture-session.js';
 
 const Button=()=>{},Card=()=>{},ConfirmDialog=()=>{};
 const compile=async p=>(await transformWithEsbuild(readFileSync(new URL('../'+p,import.meta.url),'utf8').replace(/^import .*;\n/gm,''),p,{loader:'jsx',jsx:'transform'})).code;
@@ -23,7 +24,7 @@ async function mount(branch){
  const session={actor:'actor',revision:0,busy:false,blocked:false,verified:true,pending:null,view:null,capabilities:{canCreateRun:true},request:async path=>({subject:{id:path.split('/').at(-1),subjectId:'OLD-ALIAS'}}),send:async()=>{sends++;}};
  const start={ready:true,busy:false,confirming:false,requiresProof:true,checkpoint:{actor:'actor',authVersion:0,studyId:'study',planId:'plan',stage:branch==='full'?'created':'released',pending:branch==='full'?'process':'create',snapshotId:'snap',runId:branch==='full'?'group':null},active:true,phase:'原结果待核对',core:{recover:async()=>{start.busy=true;},continue:async()=>{continued++;},cancel:()=>false}};
  const getStart=()=>{const bound=scope;return{...start,scope:bound,isLocked:()=>locked,isCurrentScope:()=>scope===bound};};
- const dep={studyDataHref,createCaptureClient:options=>createReadClient({...options,fetchImpl:async path=>{labelRequests++;return new Response(JSON.stringify(labelStatus===200?{subject:{id:path.split('/').at(-1),subjectId:'OLD-ALIAS'}}:{code:'DATA_IMPORT_PERMISSION_CHANGED',message:'Label unavailable'}),{status:labelStatus,headers:{'Content-Type':'application/json'}});}}),React,useState,useRef,useEffect,useCallback:f=>f,Button,Card,ConfirmDialog,methodsUrl,...analysis,...full,captureUrl,schemaFields,visitStatus:{},reportsUrl:()=>'',location,document:{activeElement:{id:'recovery'}},window:{}};
+ const dep={studyDataHref,createCaptureClient:options=>createReadClient({...options,fetchImpl:async path=>{labelRequests++;return new Response(JSON.stringify(labelStatus===200?{subject:{id:path.split('/').at(-1),subjectId:'OLD-ALIAS'}}:{code:'DATA_IMPORT_PERMISSION_CHANGED',message:'Label unavailable'}),{status:labelStatus,headers:{'Content-Type':'application/json'}});}}),React,useState,useRef,useEffect,useCallback:f=>f,Button,Card,ConfirmDialog,methodsUrl,...analysis,...full,captureUrl,analysisOptions,displayField,visitStatus:{},reportsUrl:()=>'',location,document:{activeElement:{id:'recovery'}},window:{}};
  const Control=new Function(...Object.keys(dep),(await compile('pages/shared/AnalysisStartControl.jsx')).replace('export default function','return function'))(...Object.values(dep));
  let Page,PlanDetail;
  if(branch==='full'){const d={...dep,useFullStudyAnalysis:()=>session,useAnalysisStart:getStart,AnalysisStartControl:Control,FullStudySourceRecovery:()=>{},FullStudyReviewProgress:()=>{},FullStudySlices:()=>{},status:{}};Page=new Function(...Object.keys(d),(await compile('pages/shared/FullStudyAnalysisWorkspace.jsx')).replace('export default function','return function'))(...Object.values(d));}

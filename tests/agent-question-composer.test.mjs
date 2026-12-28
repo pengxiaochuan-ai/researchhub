@@ -31,3 +31,13 @@ test('low generation balance allows only local study inventory and ranking in a 
   {quota:{...quota,studyConditionsOnly:undefined}},{quota:{...quota,requiredTokens:'0'}},{quota:{...quota,effectiveRemainingTokens:'13000'}},
   {quota:{...quota,businessReady:true}},{quota:{blocked:true}}])assert.match(render(inventory,extra),blocked);
 });
+
+test('visit original upload is distinct from generation quota and never enables a paid question',async()=>{
+ const {default:Composer}=await vite.ssrLoadModule('/pages/shared/AgentCommandComposer.jsx');
+ const render=visitUploadAvailable=>renderToStaticMarkup(React.createElement(Composer,{
+  client:{},visitUploadAvailable,initialQuestion:'请生成统计计划',quota:{blocked:true,message:'余额不足'}
+ }));
+ assert.match(render(true),/访视原件仍可上传.*余额不足/);
+ assert.doesNotMatch(render(false),/原件仍可上传/);
+ assert.match(render(true),/<button(?=[^>]*aria-label="发送")[^>]*disabled[^>]*>/);
+});

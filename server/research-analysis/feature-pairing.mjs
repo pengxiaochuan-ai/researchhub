@@ -133,5 +133,28 @@ export async function projectFeaturePairs({tx,user,scope,studyId,planId,readRele
   const sourceHash=requestHash({context,protocolVersionId,approvalId,releaseId,executionPolicyVersionId,
     consentViewHash,blindingViewHash,planHash,rosterHash,projection});
   if(expectedHash!==undefined && expectedHash!==sourceHash) stop();
-  return {...projection,sourceHash};
+  return {...projection,sourceHash,statistics:pairedSummary(results,sourceHash)};
+}
+
+// Recompute only after revalidating the original release. Keep the historical
+// fingerprint stable so an older release can still be checked and reproduced.
+function describe(values) {
+  let n=0, mean=0, m2=0;
+  for(const x of values){
+    const delta=x-mean;
+    mean+=delta/++n;
+    m2+=delta*(x-mean);
+  }
+  if(!Number.isFinite(mean)||!Number.isFinite(m2)||m2<0)stop();
+  return {mean:n?mean:null,sd:n>1?Math.sqrt(m2/(n-1)):null};
+}
+export function pairedSummary(rows,sourceHash) {
+  const byModality={};
+  for(const kind of modalities){
+    const valid=rows.map(row=>row[kind]).filter(cell=>cell.status==='paired');
+    const stats={n:valid.length};
+    for(const field of ['baseline','followUp','difference'])stats[field]=describe(valid.map(cell=>cell[field]));
+    byModality[kind]=stats;
+  }
+  return {method:'paired-descriptive-v1',sourceHash,byModality};
 }

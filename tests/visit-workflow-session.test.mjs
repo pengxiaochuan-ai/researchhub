@@ -126,3 +126,27 @@ test('conflicting channels for the same version require explicit review, never d
  const v={status:'in_progress',capabilities:{canAssign:true},assignments:[],fulfillments:[],visitPlan:{requirements}};
  assert.deepEqual(ui.pendingOnsiteForms(v),[]);assert.equal(ui.nextVisitCapture(v).kind,'requirement');
 });
+
+test('prepare onsite first, then focus only outstanding originals even before a fulfillment is saved',()=>{
+ const file=id=>({id,kind:'modality_file',required:true,config:{sourceKind:'raw'}});
+ const form={id:'form',kind:'form_response',required:true,config:{formVersionId:'version',allowedCaptureModes:['researcher']}};
+ const v={status:'in_progress',capabilities:{canAssign:true},assignments:[],fulfillments:[],visitPlan:{requirements:[file('one'),file('two'),form]}};
+ assert.deepEqual(ui.nextVisitCapture(v),{kind:'assign',requirementId:'form',formVersionId:'version'});
+ v.assignments=[{id:'a',mode:'researcher',formVersionId:'version',response:{status:'submitted'}}];
+ v.originals={one:'verified',two:'verified'};
+ assert.equal(ui.nextVisitCapture(v).kind,'review');
+ v.fulfillments=[{visitRequirementId:'two',status:'satisfied'}];
+ for(const state of ['missing','quality','collector','storage','unverified','multiple',undefined]){
+  v.originals.two=state;
+  assert.deepEqual(ui.nextVisitCapture(v),{kind:'requirement',requirementId:'two'});
+ }
+});
+
+test('review uses original checks only from the same live detail, even when the last saved fulfillment is missing',()=>{
+ const r={kind:'modality_file',id:'raw',config:{sourceKind:'raw'}},v={id:'visit',version:2,originals:{raw:'verified'},
+  subject:{id:'person'},protocolVersionId:'p',visitPlan:{id:'plan'},fulfillments:[{visitRequirementId:'raw',status:'missing'}]};
+ assert.equal(ui.visitOriginalStatus(v,r,structuredClone(v)),'原件已核验');
+ for(const patch of [{id:'other'},{version:3},{subject:{id:'other'}},{visitPlan:{id:'other'}},{protocolVersionId:'other'}])
+  assert.equal(ui.visitOriginalStatus(v,r,{...v,...patch}),'请刷新访视核对原件');
+ assert.equal(ui.visitOriginalStatus(v,{...r,config:{}}),null);
+});

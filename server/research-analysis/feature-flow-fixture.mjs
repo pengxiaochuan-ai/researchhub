@@ -1,3 +1,4 @@
+import {modalities,rawRequirement} from '../../src/analysis-readiness.js';
 // Test support only. The database guard, forced rollback and independent
 // post-check are owned by withFeatureFlowFixture. No real user is modified.
 import assert from 'node:assert/strict';
@@ -82,10 +83,11 @@ for i,c in enumerate(json.load(sys.stdin)):
     savemat(str(directory/f'{i}.set'),dict(EEG=eeg))
 `;
 
-async function samples(directory,faults){
+async function samples(directory,faults,fixedPair){
+ const inputs=stimuli.map((s,i)=>i===3&&fixedPair?{...s,amplitude:12}:s);
  assert(process.env.RH_EEGLAB_PYTHON,'Use the configured RH_EEGLAB_PYTHON scientific runtime');
- execFileSync(process.env.RH_EEGLAB_PYTHON,['-I','-c',generate,directory],{input:JSON.stringify(stimuli.map((s,i)=>i===3?{...s,faults}:s)),timeout:15000});
- return Promise.all(stimuli.map(async({red,hz,amplitude},i)=>{
+ execFileSync(process.env.RH_EEGLAB_PYTHON,['-I','-c',generate,directory],{input:JSON.stringify(inputs.map((s,i)=>i===3?{...s,faults}:s)),timeout:15000});
+ return Promise.all(inputs.map(async({red,hz,amplitude},i)=>{
   const sample=async(ext,type)=>new File([await readFile(join(directory,i+'.'+ext))],i+'.'+ext,{type});
   const files={tongue:await sample('png','image/png'),audio:await sample('wav','audio/wav')};
   const expected=faults&&i===3?{tongue:'incomparable',audio:'failed'}:{tongue:red,audio:hz};
@@ -99,7 +101,7 @@ async function samples(directory,faults){
  }));
 }
 
-async function setup(tx,f){
+async function setup(tx,f,fixedPair,preflight){
  const {id,scope}=f,tenantId=id.tenant;
  await approveNewAnalysisFixtureAccount(tx,f);
  const account=await tx.account.create({data:{tenantId,username:'raw-analyst',displayName:'合成采集研究者',role:'researcher',passwordHash:'synthetic-test-only'}});
@@ -115,8 +117,21 @@ async function setup(tx,f){
  await tx.agentConfig.create({data:{...agent,identity:'synthetic only',model:{},tools:['file.read'],env:{},skillsEnabled:[]}});
  await tx.agentAccess.create({data:{...agent,scopeKey:accountId,accountId}});
  const sid=(await tx.session.create({data:{...scope,...agent,accountId,channel:'knowledge',contextKey:'hub:lingshu-xinyu:conversation:'+randomUUID()}})).id;
- const later=await tx.visitPlan.create({data:{...scope,protocolVersionId:id.protocol,code:'RECHECK',name:'合成复查',sequence:2}});
+ const later=await tx.visitPlan.create({data:{...scope,protocolVersionId:id.protocol,code:fixedPair?'V4':'RECHECK',name:'合成复查',sequence:fixedPair?4:2}});
  await tx.visitRequirement.create({data:{...scope,visitPlanId:later.id,kind:'form_response',code:'FORM',name:'合成观察记录',required:true,config:{formVersionId:id.form}}});
+ if(fixedPair){
+  for(const sequence of [2,3])await tx.visitPlan.create({data:{...scope,protocolVersionId:id.protocol,code:'V'+sequence,name:'中间访视'+sequence,sequence}});
+  for(const [visitPlanId,role] of [[id.plan,'baseline'],[later.id,'followup']])
+   for(const modality of modalities){
+    const requirement=rawRequirement(modality,role);
+    if(preflight&&role==='baseline'&&modality==='tongue'){
+     const {conditions,selection}=featureFlowParameters();
+     requirement.config.featureSetup={collectorId:accountId,reviewerId:f.user.accountId,
+      variables:Object.fromEntries(modalities.map(k=>[k,{conditions:conditions[k],selection:selection[k]}]))};
+    }
+    await tx.visitRequirement.create({data:{...scope,visitPlanId,...requirement}});
+   }
+ }
  for(const subject of f.subjects.slice(0,2)){
   const now=new Date();
   subject.later=(await tx.subjectVisit.create({data:{...scope,subjectId:subject.subjectId,enrollmentId:subject.enrollmentId,visitPlanId:later.id,protocolVersionId:id.protocol,status:'planned',scheduleState:'scheduled',anchorAt:now,targetDate:now,windowStart:now,windowEnd:now}})).id;
@@ -124,7 +139,7 @@ async function setup(tx,f){
  return {sid,owner:{...scope,accountId,role:'researcher',isTenantAdmin:false,authVersion:account.authVersion},admin:f.user};
 }
 
-function createPipeline(tx,f,directory){
+function createPipeline(tx,f,directory,objectStore){
  const {owner,studyId,id,scope}=f;
  const prisma={withTenantTransaction:async(tenant,_g,_p,fn)=>{assert.equal(tenant,id.tenant);return fn(tx);},forTenant:()=>tx};
  const studies=createResearchStudiesService({prisma,scope:{product:'researchhub',allowedTenantIds:[id.tenant]},
@@ -132,7 +147,7 @@ function createPipeline(tx,f,directory){
  const sourceAccess=createMaterialAccess({ids:{tenant:id.tenant},load,transaction:(_u,fn)=>fn(tx)});
  const Chunk=load('sessions/chat-chunk-upload','ChatChunkUploadStore');
  const chunks=new Chunk({rootDirectory:join(directory,'chunks'),allowedExtensions:new Set(['.wav','.png','.eeglab'])});
- const store=new Map(),storage={
+ const store=new Map(),storage=objectStore??{
   async statObject(key){const x=store.get(key);if(!x)throw {code:'NoSuchKey'};return {size:x.bytes.length,metaData:x.meta};},
   async putFile(key,path,_type,meta){store.set(key,{bytes:await readFile(path),meta});},
   async getStream(key){return Readable.from([store.get(key).bytes]);},
@@ -172,7 +187,7 @@ function createPipeline(tx,f,directory){
  return {prisma,studies,scopeKey,ingests,storage,store,put,sourceAccess};
 }
 
-async function collect(f,stimulus){
+async function collect(f,stimulus,beforeComplete){
  const {tx,id,owner,admin,scope,subjects,prisma,put}=f;
  const assign=study('formal-response-assignment','assignVisitFormInTransaction');
  const write=study('formal-response-commands','writeAnswersInTransaction');
@@ -198,7 +213,8 @@ async function collect(f,stimulus){
    const checked=await review(tx,admin,scope,a.id,{requestKey:key+'-review',expectedVersion:saved.version,expectedRef:saved.ref,kind:'review_approved'});
    const locked=await review(tx,admin,scope,a.id,{requestKey:key+'-lock',expectedVersion:checked.version,expectedRef:saved.ref,kind:'lock'});
    assignments.push({assignment:a.id,visitId,version:locked.version,ref:saved.ref,answers});
-   await ops.completeVisitInTransaction(tx,admin,visitId,{expectedVersion:1},id.group,id.project);
+   if(beforeComplete)await beforeComplete(f,visitId);
+   else await ops.completeVisitInTransaction(tx,admin,visitId,{expectedVersion:1},id.group,id.project);
   }
   expected.push({subjectId:person.subjectId,...values});
  }
@@ -206,22 +222,40 @@ async function collect(f,stimulus){
  return {registrations,assignments,expected};
 }
 
-async function createFeatureFlowFixture(tx,prefix,{directory,faults}){
+async function createFeatureFlowFixture(tx,prefix,{directory,faults,fixedPair,preflight,beforeComplete,objectStore}){
  const fixture=await createT15AnalysisFixture(tx,prefix,3);
- const actors=await setup(tx,fixture);
+ const actors=await setup(tx,fixture,fixedPair,preflight);
  const f={tx,prefix,...fixture,...actors,user:actors.owner,...featureFlowParameters()};
  await setContext(tx,f.owner,f.id.group,f.id.project);
  await tx.$executeRawUnsafe('SET LOCAL ROLE aisci_app');
- Object.assign(f,createPipeline(tx,f,directory));
+ Object.assign(f,createPipeline(tx,f,directory,objectStore));
+ if(fixedPair)f.visits=['BASELINE','V4'];
  f.definition={visits:f.visits,subjectIds:f.subjects.map(s=>s.subjectId),variables:Object.fromEntries(
   Object.keys(f.conditions).map(k=>[k,{conditions:f.conditions[k],selection:f.selection[k]}]))};
- Object.assign(f,await collect(f,await samples(directory,faults)));
+ if(preflight){
+  const {checkFeatureSetup}=await import('../research-execution/feature-setup.mjs');
+  const {featureCaptureStatus}=await import('../research-execution/feature-capture.mjs');
+  const {getFeatureSetup,withFeatureSetup}=await import('../../src/analysis-readiness.js');
+  const visitPlans=await tx.visitPlan.findMany({where:{...f.scope,protocolVersionId:f.id.protocol},include:{requirements:true}});
+  const check=plans=>checkFeatureSetup(tx,f.scope,{visitPlans:plans,status:'draft'});
+  const config=getFeatureSetup(visitPlans);
+  assert.deepEqual(await check(visitPlans),[]);
+  assert.deepEqual(config,{collectorId:f.owner.accountId,reviewerId:f.admin.accountId,variables:f.definition.variables});
+  const self=await check(withFeatureSetup(visitPlans,{...config,reviewerId:f.owner.accountId}));
+  assert.ok(self.includes('pair_independent'));
+  const visit={protocolVersionId:f.id.protocol,visitPlan:{id:f.id.plan}};
+  const status=await featureCaptureStatus(tx,f.owner,f.scope,visit);
+  assert.equal(status?.assigned,true);
+  assert.deepEqual(await featureCaptureStatus(tx,f.admin,f.scope,visit),{assigned:false});
+  f.preflightProof={self,assigned:status};
+ }
+ Object.assign(f,await collect(f,await samples(directory,faults,fixedPair),beforeComplete));
  return f;
 }
 
 // Use the same WP01 fixture guard and identity checks as normal rollback
 // transactions. A bounded longer transaction permits browser interaction.
-export async function withFeatureFlowFixture(run,{faults=false}={}){
+export async function withFeatureFlowFixture(run,{faults=false,fixedPair=false,preflight=false,beforeComplete,objectStore}={}){
  const root=process.env.RH_TEST_WORKSPACE_ROOT||fileURLToPath(new URL('../../../',import.meta.url));
  const {loadFixtureInput}=await import(resolve(root,'app/server/scripts/wp01/local-config.mjs'));
  const guard=await import(resolve(root,'app/server/scripts/wp01/fixture-guard.mjs'));
@@ -238,7 +272,7 @@ export async function withFeatureFlowFixture(run,{faults=false}={}){
   await db.$transaction(async tx=>{
    await tx.$executeRawUnsafe('SET LOCAL statement_timeout = 10000');
    guard.checkFixtureIdentity(config,'direct',await guard.readFixtureIdentity(tx));
-   const f=await createFeatureFlowFixture(tx,prefix,{directory,faults});
+   const f=await createFeatureFlowFixture(tx,prefix,{directory,faults,fixedPair,preflight,beforeComplete,objectStore});
    guard.checkFixtureIdentity(config,'app',await guard.readFixtureIdentity(tx));
    result=await run(f);
    throw rollback;

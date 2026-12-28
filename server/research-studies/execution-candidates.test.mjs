@@ -201,3 +201,28 @@ test('only top-level metadata ends a PICO label, preserving nested notes and par
  assert.deepEqual(c.mappings[0].visitKeys,[]);
  assert(preparationRules(c,'current').findings.some(f=>f.ruleKey==='R03'));
 });
+const recognition={question:'多模态指标能否区分目标证候？',i:'语音与脑电联合特征',c:'同病异证比较，健康人仅作参照',o:'对照独立辨证结果的判别能力与校准表现'};
+const schedule='## 访视安排\nV1 基线（第0周）\nV2 随访（第2周）\n';
+const labels='## 参照判定\n目标证候：甲证\n其他证候：乙证\n参照人群：健康对照';
+const prepared=body=>buildExecutionCandidates(plan(schedule+body,recognition)).config;
+test('recognition outcomes are cohort statistics, never patient entries or intervention arms',()=>{
+ const a=prepared(labels+'\n## 参照判定访视\nV1、V2');
+ assert.equal(a.form.schema.fields.some(f=>f.key==='group'),false);
+ const ref=a.form.schema.fields.find(f=>f.key==='reference');
+ assert.deepEqual(ref.options.map(x=>x.label),['甲证','乙证','健康对照（仅参照）']);
+ assert.equal(ref.options.at(-1).value,'baseline_only');
+ assert.deepEqual(a.mappings[0].visitKeys,['v1','v2']);
+ assert.equal(a.mappings[0].fieldKey,ref.key);
+ assert(!JSON.stringify(a.form).includes('判别能力'));
+ assert(a.statistics.objective.includes(recognition.question));
+ assert(a.statistics.comparison.includes(recognition.o));
+});
+test('withhold ambiguous reference groups or unverified timepoints and keep ordinary candidates unchanged',()=>{
+ for(const body of ['',labels+'\n'+labels,labels.replace('乙证','甲证'),labels.replace('甲证','示例'),labels.replace('乙证','待定'),labels+'\n不设对照']){
+  const c=prepared(body);
+  assert(!c.form.schema.fields.some(f=>f.key==='group'||f.type==='select'));
+  assert.equal(c.mappings[0].visitKeys.length,0);
+ }
+ for(const v of ['V1、V3','V1、V1','非V2','V1至V2','V1\n## 参照判定访视\nV2'])assert.deepEqual(prepared(labels+'\n## 参照判定访视\n'+v).mappings[0].visitKeys,[]);
+ assert.equal(buildExecutionCandidates(plan(labels)).config.form.schema.fields[0].key,'group');
+});

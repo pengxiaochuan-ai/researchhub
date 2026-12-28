@@ -1,6 +1,11 @@
 // Shared plan and result vocabulary. Only the server derives values from the locked revisions.
 export const pairedVersions=Object.freeze({sapVersion:'synthetic-paired-sap-v1',variableMapVersion:'synthetic-paired-map-v1'});
 export const pairedCode=code=>typeof code==='string'&&/^[-A-Za-z0-9_]{1,80}$/.test(code)&&code!=='BASELINE';
+// The approved code carries the role. A display name, first position or day zero cannot identify a baseline.
+export function analysisBaseline(plans){
+ const matches=plans?.filter(v=>v.code==='BASELINE')??[];
+ return matches.length===1&&!matches[0].allowRepeat?matches[0]:null;
+}
 export const numericField=field=>['number','integer'].includes(field?.type);
 export function validPairSelection(definition){
  const {pairedVisitCode,variables,sapVersion,variableMapVersion}=definition;

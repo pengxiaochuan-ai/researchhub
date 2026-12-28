@@ -4,7 +4,7 @@ import {FORMAL_REPORT_PREFIX,reportDigest} from './t17-report-content.mjs';
 const MAX_FILE=16*1024*1024;
 const invalid=()=>{throw researchError(404,'REPORT_EXPORT_NOT_FOUND','未找到可访问的报告文件任务。');};
 const file=f=>f?{id:f.id,filename:f.filename,mimeType:f.mimeType,sizeBytes:Number(f.sizeBytes),sha256:f.sha256}:null;
-const present=j=>({jobId:j.id,artifactId:j.artifactId,versionNo:1,status:j.status,format:j.format,errorCode:j.errorCode??null,createdAt:j.createdAt,completedAt:j.completedAt,file:file(j.file)});
+export const presentReportExport=j=>({jobId:j.id,artifactId:j.artifactId,versionNo:1,status:j.status,format:j.format,errorCode:j.errorCode??null,createdAt:j.createdAt,completedAt:j.completedAt,file:file(j.file)});
 /** Uses the shared real export claim and renderer; it does not start a second generic consumer. */
 export function createT17ReportExports({transact,current,permission,configured,render,filename,claim,liveClaim,heartbeat,recoverExpiredClaim,owner,deploymentScope,storage}){
  const find=async(tx,s,jobId)=>{const j=await tx.researchArtifactExportJob.findFirst({where:{...s,id:jobId,artifactId:{startsWith:FORMAL_REPORT_PREFIX}},include:{file:true}});if(!j)invalid();return j;};
@@ -15,7 +15,7 @@ export function createT17ReportExports({transact,current,permission,configured,r
   return {j,c};
  }
  const api={
-  readExport:(user,studyId,jobId)=>transact(user,studyId,async(tx,s)=>present((await checked(tx,user,s,studyId,jobId)).j)),
+  readExport:(user,studyId,jobId)=>transact(user,studyId,async(tx,s)=>presentReportExport((await checked(tx,user,s,studyId,jobId)).j)),
   async processExport(user,studyId,jobId){
    configured();let ref,storageKey,heartbeatTimer;
    try{

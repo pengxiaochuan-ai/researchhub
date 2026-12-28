@@ -45,3 +45,10 @@ test('32KiB middleware route includes encoded IDs, mixed case and trailing slash
  for(const p of ['/api/crf-method-asset-drafts/a/notes','/API/crf-method-asset-drafts/%61/derivations/'])assert(r.test(p));
  for(const p of ['/api/research-artifacts/a/notes','/api/crf-method-asset-drafts/a/export','/api/crf-method-asset-drafts/a'])assert(!r.test(p));
 });
+
+test('missing method list never renders a route error or suggests that a report was registered',()=>{
+ const err=api.crfMethodAssetReadFailure({status:404,message:'Cannot GET /api/crf-method-asset-drafts?limit=20'});
+ assert.equal(err.state,'unverified');
+ assert.match(err.message,/暂不可用/);
+ assert.doesNotMatch(err.message,/Cannot GET|\/api\//);
+});

@@ -1,3 +1,4 @@
+import {incompatible,requireFeaturePair} from './feature-readiness.mjs';
 import {requestHash,researchError} from '../research-studies/contract.mjs';
 import {candidates,measureFeatureCandidate} from './feature-candidates.mjs';
 import {decodeFeatureArchive} from './feature-decode.mjs';
@@ -12,12 +13,6 @@ export function approval(plan,approvalId){
 function validateApproval(plan){
  guard(plan.inventoryHash===requestHash(plan.inventory)&&plan.planHash===requestHash(plan.approved)&&
    requestHash(approvedPlan(plan.definition,plan.approvalId))===plan.planHash);
-}
-
-function incompatible(modality,c,observed){
- if(modality==='tongue')return observed.width!==c.width||observed.height!==c.height;
- return observed.sampleRateHz!==c.sampleRateHz||modality==='audio'&&
-  (observed.channels!==1||observed.bitsPerSample!=null&&observed.bitsPerSample!==c.pcmBits);
 }
 
 // No per-visit file path, sample value, or result originates from the command.
@@ -55,6 +50,7 @@ export async function measureOriginals(plan,keys,storage,python){
 export function releaseFeatures(plan,releaseId){
  validateApproval(plan);
  guard(plan.measurementHash===requestHash(plan.measurements)&&Object.keys(plan.measurements).length===plan.inventory.length);
+ requireFeaturePair(plan);
  const releasedRoster=plan.roster.map((person,i)=>({...person,visits:person.visits.map(visit=>({
   ...visit,sources:plan.inventory.filter(item=>item.row===i+1&&item.code===visit.code).map(item=>{
    const {registrationId,fileId,auditId,sha256,modality}=item;

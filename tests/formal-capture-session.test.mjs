@@ -31,3 +31,10 @@ test('long-budget requests still abort immediately on identity invalidation and 
  t.mock.method(AbortSignal,'timeout',()=>AbortSignal.abort(new DOMException('timed out','TimeoutError')));
  const timed=createCaptureClient({fetchImpl:async(_url,{signal})=>{signal.throwIfAborted();}});await assert.rejects(timed.request('/process',{method:'POST',body:{requestKey:'same-key'}}),e=>e.unknown===true&&e.cause.name==='TimeoutError');
 });
+test('visit start presents a recoverable preflight rejection, never an ambiguous retry',async()=>{
+ for(const [code,text] of [['FEATURE_CAPTURE_SETUP','核对基线'],['FEATURE_CAPTURE_PERSONNEL','独立审批人']]){
+  const client=createCaptureClient({fetchImpl:async()=>({status:409,ok:false,json:async()=>({code,message:'通用提示'})})});
+  await assert.rejects(client.request('/research-studies/s/visits/v/start',{method:'POST',body:{}}),
+   e=>e.code===code&&e.status===409&&e.unknown===false&&e.message.includes(text));
+ }
+});

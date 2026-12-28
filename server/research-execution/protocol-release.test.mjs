@@ -35,3 +35,29 @@ test('release receipt checks current authority and exact actor target/action wit
  await assert.rejects(svc.receipt(user,'s','p','request-key',{action:'activate'}),e=>e.status===404);
  manager=false;await assert.rejects(svc.receipt(user,'s','p','request-key',{action:'approve'}),e=>e.status===403);
 });
+
+for(const scope of ['本研究用途','synthetic-research-only'])
+test('paired checks, submission, approval and activation require '+(scope==='本研究用途'?'an authorized scope':'the precollection binding'),async()=>{
+ const {presentProtocol}=await import('./protocols.mjs');
+ const {setVisitPair}=await import('../../src/analysis-readiness.js');
+ const visitPlans=setVisitPair(['BASELINE','V4'].map((code,i)=>({code,sequence:i+1,requirements:[]})),'V4');
+ for(const v of visitPlans)for(const r of v.requirements)r.id=v.code+r.code;
+ const row={id:'protocol',status:'draft',title:'合成',visitPlans};
+ const policy={id:'policy',contentHash:'a'.repeat(64),status:'draft',sections:{dataUse:{status:'configured',rules:{scope}},blinding:{status:'not_applicable'}}};
+ const tx={
+  tenantFeatureEntitlement:{findFirst:async()=>({enabled:true})},
+  account:{findFirst:async()=>({...user,id:'u',role:'tenant_admin',isTenantAdmin:true})},
+  researchProjectMembership:{findFirst:async()=>null},studyGroupMembership:{findFirst:async()=>null},
+  studyProtocolVersion:{findFirst:async()=>row},
+  $queryRaw:async parts=>parts.join('?').includes('study_execution_policy_version')?[policy]:[]
+ };
+ const studies={withResearchStudyTransaction:async(_u,_id,_op,fn)=>fn(tx,{tenantId:'t',studyGroupId:'g',executionProjectId:'p'})};
+ const svc=createProtocolReleaseService({studies,core:{}});
+ for(const [action,status] of Object.entries({check:'draft',submit:'draft',approve:'pending_review',activate:'approved'})){
+  row.status=status;
+  const cmd={requestKey:'paired-'+action,expectedRevision:presentProtocol(row).revision,
+   ...(action==='approve'?{policyVersionId:policy.id,expectedPolicyHash:policy.contentHash}:{})};
+  await assert.rejects(svc[action](user,'study','protocol',cmd),e=>
+   e.code==='ANALYSIS_SETUP_INCOMPLETE'&&(scope==='本研究用途'?/合成数据/:/特征参数/).test(e.message));
+ }
+});

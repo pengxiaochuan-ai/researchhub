@@ -2,6 +2,9 @@ import {requestHash,researchError} from '../research-studies/contract.mjs';
 import {setContext} from '../research-studies/repository.mjs';
 import {qualityVersion,qualityValues} from '../ai-agent/session-raw-quality.mjs';
 import {assertFeatureInventory} from './feature-source-service.mjs';
+import {getFeatureSetup} from '../../src/analysis-readiness.js';
+import {checkFeatureSetup,validSetupDraft} from '../research-execution/feature-setup.mjs';
+import {featureVisits,requireFeaturePair,featureAssignment,featureBinding} from './feature-readiness.mjs';
 import {guard,stale,deny,modalities} from './feature-flow-contract.mjs';
 
 const unavailable=()=>{throw researchError(409,'FEATURE_STUDY_UNAVAILABLE','请核对当前执行方案、已批准的数据用途和访视安排。');};
@@ -11,23 +14,42 @@ export async function currentProtocol(ctx,submittedId){
  if(!protocol||other||submittedId&&submittedId!==protocol.id)unavailable();
  const protocolVersionId=protocol.id;
  await core.featureAuthority.approvedPolicy(tx,s,{protocolVersionId});
- const plans=await tx.visitPlan.findMany({where:{...s,protocolVersionId,allowRepeat:false},orderBy:{sequence:'asc'},
-  select:{code:true,name:true,sequence:true}});
- return {protocolVersionId,visits:plans};
+ const plans=await tx.visitPlan.findMany({where:{...s,protocolVersionId},orderBy:{sequence:'asc'},
+  select:{code:true,name:true,sequence:true,allowRepeat:true,required:true,anchor:true,targetDayOffset:true,
+   requirements:{where:s,select:{kind:true,required:true,code:true,config:true}}}});
+ const pair=featureVisits(plans),setup=getFeatureSetup(plans);
+ const issues=setup===null?[]:pair.fixedPair&&validSetupDraft(setup)?
+  await checkFeatureSetup(tx,s,{visitPlans:plans,status:'executing'}):['pair_setup'];
+ return {protocolVersionId,...pair,setup,...featureAssignment(setup,ctx.user,issues)};
 }
 
-export async function availableSubjects({tx,scope:s,user,studyId,mediaScopeKey},protocolVersionId){
+export async function availableSubjects({tx,scope:s,user,studyId,mediaScopeKey},protocolVersionId,visits){
  // Use only registrations the signed-in user is entitled to see. Additional
  // checks on the enrollment and consent run in the submission transaction.
- const rows=await tx.$queryRaw`SELECT DISTINCT i.subject_id FROM rh_ai.session_media_ingests i
+ const rows=await tx.$queryRaw`SELECT i.subject_id,p.code,f.modality,v.status,
+  f.meta->'hubTechnicalQuality' AS quality FROM rh_ai.session_media_ingests i
+ JOIN public.subject_visit v ON v.id=i.visit_id AND v."tenantId"=i.tenant_id AND v."subjectId"=i.subject_id
+  AND v."protocolVersionId"=i.protocol_id AND v."studyGroupId"=i.study_group_id
+  AND v."researchProjectId"=i.research_project_id AND v."acceptanceFixture"=false
+ JOIN public.visit_plan p ON p.id=v."visitPlanId" AND p."tenantId"=v."tenantId" AND p."protocolVersionId"=v."protocolVersionId"
+  AND p."studyGroupId"=v."studyGroupId" AND p."researchProjectId"=v."researchProjectId"
  JOIN public.modality_file f ON f.id=i.modality_file_id AND f."tenantId"=i.tenant_id
+  AND f."subjectVisitId"=v.id AND f."subjectId"=i.subject_id AND f."createdBy"=i.account_id
   AND f."deletedAt" IS NULL AND f.kind='raw' AND f.modality IN ('tongue','audio','eeg')
  WHERE i.tenant_id=${s.tenantId} AND i.account_id=${user.accountId} AND i.study_id=${studyId}
  AND i.study_group_id=${s.studyGroupId} AND i.research_project_id=${s.researchProjectId}
  AND i.protocol_id=${protocolVersionId} AND i.scope_key=${mediaScopeKey} AND i.state='committed'`;
  const people=await tx.subject.findMany({where:{...s,acceptanceFixture:false,deletedAt:null,id:{in:rows.map(r=>r.subject_id)}},
   select:{id:true,subjectId:true},orderBy:{subjectId:'asc'}});
- return people.map(p=>({id:p.id,code:p.subjectId}));
+ const slots=new Map();
+ for(const {subject_id,code,modality,status,quality} of rows){
+  if(status!=='completed'||!quality?.values||quality.state!=='measured'||quality.version!==qualityVersion||alert(quality.values)||
+    visits&&!visits.some(v=>v.code===code))continue;
+  const list=slots.get(subject_id)??[];
+  list.push({code,modality});
+  slots.set(subject_id,list);
+ }
+ return people.map(p=>({id:p.id,code:p.subjectId,slots:slots.get(p.id)??[]}));
 }
 
 async function visitRoster(ctx,protocolVersionId,definition){
@@ -111,20 +133,23 @@ async function checkStudyCopies(ctx,plan){
  }
 }
 
-export async function collectFeatureSources(ctx,input,previous){
+export async function collectFeatureSources(ctx,input,previous,action){
  const {tx,user,scope:s,core,studyId,mediaScopeKey}=ctx;
  const {definition,protocolVersionId}=input;
  await core.featureAuthority.lockScope(tx,s,[protocolVersionId]);
- const {visits}=await currentProtocol(ctx,protocolVersionId);
+ const protocol=await currentProtocol(ctx,protocolVersionId);
+ const {visits}=protocol;
+ const binding=featureBinding(protocol,previous?.ownerId??user?.accountId,definition.variables,action);
  const [a,b]=definition.visits.map(code=>visits.find(v=>v.code===code));
  if(!a||!b||a.sequence>=b.sequence)unavailable();
  const roster=await visitRoster(ctx,protocolVersionId,definition);
  const use=await core.featureAuthority.usage(tx,user,s,studyId,{protocolVersionId,subjectIds:definition.subjectIds,purposeKey:'synthetic-research-only'});
- const base={protocolVersionId,definition,roster,use};
+ const base={protocolVersionId,definition,roster,use,...binding};
  if(previous)guard(requestHash(base)===previous.basisHash);
  if(previous&&previous.ownerId!==user.accountId){
   if(!ctx.admin)deny();
   await checkStudyCopies(ctx,previous);
+  requireFeaturePair({inventory:previous.inventory,definition});
   return;
  }
  const keys=new Map(),inventory=[];
@@ -153,6 +178,7 @@ export async function collectFeatureSources(ctx,input,previous){
  if(previous&&requestHash(inventory)!==requestHash(previous.inventory))stale();
  if(!inventory.length||!inventory.some(i=>i.code===a.code)||!inventory.some(i=>i.code===b.code))
   throw researchError(409,'FEATURE_NO_MATERIAL','请先在所选两次访视完成原件归档、技术质控及访视核对。');
+ requireFeaturePair({inventory,definition});
  const included=roster.map((p,i)=>({...p,visits:p.visits.map(v=>({...v,sources:inventory.filter(x=>x.row===i+1&&x.code===v.code)}))}));
  await assertFeatureInventory(tx,user,s,studyId,protocolVersionId,included,mediaScopeKey);
  return {frozen:{...base,basisHash:requestHash(base),inventory},keys};

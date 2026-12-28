@@ -1,3 +1,4 @@
+import {selectBaseline} from '../../src/analysis-readiness.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {Button,Card} from './Components.jsx';
 import {emptyWindowTargets,nullableNumber,preparationRelationErrors} from '../../src/research-execution-preparation-session.js';
@@ -50,6 +51,11 @@ export default function PreparationForm({config,view,feedback,onChange,onSave,di
     <Button onClick={()=>change(c=>Object.assign(c,structuredClone(view.supplement)))}>从方案补充采集要求与统计计划</Button>
    </Card>}
    {config.collection&&<ExecutionCandidates config={config} view={view} change={change}/>}
+    <label className="ep-label">统计基线<select aria-label="统计基线" disabled={!config.visits.every(v=>v.key)||new Set(config.visits.map(v=>v.key.toLowerCase())).size!==config.visits.length}
+     value={config.visits.find(v=>v.key.toLowerCase()==='baseline')?.key??''} onChange={e=>change(c=>selectBaseline(c,e.target.value))}>
+     <option value="">未指定</option>{config.visits.map((v,i)=><option key={i} value={v.key}>{v.name}</option>)}
+    </select></label>
+    <p className="ep-helper">指定后同步更新本草稿的访视标识和字段映射，保留访视名称。需在表单送审前确认。</p>
    <details className="ep-advanced" open={config.collection?undefined:true}>
    <summary>编辑访视、CRF、结局与映射</summary>
    <Card title="执行准备配置"><p>先明确研究结局，再安排访视和字段。空白时间表示待确认，不等于第0天。时点和字段类型请对照方案核实。</p>{field('ep-label','配置名称',config.label,v=>change(c=>{c.label=v;}),{required:true,maxLength:120})}

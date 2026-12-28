@@ -112,14 +112,33 @@ export function pendingOnsiteForms(visit){
  }
  return pending;
 }
+const originalStatus={
+ collector:'配对原件归档账号不一致，请联系研究负责人核对',
+ missing:'待归档',multiple:'有多份原件，请核对分析来源',unverified:'归档依据待核对',
+ quality:'原件已归档，请采集人完成采集质量测量',storage:'暂时无法核实原件，请核对存储后重试',
+ registered:'已归档',verified:'原件已核验'
+};
+export function visitOriginalStatus(visit,r,reference=visit){
+ if(r.kind!=='modality_file'||r.config?.sourceKind!=='raw')return null;
+ if(!visit||visit.id!==reference.id||visit.version!==reference.version||visit.protocolVersionId!==reference.protocolVersionId||
+  visit.subject?.id!==reference.subject?.id||visit.visitPlan?.id!==reference.visitPlan?.id)return '请刷新访视核对原件';
+ return originalStatus[visit.originals?.[r.id]]||'原件待核验';
+}
 export function nextVisitCapture(visit){
  if(!visit||visit.status==='completed'||visit.status==='cancelled')return{kind:'review'};
- for(const r of visit.visitPlan?.requirements??[]){if(!r.required)continue;const fulfillment=visit.fulfillments?.find(f=>f.visitRequirementId===r.id);if(['waived','not_applicable'].includes(fulfillment?.status))continue;
+ let pendingOriginal;
+ for(const r of visit.visitPlan?.requirements??[]){if(!r.required)continue;
+  // Keep the user in the on-site flow before switching to the upload page.
+  if(r.kind==='modality_file'&&r.config?.sourceKind==='raw'){
+   if(visit.originals?.[r.id]!=='verified')pendingOriginal??={kind:'requirement',requirementId:r.id};
+   continue;
+  }
+  const fulfillment=visit.fulfillments?.find(f=>f.visitRequirementId===r.id);if(['waived','not_applicable'].includes(fulfillment?.status))continue;
   if(r.kind!=='form_response'){if(fulfillment?.status!=='satisfied')return{kind:'requirement',requirementId:r.id};continue;}
   const assignment=visit.assignments?.find(a=>a.formVersionId===r.config?.formVersionId);
   if(assignment){if(assignment.response?.status==='submitted')continue;return assignment.mode==='researcher'?{kind:'open',assignmentId:assignment.id,requirementId:r.id}:{kind:'requirement',requirementId:r.id};}
   const pending=pendingOnsiteForms(visit).find(row=>row.requirementId===r.id);if(pending)return{kind:'assign',...pending};
   return{kind:'requirement',requirementId:r.id};
  }
- return{kind:'review'};
+ return pendingOriginal??{kind:'review'};
 }

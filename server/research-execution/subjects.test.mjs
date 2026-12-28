@@ -61,3 +61,15 @@ test('lost subject creation response can be read and replayed only in the origin
  await assert.rejects(service.receipt(user,'study',body.requestKey),e=>e.status===403);
  assert.equal(created,1);assert.equal(audited,1);
 });
+
+test('subject navigation admits analysis independently of creation and execution',async()=>{
+ for(const [menus,buttons,canAnalyze] of [
+  [['subjects','workbench'],['data.analyze'],true],
+  [['subjects'],['data.analyze'],false],
+  [['subjects','workbench'],['study.execute','subject.create'],false]
+ ]){
+  const {tx,service}=fixture(menus,buttons);
+  tx.subject={findMany:async()=>[]};
+  assert.equal((await service.list(user,'study')).capabilities.canAnalyze,canAnalyze);
+ }
+});

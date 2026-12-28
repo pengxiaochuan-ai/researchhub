@@ -13,15 +13,22 @@ function harness(initial=makeView()){
  const React={createElement:(type,props,...children)=>({type,props:{...props,children}}),useRef(v){const i=cursor++;return slots[i]??(slots[i]={current:v});},useState(v){const i=cursor++;if(!(i in slots))slots[i]=typeof v==='function'?v():v;return [slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next;changed=true;}];},useEffect(setup,deps){const i=cursor++,old=slots[i];if(!old||JSON.stringify(old.deps)!==JSON.stringify(deps))effects.push(()=>{old?.cleanup?.();slots[i]={deps,cleanup:setup()};});}};
  const module={exports:{}};new Function('require','module','exports',built.outputFiles[0].text)(n=>n==='react'?React:require(n),module,module.exports);const Component=module.exports.default;
  const saved=new Map();for(const k of ['window','document','location','sessionStorage','fetch','setInterval','clearInterval','CustomEvent','__wf03User'])saved.set(k,globalThis[k]);
- const surface=kind=>({addEventListener(t,f){const set=listeners[kind].get(t)??new Set();set.add(f);listeners[kind].set(t,set);},removeEventListener(t,f){listeners[kind].get(t)?.delete(f);},dispatchEvent(e){for(const f of listeners[kind].get(e.type)??[])f(e);return true;}});
+ let resuming=false;
+ const surface=kind=>({addEventListener(t,f){const set=listeners[kind].get(t)??new Set();set.add(f);listeners[kind].set(t,set);},removeEventListener(t,f){listeners[kind].get(t)?.delete(f);},dispatchEvent(e){if(e.type==='focus'||e.type==='online')resuming=true;for(const f of listeners[kind].get(e.type)??[])f(e);return true;}});
  globalThis.__wf03User={id:'actor',authVersion:0,authenticated:true};globalThis.window=surface('window');globalThis.document={...surface('document'),visibilityState:'visible',activeElement:{id:'trigger'}};globalThis.location={get pathname(){return url.pathname;},get search(){return url.search;},get href(){return url.href;}};globalThis.sessionStorage={getItem:k=>stored.get(k)??null,setItem:(k,v)=>{if(++storageControl.writes===storageControl.failAt)throw Error('storage blocked');stored.set(k,v);},removeItem:k=>stored.delete(k)};globalThis.setInterval=()=>0;globalThis.clearInterval=()=>{};globalThis.CustomEvent=class{constructor(type,{detail}={}){this.type=type;this.detail=detail;}};
  const proof=(action,body)=>{const status=({approve:'approved',activate:'executing',check:'draft',submit:'pending_review'})[action],result={...makeView(status),...(action==='check'?{check:{gate:{ready:true}}}:{}),receipt:{proofVersion:1,requestKey:body.requestKey,requestHash:requestHash(body),authVersion:globalThis.__wf03User.authVersion,actorId:globalThis.__wf03User.id,studyId:'study',action:'protocol.'+action,targetId:'protocol'}};proofs.set(body.requestKey,result);return result;};
- globalThis.fetch=async(path,opts)=>{const body=opts.body?JSON.parse(opts.body):null;calls.push({path,method:opts.method,body});let data;if(path==='/api/auth/me')data={accountId:globalThis.__wf03User.id,authVersion:globalThis.__wf03User.authVersion};else if(path.includes('/release-receipts/')){const key=path.split('/release-receipts/')[1].split('?')[0];data=hooks.receipt?await hooks.receipt(key,path):proofs.has(key)?{found:true,result:proofs.get(key)}:{found:false};}else if(opts.method==='POST'){const action=path.split('/').at(-1);if(hooks.write)data=await hooks.write(action,body);else{data=proof(action,body);current=makeView(data.protocol.status);}}else if(path.endsWith('/release'))data=hooks.release?await hooks.release():current;else throw Error('Unexpected offline release request '+path);if(data?.$http)return{ok:false,status:data.$http.status,json:async()=>({code:data.$http.code,message:data.$http.message})};return{ok:true,status:200,json:async()=>data};};
+ globalThis.fetch=async(path,opts)=>{const body=opts.body?JSON.parse(opts.body):null;calls.push({path,method:opts.method,body});let data;if(path==='/api/auth/me')data={accountId:globalThis.__wf03User.id,authVersion:globalThis.__wf03User.authVersion};else if(path.includes('/release-receipts/')){const key=path.split('/release-receipts/')[1].split('?')[0];data=hooks.receipt?await hooks.receipt(key,path):proofs.has(key)?{found:true,result:proofs.get(key)}:{found:false};}else if(opts.method==='POST'){const action=path.split('/').at(-1);if(hooks.write)data=await hooks.write(action,body);else{data=proof(action,body);current=makeView(data.protocol.status);}}else if(path.endsWith('/release')){
+  const viewer={accountId:globalThis.__wf03User.id,authVersion:globalThis.__wf03User.authVersion};
+  data={viewer,...(hooks.release?await hooks.release():current)};
+ }else throw Error('Unexpected offline release request '+path);if(data?.$http)return{ok:false,status:data.$http.status,json:async()=>({code:data.$http.code,message:data.$http.message})};return{ok:true,status:200,json:async()=>data};};
  const onDirtyChange=v=>dirtySignals.push(v);function render(){cursor=0;effects=[];changed=false;tree=Component({studyId:'study',protocolId:'protocol',onDirtyChange,blocked});for(const effect of effects)effect();}
  const walk=n=>n==null?[]:Array.isArray(n)?n.flatMap(walk):typeof n==='object'?[n,...walk(n.props?.children)]:[];
  const text=n=>n==null?'':Array.isArray(n)?n.map(text).join(''):typeof n==='object'?text(n.props?.children):String(n);
  const nodes=()=>walk(tree),button=label=>nodes().find(n=>n.type==='button'&&text(n)===label),dialog=()=>nodes().find(n=>n.type==='dialog'),panel=()=>nodes().find(n=>n.type==='policy-panel');
- async function flush(){for(let i=0;i<15;i++){if(changed)render();await new Promise(r=>setImmediate(r));}if(changed)render();}
+ async function flush(){
+  // watchPreparation coalesces focus and reconnect with an 80 ms timeout.
+  if(resuming){resuming=false;await new Promise(resolve=>setTimeout(resolve,90));}
+  for(let i=0;i<15;i++){if(changed)render();await new Promise(r=>setImmediate(r));}if(changed)render();}
  const api={calls,proofs,stored,hooks,dirtySignals,storageControl,proof,flush,button,dialog,panel,text,nodes,get view(){return current;},set view(v){current=v;},mount(){slots=[];changed=true;render();},unmount(){for(const s of slots)s?.cleanup?.();slots=[];tree=null;},async click(label){const b=button(label);assert.ok(b,'missing '+label);assert.notEqual(b.props.disabled,true,'disabled '+label);b.props.onClick({currentTarget:{}});await flush();},async confirm(){assert.ok(dialog());dialog().props.onConfirm();await flush();},unload(){const e={type:'beforeunload',prevented:false,preventDefault(){this.prevented=true;}};window.dispatchEvent(e);return e;},identity(value){globalThis.__wf03User={...globalThis.__wf03User,...value};window.dispatchEvent(new CustomEvent('qiyan:user-change',{detail:globalThis.__wf03User}));},focus(){window.dispatchEvent({type:'focus'});},setBlocked(value){blocked=value;changed=true;},setUrl(value){url=new URL(value,url);},cleanup(){api.unmount();for(const[k,v]of saved)if(v===undefined)delete globalThis[k];else globalThis[k]=v;}};api.mount();return api;
 }
 test('one component confirmation chains approval and activation; cancel does not persist or dispatch',async()=>{const h=harness();try{await h.flush();await h.click('批准并启用');assert.equal(h.calls.filter(c=>c.method==='POST').length,0);assert.equal(h.stored.size,0);h.dialog().props.onCancel();await h.flush();await h.click('批准并启用');await h.confirm();assert.deepEqual(h.calls.filter(c=>c.method==='POST').map(c=>c.path.split('/').at(-1)),['approve','activate']);assert.equal(h.dialog(),undefined);assert.equal(h.stored.size,0);}finally{h.cleanup();}});
@@ -149,6 +156,11 @@ test('reconnect reads the pending proof again, without another activation post',
   assert.equal(h.stored.size,1);
   delete h.hooks.receipt;
   window.dispatchEvent({type:'online'});await h.flush();
+  // The receipt digest runs asynchronously after the focus debounce. Wait for
+  // the original marker to clear, including when the test runner is busy.
+  for(let i=0;h.stored.size&&i<100;i++){
+   await new Promise(resolve=>setTimeout(resolve,10));await h.flush();
+  }
   assert.equal(h.calls.filter(c=>c.method==='POST').length,1);
   assert.equal(h.calls.filter(c=>c.path.includes('action=activate&requestHash=')).length,2);
   assert.equal(h.stored.size,0);
@@ -169,5 +181,51 @@ test('late automatic receipt cannot open a study or display success under anothe
   assert.equal(h.stored.size,1);
   assert.match(h.text(h.nodes()),/方案状态：草稿/);
   assert.doesNotMatch(h.text(h.nodes()),/已启用|执行中|核对上次启用结果/);
+ }finally{h.cleanup();}
+});
+
+test('draft without a policy directs the operator to the first policy field without a write or pending receipt',async()=>{
+ const initial=makeView('draft',false);
+ initial.policy=null;
+ initial.policyIssues=initial.submissionPolicyIssues=['policy_missing'];
+ initial.capabilities.canSubmitWithCheck=false;
+ const h=harness(initial);
+ try{
+  await h.flush();
+  let focused=0;
+  const item={open:false,querySelector:selector=>selector==='select'?{focus:()=>focused++}:null};
+  h.nodes()[0].props.ref.current={querySelector:selector=>selector==='.ep-policy form details'?item:null};
+  await h.click('检查启动条件');
+  await h.click('检查启动条件');
+  assert.equal(h.calls.filter(c=>c.method==='POST'||c.method==='PUT').length,0);
+  assert.equal(h.stored.size,0);
+  assert.equal(item.open,true);
+  assert.equal(focused,2);
+  assert.match(h.text(h.nodes()[0]),/请先填写并保存研究政策，再检查启动条件/);
+  assert.equal(h.button('提交审核'),undefined);
+ }finally{h.cleanup();}
+});
+test('saved policy still dispatches a check and reports actual conflicts',async()=>{
+ const h=harness(makeView('draft'));
+ try{
+  await h.flush();
+  h.hooks.write=async()=>({$http:{status:409,code:'RESEARCH_VERSION_CONFLICT'}});
+  await h.click('检查启动条件');
+  assert.equal(h.calls.filter(c=>c.path.endsWith('/check')&&c.method==='POST').length,1);
+  assert.match(h.text(h.nodes()[0]),/方案或政策已变化/);
+ }finally{h.cleanup();}
+});
+test('a reader does not get an editable policy or a startup check for an empty draft',async()=>{
+ const initial=makeView('draft',false);
+ initial.policy=null;
+ initial.policyIssues=initial.submissionPolicyIssues=['policy_missing'];
+ initial.capabilities={canManageRelease:false,canCheck:false};
+ const h=harness(initial);
+ try{
+  await h.flush();
+  assert.equal(h.button('检查启动条件'),undefined);
+  assert.equal(h.button('提交审核'),undefined);
+  assert.equal(h.panel().props.canEdit,false);
+  assert.equal(h.calls.filter(c=>c.method==='POST'||c.method==='PUT').length,0);
  }finally{h.cleanup();}
 });

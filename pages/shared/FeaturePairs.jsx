@@ -4,7 +4,7 @@ import ConfirmDialog from './ConfirmDialog.jsx';
 import FeaturePlan from './FeaturePlan.jsx';
 import {FeatureProposal,initialProposal,ParameterSummary} from './FeatureProposal.jsx';
 import useFeaturePairs from './useFeaturePairs.js';
-import {actionLabels,featureActions} from '../../src/feature-pairs.js';
+import {actionLabels,featureActions,checkProposal} from '../../src/feature-pairs.js';
 import './feature-pairs.css';
 
 const impact={
@@ -19,9 +19,12 @@ const impact={
 export default function FeaturePairs({studyId,accountId,enabled,onDirty}){
  const scope={studyId,accountId},session=useFeaturePairs(scope,enabled);
  const {view,pending,busy,completed}=session;
- const [expanded,setExpanded]=useState(!!pending),[selected,setSelected]=useState(''),[draft,setDraft]=useState(null);
+ const [expanded,setExpanded]=useState(!!pending||globalThis.location?.hash==='#feature-pairs'),[selected,setSelected]=useState(''),[draft,setDraft]=useState(null);
  const [reasons,setReasons]=useState({}),[confirm,setConfirm]=useState(null);
  const host=useRef(null),loaded=useRef(false);
+ useEffect(()=>{
+  if(enabled&&globalThis.location?.hash==='#feature-pairs')host.current?.scrollIntoView({block:'start'});
+ },[enabled]);
  const blocked=!enabled||busy||!!pending;
  const dirty=draft?.dirty||!!pending||Object.values(reasons).some(Boolean);
  useEffect(()=>{onDirty('featurePairs',dirty);return()=>onDirty('featurePairs',false);},[dirty,onDirty]);
@@ -54,7 +57,7 @@ export default function FeaturePairs({studyId,accountId,enabled,onDirty}){
  },[expanded,enabled]);
  const currentAction=confirm?.body.action;
  const canConfirm=!busy&&enabled&&(pending?confirm?.body===session.retry:currentAction==='submit'?
-   view?.canSubmit&&confirm.body.protocolVersionId===view.protocolVersionId&&confirm.body.definition.subjectIds.every(id=>view.subjects.some(s=>s.id===id)):
+   view?.canSubmit&&confirm.body.protocolVersionId===view.protocolVersionId&&!checkProposal(confirm.body.definition,view):
    view?.plans.some(p=>p.id===confirm?.body.planId&&p.version===confirm.body.version&&featureActions(p).includes(currentAction)));
  useEffect(()=>{
   if(currentAction==='release'&&!busy&&view&&!canConfirm)setConfirm(null);
@@ -65,7 +68,7 @@ export default function FeaturePairs({studyId,accountId,enabled,onDirty}){
  }
  const latest=confirm?.body.definition??confirm?.plan?.definition;
  const currentDraft=draft&&draft.protocolVersionId===view?.protocolVersionId;
- return <details className="fa-create fp-workspace" ref={host} open={expanded} onToggle={e=>setExpanded(e.currentTarget.open)}>
+ return <details id="feature-pairs" className="fa-create fp-workspace" ref={host} open={expanded} onToggle={e=>setExpanded(e.currentTarget.open)}>
   <summary>原件特征与跨访视配对</summary>
   {expanded&&<>
    <p>合成研究 · 舌图选区、语音基频和脑电频带功率。按同一受试者核对两次访视。</p>
@@ -77,7 +80,12 @@ export default function FeaturePairs({studyId,accountId,enabled,onDirty}){
     {pending&&session.retry&&<Button disabled={!enabled||busy} onClick={()=>request(session.retry,view?.plans.find(p=>p.id===pending.planId))}>按原操作重试</Button>}
    </div>
    {view&&enabled&&<>
-    {!view.plans.length&&<p>当前没有已提交的特征计划。{!view.canSubmit&&'新建计划需有两次可用访视和本人归档的原件。'}</p>}
+    {!view.plans.length&&<p>当前没有已提交的特征计划。</p>}
+    {view.featureAssignment==='blocked'&&<p role="alert">方案中的归档或审批安排已不可用，请联系研究负责人核对当前人员和权限。</p>}
+    {view.featureAssignment==='reviewer'&&<p>你负责本方案的独立审批与放行。请在归档人提交后核对申请。</p>}
+    {view.featureAssignment==='other'&&<p>本方案已指定其他成员负责原件特征申请和独立审批。</p>}
+    {!view.canSubmit&&!view.plans.length&&(!view.featureAssignment||view.featureAssignment==='collector')&&<p>{view.visits.length<2?'请由方案负责人配置两次可用于分析的访视。':
+     (view.fixedPair?view.visits.map(v=>v.name).join(' → ')+'　':'')+'请由同一人归档同一受试者两次访视的同类原件，完成质控和访视后再申请。审核人可在申请提交后核对计划。'}</p>}
     {view.plans.map(p=>{
      const key=p.id+'-'+p.version;
      return <FeaturePlan key={key} plan={p} view={view} blocked={blocked} request={request}

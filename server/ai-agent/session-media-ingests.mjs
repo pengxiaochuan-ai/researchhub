@@ -1,3 +1,4 @@
+import {checkPairedIngest} from '../research-execution/feature-capture.mjs';
 import {measureRaw,qualityVersion,qualityValues} from './session-raw-quality.mjs';
 import{randomUUID}from'node:crypto';
 import{materialDigest}from'./session-material-contract.mjs';
@@ -96,7 +97,7 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
     if(checkQuality.start&&quality.state==='pending')await audit(tx,u,c,row.session_id,'quality_started',row.id);
     if(quality.state==='measured'&&!checkQuality.analysis){
      if(!checkQuality.write)await audit(tx,u,c,row.session_id,'quality_viewed',row.id);
-     if(u.role==='tenant_admin'&&u.isTenantAdmin===true&&await completedVisit(tx,u,c,row,'BASELINE'))
+     if(u.role==='tenant_admin'&&u.isTenantAdmin===true&&await completedVisit(tx,u,c,row,'BASELINE',{newPlan:true}))
       technicalAnalysis={protocolVersionId:row.protocol_id};
     }
    }
@@ -122,12 +123,12 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
    return{item,row,media};
   });
  }
- async function completedVisit(tx,u,c,row,code){
+ async function completedVisit(tx,u,c,row,code,{newPlan=false}={}){
   if(![row.visit_id,row.enrollment_id,row.protocol_id].every(id))return false;
   const scope={tenantId:u.tenantId,studyGroupId:c.studyGroupId,researchProjectId:c.executionProjectId,protocolVersionId:row.protocol_id};
   return Boolean(await tx.subjectVisit.findFirst({where:{
    ...scope,id:row.visit_id,subjectId:row.subject_id,enrollmentId:row.enrollment_id,acceptanceFixture:false,
-   status:'completed',scheduleState:'scheduled',visitPlan:{is:{...scope,code}},
+   status:'completed',scheduleState:'scheduled',visitPlan:{is:{...scope,code,...(newPlan?{allowRepeat:false}:{})}},
   },select:{id:true}}));
  }
  // T15 already owns the authorization, subject and visit locks. Reuse its transaction,
@@ -203,6 +204,7 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
     const [saved]=await tx.$queryRawUnsafe(`SELECT * FROM rh_ai.session_media_ingests WHERE tenant_id=$1 AND account_id=$2 AND session_id=$3 AND request_key=$4`,a.tenantId,a.accountId,sid,input.requestKey);
     if(saved){if(saved.media_id!==mid||saved.confirmation_hash!==snapshot.hash)fail('MEDIA_INGEST_REQUEST_CONFLICT');return view(tx,a,c,source,media,saved);}
     const [existing]=await tx.$queryRawUnsafe(`SELECT id FROM rh_ai.session_media_ingests WHERE tenant_id=$1 AND media_id=$2 AND state='committed'`,a.tenantId,mid);if(existing)fail('MEDIA_INGEST_ALREADY_REGISTERED');
+    await checkPairedIngest(tx,a,c,snapshot,media.extension);
     const planId='rh-media-ingest-'+randomUUID(),entry=await audit(tx,a,c,sid,'planned',planId);
     const [row]=await tx.$queryRawUnsafe(`INSERT INTO rh_ai.session_media_ingests(id,tenant_id,account_id,session_id,source_study_group_id,source_research_project_id,media_id,source_version,source_sha256,study_id,study_group_id,research_project_id,scope_key,subject_id,enrollment_id,visit_id,protocol_id,collected_at,request_key,confirmation_hash,snapshot,permission_ref,audit_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21::jsonb,$22::jsonb,$23) RETURNING *`,planId,a.tenantId,a.accountId,sid,source.studyGroupId,source.researchProjectId,mid,media.version,media.source_sha256,c.studyId,c.studyGroupId,c.executionProjectId,scopeKey,input.subjectId,target.enrollment?.id??null,input.subjectVisitId,target.protocol?.id??null,input.collectedAt?new Date(input.collectedAt):null,input.requestKey,snapshot.hash,JSON.stringify(snapshot),JSON.stringify(permission.permissionRef),entry.id);
     return view(tx,a,c,source,media,row);
@@ -227,6 +229,7 @@ export function createSessionMediaIngests({studies,sourceAccess,native,storage,s
     if(row.state!=='planned'||row.version!==body.expectedVersion||row.confirmation_hash!==body.confirmationHash)fail('MEDIA_INGEST_VERSION');
     const permission=await authority(tx,a,c,source,media,row,'media.register',true),target=await native.targetInTx(tx,a,c,row.subject_id,row.visit_id,row.collected_at?.toISOString()??null,{write:true,permission});
     const snapshot=mediaIngestSnapshot(media,target,permission.permissionRef);if(snapshot.hash!==row.confirmation_hash)fail('MEDIA_INGEST_SOURCE_CHANGED');
+    await checkPairedIngest(tx,a,c,snapshot,media.extension,true);
     const file=await tx.modalityFile.create({data:{tenantId:a.tenantId,subjectId:row.subject_id,subjectVisitId:row.visit_id,modality:mediaIsEeglab(media)?'eeg':mediaIsAudio(media)?'audio':mediaIsImage(media)?'tongue':'video',kind:'raw',storageKey:media.storage_key,filename:media.safe_filename,status:'needs_review',collectedAt:row.collected_at,createdBy:a.accountId,meta:{sha256:media.source_sha256,storageVerifiedSha256:media.source_sha256,size:Number(media.byte_size),mimetype:media.content_type,source:mediaIsEeglab(media)?'hub-session-eeglab':mediaIsAudio(media)?'hub-session-audio':mediaIsImage(media)?'hub-session-tongue-image':'hub-session-video',hubMediaIngest:{id:row.id,mediaId:mid,inspection:row.snapshot.source.inspection,orchestration:'triage_only',featuresGenerated:false,contentUnderstood:false}}}});
     const entry=await audit(tx,a,c,sid,'committed',row.id),receipt={schema:'hub-media-ingest-receipt.v1',confirmationHash:row.confirmation_hash,modalityFileId:file.id,registeredAt:file.createdAt.toISOString(),auditId:entry.id};
     const [committed]=await tx.$queryRawUnsafe(`UPDATE rh_ai.session_media_ingests SET state='committed',modality_file_id=$1,receipt=$2::jsonb,audit_id=$3,version=version+1 WHERE id=$4 AND version=$5 AND state='planned' RETURNING *`,file.id,JSON.stringify(receipt),entry.id,row.id,row.version);

@@ -99,6 +99,24 @@ function outcomeTarget(value){
  return value.trim();
 }
 
+// An index test is not an intervention arm. The reference label is observed
+// per subject. Discrimination and calibration can only be assessed on a cohort.
+function referenceCandidate(body,pico,explicit){
+ if(!/判别能力|辨识能力|鉴别能力|诊断效能|校准表现/.test(pico.o)||
+    !/辨证|证型|证候/.test(pico.question+pico.o))return null;
+ const rows=section(body,['参照判定'])??[];
+ const names=['目标证候','其他证候','参照人群'];
+ const labels=rows.map((line,i)=>line.startsWith(names[i]+'：')?line.slice(names[i].length+1).trim():'');
+ const valid=(rows.length===2||rows.length===3)&&new Set(labels).size===labels.length&&
+  labels.every(label=>/^[\p{L}\p{N}·-]{1,60}$/u.test(label)&&!provisional.test(label)&&!/不适用|不确定|无法判断|待判|未评|不纳入/.test(label));
+ const field={key:'reference',label:'独立参照判定',type:valid?'select':'text',required:true};
+ if(valid)field.options=labels.map((label,i)=>({value:['target','other','baseline_only'][i],label:i===2?label+'（仅参照）':label}));
+ const time=detail(body,['参照判定访视']);
+ const keys=/^V[1-9](?:、V[1-9])*$/.test(time)?time.toLowerCase().split('、'):[];
+ const visitKeys=valid&&new Set(keys).size===keys.length&&keys.every(k=>explicit?.some(v=>v.key===k))?keys:[];
+ return {field,visitKeys};
+}
+
 export function buildExecutionCandidates(plan){
  const {pico,confirmation,stage}=plan.block;
  if(stage!=='protocol_draft'||!confirmation?.hash||!['question','p','i','c','o'].every(k=>typeof pico?.[k]==='string'&&pico[k].trim()))return null;
@@ -109,13 +127,14 @@ export function buildExecutionCandidates(plan){
  const once=/横断面|单次测量/.test(pico.question)||/^(?:本研究(?:拟)?采用)?横断面/.test(section(body,['研究设计','候选研究设计'])?.[0]??'');
  const visits=explicit?.length?explicit:once?[visit('assessment','研究评估',1)]:
   [visit('baseline','基线评估',1),visit('followup','结局评估',2)];
- const target=outcomeTarget(pico.o);
+ const reference=referenceCandidate(body,pico,explicit);
+ const target=reference?'独立参照判定':outcomeTarget(pico.o);
  const label=short(target,'研究结局');
  const raw=short(label.replace(/(?:的)?(?:变化量?|差值)$/,'')||label,'结局');
- const eeg=eegVisitKeys(target,body,explicit);
+ const eeg=reference?null:eegVisitKeys(target,body,explicit);
  const numeric=/评分|分数|得分|量表|变化量|血压|浓度|时长|症状的变化/.test(target)||
   !!eeg?.length&&/频带功率|功率谱密度/.test(target)&&!/分类|分级|类型/.test(target);
- const field={key:'observation',label:short(raw+' · 本次观测值','本次结局观测值'),type:numeric?'number':'text',required:true};
+ const field=reference?.field??{key:'observation',label:short(raw+' · 本次观测值','本次结局观测值'),type:numeric?'number':'text',required:true};
  const fields=[
   {key:'group',label:'研究分组',type:'select',required:true,options:[{value:'intervention',label:shortOption(pico.i,'干预条件')},{value:'comparator',label:shortOption(pico.c,'对照条件')}]},
   {key:'assessed_on',label:'实际评估日期',type:'text',required:true},
@@ -123,17 +142,17 @@ export function buildExecutionCandidates(plan){
   field,
   {key:'deviation',label:'未测原因或方案偏离说明',type:'text',required:false}
  ];
- const grouped=pico.i.trim()!==pico.c.trim()&&!/^(?:无(?:对照(?:组)?)?|不适用|单组|自身(?:前后)?对照)[。.]?$/.test(pico.c.trim());
+ const grouped=!reference&&pico.i.trim()!==pico.c.trim()&&!/^(?:无(?:对照(?:组)?)?|不适用|单组|自身(?:前后)?对照)[。.]?$/.test(pico.c.trim());
  if(!grouped)fields.shift();
- const visitKeys=eeg??visits.map(v=>v.key);
+ const visitKeys=reference?.visitKeys??eeg??visits.map(v=>v.key);
  const unresolved=visitKeys.length===0;
  const repeated=visitKeys.length>1&&change;
  const times=eeg?' '+visitKeys.join('、').toUpperCase()+' 的测量值':'基线与结局评估';
- const definition=unresolved?'':detail(body,['结局操作定义','结局定义']);
- const unit=unresolved?'':detail(body,['结局单位'],40);
+ const definition=reference?detail(body,['参照判定定义']):unresolved?'':detail(body,['结局操作定义','结局定义']);
+ const unit=reference||unresolved?'':detail(body,['结局单位'],40);
  const procedure=proposal(body,collectionTitles,'按研究编号和访视登记'+raw+'的原始观测值，记录实际日期和工具版本。'+(repeated?'各次使用一致的测量口径，保留原值供配对。':''));
  const warning='EEG 结局与适用访视待核对，请按方案分别确认各项测量的访视。';
- const comparison=repeated
+ const comparison=reference?'按独立参照判定评价辨识结果，先确认分析集和验证方法。':repeated
   ?'拟按受试者配对'+times+'，核对变化方向'+(grouped?'后比较组间变化':'')+'。'+(visitKeys.length>2?'多次随访需指定主时点和重复测量处理方式。':'')
   :grouped?'拟比较不同研究条件下的结局分布。根据结局类型、分组与观测独立性确认方法。':'拟描述研究人群的结局分布，核对观测独立性。';
  const method=detail(body,['主要时点、方法与参数','主要时点与统计方法']);
@@ -141,6 +160,10 @@ export function buildExecutionCandidates(plan){
  // An explicit analysis timepoint outside the collection schedule is not a
  // reason to add a visit or carry forward an incompatible analysis method.
  const conflict=eeg&&[method,strategy].some(text=>(text.match(/V[0-9]+/gi)??[]).some(k=>!visitKeys.includes(k.toLowerCase())));
+ const planText=strategy||comparison;
+ const evaluation='拟评价：'+pico.o+'\n'+planText;
+ const comparisonText=reference?(evaluation.length<=1000?evaluation:planText):
+  unresolved||conflict?'请先核对结局与访视映射，再确认比较时点和分析方法。':planText;
  const config=normalizePreparationConfig({
   label:short(label+' · 执行准备','研究执行准备'),
   visits,outcomes:[{key:'outcome',label,definition,unit}],
@@ -149,7 +172,7 @@ export function buildExecutionCandidates(plan){
   missingStates:['missing','not_measured','not_applicable'],notes:'',
   collection:{
    population:pico.p,
-   procedure:unresolved?(warning.length+procedure.length<1000?warning+'\n'+procedure:warning):procedure,
+   procedure:unresolved&&!reference?(warning.length+procedure.length<1000?warning+'\n'+procedure:warning):procedure,
    quality:'按受试者编号和访视核查重复记录、'+(grouped?'分组一致性、':'')+'单位和时间窗。区分漏填、未测量和不适用，记录原因，不以零代替。',
    instrument:unresolved?'':detail(body,['评估工具与版本','测量工具与版本','采集设备与版本'])
   },
@@ -157,7 +180,7 @@ export function buildExecutionCandidates(plan){
    objective:pico.question,
    population:proposal(body,['分析人群','统计分析集'],'拟纳入符合研究人群定义的受试者，按方案核对分析集、排除原因'+(grouped?'及分组依据':'')+'。'),
    summary:'按'+(grouped?'分组和':'')+'访视汇总有效记录与缺失情况。'+(numeric?'按观测值分布选择均值与标准差或中位数与四分位数。':'按确认后的数据类型选择分类频数或数值分布摘要。'),
-   comparison:unresolved||conflict?'请先核对结局与访视映射，再确认比较时点和分析方法。':strategy||comparison,
+   comparison:comparisonText,
    missing:proposal(body,['缺失处理','缺失数据处理'],'按'+(grouped?'组和':'')+'访视汇总缺失原因，评估缺失对比较的影响，另行确认处理方法与敏感性分析。'),
    method:unresolved||conflict?'':method
   }

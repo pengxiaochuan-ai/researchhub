@@ -1,10 +1,30 @@
+import {assertFeatureReady,featureCaptureStatus} from './feature-capture.mjs';
+import {visitOriginals,checkCompletedOriginals} from './visit-originals.mjs';
 import {randomUUID} from 'node:crypto';
 import {invalid,only,validateMutation,requestHash,researchError} from '../research-studies/contract.mjs';
 import * as repository from '../research-studies/repository.mjs';
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(value);
 const scope=ctx=>({tenantId:ctx.tenantId,studyGroupId:ctx.studyGroupId,researchProjectId:ctx.executionProjectId});
 const binding=(user,studyId,subjectId)=>({actor:user.accountId,tenant:user.tenantId,authVersion:user.authVersion,studyId,subjectId:subjectId??null});
-export function createVisitsService({studies,core,receipts=repository}){
+// The capture UI receives the operator's own requirements, never the
+// personnel IDs or the extraction plan embedded in the protocol itself.
+function forCapture(value){
+ const requirements=value.visitPlan?.requirements;
+ if(!requirements?.some(q=>Object.hasOwn(q.config??{},'featureSetup')))return value;
+ return {...value,visitPlan:{...value.visitPlan,requirements:requirements.map(q=>{
+  if(!Object.hasOwn(q.config??{},'featureSetup'))return q;
+  const {featureSetup,...config}=q.config;
+  return {...q,config};
+ })}};
+}
+export function createVisitsService({studies,core,storage,receipts=repository}){
+ async function project(tx,user,s,studyId,visit,detail=true){
+  const read=db=>core.read(db,user,s,visit.id);
+  const value=forCapture((await visitOriginals(tx,s,studyId,visit,{read,detail,storage})).visit);
+  if(!detail||['completed','cancelled'].includes(value.status))return value;
+  const preflight=await featureCaptureStatus(tx,user,s,value);
+  return preflight?{...value,featureCapture:preflight}:value;
+ }
  const run=(user,studyId,fn)=>studies.withResearchStudyTransaction(user,studyId,'read',(tx,ctx)=>fn(tx,scope(ctx)));
  async function replay(tx,user,s,studyId,visitId,operation,requestKey,saved){
   const value=saved?.result;
@@ -22,8 +42,14 @@ export function createVisitsService({studies,core,receipts=repository}){
     const saved=await receipts.getReceipt(tx,user,body.requestKey);
     if(saved){if(saved.request_hash!==requestHash(body))throw researchError(409,'RESEARCH_REQUEST_KEY_CONFLICT','该请求已用于其他内容。');return replay(tx,user,s,studyId,visitId,operation,body.requestKey,saved);}
     const {requestKey,...command}=body;
-    await core[operation](tx,user,s,visitId,command);
-    const visit=await core.read(tx,user,s,visitId);
+    if(operation==='start'){
+     const current=await core.read(tx,user,s,visitId);
+     assertFeatureReady(await featureCaptureStatus(tx,user,s,current));
+    }
+    const db=operation==='start'?tx:(await visitOriginals(tx,s,studyId,await core.read(tx,user,s,visitId),{storage,write:true})).tx;
+    await core[operation](db,user,s,visitId,command);
+    const visit=await project(tx,user,s,studyId,await core.read(tx,user,s,visitId));
+    if(operation!=='start')checkCompletedOriginals(visit);
     const auditId='rh-audit-'+randomUUID(),receiptId='rh-op-'+randomUUID();
     const value=JSON.parse(JSON.stringify({studyId,visit,receipt:{requestKey,action:'visit.'+operation,targetId:visitId}}));
     await tx.auditLog.createMany({data:{id:auditId,...s,accountId:user.accountId,action:'researchhub.visit.'+operation,target:visitId,meta:{requestKey,studyId}}});
@@ -47,12 +73,13 @@ export function createVisitsService({studies,core,receipts=repository}){
    }
    return run(user,studyId,async(tx,s)=>{
     const value=await core.list(tx,user,s,{limit:Number(raw),...(query.subjectId?{subjectId:query.subjectId}:{}),...(afterId?{afterId}:{})});
-    return {studyId,items:value.items,nextCursor:value.nextAfterId?Buffer.from(JSON.stringify({...identity,afterId:value.nextAfterId})).toString('base64url'):null};
+    const items=await Promise.all(value.items.map(visit=>project(tx,user,s,studyId,visit,false)));
+    return {studyId,items,nextCursor:value.nextAfterId?Buffer.from(JSON.stringify({...identity,afterId:value.nextAfterId})).toString('base64url'):null};
    });
   },
   read:(user,studyId,visitId)=>{
    if(!id(visitId))invalid();
-   return run(user,studyId,async(tx,s)=>({studyId,visit:await core.read(tx,user,s,visitId)}));
+   return run(user,studyId,async(tx,s)=>({studyId,visit:await project(tx,user,s,studyId,await core.read(tx,user,s,visitId))}));
   },
  };
 }

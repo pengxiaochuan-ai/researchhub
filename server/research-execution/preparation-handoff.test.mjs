@@ -91,3 +91,25 @@ test('the target requires at least one visit and distinct formal timepoint codes
   assert.throws(()=>transferSummary({...draft.config,visits},draft.pico),conflict);
  }
 });
+
+test('explicit original assignments survive handoff without changing form and outcome bindings',()=>{
+ const rawPlan=['BASELINE','FOLLOWUP'].flatMap((visitCode,i)=>['eeg','audio','tongue'].map(modality=>({visitCode,modality,sourceKind:'raw',pairRole:i?'followup':'baseline'})));
+ const plan=build({...selection,rawPlan});
+ assert.deepEqual(plan.visitPlans.map(v=>v.requirements.length),[5,4]);
+ assert.deepEqual(plan.primaryOutcomes,build(selection).primaryOutcomes);
+ assert.equal(plan.visitPlans[1].requirements.at(-1).config.pairRole,'followup');
+ assert.throws(()=>build({...selection,rawPlan:rawPlan.slice(1)}),conflict);
+ for(const bad of [{sourceKind:'processed'},{pairRole:'fake'},{visitCode:'unknown'},{modality:'unknown'},{required:false}]){
+  assert.throws(()=>build({...selection,rawPlan:[{...rawPlan[0],...bad},...rawPlan.slice(1)]}),invalid);
+ }
+ assert.throws(()=>build({...selection,rawPlan:[...rawPlan,rawPlan[0]]}),invalid);
+});
+
+test('transfer preserves the single baseline parameter and personnel binding',async()=>{
+ const {calibrationVariables}=await import('../../src/feature-pairs.js');
+ const {getFeatureSetup}=await import('../../src/analysis-readiness.js');
+ const featureSetup={collectorId:'owner',reviewerId:'reviewer',variables:calibrationVariables()};
+ const rawPlan=['BASELINE','FOLLOWUP'].flatMap((visitCode,i)=>['eeg','audio','tongue'].map(modality=>({visitCode,modality,sourceKind:'raw',pairRole:i?'followup':'baseline'})));
+ rawPlan[2].featureSetup=featureSetup;
+ assert.deepEqual(getFeatureSetup(build({...selection,rawPlan}).visitPlans),featureSetup);
+});

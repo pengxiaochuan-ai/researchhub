@@ -335,3 +335,16 @@ test('paired checks re-read all completed visits and current registrations, incl
   current[0].source_sha256=requestHash('changed');
   await assert.rejects(project(),{code:'FEATURE_SOURCE_CHANGED'});
 });
+
+test('released statistics retain the source, zero values and per-modality denominators without imputing variance',async()=>{
+ const {pairedSummary}=await import('./feature-pairing.mjs');
+ const cell=(baseline,followUp)=>({status:'paired',baseline,followUp,difference:followUp-baseline});
+ const missing={status:'missing_file'};
+ const stats=pairedSummary([{tongue:cell(0,22),audio:cell(200,250),eeg:missing},{tongue:cell(115,107),audio:missing,eeg:missing}],'source');
+ assert.equal(stats.sourceHash,'source');
+ assert.equal(stats.byModality.tongue.n,2);
+ assert.equal(stats.byModality.tongue.baseline.mean,57.5);
+ assert.deepEqual(stats.byModality.tongue.difference,{mean:7,sd:Math.sqrt(450)});
+ assert.deepEqual(stats.byModality.audio.difference,{mean:50,sd:null});
+ assert.deepEqual(stats.byModality.eeg.difference,{mean:null,sd:null});
+});

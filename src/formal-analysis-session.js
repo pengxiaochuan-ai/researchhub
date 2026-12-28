@@ -1,5 +1,6 @@
+import {validVariableSource,isScoreVariable} from './analysis-score.js';
 import {rawMetrics,rawVersions,isRawPlan,validRawSelection,validRawCell} from './raw-technical-analysis.js';
-export {hasForm,numericField,pairedCode,pairedLabel,pairedVersions} from './paired-analysis.js';
+export {analysisBaseline,hasForm,numericField,pairedCode,pairedLabel,pairedVersions} from './paired-analysis.js';
 import {pairColumns,validPairSelection} from './paired-analysis.js';
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
 const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -34,7 +35,7 @@ export function validAnalysisDefinition(d,{draft=false}={}){
    (draft?!Object.hasOwn(d,'rawSourceHash'):hash(d.rawSourceHash));
  return d.subjectIds.length===3&&!Object.hasOwn(d,'sourceKind')&&!Object.hasOwn(d,'rawSourceHash')&&
    d.sapVersion!==rawVersions.sapVersion&&d.variableMapVersion!==rawVersions.variableMapVersion&&
-   d.variables.every(v=>id(v?.key)&&v.key!=='__proto__'&&id(v.formVersionId)&&typeof v.fieldKey==='string'&&!!v.fieldKey&&
+   d.variables.every(v=>validVariableSource(v)&&id(v?.key)&&v.key!=='__proto__'&&id(v.formVersionId)&&typeof v.fieldKey==='string'&&!!v.fieldKey&&
     ['number','integer','boolean','text','select'].includes(v.valueType)&&(v.unit===null||typeof v.unit==='string'&&!!v.unit.trim()))&&
    validPairSelection(d)&&new Set(d.variables.map(v=>v.key)).size===d.variables.length;
 }
@@ -44,7 +45,7 @@ const review=r=>r===null||!!r&&id(r.reviewId)&&positive(r.sequence)&&['approved'
 const snapshotMeta=s=>id(s?.snapshotId)&&hash(s.manifestHash)&&id(s.qualityGateId)&&typeof s.createdAt==='string'&&Number.isFinite(Date.parse(s.createdAt));
 export function validAnalysisPage(v,studyId){return v?.studyId===studyId&&validAnalysisCapabilities(v.capabilities)&&Array.isArray(v.items)&&new Set(v.items.map(p=>p.planId)).size===v.items.length&&v.items.every(p=>id(p.planId)&&validAnalysisDefinition(p.definition)&&hash(p.contentHash)&&(p.decision===null&&p.reviewId===null&&p.reviewSequence===null||['approved','revoked'].includes(p.decision)&&id(p.reviewId)&&positive(p.reviewSequence)))&&(v.nextCursor===null||typeof v.nextCursor==='string'&&v.nextCursor.length>0);}
 export function validAnalysisPlan(v,studyId,planId){return v?.studyId===studyId&&v.planId===planId&&validAnalysisDefinition(v.definition)&&hash(v.contentHash)&&validAnalysisCapabilities(v.capabilities)&&review(v.review)&&Array.isArray(v.snapshots)&&new Set(v.snapshots.map(s=>s.snapshotId)).size===v.snapshots.length&&v.snapshots.every(snapshotMeta)&&(v.nextSnapshotsCursor===null||typeof v.nextSnapshotsCursor==='string'&&v.nextSnapshotsCursor.length>0);}
-const sameVariable=(a,b)=>a&&b&&['key','formVersionId','fieldKey','valueType','unit'].every(k=>a[k]===b[k]);
+const sameVariable=(a,b)=>a&&b&&['key','formVersionId','fieldKey','valueType','unit','source'].every(k=>a[k]===b[k]);
 function validPairedRows(rows,definition){
  const visits=new Set();
  for(const row of rows){
@@ -92,7 +93,8 @@ export function validAnalysisManifest(m,plan){
  }
  if(d.pairedVisitCode&&!validPairedRows(m.rows,d))return false;
  return m.rows.every(row=>row&&d.subjectIds.includes(row.subjectId)&&id(row.enrollmentId)&&id(row.visitId)&&row.protocolVersionId===d.protocolVersionId&&['planned','due_soon','overdue','in_progress','deviation','completed'].includes(row.visitStatus)&&count(row.visitVersion)&&['not_completed','current','requires_review','legacy_unversioned'].includes(row.completionIntegrity)&&(row.visitStatus!=='completed'||row.completionIntegrity==='current')&&Array.isArray(row.cells)&&row.cells.length===variables.length&&new Set(row.cells.map(c=>c.key)).size===row.cells.length&&(isRawPlan(d)||row.cells.every(c=>{
-  const variable=variables.find(v=>v.key===c.key),s=c.source,f=s?.ref;if(!variable||c.unit!==variable.unit||s?.formVersionId!==variable.formVersionId||s.fieldKey!==variable.fieldKey||!hash(s.formDefinitionHash)||!positive(s.responseVersion)||!id(f?.assignmentId)||!id(f.responseId)||!positive(f.revisionNo)||!hash(f.contentHash))return false;
+  const variable=variables.find(v=>v.key===c.key),s=c.source,f=s?.ref;if(!variable||c.unit!==variable.unit||s?.formVersionId!==variable.formVersionId||s.fieldKey!==variable.fieldKey||s.kind!==variable.source||!hash(s.formDefinitionHash)||!positive(s.responseVersion)||!id(f?.assignmentId)||!id(f.responseId)||!positive(f.revisionNo)||!hash(f.contentHash))return false;
+  if(isScoreVariable(variable)&&c.missing!==null&&c.missing!=='null')return false;
   if(c.missing==='not_recorded'||c.missing==='null')return c.value===null;
   if(c.missing==='blank')return c.value==='';if(c.missing!==null)return false;
   return ['number','integer'].includes(variable.valueType)?typeof c.value==='number'&&Number.isFinite(c.value)&&(variable.valueType!=='integer'||Number.isSafeInteger(c.value)):variable.valueType==='boolean'?typeof c.value==='boolean':typeof c.value==='string'&&c.value!=='';
@@ -102,4 +104,4 @@ export const validAnalysisEvaluation=e=>!!e&&['review_required','blocked','not_e
 export const validAnalysisPreview=(v,p)=>v?.studyId===p?.studyId&&v.planId===p.planId&&hash(v.manifestHash)&&validAnalysisManifest(v.manifest,p)&&validAnalysisEvaluation(v.evaluation);
 export const canReleaseAnalysis=(p,v)=>p?.capabilities?.canReleaseSnapshot===true&&p.review?.decision==='approved'&&validAnalysisPreview(v,p)&&v.evaluation.status==='review_required'&&v.evaluation.blockingCount===0&&v.evaluation.blockingFingerprints.length===0;
 export function validAnalysisSnapshot(v,p,snapshotId){const b=v?.basis,g=v?.qualityGate,m=v?.manifest;return b?.type==='study-analysis-snapshot'&&b.studyId===p.studyId&&b.planId===p.planId&&b.planReviewId===p.review?.reviewId&&b.snapshotId===snapshotId&&hash(b.manifestHash)&&id(b.qualityGateId)&&b.qualityGateVersion===1&&g?.id===b.qualityGateId&&g.version===1&&g.manifestHash===b.manifestHash&&g.status==='released'&&g.blockingCount===0&&Array.isArray(g.blockingFingerprints)&&g.blockingFingerprints.length===0&&validAnalysisManifest(m,p)&&['purposeKey','protocolVersionId','sapVersion','variableMapVersion','executionPolicyVersionId','consentViewHash','blindingViewHash'].every(k=>b[k]===m[k]);}
-export const displayAnalysisCell=c=>c.missing==='not_recorded'?'未填写':c.missing==='null'?'缺失（原值为空）':c.missing==='blank'?'空文本':c.value===false?'否':c.value===true?'是':String(c.value);
+export const displayAnalysisCell=c=>c.missing==='not_recorded'?'未填写':c.missing==='null'?(c.source?.kind==='score_total'?'缺失（计分不完整）':'缺失（原值为空）'):c.missing==='blank'?'空文本':c.value===false?'否':c.value===true?'是':String(c.value);

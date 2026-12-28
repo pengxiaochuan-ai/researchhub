@@ -28,6 +28,9 @@ function Requirements({section,title,config,change}){
 
 export default function ExecutionCandidates({config,view,change}){
  const {visits,form,outcomes,mappings}=config;
+ const ref=form.schema.fields.find(f=>f.key==='reference'&&f.label==='独立参照判定');
+ const refIndex=ref&&mappings.findIndex(m=>m.fieldKey===ref.key);
+ const mapping=mappings[refIndex];
  return <div className="ep-grid ep-candidates">
   <Card title="访视计划">
    {view.candidate?.visitOrigin==='verify'&&<p role="alert">未能完整识别方案访视表。下方仅为建议，请对照原文调整。</p>}
@@ -37,10 +40,19 @@ export default function ExecutionCandidates({config,view,change}){
     return <p key={i}>{outcomes.find(o=>o.key===m.outcomeKey)?.label} → {form.schema.fields.find(f=>f.key===m.fieldKey)?.label}{m.unit&&'（'+m.unit+'）'} · {names.length?names.join('、'):'适用访视待确认'}</p>;
    })}
    {outcomes.some(o=>!o.definition||!o.unit)&&<p className="ep-helper">结局定义或单位待确认</p>}
+   {mapping&&visits.length>0&&<fieldset><legend>独立判定适用访视</legend>
+    {visits.map(v=><label key={v.key} className="ep-checkbox">
+     <input type="checkbox" checked={mapping.visitKeys.includes(v.key)} onChange={e=>{
+      const checked=e.target.checked;
+      change(c=>{const m=c.mappings[refIndex];m.visitKeys=checked?[...m.visitKeys,v.key]:m.visitKeys.filter(k=>k!==v.key);});
+     }}/>{v.name}
+    </label>)}
+   </fieldset>}
    <Button onClick={()=>focusPreparationField(visits.length?'visit-0-name':'ep-label')}>调整访视与结局</Button>
   </Card>
   <Card title="CRF 表单">
    <strong>{form.name}</strong>
+   {ref&&<p className="ep-helper">本表登记独立判定。判别与校准表现由统计分析评价。请另行核对量表和各模态的采集访视。</p>}
    {form.schema.fields.map((f,i)=><p key={i}>{f.label} · {types[f.type]}{f.required?' · 必填':''}{f.options&&'（'+f.options.map(o=>o.label??o).join(' / ')+'）'}</p>)}
    <Button onClick={()=>focusPreparationField('ep-form-name')}>核对字段与类型</Button>
   </Card>

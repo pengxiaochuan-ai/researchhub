@@ -35,6 +35,7 @@ import {createFileLinksService} from '../research-capture/file-links.mjs';
 import {createVisitFileUploadService} from '../research-capture/file-upload.mjs';
 import {createResearchFormAdapter} from '../research-capture/form-core-adapter.mjs';
 import {readAnalysisMode} from './analysis-mode.mjs';
+import {createFormalProtocolAdapter} from '../research-simulation/protocol-core-adapter.mjs';
 import {withAnalysisListLifetime} from '../http/analysis-list-lifetime.mjs';
 export function createResearchStudiesController({require,load,prisma,scope,origin,agentOrigin,readPreparationDraft,studyMailer,storage,ingestService,createAnalysisServices,createSimulation,createVisitProjection,formAdapter,limitedImportRead,limitedMediaRead,cursorSecret=randomBytes(32).toString('hex')}){
  const forms=formAdapter??createResearchFormAdapter({require,load}),formLoad=forms.load;
@@ -47,7 +48,9 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
  const presentVisit=async(tx,s,value)=>simulation?simulation.presentVisit(tx,s,await value):value;
  const visitScope=ctx=>({tenantId:ctx.tenantId,studyGroupId:ctx.studyGroupId,researchProjectId:ctx.executionProjectId});
  const remediation=new(load('remediation/remediation.service','RemediationCasesService'))(prisma);
- const operations=new(load('study-operations/study-operations.service','StudyOperationsService'))(prisma,remediation);
+ // The local simulation injects its preassembled pair of form and protocol loaders.
+ const protocolLoad=formAdapter?load:createFormalProtocolAdapter({require,load}).load;
+ const operations=new(protocolLoad('study-operations/study-operations.service','StudyOperationsService'))(prisma,remediation);
  const projectVisit=createVisitProjection?.(operations)??(async(_tx,_user,_s,visit)=>visit);
  const configuration=createProtocolConfigurationService({studies:service,core:operations});
  const protocolTemplates=createProtocolTemplateService({studies:service,core:operations,cursorSecret});
@@ -88,7 +91,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
   assign:load('study-operations/formal-response-assignment','assignVisitFormInTransaction'),write:formLoad('study-operations/formal-response-commands','writeAnswersInTransaction'),assertMode:load('study-operations/formal-outreach-policy','assertCaptureMode'),
   normalizeSchema:forms.policy.normalizeFormSchema,normalizeAnswers:forms.policy.normalizeAndValidateAnswers,score:forms.policy.scorePublishedFormResponse,
  }});
- const visits=createVisitsService({studies:service,core:{
+ const visits=createVisitsService({studies:service,storage,core:{
   list:async(tx,user,s,input)=>{const value=await load('study-operations/formal-response-visits','listFormalVisitsInTransaction')(tx,user,s,input);return {...value,items:await Promise.all(value.items.map(async v=>presentVisit(tx,s,presentOutreachVisit(tx,s,await projectVisit(tx,user,s,v)))))};},
   read:async(tx,user,s,visitId)=>presentVisit(tx,s,presentOutreachVisit(tx,s,await projectVisit(tx,user,s,await load('study-operations/formal-response-visits','readFormalVisitInTransaction')(tx,user,s,visitId)))),
   authorize:(tx,user,s,operation)=>operation==='start'?authorizeParticipation(tx,user,s.studyGroupId,s.researchProjectId):authorizeFormalResponse(tx,user,s.studyGroupId,s.researchProjectId,'study.review'),
@@ -139,7 +142,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
  }});
  class ResearchStudiesController{async onModuleInit(){await jobLifecycle?.start();}async onModuleDestroy(){await jobLifecycle?.stop();}}
  Controller()(ResearchStudiesController);
- const routes=[['agentHandoff',Post,'research-projects/agent-handoff',true],['agentPreview',Post,'research-projects/agent-preview',true],['directory',Get,'research-directory',false],['executionDetail',Get,'research-directory/execution/:id',false],['context',Get,'research-projects/context',false],['list',Get,'research-projects',false],['projectReceipt',Get,'research-projects/receipts/:requestKey',false],['detail',Get,'research-projects/:id',false],['create',Post,'research-projects',true],['update',Patch,'research-projects/:id',true],['createStudy',Post,'research-projects/:id/studies',true],['protocolReviews',Get,'research-studies/protocol-reviews',false],['configuration',Get,'research-studies/:id/configuration',false],['createProtocol',Post,'research-studies/:id/protocols',true],['updateConfiguration',Put,'research-studies/:id/protocols/:protocolId/configuration',true],['overview',Get,'research-studies/:id',false],['setHubRole',Put,'research-hub-roles/:hubKey/:accountId',true]];
+ const routes=[['featurePeople',Get,'research-studies/:id/feature-personnel',false],['agentHandoff',Post,'research-projects/agent-handoff',true],['agentPreview',Post,'research-projects/agent-preview',true],['directory',Get,'research-directory',false],['executionDetail',Get,'research-directory/execution/:id',false],['context',Get,'research-projects/context',false],['list',Get,'research-projects',false],['projectReceipt',Get,'research-projects/receipts/:requestKey',false],['detail',Get,'research-projects/:id',false],['create',Post,'research-projects',true],['update',Patch,'research-projects/:id',true],['createStudy',Post,'research-projects/:id/studies',true],['protocolReviews',Get,'research-studies/protocol-reviews',false],['configuration',Get,'research-studies/:id/configuration',false],['createProtocol',Post,'research-studies/:id/protocols',true],['updateConfiguration',Put,'research-studies/:id/protocols/:protocolId/configuration',true],['overview',Get,'research-studies/:id',false],['setHubRole',Put,'research-hub-roles/:hubKey/:accountId',true]];
  const releaseCommands={releaseCheck:'check',releaseSubmit:'submit',releaseReturn:'returnToDraft',releaseApprove:'approve',releaseActivate:'activate'};
  routes.unshift(['protocolDecisions',Get,'research-studies/protocol-decisions',false]);
  if(handoff)routes.push(
@@ -360,6 +363,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
     if(name==='protocolTemplatePreview'){only(query,[]);return await protocolTemplates.preview(req.user,params.id,params.sourceStudyId,params.sourceProtocolId);}
     if(name==='protocolTemplateImport')return await protocolTemplates.import(req.user,params.id,body);
     if(name==='protocolTemplateReceipt')return await protocolTemplates.receipt(req.user,params.id,params.requestKey,query);
+    if(name==='featurePeople')return await configuration.featurePeople(req.user,params.id);
     if(name==='configuration')return {...await configuration.get(req.user,params.id),viewer:{accountId:req.user.accountId,authVersion:req.user.authVersion}};
     if(name==='createProtocol')return await configuration.create(req.user,params.id,body);
     if(name==='updateConfiguration')return await configuration.update(req.user,params.id,params.protocolId,body);

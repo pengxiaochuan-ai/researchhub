@@ -1,18 +1,22 @@
+import {sourceField} from './t15-source-field.mjs';
+import {isScoreVariable,validVariableSource} from '../../src/analysis-score.js';
 import {isRawPlan,validRawSelection,rawVersions} from '../../src/raw-technical-analysis.js';
 import {projectTechnical} from './raw-technical-projection.mjs';
-import {validPairSelection} from '../../src/paired-analysis.js';
+import {syntheticUse} from '../../src/analysis-readiness.js';
+import {analysisBaseline,hasForm,validPairSelection} from '../../src/paired-analysis.js';
 import {verifyPairedVisits,pairedProjection} from './paired-projection.mjs';
 import {revisionReader} from '../research-capture/revision-time.mjs';
 import {researchError,only} from '../research-studies/contract.mjs';
 import {createT15FormalProjectionReader} from './t15-formal-projection.mjs';
-const fail=code=>{throw researchError(409,code,'分析计划、来源或使用条件已变化，请重新核对。');};
+const fail=code=>{throw researchError(409,code,code==='ANALYSIS_USE_POLICY_UNAVAILABLE'
+ ?'当前方案未满足合成分析的使用条件。请由方案负责人核对已批准的数据用途、适用范围和盲法设置。'
+ :'分析计划、来源或使用条件已变化，请重新核对。');};
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(x);
 // Earlier approved policies used the human-readable scope. Match the entire field,
 // never a study name, subject code, partial phrase or a client-provided label.
-const syntheticScopes=new Set(['synthetic-research-only','本次合成研究及其固定报告授权测试']);
 export function assertT15SyntheticUsePolicy(sections,{requireExplicitScope=false}={}){
  if(requireExplicitScope&&sections?.dataUse?.status!=='configured')fail('ANALYSIS_USE_POLICY_UNAVAILABLE');
- if(['ethics','screening','researchConsent','dataUse','withdrawal'].some(k=>!['configured','not_applicable'].includes(sections?.[k]?.status))||sections?.blinding?.status!=='not_applicable'||sections.dataUse.status==='configured'&&!syntheticScopes.has(sections.dataUse.rules?.scope))fail('ANALYSIS_USE_POLICY_UNAVAILABLE');
+ if(['ethics','screening','researchConsent','dataUse','withdrawal'].some(k=>!['configured','not_applicable'].includes(sections?.[k]?.status))||sections?.blinding?.status!=='not_applicable'||sections.dataUse.status==='configured'&&!syntheticUse(sections.dataUse.rules?.scope))fail('ANALYSIS_USE_POLICY_UNAVAILABLE');
 }
 export function validateT15Plan(value,{submitting=false}={}){
  const raw=isRawPlan(value);
@@ -23,7 +27,7 @@ export function validateT15Plan(value,{submitting=false}={}){
   return JSON.parse(JSON.stringify(value));
  }
  if(value.sapVersion===rawVersions.sapVersion||value.variableMapVersion===rawVersions.variableMapVersion)fail('ANALYSIS_PLAN_INVALID');
- const keys=new Set();for(const v of value.variables){only(v,['key','formVersionId','fieldKey','valueType','unit']);if(!id(v.key)||v.key==='__proto__'||keys.has(v.key)||!id(v.formVersionId)||typeof v.fieldKey!=='string'||!v.fieldKey||!['number','integer','boolean','text','select'].includes(v.valueType)||(v.unit!==null&&(typeof v.unit!=='string'||!v.unit.trim())))fail('ANALYSIS_PLAN_INVALID');keys.add(v.key);}
+ const keys=new Set();for(const v of value.variables){only(v,['key','formVersionId','fieldKey','valueType','unit','source']);if(!validVariableSource(v)||!id(v.key)||v.key==='__proto__'||keys.has(v.key)||!id(v.formVersionId)||typeof v.fieldKey!=='string'||!v.fieldKey||!['number','integer','boolean','text','select'].includes(v.valueType)||(v.unit!==null&&(typeof v.unit!=='string'||!v.unit.trim())))fail('ANALYSIS_PLAN_INVALID');keys.add(v.key);}
  if(!validPairSelection(value))fail('ANALYSIS_PLAN_INVALID');
  return JSON.parse(JSON.stringify(value));
 }
@@ -42,22 +46,32 @@ export function createT15AnalysisCore({load,syntheticStudyIds,requireApprovedSyn
   const member=await tx.studyGroupMembership.findFirst({where:{tenantId:s.tenantId,studyGroupId:s.studyGroupId,accountId:user.accountId,status:'active'},include:{role:true}});
   if(!Array.isArray(member?.role?.buttonPermissions)||!member.role.buttonPermissions.includes('data.analyze'))throw researchError(403,'ANALYSIS_FORBIDDEN','当前账号无分析权限。');return current;
  }
- async function lockPlanSources(tx,user,s,studyId,definition){
+ async function lockPlanSources(tx,user,s,studyId,definition,submitting){
   await authorize(tx,user,s,studyId);await lockScope(tx,s,[definition.protocolVersionId]);
   if(requireApprovedSyntheticScope)await approvedPolicy(tx,s,definition);
   const ids=[...definition.subjectIds].sort();const subjects=await tx.$queryRaw`SELECT id FROM public.subject WHERE "tenantId"=${s.tenantId} AND "studyGroupId"=${s.studyGroupId} AND "researchProjectId"=${s.researchProjectId} AND id=ANY(${ids}::text[]) AND "deletedAt" IS NULL AND "acceptanceFixture"=false ORDER BY id FOR UPDATE`;
   if(subjects.length!==ids.length)fail('ANALYSIS_SUBJECT_UNAVAILABLE');
   const visitCodes=[definition.visitCode];
+  let baseline;
   if(definition.pairedVisitCode){
    await verifyPairedVisits(tx,s,definition);
    visitCodes.push(definition.pairedVisitCode);
+  }else if(submitting||definition.variables.some(isScoreVariable)){
+   // Existing single-visit snapshots still replay under their original unique-visit rule.
+   baseline=analysisBaseline(await tx.visitPlan.findMany({
+    where:{...s,protocolVersionId:definition.protocolVersionId,code:definition.visitCode},
+    select:{id:true,code:true,allowRepeat:true,requirements:!isRawPlan(definition)},take:2
+   }));
+   if(!baseline)throw researchError(409,'ANALYSIS_BASELINE_UNAVAILABLE','请由方案负责人在执行准备中指定唯一、不可重复的基线访视。');
+   if(!isRawPlan(definition)&&definition.variables.some(v=>!hasForm(baseline,v.formVersionId)))
+    throw researchError(409,'ANALYSIS_FIELD_MAPPING_INVALID','所选表单版本未绑定至该方案的基线访视，请重新选择分析字段。');
   }
   const observations=[];
   for(const subjectId of ids){
    const es=await tx.studyEnrollment.findMany({where:{...s,subjectId,protocolVersionId:definition.protocolVersionId,acceptanceFixture:false},take:2});if(es.length!==1)fail('ANALYSIS_ENROLLMENT_UNAVAILABLE');
    const e=es[0];
    for(const visitCode of visitCodes){
-    const visits=await tx.subjectVisit.findMany({where:{...s,subjectId,enrollmentId:e.id,protocolVersionId:e.protocolVersionId,acceptanceFixture:false,visitPlan:{is:{...s,protocolVersionId:e.protocolVersionId,code:visitCode}}},take:2});if(visits.length!==1)fail('ANALYSIS_VISIT_UNAVAILABLE');
+    const visits=await tx.subjectVisit.findMany({where:{...s,subjectId,enrollmentId:e.id,protocolVersionId:e.protocolVersionId,acceptanceFixture:false,...(baseline?{visitPlanId:baseline.id}:{}),visitPlan:{is:{...s,protocolVersionId:e.protocolVersionId,code:visitCode}}},take:2});if(visits.length!==1)fail('ANALYSIS_VISIT_UNAVAILABLE');
     await lockBinding(tx,s,{subjectId,enrollmentId:e.id,subjectVisitId:visits[0].id,expectedEnrollment:e,requireCurrentConsent:true});await capture(tx,s,e);
     if(definition.pairedVisitCode&&(visits[0].scheduleState!=='scheduled'||visits[0].status!=='completed'))fail('ANALYSIS_PAIR_INVALID');
     observations.push({subjectId,enrollmentId:e.id,visitId:visits[0].id,visitCode,sources:[]});
@@ -83,10 +97,10 @@ export function createT15AnalysisCore({load,syntheticStudyIds,requireApprovedSyn
  }
  async function validateSources(tx,user,s,studyId,definition,{submitting=false}={}){
   validateT15Plan(definition,{submitting});
-  const observations=await lockPlanSources(tx,user,s,studyId,definition);
+  const observations=await lockPlanSources(tx,user,s,studyId,definition,submitting);
   const use=await usage(tx,user,s,studyId,definition);
   if(isRawPlan(definition))return projectTechnical({tx,user,scope:s,studyId,definition,observations,use,readVisit,readTechnicalSource,hash:canonicalManifestHash});
-  for(const formId of [...new Set(definition.variables.map(v=>v.formVersionId))]){const form=await tx.formVersion.findFirst({where:{...s,id:formId,status:{in:['published','locked']}}});if(!form)fail('ANALYSIS_FORM_UNAVAILABLE');const fields=normalizeSchema(form.schema).fields;for(const v of definition.variables.filter(v=>v.formVersionId===formId))if(!fields.some(f=>f.key===v.fieldKey&&f.type===v.valueType&&(typeof f.unit==='string'&&f.unit.trim()?f.unit:null)===v.unit))fail('ANALYSIS_FIELD_MAPPING_INVALID');}
+  for(const formId of [...new Set(definition.variables.map(v=>v.formVersionId))]){const form=await tx.formVersion.findFirst({where:{...s,id:formId,status:{in:['published','locked']}}});if(!form)fail('ANALYSIS_FORM_UNAVAILABLE');const fields=normalizeSchema(form.schema).fields;for(const v of definition.variables.filter(v=>v.formVersionId===formId))if(!sourceField(v,form,fields))fail('ANALYSIS_FIELD_MAPPING_INVALID');}
   return observations;
  }
  async function project(tx,user,s,studyId,plan,review,phase='snapshot'){

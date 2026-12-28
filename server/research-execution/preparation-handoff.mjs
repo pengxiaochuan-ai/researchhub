@@ -1,3 +1,4 @@
+import {analysisMessages,modalities,pairIssues,rawRequirement} from '../../src/analysis-readiness.js';
 import {matchesPublishedCrf} from '../../src/crf-publication.js';
 import {MAX_PREPARATION_VISITS} from '../../src/preparation-visits.js';
 import {randomUUID} from 'node:crypto';
@@ -29,7 +30,7 @@ function integer(value,min){
 }
 
 export function readTransferSelection(body){
- only(body,[...sourceKeys,'planId','forms','outcomeIds','template','anchor']);
+ only(body,[...sourceKeys,'planId','forms','outcomeIds','template','anchor','rawPlan']);
  const forms=array(body.forms,64).map(row=>{
   only(row,['formVersionId','visitKeys','required','modes']);
   const modes=idList(row.modes,2),visitKeys=idList(row.visitKeys,MAX_PREPARATION_VISITS);
@@ -44,7 +45,16 @@ export function readTransferSelection(body){
   only(body.template,['sourceStudyId','sourceProtocolId','sourceFingerprint','targetFingerprint']);
   if(!valid(body.template.sourceStudyId)||!valid(body.template.sourceProtocolId)||![body.template.sourceFingerprint,body.template.targetFingerprint].every(s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s)))invalid();
  }
- return {forms,outcomeIds,anchor:body.anchor};
+ if(body.rawPlan===undefined)return {forms,outcomeIds,anchor:body.anchor};
+ const rawPlan=array(body.rawPlan,MAX_PREPARATION_VISITS*modalities.length);
+ for(const row of rawPlan){
+  only(row,['visitCode','modality','sourceKind','pairRole','featureSetup']);
+  if(Object.hasOwn(row,'featureSetup')&&(row.visitCode!=='BASELINE'||row.modality!=='tongue'||row.pairRole!=='baseline'||!row.featureSetup))invalid();
+  if(!valid(row.visitCode)||!modalities.includes(row.modality)||row.sourceKind!=='raw'||
+   Object.hasOwn(row,'pairRole')&&!['baseline','followup'].includes(row.pairRole))invalid();
+ }
+ unique(rawPlan.map(r=>r.visitCode+'-'+r.modality));
+ return {forms,outcomeIds,anchor:body.anchor,rawPlan};
 }
 
 // This projection deliberately excludes the private narrative, source excerpts and notes.
@@ -88,6 +98,15 @@ export function buildFormalConfiguration({config,pico},selection,candidates,mapp
   (o.role==='primary'?primaryOutcomes:secondaryOutcomes).push({outcomeDefinitionId:o.id,versionNumber:o.versionNumber});
  }
  if(!primaryOutcomes.length)conflict('请核对并选择已发布的主要结局。');
+ for(const {visitCode,modality,pairRole,featureSetup} of selection.rawPlan??[]){
+  const visit=visitPlans.find(v=>v.code===visitCode);
+  if(!visit)invalid();
+  const requirement=rawRequirement(modality,pairRole);
+  if(featureSetup)requirement.config.featureSetup=featureSetup;
+  visit.requirements.push(requirement);
+ }
+ const [issue]=pairIssues(visitPlans);
+ if(issue)conflict(analysisMessages[issue]);
  return normalizeConfiguration({...transferSummary(config,pico),primaryOutcomes,secondaryOutcomes,visitPlans});
 }
 

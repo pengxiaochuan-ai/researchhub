@@ -26,6 +26,22 @@ export function makeFormalMutation(request,key=()=>crypto.randomUUID(),onPending
  async function execute(){const current=pending;try{const value=await request(current.path,{method:current.method,body:current.body});if(pending===current){pending=null;onPending(null);}return value;}catch(error){if(!error.unknown&&pending===current){pending=null;onPending(null);}throw error;}}
  return {pending:()=>pending,clear:()=>{pending=null;onPending(null);},restore(value){if(pending||!value||!['POST','PUT'].includes(value.method)||typeof value.path!=='string'||typeof value.body?.requestKey!=='string')throw Error('无法恢复保存请求。');pending=structuredClone(value);},submit(path,method,body){if(pending)throw Error('请先核对上次保存结果。');pending={path,method,body:{...structuredClone(body),requestKey:key()}};try{onPending(pending);}catch(error){pending=null;throw error;}return execute();},retry(){if(!pending)throw Error('没有待核对的保存。');return execute();}};
 }
+export function newProtocolDraft(configuration,route){
+ const draft={title:'',purpose:'',primaryOutcomes:[],secondaryOutcomes:[],methodsSummary:'',populationSummary:'',statisticsSummary:'',visitPlans:[]};
+ if(!valid(route?.studyId)||route.protocolId||configuration?.study?.id!==route.studyId||
+    configuration.capabilities?.canConfigure!==true||configuration.protocols?.length!==0)return draft;
+ const defaults=configuration.projectDefaults;
+ for(const key of ['title','purpose','methodsSummary','populationSummary']){
+  if(typeof defaults?.[key]==='string')draft[key]=defaults[key];
+ }
+ return draft;
+}
+export function protocolLengthIssue(draft){
+ for(const [key,label,limit] of [['title','方案名称',200],['purpose','研究目的',20000],['methodsSummary','研究方法',20000],['populationSummary','研究人群',20000],['statisticsSummary','统计计划',20000]]){
+  if(draft?.[key]?.length>limit)return label+'超过 '+limit+' 字，请精简后保存。';
+ }
+ return '';
+}
 export function selectFormalProtocol(protocols,protocolId){const protocol=protocolId?protocols?.find(p=>p.id===protocolId):protocols?.find(p=>p.status==='draft');return {protocol:protocol??null,missing:Boolean(protocolId&&!protocol)};}
 export function formalExpectedRevision(draft,protocol){return draft?.id===protocol?.id?draft?.revision:undefined;}
 export function validFormalPending(value,studyId,protocolId,routeProtocolId=null){
@@ -33,7 +49,7 @@ export function validFormalPending(value,studyId,protocolId,routeProtocolId=null
  const root='/research-studies/'+encodeURIComponent(studyId)+'/protocols',isCreate=!routeProtocolId&&value.method==='POST'&&value.path===root,isUpdate=valid(protocolId)&&value.method==='PUT'&&value.path===root+'/'+encodeURIComponent(protocolId)+'/configuration';if(!isCreate&&!isUpdate)return false;
  const b=value.body,allowed=['requestKey','title','purpose','primaryOutcomes','secondaryOutcomes','methodsSummary','populationSummary','statisticsSummary','visitPlans',...(isUpdate?['expectedRevision']:[])];
  if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!allowed.includes(k))||!valid(b.requestKey)||typeof b.title!=='string'||typeof b.purpose!=='string'||!['methodsSummary','populationSummary','statisticsSummary'].every(k=>b[k]===null||typeof b[k]==='string')||isUpdate&&(typeof b.expectedRevision!=='string'||!b.expectedRevision)||!['primaryOutcomes','secondaryOutcomes','visitPlans'].every(k=>Array.isArray(b[k])))return false;
- if(![...b.primaryOutcomes,...b.secondaryOutcomes].every(x=>x&&typeof x==='object'&&Object.keys(x).every(k=>['outcomeDefinitionId','versionNumber'].includes(k))&&valid(x.outcomeDefinitionId)&&Number.isSafeInteger(x.versionNumber)))return false;
+ if(![...b.primaryOutcomes,...b.secondaryOutcomes].every(x=>x&&typeof x==='object'&&(x.formVersionId!==undefined?Object.keys(x).length===3&&valid(x.formVersionId)&&valid(x.scoreKey)&&typeof x.timepointCode==='string'&&x.timepointCode.length>0&&x.timepointCode.length<=200:Object.keys(x).every(k=>['outcomeDefinitionId','versionNumber'].includes(k))&&valid(x.outcomeDefinitionId)&&Number.isSafeInteger(x.versionNumber))))return false;
  return b.visitPlans.every(v=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>['id','code','name','sequence','anchor','anchorEventKey','targetDayOffset','windowBeforeDays','windowAfterDays','required','allowRepeat','requirements'].includes(k))&&(!v.id||isUpdate&&valid(v.id))&&typeof v.code==='string'&&typeof v.name==='string'&&Array.isArray(v.requirements)&&v.requirements.every(r=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>['id','kind','code','name','required','config'].includes(k))&&(!r.id||isUpdate&&valid(r.id))&&typeof r.kind==='string'&&typeof r.code==='string'&&typeof r.name==='string'&&r.config&&typeof r.config==='object'&&!Array.isArray(r.config)));
 }
 export function describeOutcomeMapping(outcome,forms=[],scales=[],visits=[]){

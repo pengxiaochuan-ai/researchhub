@@ -8,14 +8,21 @@ const missing=()=>fail(404,'RESEARCH_NOT_FOUND','研究方案不存在或当前�
 export async function authorizeReleaseContext(tx,user,ctx){
  return (await releaseAccess(tx,user,ctx)).canManage;
 }
-export async function releaseAccess(tx,user,ctx){
+export async function releaseAccess(tx,user,ctx,{analysis=false}={}){
  if(!await tx.tenantFeatureEntitlement.findFirst({where:{tenantId:ctx.tenantId,featureKey:'study_operations',enabled:true}}))fail(403,'FEATURE_NOT_ENABLED','该功能尚未向当前租户开放，请联系平台管理员。');
  const [account,projectMember,groupMember]=await Promise.all([
   tx.account.findFirst({where:{id:user.accountId,tenantId:ctx.tenantId},select:{tenantId:true,role:true,isTenantAdmin:true}}),
   tx.researchProjectMembership.findFirst({where:{tenantId:ctx.tenantId,studyGroupId:ctx.studyGroupId,researchProjectId:ctx.executionProjectId,accountId:user.accountId,status:'active'}}),
   tx.studyGroupMembership.findFirst({where:{tenantId:ctx.tenantId,studyGroupId:ctx.studyGroupId,accountId:user.accountId,status:'active'},include:{role:true}}),
  ]);
- return {canManage:canManageRelease({account,projectMember,groupMember}),
+ const admin=account?.role==='tenant_admin'&&account.isTenantAdmin===true;
+ const role=groupMember?.role;
+ const allowed=(menu,button)=>admin||!!(projectMember&&role?.tenantId===ctx.tenantId&&role.status==='active'&&
+  Array.isArray(role.menuPermissions)&&role.menuPermissions.includes(menu)&&Array.isArray(role.buttonPermissions)&&role.buttonPermissions.includes(button));
+ return {...(analysis?{analysisAccess:{
+   upload:allowed('data','data.upload'),analyze:allowed('workbench','data.analyze'),
+   independentReview:admin
+  }}:{}),canManage:canManageRelease({account,projectMember,groupMember}),
   canOpenSubjects:subjectPermissions(ctx,account,projectMember,groupMember).canRead};
 }
 const scope=(ctx)=>({tenantId:ctx.tenantId,studyGroupId:ctx.studyGroupId,researchProjectId:ctx.executionProjectId});

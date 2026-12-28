@@ -1,7 +1,9 @@
+import {captureErrors} from './feature-capture-messages.js';
 import {fileIssue} from './capture-file-session.js';
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(value);
 const operations={visit:['assign','start','complete','reverify'],assignment:['draft','submit','correct','review','lock','unlock'],query:['create','reply','close'],email:['send'],import:['commit'],file:['upload']};
 function taskProblemMessage(path,data){
+ if(['FEATURE_CAPTURE_SETUP','FEATURE_CAPTURE_PERSONNEL'].includes(data?.code))return captureErrors[data.code];
  if(data?.code==='PARTICIPATION_CAPTURE_BLOCKED'&&/^\/research-studies\/[^/?]+\/analysis(?:\/|\?|$)/.test(path))return /\/analysis\/report/.test(path)?'研究参与、同意或执行政策尚未满足，当前报告暂不可用；请核对参与记录与研究政策。':'研究参与、同意或执行政策尚未满足，当前不能继续分析；请核对参与记录与研究政策。';
  return data?.message;
 }

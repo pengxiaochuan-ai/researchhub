@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {transformWithEsbuild} from 'vite';
 import * as capture from '../src/formal-capture-session.js';
-import {visitReviewAwaitingIndependent,nextVisitCapture,pendingOnsiteForms} from '../src/visit-workflow-session.js';
+import {visitCompletionNotice} from '../src/capture-visit-list.js';
+import {visitOriginalStatus,visitReviewAwaitingIndependent,nextVisitCapture,pendingOnsiteForms} from '../src/visit-workflow-session.js';
 
 const later=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve};};
 const operation={actor:'actor',authVersion:2,studyId:'study',visitId:'visit',assignmentId:null,domain:'visit',action:'complete'};
@@ -22,7 +23,8 @@ async function mount(name,initialProps,extra={}){
  const useState=value=>{const i=cursor++;if(!(i in slots))slots[i]=typeof value==='function'?value():value;return[slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next;}];};
  const useEffect=(fn,deps)=>{const i=cursor++,old=slots[i];if(!old||deps?.some((x,n)=>!Object.is(x,old.deps?.[n]))){effects.push(()=>{old?.cleanup?.();slots[i]={deps,cleanup:fn()};});}};
  const React={Fragment:'Fragment',createElement:(type,props,...children)=>({type,props:{...props,children}})};
- const dependencies={React,useState,useRef,useEffect,useCallback:fn=>fn,Button:'Button',ConfirmDialog:'ConfirmDialog',CaptureConfirmation:'CaptureConfirmation',CaptureFiles:'CaptureFiles',CaptureAssignment:'CaptureAssignment',CaptureEmailInvitation:'CaptureEmailInvitation',CaptureFields:'CaptureFields',ReadAnswers:'ReadAnswers',FormPresentation:'FormPresentation',CaptureHistory:'CaptureHistory',CaptureQueries:'CaptureQueries',...capture,VisitReviewPanel:'VisitReviewPanel',useVisitWorkflow:()=>({blocked:false}),pendingOnsiteForms,nextVisitCapture:()=>({kind:'review'}),getPlatformUser:()=>({id:'actor',authVersion:2}),captureUrl:()=>'/visit',formalTasksUrl:()=>'/tasks',subjectUrl:()=>'/subject',captureModes:()=>[],location:{hash:'',search:'?formalCapture=1&studyId=study&visitId=visit&assignmentId=assignment'},document:{activeElement:null},...extra};
+ const dependencies={React,visitCompletionNotice,useState,useRef,useEffect,useCallback:fn=>fn,Button:'Button',ConfirmDialog:'ConfirmDialog',CaptureConfirmation:'CaptureConfirmation',CaptureFiles:'CaptureFiles',CaptureAssignment:'CaptureAssignment',CaptureEmailInvitation:'CaptureEmailInvitation',CaptureFields:'CaptureFields',ReadAnswers:'ReadAnswers',FormPresentation:'FormPresentation',CaptureHistory:'CaptureHistory',CaptureQueries:'CaptureQueries',...capture,VisitReviewPanel:'VisitReviewPanel',useVisitWorkflow:()=>({blocked:false}),pendingOnsiteForms,nextVisitCapture:()=>({kind:'review'}),getPlatformUser:()=>({id:'actor',authVersion:2}),captureUrl:()=>'/visit',formalTasksUrl:()=>'/tasks',subjectUrl:()=>'/subject',captureModes:()=>[],location:{hash:'',search:'?formalCapture=1&studyId=study&visitId=visit&assignmentId=assignment'},document:{activeElement:null},...extra};
+ dependencies.visitOriginalStatus=visitOriginalStatus;
  dependencies.visitReviewAwaitingIndependent=visitReviewAwaitingIndependent;
  const body=code.replace(/^export const /gm,'const ').replace('export default function '+name,'return function '+name);
  const Component=new Function(...Object.keys(dependencies),body)(...Object.values(dependencies));

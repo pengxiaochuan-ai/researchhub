@@ -14,7 +14,7 @@ const command={expectedVersion:0,answers:originalAnswers};
 
 // Execute the production hook itself; deterministic slots supply only React's
 // lifecycle and transport boundaries. No alternate command implementation is used.
-function mount({store=new Map(),visit=sampleVisit(),useRoute=route}={}){
+function mount({store=new Map(),visit=sampleVisit(),useRoute=route,visitsFetch}={}){
  const slots=[],queued=[],calls=[],timers=new Map(),listeners=new Map(),documentListeners=new Map();
  let cursor=0,timerId=0,currentRoute=useRoute,me={accountId:'actor',authVersion:2},user={id:'actor',authenticated:true,authVersion:2};
  let authFetch=null,assignmentFetch=null,postFetch=null,receiptFetch=null,disposed=false;
@@ -42,6 +42,7 @@ function mount({store=new Map(),visit=sampleVisit(),useRoute=route}={}){
   if(path==='/api/auth/me')return authFetch?authFetch(call):response(me);
   if(path.includes('/receipts/')||path.includes('/assignment-receipts/'))return receiptFetch?receiptFetch(call):receipt?response(receipt):response({code:'FORM_RECEIPT_NOT_FOUND',message:'未找到回执'},404);
   if(path.endsWith('/assignments/assignment'))return assignmentFetch?assignmentFetch(call):response(currentCapture);
+  if(visitsFetch&&path.includes('/visits?'))return visitsFetch(call);
   if(path.includes('/data-queries?'))return response({items:[],nextCursor:null});
   if(path.includes('/files?'))return response({studyId:'study',visitId:'visit',capabilities:{canUploadPreprocessed:false},preprocessedUploadStatus:'available',items:[]});
   if(path.endsWith('/visits/visit'))return response({studyId:'study',visit});
@@ -468,3 +469,23 @@ for(const mode of ['late completion','permission lost','same version','changed v
   }finally{h.cleanup();}
  });
 }
+test('visit pagination failure is local, keeps prior rows and clears only its own alert after retry',async()=>{
+ let attempts=0,localError='';
+ const h=mount({useRoute:{page:'s09',studyId:'study'},visitsFetch:({path})=>{
+  if(!path.includes('cursor=next'))return response({items:[{id:'v1'}],nextCursor:'next'});
+  return ++attempts===1?response({message:'第二页暂不可用。'},503):response({items:[{id:'v2'}],nextCursor:null});
+ }});
+ const request=()=>h.render().more('visits',message=>{localError=message;});
+ try{
+  await ready(h);
+  h.render().setError('先前操作的提醒');
+  await request();
+  assert.equal(localError,'第二页暂不可用。');
+  assert.equal(h.render().view.visits.items.length,1);
+  await request();
+  assert.equal(localError,'');
+  assert.equal(h.render().error,'先前操作的提醒');
+  assert.deepEqual(h.render().view.visits.items.map(item=>item.id),['v1','v2']);
+  assert.equal(h.posts().length,0);
+ }finally{h.cleanup();}
+});

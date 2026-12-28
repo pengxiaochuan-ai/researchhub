@@ -1,3 +1,4 @@
+import {hasFeaturePair} from './feature-readiness.mjs';
 import {randomUUID} from 'node:crypto';
 import {only,validateMutation,researchError,requestHash,isTenantAdmin} from '../research-studies/contract.mjs';
 import {setContext} from '../research-studies/repository.mjs';
@@ -8,11 +9,12 @@ import {approval,measureOriginals,releaseFeatures,projectReleased} from './featu
 
 const conflict=()=>{throw researchError(409,'FEATURE_DUPLICATE','已提交相同范围和参数。请刷新核对原计划。');};
 
-async function present(ctx,plan){
+async function present(ctx,plan,assignment){
  const {id,version,reason,definition,decisions,ownerId,status,protocolVersionId}=plan;
  const own=ctx.user.accountId===ownerId;
  const identity={id,version,own,status,reason:decisions[0].reason,decisions,protocolVersionId};
- const permitted=actions(status,own,ctx.admin);
+ const permitted=actions(status,own,ctx.admin).filter(action=>
+  !assignment||assignment==='reviewer'||!['approve','release'].includes(action));
  if(status==='revoked'||status==='rejected')return {...identity,actions:[],inventory:[],definition};
  try{
   await collectFeatureSources(ctx,plan,plan);
@@ -21,7 +23,9 @@ async function present(ctx,plan){
     row,code,registrationId,modality,sha256,acquisition,qualityStatus,receipt:plan.measurements?.[registrationId]
   }));
   const subjectCodes=plan.roster.map(p=>p.code);
-  return {...identity,actions:permitted,inventory,definition,subjectCodes,projection};
+  const noMeasuredPair=status==='extracted'&&!hasFeaturePair(plan);
+  const available=noMeasuredPair?permitted.filter(a=>a!=='release'):permitted;
+  return {...identity,actions:available,inventory,definition,subjectCodes,projection,noMeasuredPair};
  }catch(e){
   // Do not present stored values or allow release when an authority check
   // fails. Storage outages and transient failures are retryable, not stale.
@@ -46,13 +50,14 @@ export function createFeatureFlow({studies,core,storage,readFeatureSource,mediaS
   only(query,['requestKey']);if(query.requestKey!==undefined)validateMutation(query);
   return scoped(user,studyId,async ctx=>{
    const receipt=await operation(ctx,query.requestKey);
-   const {protocolVersionId,visits}=await currentProtocol(ctx);
-   const subjects=await availableSubjects(ctx,protocolVersionId);
+   const {protocolVersionId,visits,fixedPair,featureAssignment,fixedVariables}=await currentProtocol(ctx);
+   const subjects=!featureAssignment||featureAssignment==='collector'?await availableSubjects(ctx,protocolVersionId,visits):[];
    const items=await records(ctx);
    const plans=[];
-   for(const plan of items)plans.push(await present(ctx,plan));
-   return {studyId,accountId:user.accountId,protocolVersionId,visits,subjects,plans,receipt,
-    canSubmit:subjects.length>0&&visits.length>=2};
+   for(const plan of items)plans.push(await present(ctx,plan,featureAssignment));
+   return {studyId,accountId:user.accountId,protocolVersionId,visits,fixedPair,subjects,plans,receipt,
+    ...(featureAssignment?{featureAssignment}:{}),...(fixedVariables?{fixedVariables}:{}),
+    canSubmit:subjects.some(s=>s.slots.some(a=>s.slots.some(b=>a.code!==b.code&&a.modality===b.modality)))};
   });
  }
  async function execute(user,studyId,command){
@@ -62,7 +67,7 @@ export function createFeatureFlow({studies,core,storage,readFeatureSource,mediaS
    if(saved)return;
    const plans=await records(ctx,planId,true);
    if(action==='submit'){
-    const {frozen}=await collectFeatureSources(ctx,command);
+    const {frozen}=await collectFeatureSources(ctx,command,null,action);
     if(plans.some(p=>p.ownerId===user.accountId&&!['revoked','rejected'].includes(p.status)&&
        p.basisHash===frozen.basisHash&&requestHash(p.inventory)===requestHash(frozen.inventory)))conflict();
     await append(ctx,command,null,frozen);return;
@@ -74,7 +79,7 @@ export function createFeatureFlow({studies,core,storage,readFeatureSource,mediaS
    if(action==='reject'||action==='revoke'){
     await append(ctx,command,plan,{});return;
    }
-   const current=await collectFeatureSources(ctx,plan,plan);
+   const current=await collectFeatureSources(ctx,plan,plan,action);
    const auditId=randomUUID();
    let delta;
    switch(action){
