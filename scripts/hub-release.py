@@ -13,7 +13,13 @@ def digest(raw):return hashlib.sha256(raw).hexdigest()
 
 def manifest(store,tag,sha):
  need(re.fullmatch('hub-runtime-[a-f0-9]{8}-[0-9]+',tag or '') and re.fullmatch('[a-f0-9]{64}',sha or ''),'HUB_RELEASE_REFERENCE_REJECTED')
- raw=store.get_object(PREFIX+tag+'/runtime-release.json').read();need(len(raw)<262144 and digest(raw)==sha,'HUB_RELEASE_MANIFEST_MISMATCH');body=json.loads(raw)
+ key=PREFIX+tag+'/runtime-release.json'
+ try:raw=store.get_object(key).read()
+ except Exception as e:
+  if getattr(e,'status',None)!=404:raise
+  print(json.dumps({'code':'HUB_RELEASE_MANIFEST_MISSING','object':key,'httpStatus':404}),file=sys.stderr,flush=True)
+  raise ValueError('HUB_RELEASE_MANIFEST_MISSING') from e
+ need(len(raw)<262144 and digest(raw)==sha,'HUB_RELEASE_MANIFEST_MISMATCH');body=json.loads(raw)
  need(body.get('tag')==tag and body.get('architecture')=='amd64' and body.get('schema')=='researchhub-runtime-images.v1','HUB_RELEASE_MANIFEST_REJECTED');return raw,body
 
 def read_current(store,policy):
@@ -43,10 +49,6 @@ def main():
  p=argparse.ArgumentParser();p.add_argument('action',choices=['prepare','reuse','collect']);p.add_argument('--directory',required=True);p.add_argument('--component',choices=['frontend','backend']);p.add_argument('--mode',choices=['plan','rehearse','release','rollback'],default='release');p.add_argument('--tag');p.add_argument('--manifest-sha');a=p.parse_args();directory=pathlib.Path(a.directory);directory.mkdir(mode=0o700,parents=True,exist_ok=True);policy=json.loads((HERE.parent/'deploy/release-policy.json').read_text());store=artifacts.bucket()
  if a.action=='prepare':
   validate_core_policy(policy)
-  if a.mode=='plan':
-   for label,bucket,key in [('core',artifacts.bucket(os.environ['HUB_CORE_SOURCE_BUCKET']),policy['coreSourceKey']),('pointer',store,POINTER),('current',store,PREFIX+'hub-runtime-0807b449-52253881813001/runtime-release.json')]:
-    try:print('HubObject',label,bucket.head_object(key).content_length)
-    except Exception as e:print('HubObject',label,getattr(e,'status',None),type(e).__name__)
   raw,previous,pointer=read_current(store,policy);(directory/'previous-release.json').write_bytes(raw);(directory/'baseline-pointer.json').write_text(json.dumps(pointer))
   if a.mode=='rollback':
    target_raw,target=manifest(store,a.tag,a.manifest_sha);need(target['coreDigest'] in [policy['coreDigest'],policy.get('coreUpgrade',{}).get('sourceCoreDigest'),policy.get('articleCoreUpgrade',{}).get('sourceCoreDigest'),policy.get('privateCoreUpgrade',{}).get('sourceCoreDigest'),policy.get('pdfUploadCoreUpgrade',{}).get('sourceCoreDigest')],'HUB_RELEASE_ROLLBACK_CORE_REJECTED');(directory/'runtime-release.json').write_bytes(target_raw)

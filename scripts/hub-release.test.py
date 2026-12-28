@@ -5,6 +5,18 @@ class ReleaseTests(unittest.TestCase):
   previous={'tag':'hub-runtime-aaaaaaaa-1','controlGit':'a'*40,'components':{'backend':{'sourceGit':'b'*40}}}
   self.assertEqual(m.provenance(previous,'backend',False,'c'*40),{'sourceGit':'b'*40,'built':False,'reusedFrom':previous['tag']})
   self.assertEqual(m.provenance(previous,'frontend',True,'c'*40),{'sourceGit':'c'*40,'built':True,'reusedFrom':None})
+ def test_missing_manifest_names_only_the_validated_object_and_never_falls_back(self):
+  import io,contextlib
+  class Missing(Exception):status=404
+  class Store:
+   def get_object(self,key):raise Missing('private diagnostic')
+  err=io.StringIO()
+  with contextlib.redirect_stderr(err),self.assertRaisesRegex(ValueError,'HUB_RELEASE_MANIFEST_MISSING'):
+   m.manifest(Store(),'hub-runtime-aaaaaaaa-1','b'*64)
+  self.assertEqual(json.loads(err.getvalue()),{'code':'HUB_RELEASE_MANIFEST_MISSING','object':'releases/researchhub/hub-runtime-aaaaaaaa-1/runtime-release.json','httpStatus':404})
+  Missing.status=403
+  with self.assertRaises(Missing):m.manifest(Store(),'hub-runtime-aaaaaaaa-1','b'*64)
+  with self.assertRaisesRegex(ValueError,'REFERENCE_REJECTED'):m.manifest(Store(),'../private','b'*64)
  def test_seed_and_pointer_require_exact_manifest_hash_and_core(self):
   body={'tag':'hub-runtime-aaaaaaaa-1','architecture':'amd64','schema':'researchhub-runtime-images.v1','coreDigest':'b'*64};raw=json.dumps(body).encode();sha=hashlib.sha256(raw).hexdigest();policy={'seedTag':body['tag'],'seedManifestSha256':sha,'coreDigest':body['coreDigest']}
   class Missing(Exception):status=404
