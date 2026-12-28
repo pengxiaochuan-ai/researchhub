@@ -15,7 +15,12 @@ export default function StudyDueVisits({studyId,enabled=true,compact=false}){
  const url=location.pathname+location.search;
  useEffect(()=>{
   alive.current=true;
-  function refresh(){const scope=currentScope();if(session.current.setContext(scope))client.current.invalidate();if(scope&&document.visibilityState==='visible')void session.current.load();}
+  function refresh(event){
+   const scope=currentScope(),changed=session.current.setContext(scope);
+   if(changed)client.current.invalidate();
+   if(event?.type==='qiyan:user-change'&&!changed)return;
+   if(scope&&document.visibilityState==='visible')void session.current.load();
+  }
   window.addEventListener('qiyan:user-change',refresh);window.addEventListener('focus',refresh);window.addEventListener('popstate',refresh);document.addEventListener('visibilitychange',refresh);refresh();
   return()=>{alive.current=false;session.current.invalidate();client.current.invalidate();window.removeEventListener('qiyan:user-change',refresh);window.removeEventListener('focus',refresh);window.removeEventListener('popstate',refresh);document.removeEventListener('visibilitychange',refresh);};
  },[studyId,enabled,url]);

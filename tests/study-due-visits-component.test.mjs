@@ -46,3 +46,11 @@ test('compact S01 shows next batch even on empty days, no duplicate all-visits l
   assert.doesNotMatch(h.text,/下一批|3 \/ 12|今日暂无/);
  }finally{h.dispose();}
 });
+test('role label updates alone do not reload an already visible visit list',async()=>{
+ const h=harness(true);
+ try{
+  await h.flush();const count=h.calls.length;
+  h.fire('qiyan:user-change');await h.flush();
+  assert.equal(h.calls.length,count);
+ }finally{h.dispose();}
+});

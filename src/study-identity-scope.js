@@ -22,7 +22,9 @@ export async function resolveStudyIdentityScope(user,scope,{fetchImpl=globalThis
  try{
   const response=await fetchImpl('/api/research-studies/'+encodeURIComponent(scope.studyId),{method:'GET',mode:'same-origin',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});
   if(!response.ok)return{...unavailable,scopeStatus:[403,404].includes(response.status)?'forbidden':'unavailable'};
-  const study=(await response.json())?.item?.study;
+  const data=await response.json();
+  if(data?.viewer&&(data.viewer.accountId!==user.accountId||data.viewer.authVersion!==user.authVersion))return unavailable;
+  const study=data?.item?.study;
   if(study?.id!==scope.studyId||study.status!=='active'||!id(study.studyGroupId)||!id(study.executionProjectId))return unavailable;
   return{studyId:scope.studyId,routeKey:scope.routeKey,studyGroupId:study.studyGroupId,researchProjectId:study.executionProjectId,scopeStatus:'resolved'};
  }catch{return unavailable;}

@@ -3,7 +3,7 @@ import {getPlatformUser} from '../../src/platform-user.js';
 import {readResearchProjectRoute,createResearchProjectsClient} from '../../src/research-projects-session.js';
 
 // Each identity change invalidates every response from the preceding session.
-export function useResearchProjectAccess(onReset,{probePath,onProbeError,shouldRevalidate,pollAccess=true,pollWithRead=false}={}){
+export function useResearchProjectAccess(onReset,{probePath,onProbeError,shouldRevalidate,pollAccess=true,pollWithRead=false,overviewFetch}={}){
  const reset=useRef(onReset);reset.current=onReset;
  const probe=useRef(probePath);probe.current=probePath;
  const probeError=useRef(onProbeError);probeError.current=onProbeError;
@@ -11,7 +11,7 @@ export function useResearchProjectAccess(onReset,{probePath,onProbeError,shouldR
  const [revision,setRevision]=useState(0),[accessError,setAccessError]=useState('');
  const identity=useRef(getPlatformUser());
  const client=useRef(null),accessLost=useRef(false);
- if(!client.current)client.current=createResearchProjectsClient({onAccessLost:error=>{accessLost.current=true;reset.current();setAccessError(error.message);if(error.status===401)window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));}});
+ if(!client.current)client.current=createResearchProjectsClient({fetchImpl:overviewFetch,onAccessLost:error=>{accessLost.current=true;reset.current();setAccessError(error.message);if(error.status===401)window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));}});
  useEffect(()=>{
   function changed(event){const next=event.detail??getPlatformUser(),previous=identity.current;identity.current=next;
    if(next.id!==previous.id||next.authenticated!==previous.authenticated||((!pollAccess||pollWithRead)&&next.authVersion!==previous.authVersion)){
@@ -19,6 +19,9 @@ export function useResearchProjectAccess(onReset,{probePath,onProbeError,shouldR
     accessLost.current=false;
     reset.current();
     setAccessError(next.authenticated||pollWithRead?'':'请登录后继续。');
+    setRevision(value=>value+1);
+   }else if(overviewFetch&&next.overviewTicket&&next.overviewTicket!==previous.overviewTicket&&!accessLost.current){
+    // A new /me round owns the read. Its subsequent role label is not a refresh.
     setRevision(value=>value+1);
    }else if(pollWithRead&&!next.authenticated&&next.status!==previous.status){
     // Anonymous, checking and unavailable may all have a null account ID.
@@ -38,7 +41,12 @@ export function useResearchProjectAccess(onReset,{probePath,onProbeError,shouldR
    if(pollWithRead){
     // Restoration may emit pageshow, visibilitychange and focus together.
     clearTimeout(timer);
-    if(document.visibilityState==='visible')timer=setTimeout(refreshOverview,32);
+    if(document.visibilityState!=='visible')return;
+    if(overviewFetch){
+     // The session lifecycle debounces these with its own focus listener.
+     window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));
+     if(pollAccess)timer=setTimeout(refreshOverview,3000);
+    }else timer=setTimeout(refreshOverview,32);
     return;
    }
    if(document.visibilityState==='visible'&&canRevalidate.current?.()!==false)setRevision(value=>value+1);

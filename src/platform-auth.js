@@ -10,7 +10,7 @@ export function presentIdentity(user,scope={}){
  else role=user.isTenantAdmin?'租户管理员 · 无当前Study角色':user.studyGroups.length?'已登录 · 请选择已授权Study':'尚未加入私有Study';
  return{id:user.accountId,...(Number.isSafeInteger(user.authVersion)&&user.authVersion>=0?{authVersion:user.authVersion}:{}),displayName:user.displayName||user.username,username:user.username,roleName:role,avatarText:(user.displayName||user.username).slice(0,1),authenticated:true,mode:'real',status:'authenticated'};
 }
-export function createPlatformAuth({client,setUser,readScope=()=>({}),resolveScope=null,onExpired=()=>{}}){
+export function createPlatformAuth({client,setUser,readScope=()=>({}),resolveScope=null,beginScopeRead=null,onExpired=()=>{}}){
  let sequence=0,disposed=false,lastUser=null;
  const publish=value=>{if(!disposed)setUser(value);};publish(empty('checking'));
  const unavailable=()=>lastUser?{...presentIdentity(lastUser,readScope()),sessionHealth:'unavailable',roleName:'连接暂不可用，请检查网络后重试'}:empty('unavailable');
@@ -19,10 +19,13 @@ export function createPlatformAuth({client,setUser,readScope=()=>({}),resolveSco
    const user=await client.me();if(disposed||current!==sequence)return;lastUser=user;
    const opened=readScope(),scopeKey=JSON.stringify(opened);
    if(user&&resolveScope&&(opened?.studyId||opened?.scopeStatus==='invalid')){
-    publish(presentIdentity(user,{...opened,scopeStatus:opened.scopeStatus==='invalid'?'invalid':'checking'}));
-    const resolved=await resolveScope(user,opened);
+    const read=beginScopeRead?.(user,opened);
+    const scoped=value=>read?{...value,overviewTicket:read.ticket}:value;
+    const resolving=resolveScope(user,opened,read??undefined);
+    publish(scoped(presentIdentity(user,{...opened,scopeStatus:opened.scopeStatus==='invalid'?'invalid':'checking'})));
+    const resolved=await resolving;
     if(disposed||current!==sequence||JSON.stringify(readScope())!==scopeKey||lastUser?.accountId!==user.accountId||lastUser?.authVersion!==user.authVersion)return;
-    publish(presentIdentity(user,resolved));
+    publish(scoped(presentIdentity(user,resolved)));
    }else publish(presentIdentity(user,opened));
    if(!user)onExpired();
   }catch(e){if(!disposed&&current===sequence){if(e.code==='AUTH_INVALID_CREDENTIALS'){lastUser=null;publish(empty('anonymous'));onExpired();}else publish(unavailable());}}},

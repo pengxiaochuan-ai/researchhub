@@ -1,3 +1,4 @@
+import {readOverview} from './overview-refresh.mjs';
 import {overviewRequested,presentOverviewResults} from './overview-results.mjs';
 import {createPreparationHandoff} from '../research-execution/preparation-handoff.mjs';
 import {migrationPolicyOperations} from '../research-execution/policy-input.mjs';
@@ -376,7 +377,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
     if(name==='configuration')return {...await configuration.get(req.user,params.id),viewer:{accountId:req.user.accountId,authVersion:req.user.authVersion}};
     if(name==='createProtocol')return await configuration.create(req.user,params.id,body);
     if(name==='updateConfiguration')return await configuration.update(req.user,params.id,params.protocolId,body);
-    if(name==='overview')return await service.overview(req.user,params.id);
+    if(name==='overview')return await readOverview(service,req.user,params.id,req.headers?.['x-study-overview']);
     return await service.setHubRole(req.user,params.hubKey,params.accountId,body);
    }catch(e){if(e instanceof HttpException)throw e;if(e.status)throw new HttpException({code:e.code??'RESEARCH_FORBIDDEN',message:e.message,...visitWorkflowRejection(name,e)},e.status);throw new HttpException({code:'RESEARCH_UNAVAILABLE',message:'研究服务暂时不可用，请保留输入并重试。'},503);}
   };

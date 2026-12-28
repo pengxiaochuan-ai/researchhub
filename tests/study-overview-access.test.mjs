@@ -100,3 +100,16 @@ test('ordinary consumers retain their separate authorization probe',async t=>{
  h.tick(3000);await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(h.calls,['/api/research-directory?limit=1']);assert.equal(h.read().revision,1);
 });
+test('S01 coalesces identity publications and keeps three-second authorization after restore',t=>{
+ const h=mount(t,{overviewFetch:()=>{throw Error('no separate probe');}});
+ h.win.dispatchEvent(new Event('focus'));h.doc.dispatchEvent(new Event('visibilitychange'));
+ const overviewTicket={};
+ h.change({overviewTicket});h.change({overviewTicket,roleName:'resolved'});
+ h.tick(2999);assert.equal(h.read().revision,1);
+ h.tick(1);assert.equal(h.read().revision,2);
+ h.doc.visibilityState='hidden';h.doc.dispatchEvent(new Event('visibilitychange'));
+ h.tick(9000);assert.equal(h.read().revision,2);
+ h.doc.visibilityState='visible';h.win.dispatchEvent(new Event('focus'));
+ h.change({overviewTicket:{}});h.tick(50);
+ assert.equal(h.read().revision,3);
+});

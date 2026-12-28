@@ -1,3 +1,5 @@
+import {overviewFetch,verifyOverview} from '../../src/study-overview-read.js';
+import {getPlatformUser} from '../../src/platform-user.js';
 import {studyExecutionScope} from '../../src/study-overview-route.js';
 import {studyDataHref} from '../../src/study-data-navigation.js';
 import './subject-data.css';
@@ -52,13 +54,23 @@ export function FormalOverview({item,studyId,authenticated,onRetry}){
   </StudyOverviewLayout>;
 }
 
+const CurrentOverview=React.memo(FormalOverview);
+
 export default function ResearchStudyOverview(){
   let route,routeError;try{route=readResearchProjectRoute('s01',location.search);}catch(error){routeError=error.message;}
   const [state,setState]=useState({kind:'loading'});
   const inFlight=useRef(null);
-  const access=useResearchProjectAccess(()=>setState({kind:'restricted'}),{
-    pollWithRead:true,shouldRevalidate:()=>!inFlight.current
+  const snapshot=useRef(null);
+  const access=useResearchProjectAccess(()=>{
+    snapshot.current=null;
+    setState({kind:'restricted'});
+  },{
+    pollWithRead:true,shouldRevalidate:()=>!inFlight.current,
+    overviewFetch:(url,init)=>overviewFetch(getPlatformUser(),location.pathname+location.search,snapshot.current,url,init)
   });
+  const retry=useRef(access.retry);
+  retry.current=access.retry;
+  const onRetry=React.useCallback(()=>retry.current(),[]);
   const id=route?.id;
   useEffect(()=>{
     if(!access.authenticated||!id||routeError)return;
@@ -66,18 +78,25 @@ export default function ResearchStudyOverview(){
     inFlight.current=controller;
     const release=()=>{if(inFlight.current===controller)inFlight.current=null;};
     setState(current=>current.kind==='ready'?current:{kind:'loading'});
-    access.client.request('/research-studies/'+id,{signal:controller.signal}).then(({item})=>{
-      if(controller.signal.aborted)return;
-      if(item?.study?.id!==id||item.capabilities?.canRead!==true)throw Error('无法核对当前研究，请重新读取。');
-      setState({kind:'ready',item});
-    }).catch(error=>{if(!controller.signal.aborted&&error.code!=='RESEARCH_STALE')setState({kind:'error',message:error.message});}).finally(release);
+    const routeKey=location.pathname+location.search;
+    access.client.request('/research-studies/'+id,{signal:controller.signal}).then(data=>{
+      if(controller.signal.aborted||routeKey!==location.pathname+location.search)return;
+      const next=verifyOverview(data,getPlatformUser(),routeKey,id,snapshot.current);
+      if(next===snapshot.current)return;
+      snapshot.current=next;
+      setState({kind:'ready',item:next.item});
+    }).catch(error=>{
+      if(controller.signal.aborted||error.code==='RESEARCH_STALE')return;
+      snapshot.current=null;
+      setState({kind:'error',message:error.message});
+    }).finally(release);
     return()=>{controller.abort();release();};
   },[id,access.authenticated,access.client,access.revision,routeError]);
   const identityFailed=!access.authenticated&&access.identityStatus!=='checking';
   const error=routeError||access.accessError||state.message||(identityFailed?'无法核对当前登录身份，请重新登录或重试。':'');
   return <main className="platform-main page rs-overview real-study-overview rh-study-overview">
     {error?<section className="rs-card" role="alert"><p>{error}</p>{!routeError&&<Button onClick={identityFailed?()=>window.location.reload():access.retry}>重新读取</Button>}</section>:
-      access.authenticated&&state.kind==='ready'?<FormalOverview key={id} item={state.item} studyId={id} authenticated onRetry={access.retry}/>:
+      access.authenticated&&state.kind==='ready'?<CurrentOverview key={id} item={state.item} studyId={id} authenticated onRetry={onRetry}/>:
       <p role="status">正在读取研究概览…</p>}
     {error&&<a className="rs-back" href={researchProjectsUrl}>返回我的课题</a>}
   </main>;
