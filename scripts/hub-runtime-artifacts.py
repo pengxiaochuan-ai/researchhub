@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Private OSS artifacts for the isolated Hub runtime; never logs credentials."""
-import argparse,hashlib,json,os,pathlib,re,shutil,sys,tarfile,subprocess
+import argparse,hashlib,json,os,pathlib,re,shutil,sys,tarfile,subprocess,time
 
 def need(ok,code):
  if not ok:raise ValueError(code)
@@ -88,13 +88,22 @@ def collect(args):
  manifest['supportedBudgetExtensions']=getattr(args,'backend_release',None).get('supportedBudgetExtensions',[]) if getattr(args,'backend_release',None) else (['citation-review-v1'] if feature.is_file() and all(marker in feature.read_text() for marker in ("export const CITATION_REVIEW_EXTENSION='citation-review-v1'",'export function extendCitationReviewBudget(')) else [])
  (target/'runtime-release.json').write_text(json.dumps(manifest,indent=2)+'\n');print(json.dumps({'tag':tag,'coreDigest':manifest['coreDigest'],'frontendImage':frontend,'backendImage':backend,'manifestSha256':file_info(target/'runtime-release.json')['sha256']}))
 
+def upload_progress(name):
+ last=[None]
+ def progress(done,total):
+  now=time.monotonic()
+  if last[0] is None or now-last[0]>=30 or done==total:
+   print(json.dumps({'artifact':name,'bytesSent':done,'size':total}),file=sys.stderr,flush=True)
+   last[0]=now
+ return progress
+
 def upload(args):
  import oss2
  need(re.fullmatch(r'hub-runtime-[a-f0-9]{8}-[0-9]+',args.tag),'HUB_RELEASE_TAG_REJECTED');store=bucket(connect_timeout=120);directory=pathlib.Path(args.directory)
  names=['researchhub.tar.gz','backend-image.tar.gz','ARTIFACTS.sha256','TAG.txt','docker-compose.ecs.yml','cloud-assistant-bootstrap.sh','ecs-release.sh','oss-release-transfer.py','SHA256SUMS','backend-compose.yml','runtime-release.json']
  for name in names:
   p=directory/name;need(p.is_file() and not p.is_symlink(),'HUB_RELEASE_FILE_REJECTED')
-  oss2.resumable_upload(store,'releases/researchhub/'+args.tag+'/'+name,str(p),headers={'x-oss-object-acl':'private'},multipart_threshold=8*1024*1024,part_size=4*1024*1024,num_threads=2)
+  oss2.resumable_upload(store,'releases/researchhub/'+args.tag+'/'+name,str(p),headers={'x-oss-object-acl':'private'},multipart_threshold=8*1024*1024,part_size=4*1024*1024,num_threads=2,progress_callback=upload_progress(name))
  print(json.dumps({'uploaded':len(names),'tag':args.tag,'privateAcl':True,'manifestSha256':file_info(directory/'runtime-release.json')['sha256']}))
 
 def main():

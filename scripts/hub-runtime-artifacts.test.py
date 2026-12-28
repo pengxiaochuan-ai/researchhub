@@ -88,6 +88,7 @@ class ArtifactUploadTransport(unittest.TestCase):
     self.assertIs(args[0],bucket)
     self.assertTrue(args[1].startswith('releases/researchhub/'+self.tag+'/'))
     self.assertTrue(pathlib.Path(args[2]).is_file())
+    self.assertTrue(callable(kwargs.pop('progress_callback')))
     self.assertEqual(kwargs,{'headers':{'x-oss-object-acl':'private'},'multipart_threshold':8*1024*1024,'part_size':4*1024*1024,'num_threads':2})
    result=json.loads(output);self.assertEqual(result['uploaded'],len(self.names));self.assertTrue(result['privateAcl'])
    self.assertEqual(result['manifestSha256'],m.file_info(root/'runtime-release.json')['sha256'])

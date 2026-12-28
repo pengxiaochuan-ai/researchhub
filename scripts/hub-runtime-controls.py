@@ -1,16 +1,33 @@
 #!/usr/bin/env python3
 """Bind reviewed public controls to an already-built private Hub image release."""
-import argparse,hashlib,json,os,pathlib,re,sys
+import argparse,hashlib,json,os,pathlib,re,sys,time
 from importlib.util import spec_from_file_location,module_from_spec
 HERE=pathlib.Path(__file__).resolve().parent
 TARGET=json.loads((HERE.parent/'deploy/release-policy.json').read_text())['target']
 if TARGET.get('database')!='researchhub' or TARGET.get('tenantId')!='rh-kb-local-b0e2af9d-tenant' or TARGET.get('markerSha256')!='cb387f97078c6af304807b132a00d2400d7f10e6d2c39e050616e455542de523' or not re.fullmatch('[a-f0-9]{32}',TARGET.get('schemaFingerprint','')):raise ValueError('HUB_CONTROL_TARGET_REJECTED')
 
+def read_control(store,key,*,previous_copy=None,expected=None):
+ # Only keys made from a release tag and fixed filenames are logged.
+ for attempt,delay in enumerate((0,1,3,7),1):
+  if delay:time.sleep(delay)
+  try:return store.get_object(key).read()
+  except Exception as e:
+   status=getattr(e,'status',None)
+   missing=status==404 and (getattr(e,'code',None)=='NoSuchKey' or type(e).__name__=='NoSuchKey')
+   transient=status in (408,429,500,502,503,504) or isinstance(e,(ConnectionError,TimeoutError))
+   print(json.dumps({'controlRead':key,'attempt':attempt,'kind':type(e).__name__,'status':status}),file=sys.stderr,flush=True)
+   if not (missing or transient):raise
+   if attempt==4:
+    if missing and previous_copy is not None and hashlib.sha256(previous_copy).hexdigest()==expected:
+     print(json.dumps({'previousTemplate':key,'verifiedIdentical':True}),file=sys.stderr,flush=True)
+     return previous_copy
+    raise
+
 def main():
  p=argparse.ArgumentParser();p.add_argument('--tag',required=True);p.add_argument('--manifest-sha',required=True);p.add_argument('--previous');a=p.parse_args()
  if not re.fullmatch('hub-runtime-[a-f0-9]{8}-[0-9]+',a.tag) or not re.fullmatch('[a-f0-9]{64}',a.manifest_sha):raise ValueError('HUB_CONTROL_INPUT_REJECTED')
  spec=spec_from_file_location('artifacts',str(HERE/'hub-runtime-artifacts.py'));m=module_from_spec(spec);spec.loader.exec_module(m);store=m.bucket()
- raw=store.get_object('releases/researchhub/'+a.tag+'/runtime-release.json').read()
+ raw=read_control(store,'releases/researchhub/'+a.tag+'/runtime-release.json')
  if hashlib.sha256(raw).hexdigest()!=a.manifest_sha:raise ValueError('HUB_IMAGE_MANIFEST_DIGEST_MISMATCH')
  release=json.loads(raw)
  if release.get('tag')!=a.tag or release.get('architecture')!='amd64' or release.get('tenantSlug')!=TARGET['tenantId']:raise ValueError('HUB_IMAGE_RELEASE_REJECTED')
@@ -22,15 +39,17 @@ def main():
   def template(document,kind):
    filename='docker-compose.ecs.yml' if kind=='frontend' else 'backend-compose.yml'
    if filename in document['files']:
-    expected=document['files'][filename]['sha256'];body=store.get_object('releases/researchhub/'+document['tag']+'/'+filename).read()
+    expected=document['files'][filename]['sha256']
+    copy=sources[kind+'-compose.yml'].read_bytes() if document is previous else None
+    body=read_control(store,'releases/researchhub/'+document['tag']+'/'+filename,previous_copy=copy,expected=expected)
    else:
     if kind!='backend' or document['tag']!=policy['seedTag']:raise ValueError('HUB_BASELINE_TEMPLATE_REQUIRED')
     prefix='releases/researchhub/'+policy['seedTag']+'/runtime-controls-'+policy['seedControlSha256'][:16]+'/'
-    sealed=store.get_object(prefix+'control-manifest.json').read()
+    sealed=read_control(store,prefix+'control-manifest.json')
     if hashlib.sha256(sealed).hexdigest()!=policy['seedControlSha256']:raise ValueError('HUB_SEED_CONTROL_DIGEST_MISMATCH')
     old=json.loads(sealed)
     if old['imageManifestSha256']!=policy['seedManifestSha256']:raise ValueError('HUB_SEED_IMAGE_BINDING_MISMATCH')
-    expected=old['files']['backend-compose.yml']['sha256'];body=store.get_object(prefix+'backend-compose.yml').read()
+    expected=old['files']['backend-compose.yml']['sha256'];body=read_control(store,prefix+'backend-compose.yml')
    if len(body)>2*1024*1024 or hashlib.sha256(body).hexdigest()!=expected:raise ValueError('HUB_PAIRED_TEMPLATE_DIGEST_MISMATCH')
    return body
   for kind in ('frontend','backend'):
