@@ -7,11 +7,12 @@ export const isMethodsAccessLoss=e=>[401,403].includes(e.status)||['PARTICIPATIO
 const metadata=r=>Object.fromEntries(['id','skillKey','status','reviewStatus','createdAt','updatedAt','analysisState','errorCode','errorMessage'].filter(k=>r[k]!==undefined).map(k=>[k,r[k]]));
 
 // Current detail deliberately does not depend on the separately authorized recent list.
-export async function readMethodsCurrent({studyId,ids,request,readSource,quiet=false,current}){
+export async function readMethodsCurrent({studyId,ids,request,readSource,quiet=false,current,includeSnapshot=false}){
  const base=methodsBase(studyId),value={};
  if(ids.runId){const caps=await request(base+'/runs/'+ids.runId+'/capabilities');if(!validMethodsCapabilities(caps,studyId,ids.runId))throw Error('当前运行操作权限暂不可核对，请重新读取。');value.capabilities=caps;
-  try{const run=await request(base+'/runs/'+ids.runId);if(!validMethodsRun(run,studyId,ids.runId))throw Error('运行与研究或固定快照不匹配。');const basis=run.dataSources.analysisBasis;if(ids.snapshotId&&(ids.snapshotId!==basis.snapshotId||ids.planId!==basis.planId))throw Error('此运行不属于所选快照，请从原运行重新进入。');
-   const source=await readSource(basis.planId,basis.snapshotId);if(Object.entries(source.basis).some(([k,v])=>basis[k]!==v))throw Error('运行的固定来源与当前快照不匹配。');
+  try{const response=await request(base+'/runs/'+ids.runId+(includeSnapshot?'?view=detail':''));
+   const {verifiedSnapshot,...run}=response;if(!validMethodsRun(run,studyId,ids.runId))throw Error('运行与研究或固定快照不匹配。');const basis=run.dataSources.analysisBasis;if(ids.snapshotId&&(ids.snapshotId!==basis.snapshotId||ids.planId!==basis.planId))throw Error('此运行不属于所选快照，请从原运行重新进入。');
+   const source=await readSource(basis.planId,basis.snapshotId,includeSnapshot?verifiedSnapshot:undefined);if(Object.entries(source.basis).some(([k,v])=>basis[k]!==v))throw Error('运行的固定来源与当前快照不匹配。');
    if(run.status!==caps.status||run.reviewStatus!==caps.reviewStatus){const fresh=await request(base+'/runs/'+ids.runId+'/capabilities');if(!validMethodsCapabilities(fresh,studyId,ids.runId)||fresh.status!==run.status||fresh.reviewStatus!==run.reviewStatus)throw Error('运行状态已有变化，请重新读取后核对。');value.capabilities=fresh;}
    const hasResult=['needs_review','completed','needs_input'].includes(run.status);if(hasResult&&!validDescriptiveOutputs(run,source))throw Error('统计值与固定来源或算子证据不一致，已停止展示。');
    if(quiet&&current?.run?.inputHash&&current.run.inputHash!==run.inputHash)throw Error('本次运行来源已有变化，请重新读取。');

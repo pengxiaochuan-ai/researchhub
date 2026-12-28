@@ -60,3 +60,6 @@
 .execution-preparation .ep-personal-crf .ep-label{max-width:100%}
 .execution-preparation .ep-personal-crf summary{cursor:pointer}
 .execution-preparation .ep-personal-crf .ui-button{margin-block:6px}
+
+.execution-preparation .ep-assign .ep-actions{margin-top:0;min-width:0;max-width:100%}
+.execution-preparation .ep-assign .ui-button{white-space:normal;height:auto;min-height:44px;max-width:100%;overflow-wrap:anywhere;text-align:left}

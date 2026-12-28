@@ -22,15 +22,24 @@ export function createT17Reports({studies,analysis,storage,load,deploymentScope,
  const transact=(user,studyId,fn)=>studies.withResearchStudyTransaction(user,studyId,'read',async(tx,ctx)=>{const s=scopeOf(ctx);await repository.setContext(tx,user,s.studyGroupId,s.researchProjectId);return fn(tx,s,ctx);});
  const studyContext=ctx=>typeof ctx?.studyTitle==='string'&&ctx.studyTitle.trim()&&ctx.studyTitle.length<=300?{studyTitle:ctx.studyTitle}:{};
  const configured=()=>{if(!deploymentScope?.enabledWorkerKinds?.includes('research-artifact-export')||!storage?.available)throw researchError(503,'REPORT_EXPORT_UNAVAILABLE','报告导出或文件存储尚不可用，请联系管理员。');};
- async function permission(tx,user,s,button){
+ async function reportAccess(tx,user,s){
   const a=await tx.account.findFirst({where:{id:user.accountId,tenantId:s.tenantId,status:'active'},include:{tenant:true}});
   if(!a||a.tenant.status!=='active'||a.authVersion!==user.authVersion||a.isTenantAdmin!==(a.role==='tenant_admin'))throw researchError(403,'REPORT_AUTHORIZATION_REVOKED','当前身份或报告权限已变化。');
-  if(a.role==='tenant_admin'&&a.isTenantAdmin)return 'tenant_admin';
+  if(a.role==='tenant_admin'&&a.isTenantAdmin)return {role:'tenant_admin',allows:()=>true};
   const m=await tx.studyGroupMembership.findFirst({where:{tenantId:s.tenantId,studyGroupId:s.studyGroupId,accountId:a.id,status:'active',role:{status:'active'}},include:{role:true}});
-  if(!m||!Array.isArray(m.role.menuPermissions)||!m.role.menuPermissions.includes('artifacts')||!Array.isArray(m.role.buttonPermissions)||!m.role.buttonPermissions.includes(button))throw researchError(403,'REPORT_FORBIDDEN','当前账号没有本报告的操作权限。');return m.role.key;
+  if(!m||!Array.isArray(m.role.menuPermissions)||!m.role.menuPermissions.includes('artifacts')||!Array.isArray(m.role.buttonPermissions))throw researchError(403,'REPORT_FORBIDDEN','当前账号没有本报告的操作权限。');
+  return {role:m.role.key,allows:button=>m.role.buttonPermissions.includes(button)};
+ }
+ async function permission(tx,user,s,button){
+  const access=await reportAccess(tx,user,s);
+  if(!access.allows(button))throw researchError(403,'REPORT_FORBIDDEN','当前账号没有本报告的操作权限。');
+  return access.role;
  }
  async function displayCapabilities(tx,user,s){
-  const capabilities={};for(const [key,button] of [['canCreate','artifact.create'],['canReview','artifact.review'],['canRelease','artifact.release'],['canExport','artifact.export']]){try{await permission(tx,user,s,button);capabilities[key]=true;}catch(error){if(error?.code!=='REPORT_FORBIDDEN')throw error;capabilities[key]=false;}}
+  // One permission snapshot for presentation only. Each action still authenticates independently.
+  const {allows}=await reportAccess(tx,user,s);
+  if(!allows('artifact.read'))throw researchError(403,'REPORT_FORBIDDEN','当前账号没有本报告的操作权限。');
+  const capabilities={canCreate:allows('artifact.create'),canReview:allows('artifact.review'),canRelease:allows('artifact.release'),canExport:allows('artifact.export')};
   return {capabilities,docxExportStatus:storage?.available===true&&deploymentScope?.enabledWorkerKinds?.includes('research-artifact-export')&&deploymentScope?.allowedTenantIds?.includes(s.tenantId)?'available':'unavailable'};
  }
  async function currentRun(tx,user,s,studyId,runId,phase='export',cache,withPresentation=false){

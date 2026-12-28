@@ -115,7 +115,7 @@ export function createT15AnalysisCore({load,syntheticStudyIds,requireApprovedSyn
   return {manifest,manifestHash:canonicalManifestHash(manifest),evaluation:createGateEvaluation({blockingCount:blockers.length,warningCount:0,findingFingerprints:blockers,isEmpty:manifest.rowCount===0})};
  }
  async function projectForms(tx,user,s,studyId,definition,observations,phase,readPair){
-  // Only the overview's single projection may reuse these locked assignments.
+  // Only a single locked read projection may reuse these locked assignments.
   // The historical revision, approval, identity and digest checks still run.
   const locked=readPair?new Map():null;
   const checked=readPair&&revisionTransaction(tx,get('formal-response-history','verifyFormalRevisionEnvelope'));

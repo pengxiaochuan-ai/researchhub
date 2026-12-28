@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {homedir} from 'node:os';
+import {withVisitInstruments} from '../server/research-execution/visit-instruments.mjs';
+import {withScores} from '../server/research-capture/forms.mjs';
 
 const require=createRequire(import.meta.url);
 const protocol=(id,status,n)=>({
@@ -32,6 +34,9 @@ test('S11 opens the executing version, starts a separate draft, recovers interru
  p.on('pageerror',e=>errors.push(e.message));
  const url='https://feature.invalid/pages/s11/?formalPreparation=1&studyId=study';
  const protocols=[protocol('active','executing',1)];
+ const catalogue=withScores(withVisitInstruments({forms:[],scales:[],outcomes:[]},
+  {tenantId:'tenant',studyGroupId:'group',executionProjectId:'project',capabilities:{canConfigure:true}}));
+ let canConfigure=true;
  const button=name=>p.getByRole('button',{name,exact:true});
  const title=p.getByLabel('方案名称',{exact:true});
  const probe=async()=>{
@@ -47,7 +52,7 @@ test('S11 opens the executing version, starts a separate draft, recovers interru
   const file=outputFiles.find(f=>f.path.endsWith(pathname));
   if(file)return route.fulfill({contentType:file.path.endsWith('.js')?'text/javascript':'text/css',body:file.text});
   if(pathname==='/api/research-studies/study/configuration')return route.fulfill({json:{
-   viewer:{accountId:'owner',authVersion:1},study:{id:'study',title:'双访视研究'},protocols,forms:[],outcomes:[],scales:[],capabilities:{canConfigure:true}
+   viewer:{accountId:'owner',authVersion:1},study:{id:'study',title:'双访视研究'},protocols,...catalogue,capabilities:{canConfigure}
   }});
   if(req.method()!=='GET'){
    const body=req.postDataJSON();writes.push({pathname,method:req.method(),body});
@@ -97,6 +102,52 @@ test('S11 opens the executing version, starts a separate draft, recovers interru
   await p.goto(url+'&protocolId=unknown');
   await p.getByRole('alert').filter({hasText:'方案不存在'}).waitFor();
   assert.equal(await title.count(),0);
+  // New-draft shortcuts do not inherit approvals or write before an explicit save.
+  await p.goto(url+'&protocolId=active');
+  await button('新建方案草稿').click();
+  await p.waitForURL(url);
+  await title.fill('本人拟定的标题');
+  await button('沿用执行版 v1 的文字').click();
+  assert.equal(await title.inputValue(),'本人拟定的标题');
+  assert.equal(await p.getByLabel('研究目的',{exact:true}).inputValue(),'模拟研究');
+  await button('安排访视与量表').click();
+  await p.getByText('按入组周次批量添加访视',{exact:true}).click();
+  const weeks=p.getByLabel('入组后第几周（0 为基线）',{exact:true});
+  await weeks.fill('0 2 2');
+  await weeks.press('Enter');
+  assert(await button('按周次添加').isDisabled());
+  assert.equal(writes.length,3);
+  await weeks.fill('0, 2, 4, 8');
+  await button('添加这 4 次访视').click();
+  assert.deepEqual(await p.getByLabel('相对起始日（天）',{exact:true}).evaluateAll(rows=>rows.map(r=>r.value)),['0','14','28','56']);
+  const search=p.getByLabel('查找表单或量表',{exact:true}).first();
+  await search.fill('not-an-instrument');
+  await p.getByText('没有可分配的匹配版本',{exact:true}).waitFor();
+  await search.fill('PHQ-9');
+  await button('加入 V1 入组基线').click();
+  await button('加入以下 3 次访视').click();
+  assert.equal(await button('加入以下 3 次访视').count(),0);
+  const choices=p.locator('select').filter({has:p.locator('option[value="primaryOutcomes"]')});
+  assert.equal(await choices.count(),4);
+  await choices.last().selectOption('primaryOutcomes');
+  await button('填写统计计划').click();
+  await button('带入统计提纲').click();
+  const summary=p.getByLabel('统计计划',{exact:true});
+  assert.match(await summary.inputValue(),/主要结局：V4 第8周复评 · PHQ-9 总分/);
+  assert.equal(await button('带入统计提纲').count(),0);
+  await choices.first().selectOption('secondaryOutcomes');
+  await p.getByText(/已保留原统计提纲/).waitFor();
+  assert.doesNotMatch(await summary.inputValue(),/次要结局/);
+  await summary.fill('保留本次独立选择');
+  await probe();
+  assert.equal(await summary.inputValue(),'保留本次独立选择');
+  assert.equal(await button('带入统计提纲').count(),0);
+  canConfigure=false;
+  await probe();
+  assert(await title.isDisabled());
+  assert.equal(await button('保存方案草稿').count(),0);
+  assert.equal(await p.getByLabel('查找表单或量表',{exact:true}).count(),0);
+  assert.equal(writes.length,3);
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

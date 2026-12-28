@@ -5,8 +5,9 @@ import {createCaptureClient,sameValue} from '../../src/formal-capture-session.js
 import {validAnalysisPlan,validAnalysisSnapshot} from '../../src/formal-analysis-session.js';
 import {methodsBase,methodsUrl,validMethodsMarker,methodsCommandPath,methodsReceiptPath,validMethodsResult} from '../../src/formal-methods-session.js';
 import {readMethodsCurrent,createMethodsListReader,isMethodsAccessLoss as sensitive} from '../../src/formal-methods-read.js';
-export default function useFormalMethods(route,{createTransport='native'}={}){
+export default function useFormalMethods(route,{createTransport='native',deferRecent=false}={}){
  const [view,setView]=useState(null),[busy,setBusy]=useState(false),[verified,setVerified]=useState(false),[pending,setPending]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[revision,setRevision]=useState(0);
+ const recentRequested=useRef(!deferRecent);
  const [recent,setRecent]=useState({status:'loading',items:[]}),recentReader=useRef(null),recentEpoch=useRef(0),recentActive=useRef(null),recentStarted=useRef(false),recentReady=useRef(false);
  const actor=useRef(null),authVersion=useRef(null),epoch=useRef(0),reader=useRef(null),writer=useRef(null),client=useRef(null),current=useRef(null),marker=useRef(null),markerStorage=useRef(null),memory=useRef(null),restored=useRef(false),selection=useRef({runId:route?.runId,planId:route?.planId,snapshotId:route?.snapshotId});
  const base=route?methodsBase(route.studyId):'',key=id=>'rh-methods-pending:'+id+':'+route.studyId,scope=()=>({actor:actor.current,authVersion:authVersion.current,studyId:route?.studyId});
@@ -21,11 +22,11 @@ export default function useFormalMethods(route,{createTransport='native'}={}){
  function reset(message='',identity=false){epoch.current++;client.current?.invalidate();stopRecent();if(storedCreate()||validMethodsMarker(marker.current,scope()))detach();else forget();restored.current=false;reader.current=null;writer.current=null;current.current=null;setView(null);setBusy(false);setVerified(false);setError(message);setNotice('');setRevision(x=>x+1);if(identity){actor.current=null;authVersion.current=null;restored.current=false;}}
  if(!client.current)client.current=createCaptureClient({onAccessLost:e=>{reset(e.message,e.status===401);if(e.status===401)window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));}});
  if(!recentReader.current)recentReader.current=createMethodsListReader();
- async function readSource(planId,snapshotId){
-  const [plan,snapshot,configuration]=await Promise.all([client.current.request(base+'/plans/'+planId+'?limit=20'),client.current.request(base+'/snapshots/'+snapshotId),client.current.request('/research-studies/'+route.studyId+'/configuration')]);
+ async function readSource(planId,snapshotId,verifiedSnapshot){
+  const [plan,snapshot,configuration]=await Promise.all([client.current.request(base+'/plans/'+planId+'?limit=20'),verifiedSnapshot===undefined?client.current.request(base+'/snapshots/'+snapshotId):verifiedSnapshot,client.current.request('/research-studies/'+route.studyId+'/configuration')]);
   if(!validAnalysisPlan(plan,route.studyId,planId)||!validAnalysisSnapshot(snapshot,plan,snapshotId)||configuration?.study?.id!==route.studyId||!Array.isArray(configuration.forms))throw Error('固定快照与当前研究来源暂不可核对，请从计划重新进入。');return {...snapshot,plan,configuration};
  }
- const readView=({quiet=false}={})=>readMethodsCurrent({studyId:route.studyId,ids:selection.current,request:(...args)=>client.current.request(...args),readSource,quiet,current:current.current});
+ const readView=({quiet=false}={})=>readMethodsCurrent({includeSnapshot:true,studyId:route.studyId,ids:selection.current,request:(...args)=>client.current.request(...args),readSource,quiet,current:current.current});
  async function loadRecent({force=false}={}){
   if(!route||!actor.current||writer.current||marker.current)return false;if(recentActive.current)return recentActive.current.promise;if(recentStarted.current&&!force)return recentReady.current;
   const token=recentEpoch.current,expected={actor:actor.current,authVersion:authVersion.current},id=Symbol();recentStarted.current=true;recentReady.current=false;setRecent({status:'loading',items:[]});
@@ -40,7 +41,7 @@ export default function useFormalMethods(route,{createTransport='native'}={}){
   try{const me=await client.current.request('/auth/me');if(token!==epoch.current)return false;if(me.accountId!==actor.current||!Number.isSafeInteger(me.authVersion)||authVersion.current!==null&&authVersion.current!==me.authVersion){reset('登录状态已变化，请重新核对。',true);window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));return false;}authVersion.current=me.authVersion;
    if(!restored.current){restored.current=true;const currentKey=actionKey(scope()),operation=stored(currentKey),legacyKey=key(actor.current),legacy=stored(legacyKey);let p,where;if(validMethodsMarker(operation,scope())&&operation.action!=='create'){p=operation;where=currentKey;}else if(validMethodsMarker(legacy,scope())){p=legacy;where=legacyKey;}if(p){marker.current=p;markerStorage.current=where;setPending(p);setRecent({status:'paused',items:[]});setError('上次操作结果尚未确认，请先核对。');}}
    const exact=!!(selection.current.runId||selection.current.snapshotId);if(!exact&&!marker.current&&!await loadRecent({force:!quiet})){if(token===epoch.current)setVerified(false);return false;}
-   const next=await readView({quiet});if(token!==epoch.current)return false;current.current=next;setView(old=>sameValue(old,next)?old:next);setVerified(true);if(!marker.current)setError('');if(exact&&!marker.current)void loadRecent({force:!quiet});
+   const next=await readView({quiet});if(token!==epoch.current)return false;current.current=next;setView(old=>sameValue(old,next)?old:next);setVerified(true);if(!marker.current)setError('');if(exact&&!marker.current&&recentRequested.current)void loadRecent({force:!quiet});
    if(resetInput)setRevision(x=>x+1);return true;
   }catch(e){if(token===epoch.current&&!e.stale){if(sensitive(e)){reset(e.message);return false;}setVerified(false);setError(e.message);if(current.current){current.current={list:current.current.list,sourceError:e.message,sourceCurrent:false,resultValid:false};setView(current.current);}}return false;}
   finally{if(reader.current===r){reader.current=null;if(!quiet)setBusy(false);}}
@@ -63,5 +64,9 @@ export default function useFormalMethods(route,{createTransport='native'}={}){
   finally{if(writer.current===w){writer.current=null;setBusy(false);if(!marker.current&&current.current)void loadRecent({force:true});}}
  }
  async function recover(){if(!marker.current||!verified||writer.current||reader.current)return false;stopRecent(true);const p=marker.current,token=++epoch.current,w=Symbol();writer.current=w;setBusy(true);setError('');try{return await acknowledged(p);}catch(e){if(token===epoch.current&&!e.stale){if(sensitive(e)){reset(e.message);return false;}setVerified(false);if(current.current){current.current={list:current.current.list,sourceError:e.message,sourceCurrent:false,resultValid:false};setView(current.current);}setError(e.status===404?'尚未查到原操作结果，核对标记仍保留；请稍后继续核对，不要重复提交。':e.message);}return false;}finally{if(writer.current===w){writer.current=null;setBusy(false);if(!marker.current&&current.current)void loadRecent({force:true});}}}
- return {view,recent,busy,verified,pending,error,notice,revision,checkCreate,createBlocker:readAnalysisStartBlocker(sessionStorage,scope())??readLegacyMethodsBlocker(sessionStorage,scope(),{foreignOnly:true}),actor:actor.current,blocked:busy||!verified||!!pending,load,send,recover,request:(...args)=>client.current.request(...args)};
+ function showRecent(){
+  recentRequested.current=true;
+  if(verified&&actor.current&&!marker.current)void loadRecent();
+ }
+ return {view,recent,showRecent,busy,verified,pending,error,notice,revision,checkCreate,createBlocker:readAnalysisStartBlocker(sessionStorage,scope())??readLegacyMethodsBlocker(sessionStorage,scope(),{foreignOnly:true}),actor:actor.current,blocked:busy||!verified||!!pending,load,send,recover,request:(...args)=>client.current.request(...args)};
 }

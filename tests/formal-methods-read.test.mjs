@@ -47,3 +47,18 @@ test('list503 is independent of selected detail; list401/403 stay explicit autho
 test('invalid parent or leaking blocked rows cannot be accepted as a true empty or safe list',async()=>{
  for(const data of [list('other'),{...list(),items:[{...fixture(),analysisState:'blocked',createdAt:'2026-11-13T00:00:00Z'}]}])await assert.rejects(createMethodsListReader({fetchImpl:async()=>response(data)}).read('study'),/列表暂不可核对/);
 });
+
+test('S06 detail supplies a single snapshot to the normal validators and rejects drift',async()=>{
+ for(const mismatch of [false,true]){
+  const fixed=structuredClone(source);
+  if(mismatch)fixed.basis.manifestHash='b'.repeat(64);
+  const calls=[];
+  const value=await readMethodsCurrent(options({includeSnapshot:true,
+   request:async path=>{calls.push(path);return path.endsWith('/capabilities')?caps:{...fixture(),verifiedSnapshot:fixed};},
+   readSource:async (planId,snapshotId,provided)=>{assert.deepEqual([planId,snapshotId],['plan','snap']);assert.equal(provided,fixed);return provided;}
+  }));
+  assert.deepEqual(calls,['/research-studies/study/analysis/runs/run/capabilities','/research-studies/study/analysis/runs/run?view=detail']);
+  assert.equal(value.resultValid,!mismatch);
+  assert.equal(value.run.verifiedSnapshot,undefined);
+ }
+});

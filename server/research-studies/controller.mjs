@@ -331,7 +331,13 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
       return overview?presentOverviewResults(result,params.id,'runs'):result;
      }
      if(name==='analysisRunCreate')return await analysisRuns.create(req.user,params.id,body);
-     if(name==='analysisRun')return await analysisRuns.read(req.user,params.id,params.runId);
+     if(name==='analysisRun'){
+      if(query?.view==='detail'&&analysisServices.runDetail){
+       only(query,['view']);
+       return await withAnalysisListLifetime(res,signal=>analysisServices.runDetail(req.user,params.id,params.runId,signal));
+      }
+      return await analysisRuns.read(req.user,params.id,params.runId);
+     }
      if(name==='analysisRunProcess'){if(typeof analysisRuns.process!=='function')throw Object.assign(Error('当前分析不需要分步执行。'),{status:409,code:'ANALYSIS_PROCESS_UNAVAILABLE'});return await analysisRuns.process(req.user,params.id,params.runId,body);}
      if(name==='analysisRunCapabilities'){only(query,[]);return await analysisRuns.capabilities(req.user,params.id,params.runId);}
      if(name==='analysisRunReceipt')return await analysisRuns.receipt(req.user,params.id,params.requestKey);

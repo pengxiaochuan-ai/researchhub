@@ -1,11 +1,15 @@
 import {test,after} from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createServer} from 'vite';
 import react from '@vitejs/plugin-react';
-const server=await createServer({configFile:false,plugins:[react()],optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,hmr:false},appType:'custom'});
-after(()=>server.close());
+const cacheDir=await mkdtemp(join(tmpdir(),'rh-report-asset-'));
+const server=await createServer({configFile:false,cacheDir,plugins:[react()],optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,hmr:false},appType:'custom'});
+after(async()=>{try{await server.close();}finally{await rm(cacheDir,{recursive:true,force:true});}});
 test('the original report action is offered only for the permitted admin fixed source, not other reports or researchers',async()=>{
  const {default:View}=await server.ssrLoadModule('/pages/shared/ReportAssetRegistration.jsx');
  const user={tenantId:'rh-kb-local-b0e2af9d-tenant',accountId:'rh-kb-local-b0e2af9d-admin',authVersion:5,role:'tenant_admin'},report={artifactId:'rh-formal-report-adc609b3-0d50-4176-9e63-c5a6d5c390fe',versionNo:1,status:'released',contentHash:'668c2f336806db23e8aa19bbbb1823f18c8f1d4e7cb1d5c05ea7cb6fc52a8d2b'},studyId='rh-study-72203d59-4db8-4e74-9444-edff3b088b6d';

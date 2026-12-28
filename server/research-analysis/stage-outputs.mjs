@@ -8,6 +8,13 @@ import {createT16Runs} from './t16-runs.mjs';
 import {createT17Reports} from './t17-reports.mjs';
 import {isRawPlan} from '../../src/raw-technical-analysis.js';
 
+// A fresh read scope for each locked projection. Nothing is retained by the service.
+export function projectLockedForms(core,readPair,tx,user,scope,studyId,plan,review,phase){
+ if(isRawPlan(plan.definition))return core.project(tx,user,scope,studyId,plan,review,phase);
+ const locked=memoizeFullStudyAuthorizationReads(memoizeFullStudyIdLocks(tx,scope));
+ return core.project(locked,user,scope,studyId,plan,review,phase,{readPair});
+}
+
 function deny(){throw researchError(403,'STAGE_OUTPUT_SCOPE_CHANGED','研究或登录身份已变化，请重新核对。');}
 function sameActor(a,b){return !!a&&a.tenantId===b.tenantId&&a.accountId===b.accountId&&a.authVersion===b.authVersion;}
 
@@ -44,8 +51,7 @@ export function stageReaders({studies,tx,ctx,user,studyId,core,signal,readPair})
   if(isRawPlan(plan.definition))return core.project(tx,u,s,id,plan,review,phase);
   const key=JSON.stringify([plan.id,plan.content_hash,review.id,review.sequence]);
   if(!projections.has(key)){
-   const locked=memoizeFullStudyAuthorizationReads(memoizeFullStudyIdLocks(tx,s));
-   const value=await core.project(locked,u,s,id,plan,review,phase,{readPair});
+   const value=await projectLockedForms(core,readPair,tx,u,s,id,plan,review,phase);
    projections.set(key,value);
   }
   return projections.get(key);

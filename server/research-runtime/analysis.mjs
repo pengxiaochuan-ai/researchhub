@@ -3,7 +3,8 @@ import {registeredAnalysisAdmission,registeredAnalysisServices,routeRegisteredAn
 import {createFeatureFlow} from '../research-analysis/feature-flow.mjs';
 import {createT15AnalysisCore} from '../research-analysis/t15-analysis-core.mjs';
 import {createT15AnalysisService} from '../research-analysis/t15-analysis-service.mjs';
-import {createStageOutputs} from '../research-analysis/stage-outputs.mjs';
+import {createRunDetail} from '../research-analysis/result-detail.mjs';
+import {createStageOutputs,projectLockedForms} from '../research-analysis/stage-outputs.mjs';
 import {createT16Runs} from '../research-analysis/t16-runs.mjs';
 import {createT17Reports} from '../research-analysis/t17-reports.mjs';
 import {composeAnalysisJobs} from '../research-analysis/compose-jobs.mjs';
@@ -52,19 +53,27 @@ export function runtimeAnalysisFactory({require,env,readTechnicalSource,readFeat
   ?{...scope,enabledWorkerKinds:[...new Set([...scope.enabledWorkerKinds,'research-artifact-export'])]}
   :scope;
  const admission=registeredAnalysisAdmission(env.RH_FULL_STUDY_TARGETS_JSON,scope);
- let reports,agentAnalysis,archive,stageOutputs;
+ let reports,agentAnalysis,archive,stageOutputs,readRunDetail;
  function createServices(studies,{jobAdapter}){
   const core=createT15AnalysisCore({load,readTechnicalSource,requireApprovedSyntheticScope:true});
   const analysis=createT15AnalysisService({studies,core});
   analysis.featureFlow=createFeatureFlow({studies,core,storage,readFeatureSource,mediaScopeKey,python:env.RH_EEGLAB_PYTHON});
   const methods=new(load('research-methods/research-methods.service','ResearchMethodsService'))(prisma,features,worker,quality,{assertCurrent:analysis.assertCurrent},jobAdapter);
-  if(readStageAssets)stageOutputs=createStageOutputs({
-   studies,core,load,storage,admission,deploymentScope:reportScope,readAssets:readStageAssets,
-   readPair:createFullStudySourcePairReader({require,load}).readPair,
-   createMethods:(connection,current)=>new(load('research-methods/research-methods.service','ResearchMethodsService'))(
-    connection,features,worker,quality,{assertCurrent:current.assertCurrent},jobAdapter)
-  });
-  reports=createT17Reports({studies,analysis,storage,load,deploymentScope:reportScope});
+  const reportDeps={studies,analysis,storage,load,deploymentScope:reportScope};
+  reports=createT17Reports(reportDeps);
+  if(readStageAssets){
+   const {readPair}=createFullStudySourcePairReader({require,load});
+   const createMethods=(connection,current)=>new(load('research-methods/research-methods.service','ResearchMethodsService'))(
+    connection,features,worker,quality,{assertCurrent:current.assertCurrent},jobAdapter);
+   const deps={studies,core,readPair,createMethods};
+   stageOutputs=createStageOutputs({...deps,load,storage,admission,deploymentScope:reportScope,readAssets:readStageAssets});
+   readRunDetail=createRunDetail(deps);
+   // No memoized service state. Mutations and exports retain the original verifier.
+   const readCore={...core,project:(...args)=>projectLockedForms(core,readPair,...args)};
+   const reader=createT17Reports({...reportDeps,analysis:createT15AnalysisService({studies,core:readCore})});
+   const {read,list,preview,readForAssetInTransaction}=reader;
+   reports={...reports,read,list,preview,readForAssetInTransaction};
+  }
   if(admission)archive=registeredAnalysisServices({admission,studies,load,require,methods,storage,deploymentScope:reportScope});
   const services={analysis,runs:createT16Runs({studies,methods}),reports};
   Object.defineProperty(services,'jobSupport',{value:{ordinary:{analysis,core,methods}}});
@@ -77,7 +86,11 @@ export function runtimeAnalysisFactory({require,env,readTechnicalSource,readFeat
     ordinaryOnly:true,assertSchemaReady:()=>assertJobSchemaReady(prisma,scope)});
    agentAnalysis=archive?routeRegisteredAnalysis({admission,ordinary,archive,studies}):ordinary;
    reports=agentAnalysis.reports;
-   return stageOutputs?{...agentAnalysis,stageOutputs}:agentAnalysis;
+   if(!stageOutputs)return agentAnalysis;
+   const runDetail=(user,studyId,runId,signal)=>admission?.matches(user,studyId)
+    ?agentAnalysis.runs.read(user,studyId,runId)
+    :readRunDetail(user,studyId,runId,signal);
+   return {...agentAnalysis,stageOutputs,runDetail};
   },
   getAgentAnalysis(){
    if(!agentAnalysis)throw Error('RESEARCH_RUNTIME_ANALYSIS_NOT_READY');

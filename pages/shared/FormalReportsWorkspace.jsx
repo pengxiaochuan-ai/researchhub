@@ -24,6 +24,15 @@ export default function FormalReportsWorkspace(){let route;try{route=readReports
 export function FormalReportsView({route,invalid,session,fullStudy=false}){
  const host=useRef(null),allowLeave=useRef(false),[leave,setLeave]=useState(null),[confirm,setConfirm]=useState(null),[title,setTitle]=useState(''),[decision,setDecision]=useState('approved'),[reviewReason,setReviewReason]=useState(''),[releaseReason,setReleaseReason]=useState(''),[issue,setIssue]=useState('');
  const view=session.view,report=view?.report,run=view?.run,job=view?.job;
+ const recentSection=useRef(null),recentList=session.verified?(view?.list??session.recent?.list):null;
+ useEffect(()=>{
+  if(!session.verified||(!report&&!run)||!recentSection.current)return;
+  const show=session.showRecent;
+  if(typeof IntersectionObserver!=='function'){void show(true);return()=>show(false);}
+  const observer=new IntersectionObserver(entries=>{void show(entries.at(-1).isIntersecting);});
+  observer.observe(recentSection.current);
+  return()=>{observer.disconnect();show(false);};
+ },[session.actor,session.verified,session.revision,report?.artifactId,run?.id]);
  const assetRegistration=useReportAssetRegistration({user:session.user,studyId:route?.studyId,scopeKey:route?.artifactId??route?.runId??route?.runGroupId,report,disabled:session.blocked});
  const sourceUrl=id=>fullStudy||report?.runGroupId?analysisUrl(route.studyId,{runGroupId:id}):methodsUrl(route.studyId,{runId:id});
  const signature=JSON.stringify([session.actor,session.revision,session.verified,view?.sourceCurrent,view?.capabilities,view?.docxExportStatus,report?.artifactId,report?.contentHash,report?.status,view?.preview?.previewHash,run?.id,run?.status,run?.reviewStatus,job?.jobId,job?.status]);
@@ -67,7 +76,10 @@ export function FormalReportsView({route,invalid,session,fullStudy=false}){
     <section className="fr-section"><h3>来源与后续操作</h3><div className="fr-actions"><a href={sourceUrl(report.runGroupId??report.runId)}>查看此报告的分析来源</a><a href={analysisUrl(route.studyId)}>查看本研究分析数据</a>{assetRegistration.button}</div>{report.status==='released'&&<p>已发布本研究固定版；公开共享与资产沉淀需另行办理。</p>}<details><summary>查看固定版本摘要</summary><p className="fr-hash">正文摘要：{report.contentHash}</p></details></section>
    </>}
    {!run&&!report&&session.verified&&<p>{view?.list?.archiveOnly?'请选择下方可核对的报告。':'尚未选择可阅读的报告。生成新报告请先打开本研究已确认的分析。'}</p>}
-   <section className="fr-section" id="recent-reports"><h3>近期报告</h3><p>显示当前研究最近最多50份报告；来源受限时仅保留状态。</p>{view?.list.items.length?<ul className="wf-list fr-list">{view.list.items.map(item=><li key={item.artifactId}><div><a href={reportsUrl(route.studyId,{artifactId:item.artifactId})}>{item.title}</a><p>第1版 · {reportStatus[item.status]} · {date(item.createdAt)}</p>{item.analysisState==='blocked'&&<p>来源或使用条件已变化，当前不可使用。</p>}</div></li>)}</ul>:<p>当前没有可展示的报告。</p>}</section>
+   <section className="fr-section" id="recent-reports" ref={recentSection}><h3>近期报告</h3><p>显示当前研究最近最多50份报告；来源受限时仅保留状态。</p>
+    {!recentList?session.recent?.error?<div role="alert">{session.recent.error} <Button disabled={session.busy} onClick={()=>void session.showRecent(true)}>重试近期报告</Button></div>
+     :<p role="status">{session.verified?'正在核对近期报告…':'近期报告尚未核对。'}</p>
+     :recentList.items.length?<ul className="wf-list fr-list">{recentList.items.map(item=><li key={item.artifactId}><div><a href={reportsUrl(route.studyId,{artifactId:item.artifactId})}>{item.title}</a><p>第1版 · {reportStatus[item.status]} · {date(item.createdAt)}</p>{item.analysisState==='blocked'&&<p>来源或使用条件已变化，当前不可使用。</p>}</div></li>)}</ul>:<p>当前没有可展示的报告。</p>}</section>
    <div className="fr-actions"><a href={route.runId||route.runGroupId?sourceUrl(route.runGroupId??route.runId):fullStudy?analysisUrl(route.studyId):methodsUrl(route.studyId)}>{route.runId||route.runGroupId?'返回本次分析':'选择已确认的分析'}</a><a href={reportsNavUrl('概览',route.studyId)}>返回本研究概览</a></div>
   </section>
   {assetRegistration.dialogs}

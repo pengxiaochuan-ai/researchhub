@@ -15,15 +15,15 @@ import{createBusinessAssetReuse}from'../research-assets/business-reuse.mjs';
 import{createBusinessAssetUploads}from'../research-assets/business-uploads.mjs';
 import{createAssetDetailFiles}from'../../scripts/research-assets-detail-files.mjs';
 import{assertVerifiedReportSource,readCurrentReportSource}from'../research-assets/report-source.mjs';
-import{createAssetCatalogReader,loadCatalogRecords,presentAssetCatalog,visibleCatalogAsset}from'../../scripts/local-research-assets-catalog-read.mjs';
-import{createAssetViewReader,previewAssetView,presentAssetViews,sourceNames}from'../../scripts/research-assets-catalog-views.mjs';
+import{createAssetCatalogReader,loadCatalogRecords,presentAssetCatalog}from'../../scripts/local-research-assets-catalog-read.mjs';
+import{createAssetViewReader,previewAssetView}from'../../scripts/research-assets-catalog-views.mjs';
 import{createAssetDetailReader}from'../../scripts/research-assets-detail-read.mjs';
 import{createAssetGovernance,validateAssetGovernance}from'../../scripts/local-research-assets-governance.mjs';
 import{createAssetLifecycle}from'../../scripts/local-research-assets-lifecycle.mjs';
-import{createAssetUsage,readAssetCollaborations}from'../../scripts/local-research-assets-access.mjs';
+import{createAssetUsage}from'../../scripts/local-research-assets-access.mjs';
 import{createAssetComments}from'../../scripts/research-assets-comments.mjs';
 import{parseAssetOverviewQuery}from'../../scripts/research-assets-overview-local.mjs';
-import{presentAssetOverview}from'../../scripts/research-assets-overview.mjs';
+import {readScopedOverview} from '../research-assets/scoped-overview.mjs';
 import{createAssetRegistrationController}from'../../scripts/local-research-assets-registration-controller.mjs';
 import{createAssetCatalogController}from'../../scripts/local-research-assets-catalog-controller.mjs';
 import{catalogError}from'../../scripts/research-assets-catalog-contract.mjs';
@@ -117,16 +117,7 @@ export function createRuntimeAssets({config,foundation,load,require,readReport})
  const details=createAssetDetailReader({...readOptions,readFixed:(tx,p,id,v)=>createAssetCatalogReader({...readOptions,withAccess:(_user,_permission,run)=>run(tx,p)}).detail({},id,v)});
  const overview={async read(user,input){
   const parsed=parseAssetOverviewQuery(input),projects=await withDeploymentTransaction(env,'direct',tx=>readAssetOverviewScopes(tx,user.tenantId),{readOnly:true});
-  return transaction(user,async tx=>{
-   const a=await tx.account.findFirst({where:{id:user.accountId,tenantId:user.tenantId},include:{tenant:true}});if(!a||a.status!=='active'||a.tenant.status!=='active'||a.authVersion!==user.authVersion||a.role!==user.role||a.isTenantAdmin!==(a.role==='tenant_admin'))fail('AUTHORIZATION_REVOKED',401);
-   const parts=[],clock=Date.now();let selectedAsset;
-   for(const candidate of projects){const s=candidate.scope;await context(tx,s);let p;try{p=await authorizeBusinessAssetStudy({tx,user,scope:{tenantId:user.tenantId,...s},permission:'artifact.read'});}catch(e){if(e.status===403)continue;throw e;}
-    const records=await loadRecords(tx,p,assertSources),query={...parsed.query,page:'1',pageSize:'50'},catalog=presentAssetCatalog({records,principal:p,query,now:clock,allItems:true}),contextRows=presentAssetCatalog({records,principal:p,query:{page:'1',pageSize:'50'},now:clock,allItems:true}).items;
-    if(parsed.selection){const r=records.find(r=>r.registry.assetId===parsed.selection.id);if(r)selectedAsset=visibleCatalogAsset(r,p,clock,parsed.selection.version,records)?.row;}
-    const view=parsed.tab==='list'?null:parsed.tab==='collaborations'?await readAssetCollaborations({tx,p,records,query:{...query,collaborationView:parsed.collaborationView},now:()=>clock,allItems:true,runtimeBusiness:true}):presentAssetViews({type:parsed.tab,records,principal:p,query,now:clock,allItems:true,knowledgeDocuments:await sourceNames(tx,p,records.flatMap(r=>r.policies))});
-    parts.push({scope:s,identityRevision:p.identityRevision,label:p.projectName,canCreate:candidate.canCreate&&p.permissions.includes('artifact.create'),catalog,contextRows,view,trend:presentAssetViews({type:'usage',records,principal:p,query,now:clock})});
-   }return presentAssetOverview({parts,user,...parsed,selectedAsset,now:clock});
-  });
+  return transaction(user,tx=>readScopedOverview({user,tx,parsed,projects,context,loadRecords,assertSources}));
  }};
  const common={require,load,runtimePolicy:foundation.runtimePolicy,origin:config.origin,scopedUser};
  const Registration=createAssetRegistrationController({...common,registration,reportSource,materialBasis,reportContext:blocked,governance,usage,lifecycle,uploads});

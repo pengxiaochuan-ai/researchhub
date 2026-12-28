@@ -5,7 +5,8 @@ const same=(a,b)=>a?.studyGroupId===b?.studyGroupId&&a?.researchProjectId===b?.r
 const unique=items=>[...new Set(items)];
 export function presentAssetOverview({parts,user,query={},tab='list',studyFilter=null,collaborationView='all',selection=null,selectedAsset,cursor=null,now=Date.now()}){
  const q=assertAssetCatalogInput(query);
- if(!Array.isArray(parts)||parts.some(p=>p.failed||!p.catalog||!p.identityRevision))fail();
+ if(!Array.isArray(parts)||parts.some(p=>p.failed||!p.identityRevision||
+  (!p.catalog&&!(p.scopeOnly===true&&studyFilter&&!same(p.scope,studyFilter)))))fail();
  if(studyFilter&&!parts.some(p=>same(p.scope,studyFilter)))throw catalogError('FORBIDDEN',403,'当前研究无权访问。');
  const selected=studyFilter?parts.filter(p=>same(p.scope,studyFilter)):parts;
  const identityRevision=createHash('sha256').update(JSON.stringify({tenantId:user.tenantId,accountId:user.accountId,authVersion:user.authVersion,parts:parts.map(p=>({scope:p.scope,identityRevision:p.identityRevision}))})).digest('hex');

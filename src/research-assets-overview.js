@@ -1,6 +1,7 @@
 import{ApiError}from'./knowledge-session.js';
 import{assetRegistrationHeaders}from'./research-assets-registration.js';
-import{assertCatalogList}from'./research-assets-catalog-session.js';
+import{assertCatalogList,assertCatalogAssetDetail}from'./research-assets-catalog-session.js';
+import{assertAssetPreviewExtras}from'./research-assets-views.js';
 import{materialKnowledgeHref}from'./session-material-session.js';
 import{assetVersionInRange}from'../scripts/research-assets-business-identity.mjs';
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(x),count=x=>Number.isSafeInteger(x)&&x>=0,hash=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
@@ -15,6 +16,13 @@ export function assertAssetOverview(value,{user,route}){
  const c=value.catalog,keys=['all','protocol','dataset','instrument','analysis','publication'];
  if(!c||keys.some(k=>!count(c.stats?.[k]))||c.stats.all!==keys.slice(1).reduce((n,k)=>n+c.stats[k],0)||!count(c.total)||c.total>c.stats.all||c.page!==route.query.page||c.pageSize!==route.query.pageSize||!Array.isArray(c.items)||c.items.length!==Math.max(0,Math.min(c.pageSize,c.total-(c.page-1)*c.pageSize))||!Array.isArray(c.filterOptions?.domains))fail();
  if(!Array.isArray(value.contexts)||new Set(value.contexts.map(x=>x.assetId)).size!==value.contexts.length||value.contexts.some(x=>!id(x.assetId)||!hash(x.identityRevision)||!value.scopes.some(s=>same(s,x.assetScope))))fail();
+ if(Object.hasOwn(value,'selectedPreview')){
+  const preview=value.selectedPreview,context=value.contexts.find(x=>x.assetId===route.selection?.id);
+  if(!route.scope||!route.selection||!context||!same(context.assetScope,route.scope)||
+     preview?.tenantId!==user.tenantId||preview.identityRevision!==context.identityRevision)fail();
+  assertCatalogAssetDetail(preview,{assetId:route.selection.id,versionNo:route.selection.version,scope:route.scope},{preview:true});
+  assertAssetPreviewExtras(preview,route.previewTab,route.scope);
+ }
  const validRow=r=>r&&id(r.id)&&assetVersionInRange(r.id,r.version)&&typeof r.title==='string'&&value.scopes.some(s=>same(s,r.assetScope))&&(!route.scope||same(route.scope,r.assetScope));
  if(c.items.some(r=>!validRow(r)||!hash(r.scopeIdentityRevision)||r.sourceStudy?.id!==r.assetScope.researchProjectId))fail();
  const checkCatalogRow=r=>{if(!validRow(r)||!value.contexts.some(x=>x.assetId===r.id&&same(x.assetScope,r.assetScope)&&x.identityRevision===r.scopeIdentityRevision))fail();const stats=Object.fromEntries(keys.map(k=>[k,k==='all'||k===r.kind?1:0]));assertCatalogList({schemaVersion:'rh-research-asset-catalog.v1',scope:r.assetScope,identityRevision:r.scopeIdentityRevision,stats,total:1,page:1,pageSize:1,items:[r],filterOptions:{domains:r.domains??[]}}, {scope:r.assetScope,query:{page:1,pageSize:1}});};
@@ -44,7 +52,7 @@ export function assertAssetOverview(value,{user,route}){
 export async function readAssetOverview({user,route,cursor,fetchImpl=globalThis.fetch}){
  const q=new URLSearchParams(Object.entries(route.query).map(([k,v])=>[k,String(v)]));q.set('tab',route.tab);q.set('collaborationView',route.collaborationView);
  if(route.scope)for(const[k,v]of Object.entries(route.scope))q.set(k,v);
- if(route.selection){q.set('selectedAssetId',route.selection.id);q.set('selectedVersion',String(route.selection.version));}if(cursor)q.set('cursor',cursor);
+ if(route.selection){q.set('selectedAssetId',route.selection.id);q.set('selectedVersion',String(route.selection.version));if(route.scope)q.set('previewTab',route.previewTab??'basic');}if(cursor)q.set('cursor',cursor);
  let response;try{response=await fetchImpl('/api/research-assets/overview?'+q,{method:'GET',headers:{Accept:'application/json',...assetRegistrationHeaders(user)},credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});}catch{throw new ApiError('资产总览连接暂不可用，请重新读取。',503);}
  let value;try{if(!response.headers.get('content-type')?.includes('application/json'))fail();value=await response.json();}catch{throw new ApiError('资产总览响应无法读取，请重新读取。',response.ok?503:response.status);}
  if(!response.ok)throw new ApiError(value.message??'资产总览暂不可用。',response.status,value.code);

@@ -71,9 +71,12 @@ export default function ResearchAssetCatalogWorkspace(){
     if(route.selection){
      const selectedScope=overviewAssetScope(overview,{assetId:route.selection.id}),selected={assetId:route.selection.id,versionNo:route.selection.version,scope:selectedScope},pt=previewFence.current.begin(selected.assetId,selected.versionNo,catalog.identityRevision);
      try{
-      const api=createAssetCatalogClient({user,scope:selectedScope});
-      const preview=assertCatalogAssetDetail(await api.get('/research-assets/'+selected.assetId+'/preview?version='+selected.versionNo+'&tab='+route.previewTab),selected,{preview:true});
-      assertAssetPreviewExtras(preview,route.previewTab,selectedScope);
+      let preview=overview.selectedPreview;
+      if(!preview){
+       const api=createAssetCatalogClient({user,scope:selectedScope});
+       preview=assertCatalogAssetDetail(await api.get('/research-assets/'+selected.assetId+'/preview?version='+selected.versionNo+'&tab='+route.previewTab),selected,{preview:true});
+       assertAssetPreviewExtras(preview,route.previewTab,selectedScope);
+      }
       if(isCurrent()&&previewFence.current.current(pt)){
        if(preview.identityRevision!==overview.contexts.find(x=>x.assetId===selected.assetId)?.identityRevision)throw Object.assign(new Error('权限已变化。'),{status:409});
        setState({status:'ready',routeKey,catalog,collaborations,...panels,user,preview,previewStatus:'ready'});

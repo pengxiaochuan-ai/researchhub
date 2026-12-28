@@ -10,13 +10,14 @@ import{authorizeBusinessAssetStudy}from'../server/research-assets/business-acces
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(x);
 const fail=(code,status=400)=>{throw catalogError(code,status,'资产总览范围无法完整核对，请重新读取。');};
 export function parseAssetOverviewQuery(input={}){
- const entries=input instanceof URLSearchParams?[...input]:Object.entries(input),extra=['tab','collaborationView','studyGroupId','researchProjectId','selectedAssetId','selectedVersion','cursor'];
+ const entries=input instanceof URLSearchParams?[...input]:Object.entries(input),extra=['tab','collaborationView','studyGroupId','researchProjectId','selectedAssetId','selectedVersion','previewTab','cursor'];
  if(new Set(entries.map(([k])=>k)).size!==entries.length||entries.some(([,v])=>typeof v!=='string'))fail('INPUT_INVALID');
  const ui=Object.fromEntries(entries.filter(([k])=>extra.includes(k))),query=assertAssetCatalogInput(new URLSearchParams(entries.filter(([k])=>!extra.includes(k))));
  if(!['list','graph','contributions','collaborations','trash'].includes(ui.tab??'list')||!['all','sent','received','requested','pending'].includes(ui.collaborationView??'all'))fail('INPUT_INVALID');
  if((ui.studyGroupId||ui.researchProjectId)&&(!id(ui.studyGroupId)||!id(ui.researchProjectId)))fail('INPUT_INVALID');
  if((ui.selectedAssetId||ui.selectedVersion)&&(!id(ui.selectedAssetId)||!/^[1-9]\d*$/.test(ui.selectedVersion??'')||!assetVersionInRange(ui.selectedAssetId,Number(ui.selectedVersion))))fail('INPUT_INVALID');
- return{query:Object.fromEntries(Object.entries(query).map(([k,v])=>[k,String(v)])),tab:ui.tab??'list',collaborationView:ui.collaborationView??'all',studyFilter:ui.studyGroupId?{studyGroupId:ui.studyGroupId,researchProjectId:ui.researchProjectId}:null,selection:ui.selectedAssetId?{id:ui.selectedAssetId,version:Number(ui.selectedVersion)}:null,cursor:ui.cursor??null};
+ if(ui.previewTab!==undefined&&(!ui.selectedAssetId||!ui.studyGroupId||!['basic','versions','relations','citations'].includes(ui.previewTab)))fail('INPUT_INVALID');
+ return{...(ui.previewTab?{previewTab:ui.previewTab}:{}),query:Object.fromEntries(Object.entries(query).map(([k,v])=>[k,String(v)])),tab:ui.tab??'list',collaborationView:ui.collaborationView??'all',studyFilter:ui.studyGroupId?{studyGroupId:ui.studyGroupId,researchProjectId:ui.researchProjectId}:null,selection:ui.selectedAssetId?{id:ui.selectedAssetId,version:Number(ui.selectedVersion)}:null,cursor:ui.cursor??null};
 }
 export function createAssetOverview({ids,transaction,assertSources,now=()=>Date.now(),businessProjects=[],businessCreationProjects=businessProjects,businessActors=[],projectRecords=records=>records}){
  return{async read(user,input){

@@ -1,0 +1,62 @@
+import React,{useState} from 'react';
+import {Button} from './Components.jsx';
+import {weekSchedule,missingText,statisticsOutline} from '../../src/formal-preparation-fill.js';
+
+export function TextReuse({draft,source,change}){
+ const fields=Object.keys(missingText(draft,source));
+ if(!fields.length)return null;
+ const labels={title:'名称',purpose:'目的',methodsSummary:'方法',populationSummary:'人群',statisticsSummary:'统计计划'};
+ return <div className="ep-actions">
+  <Button onClick={()=>change(d=>Object.assign(d,missingText(d,source)))}>沿用执行版 v{source.versionNumber} 的文字</Button>
+  <span>仅补空白的{fields.map(key=>labels[key]).join('、')}。请重新核对结局、访视和统计计划。</span>
+ </div>;
+}
+
+export function StatisticsFill({draft,data,change}){
+ const [generated,setGenerated]=useState('');
+ const outline=statisticsOutline(draft,data);
+ if(generated&&draft.statisticsSummary===generated){
+  const current=statisticsOutline({...draft,statisticsSummary:''},data);
+  return generated===current?<p role="status">已带入提纲。请补充分析人群、比较方法及缺失处理。</p>
+   :<p role="alert">人群、结局或访视已变更。已保留原统计提纲，请核对调整。</p>;
+ }
+ if(!outline)return null;
+ return <div className="ep-actions">
+  <Button onClick={()=>{setGenerated(outline);change(d=>{d.statisticsSummary=outline;});}}>带入统计提纲</Button>
+  <span>按当前填写的人群和结局带入。分析人群、比较方法及缺失处理请另行填写。</span>
+ </div>;
+}
+
+export function VisitSchedule({change}){
+ const [weeks,setWeeks]=useState(''),[before,setBefore]=useState(''),[after,setAfter]=useState('');
+ const {visits,error}=weekSchedule(weeks,before,after);
+ return <details>
+  <summary>按入组周次批量添加访视</summary>
+  <div className="ep-grid" onKeyDown={e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')e.preventDefault();}}>
+   <label className="ep-label">入组后第几周（0 为基线）<input value={weeks} maxLength={1200} placeholder="例如 0、2、4、8" onChange={e=>setWeeks(e.target.value)}/></label>
+   <label className="ep-label">统一提前天数（可留空）<input inputMode="numeric" value={before} maxLength={6} onChange={e=>setBefore(e.target.value)}/></label>
+   <label className="ep-label">统一延后天数（可留空）<input inputMode="numeric" value={after} maxLength={6} onChange={e=>setAfter(e.target.value)}/></label>
+  </div>
+  {weeks.trim()&&<p role="status">{error||visits.map(v=>v.name).join('、')+'。均为必访、不重复，可逐次调整。'}</p>}
+  <Button disabled={!visits} onClick={()=>change(d=>{if(!d.visitPlans.length)d.visitPlans=visits;})}>
+   {visits?'添加这 '+visits.length+' 次访视':'按周次添加'}
+  </Button>
+ </details>;
+}
+
+export function PrepJump({target,children}){
+ function jump(){
+  const field=document.getElementById('prep-'+target);
+  field?.focus({preventScroll:true});
+  field?.scrollIntoView({block:'center'});
+ }
+ return <Button onClick={jump}>{children}</Button>;
+}
+
+export function PrepLinks(){
+ return <div className="ep-actions" role="group" aria-label="跳到配置项">
+  <PrepJump target="visits">安排访视与量表</PrepJump>
+  <PrepJump target="outcomes">选择结局</PrepJump>
+  <PrepJump target="save">跳到保存处</PrepJump>
+ </div>;
+}

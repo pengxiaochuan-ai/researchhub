@@ -1,6 +1,8 @@
 import React,{useState} from 'react';
 import {FormPreview} from './CaptureFields.jsx';
-import {assignedAt,instrumentMeta,matchesInstrument,referenceHits,visitRequirement} from '../../src/visit-instruments.js';
+import {Button} from './Components.jsx';
+import {availableRequirement} from '../../src/formal-preparation-fill.js';
+import {instrumentMeta,matchesInstrument,referenceHits} from '../../src/visit-instruments.js';
 
 export function InstrumentSearch({value,onChange}){
  return <label className="ep-label">查找表单或量表
@@ -31,7 +33,7 @@ export function ReferenceHits({query,data}){
  </details>;
 }
 
-export default function VisitInstruments({data,visit,onAdd}){
+export default function VisitInstruments({data,visit,visits,onAdd}){
  const [query,setQuery]=useState('');
  const matches=f=>!f.simulationOnly&&matchesInstrument(f,query,data.instrumentIndex);
  const forms=data.forms.filter(matches);
@@ -42,28 +44,54 @@ export default function VisitInstruments({data,visit,onAdd}){
   if(!options.has(group))options.set(group,[]);
   options.get(group).push(f);
  }
- function add(value){
+ const current=visits.indexOf(visit);
+ const label=(v,i)=>v.name?.trim()&&visits.filter(other=>other.name===v.name).length===1
+  ?v.name:'访视 '+(i+1)+(v.name?' · '+v.name:'');
+ const requirement=(kind,item,v)=>availableRequirement(kind,item,v,data.forms);
+ function add(kind,item,targets){
+  const items=targets.map(index=>({index,requirement:requirement(kind,item,visits[index])})).filter(x=>x.requirement);
+  if(!items.length)return;
+  onAdd(items);
+ }
+ function pick(value){
   const [kind,id]=value.split(':');
   const item=(kind==='form_response'?forms:scales).find(f=>f.id===id);
-  const req=visitRequirement(kind,item);
-  if(req){onAdd(req);setQuery('');}
+  add(kind,item,[current]);
+ }
+ function result(kind,item){
+  const targets=visits.flatMap((v,i)=>requirement(kind,item,v)?[i]:[]);
+  const assigned=visits.flatMap((v,i)=>v.requirements.some(r=>r.kind===kind&&
+   (kind==='scale'?r.config.scaleVersionId:r.config.formVersionId)===item.id)?[label(v,i)]:[]);
+  const actions=<div className="ep-actions">
+   {targets.length>1&&<Button onClick={()=>add(kind,item,targets)}>加入以下 {targets.length} 次访视</Button>}
+   {targets.map(i=><Button key={i} onClick={()=>add(kind,item,[i])}>加入 {label(visits[i],i)}</Button>)}
+  </div>;
+  return <li key={kind+item.id}>
+   <strong>{item.name} · v{item.versionNumber}</strong>
+   {!!assigned.length&&<span role="status">已加入 {assigned.join('、')}</span>}
+   {!targets.length&&!assigned.length&&<span>已安排其他版本或暂不可分配</span>}
+   {targets.length>6?<details><summary>可加入 {targets.length} 次访视</summary>{actions}</details>:targets.length>0&&actions}
+  </li>;
  }
  return <>
   <div className="ep-grid">
    <InstrumentSearch value={query} onChange={setQuery}/>
-   <label className="ep-label">添加表单或量表
-    <select value="" onChange={e=>add(e.target.value)}>
+   {!query.trim()&&<label className="ep-label">添加表单或量表
+    <select value="" onChange={e=>pick(e.target.value)}>
      <option value="">{forms.length+scales.length?'选择后加入本次访视':'未找到可分配的版本'}</option>
      {[...options].map(([group,items])=><optgroup key={group} label={group}>{items.map(f=>{
-      const assigned=assignedAt(f,visit.requirements,data.forms);
-      return <option disabled={assigned} key={f.id} value={'form_response:'+f.id}>{f.name} · v{f.versionNumber}{assigned?'（已添加）':''}</option>;
+      const disabled=!requirement('form_response',f,visit);
+      return <option disabled={disabled} key={f.id} value={'form_response:'+f.id}>{f.name} · v{f.versionNumber}{disabled?'（已添加或不可分配）':''}</option>;
      })}</optgroup>)}
      {!!scales.length&&<optgroup label="已发布量表">{scales.map(s=><option key={s.id} value={'scale:'+s.id}
-       disabled={visit.requirements.some(q=>q.kind==='scale'&&q.code===s.code)}>{s.name} · v{s.versionNumber}</option>)}</optgroup>}
+       disabled={!requirement('scale',s,visit)}>{s.name} · v{s.versionNumber}</option>)}</optgroup>}
     </select>
-   </label>
+   </label>}
   </div>
-  {query.trim()&&<div role="status">{forms.length+scales.length?'匹配 '+(forms.length+scales.length)+' 个版本':'没有可分配的匹配版本'}</div>}
+  {query.trim()&&<>
+   <p role="status">{forms.length+scales.length?'选择访视直接加入。默认必采，表单由研究人员录入，可逐次调整。':'没有可分配的匹配版本'}</p>
+   <ul className="ep-findings ep-assign">{forms.map(f=>result('form_response',f))}{scales.map(s=>result('scale',s))}</ul>
+  </>}
   <ReferenceHits query={query} data={data}/>
  </>;
 }
