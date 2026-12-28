@@ -1,16 +1,44 @@
 import AdmissionBoundary from '../../shared/AdmissionStatus.jsx';
 import React,{useEffect,useState} from 'react';
+import {Button} from '../../shared/Components.jsx';
 import {createRoot} from 'react-dom/client';
-import {Home,BookOpen,Box,BrainCircuit,Landmark,ChevronRight,Folder,ClipboardCheck,Sparkles,Clock,FileText,Users,ArrowRight,CalendarDays,RefreshCw} from 'lucide-react';
+import {Home,BookOpen,Box,BrainCircuit,Landmark,ChevronRight,Folder,ClipboardCheck,Sparkles,Clock,FileText,ArrowRight,CalendarDays,RefreshCw} from 'lucide-react';
 import {getPlatformUser} from '../../../src/platform-user.js';
 import {fetchMyResearchOverview} from '../../../src/my-research-api.js';
 import './style.css';
-import PersonalOverview,{PersonalOverviewSkeleton} from '../../shared/PersonalOverview.jsx';
+import PersonalOverview from '../../shared/PersonalOverview.jsx';
 import {createResearchProjectsClient} from '../../../src/research-projects-session.js';
 import {readProtocolReviewRange} from '../../../src/protocol-review-queue.js';
 import {useResearchDirectory} from '../../shared/research-directory-hooks.js';
 
 function Nav(){return <aside><nav aria-label="主要导航"><button type="button" className="active"><Home/>我的工作台</button><button type="button"><BookOpen/>领域研究</button><button type="button"><BrainCircuit/>岐研 AI</button><button type="button"><Box/>科研资产</button><button type="button"><Landmark/>管理与治理</button></nav><div className="aihelp"><Sparkles/><div><b>岐研 AI 助手</b><small>在已授权的研究与资料中工作</small></div><ChevronRight/></div><div className="collapse">‹　收起菜单</div></aside>}
+function WorkbenchLoading(){
+ return <main className="platform-main" aria-busy="true">
+  <div className="p01-loading">
+   <div className="hello"><div><h1>我的工作台</h1><p role="status">正在加载…</p></div></div>
+   <div className="workspace" aria-hidden="true">
+    <div className="center">
+     <div className="hub"/>
+     <div className="stats">{[1,2,3,4].map(n=><div className="stat" key={n}/>)}</div>
+     <div className="panel"/>
+    </div>
+    <div className="rail"><div className="railCard"/><div className="railCard"/></div>
+   </div>
+  </div>
+ </main>;
+}
+
+function WorkbenchAccess({status,retry}){
+ if(status==='loading')return <WorkbenchLoading/>;
+ const signedOut=status==='signed-out';
+ return <main className="platform-main">
+  <section className="page-state personal-auth-state" role={signedOut?'status':'alert'}>
+   <h1>{signedOut?'登录后查看我的工作台':'暂时无法核对工作台访问权限'}</h1>
+   {signedOut?<a className="primary-link" href="/pages/p003/?returnTo=%2Fpages%2Fp01%2F">前往登录</a>
+    :<Button onClick={retry}>重新核对</Button>}
+  </section>
+ </main>;
+}
 // The shell already coalesces focus and auth-refresh. Read the three panels
 // from its completed identity round, not separately on each browser event.
 function App(){
@@ -73,6 +101,16 @@ function Workspace({user,round}){
   return()=>controller.abort();
  },[user,round,retry]);
  const decisions=usePendingDecisions(user.authenticated,round);
- return <><Nav/><main className="platform-main">{state.kind==='ready'?<PersonalOverview data={state.data} decisions={decisions} projectDirectory={projectDirectory} onRetryProjectDirectory={projectDirectory.retry} onAccessLost={error=>setState({kind:error.status===401?'signed-out':'error',message:error.message})}/>:<PersonalOverviewSkeleton showProfile={getPlatformUser().authenticated} notice={<div className="page-state personal-auth-state" role="status" aria-live="polite"><div className="state-icon">{state.kind==='error'?<RefreshCw/>:<Users/>}</div><h2>{state.kind==='signed-out'?'登录后查看我的工作台':state.kind==='error'?'首页数据暂时不可用':'正在核验我的工作台数据'}</h2><p>{state.kind==='signed-out'?"登录后查看本人的研究与待办。":state.kind==='error'?state.message??"请稍后重试。":'正在核对当前账号与研究权限。'}</p>{state.kind==='signed-out'?<a className="primary-link" href="/pages/p003/?returnTo=%2Fpages%2Fp01%2F">前往登录</a>:state.kind==='error'?<button type="button" onClick={()=>setRetry(x=>x+1)}>重新读取</button>:null}</div>}/>}</main></>;
+ if(state.kind==='checking'||state.kind==='loading')return <><Nav/><WorkbenchLoading/></>;
+ if(state.kind==='signed-out')return <><Nav/><WorkbenchAccess status="signed-out"/></>;
+ return <><Nav/><main className="platform-main">
+  {state.kind==='ready'?<PersonalOverview data={state.data} decisions={decisions} projectDirectory={projectDirectory}
+   onRetryProjectDirectory={projectDirectory.retry}
+   onAccessLost={error=>setState({kind:error.status===401?'signed-out':'error',message:error.message})}/>
+   :<section className="page-state personal-auth-state" role="alert">
+    <div className="state-icon"><RefreshCw/></div><h2>首页数据暂时不可用</h2>
+    <p>{state.message??'请稍后重试。'}</p><Button onClick={()=>setRetry(x=>x+1)}>重新读取</Button>
+   </section>}
+ </main></>;
 }
-createRoot(document.getElementById('root')).render(<AdmissionBoundary><App/></AdmissionBoundary>);
+createRoot(document.getElementById('root')).render(<AdmissionBoundary renderPending={props=><WorkbenchAccess {...props}/>}><App/></AdmissionBoundary>);

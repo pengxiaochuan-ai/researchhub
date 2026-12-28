@@ -184,3 +184,13 @@ body[data-platform-header="true"] #root>main{padding:80px 24px 30px!important;ov
   .hello-actions { justify-content: flex-start; margin-top: 8px; }
   .hello-actions time { margin-top: 0; }
 }
+
+/* Keep the workbench footprint without rendering private data or links. */
+.p01-loading .hub,.p01-loading .railCard,.p01-loading .panel,.p01-loading .stat{
+ display:block;padding:18px 16px;min-height:112px;
+}
+.p01-loading .panel,.p01-loading .railCard:last-child{min-height:240px}
+.p01-loading .workspace :is(.hub,.stat,.railCard,.panel)::before{
+ content:"";display:block;width:48%;height:14px;border-radius:4px;
+ background:#e9eef6;box-shadow:0 30px #f1f4f9,0 58px #f1f4f9;
+}

@@ -7,7 +7,7 @@ import './account-access.css';
 
 const labels={pending:'加入申请待审核',needs_information:'请补充指定资料',approved:'已通过加入审核',rejected:'本次申请未通过',unregistered:'账号准入记录待核对'};
 function targetFor(user){try{const saved=JSON.parse(sessionStorage.getItem('rh-admission-return')??'null');if(saved?.actor===user.id&&saved.authVersion===user.authVersion){const target=safeAuthenticatedReturnTo(saved.target);return target===ADMISSION_PAGE?'/pages/p01/':target;}}catch{}return '/pages/p01/';}
-export default function AdmissionBoundary({children,profile=false}){
+export default function AdmissionBoundary({children,profile=false,renderPending}){
  const api=useMemo(()=>createAdmissionClient(),[]),[user,setUser]=useState(getPlatformUser),[snapshot,setSnapshot]=useState(null),[error,setError]=useState(''),[epoch,setEpoch]=useState(0),[paused,setPaused]=useState(false);
  const identity=useRef(''),generation=useRef(0),seenPending=useRef(false),restoredActor=useRef('');
  const key=user.authenticated?user.id+':'+user.authVersion:'';
@@ -34,6 +34,18 @@ export default function AdmissionBoundary({children,profile=false}){
  const refresh=()=>setEpoch(v=>v+1);
  if(!import.meta.env.VITE_AUTH_TENANT_SLUG)return children;
  if(key&&state?.status==='approved'&&!snapshot.stale&&!seenPending.current&&restoredActor.current!==key&&(!profile||new URLSearchParams(location.search).get('section')!=='admission'))return children;
+ // A pending read is not a membership decision. Keep the application form
+ // mounted for an existing decision or an unresolved submission.
+ if(renderPending&&!profile){
+  if(!key){
+   const status=user.status==='checking'?'loading':user.status==='unavailable'?'error':'signed-out';
+   return renderPending({status,retry:()=>window.dispatchEvent(new Event('qiyan:auth-refresh'))});
+  }
+  if(!state&&restoredActor.current!==key&&!(identity.current===key&&seenPending.current)){
+   const failed=identity.current===key&&(error||paused);
+   return renderPending({status:failed?'error':'loading',retry:refresh});
+  }
+ }
  const content=!key?<section className="ls-profile-card wp02-access"><h1>加入灵枢心域</h1><p>{user.status==='checking'?'正在核对登录状态…':'请登录后查看本人的审核结果。'}</p>{user.status!=='checking'&&<a className="ls-primary" href={'/pages/p003/?'+new URLSearchParams({returnTo:ADMISSION_PAGE})}>前往登录</a>}</section>:<AdmissionSelf key={key} api={api} user={user} state={state} unverified={snapshot?.stale} error={error} paused={paused} refresh={refresh}/>;
  return profile?content:<main className="platform-main">{content}</main>;
 }
