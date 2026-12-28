@@ -64,7 +64,7 @@ test('V1 unknown Native intent is restored on its original strategy even when th
 test('a second prepare cannot replace the original fixed-source confirmation while its GET is pending',async()=>{let resolve,hold=false;const wait=new Promise(r=>resolve=r),f=await setup('ordinary',{beforeJob:async(path)=>{if(hold&&path.endsWith('/snapshots/snap'))await wait;}});await f.core.restore();hold=true;const first=f.core.prepareReleased('snap');await new Promise(r=>setImmediate(r));assert.equal(f.core.state().busy,true);await assert.rejects(()=>f.core.prepareReleased('snap'));resolve();await first;await f.core.confirm();assert.equal(f.calls.filter(c=>c.method==='POST').length,1);});
 
 test('normal merged full chain reads the root snapshot once, while an accepted restore uses only its original receipt/Job',async()=>{const f=await setup('full');await f.core.restore();await f.core.prepare({plan:f.plan,preview:f.preview,reason:'synthetic reason'});await f.core.confirm();assert.equal(f.calls.filter(c=>c.path.endsWith('/snapshots/snap')).length,1);assert.equal(f.calls.filter(c=>c.path.includes('/plans/plan?')).length,1);const o={jobLoss:true},g=await setup('full',o);await g.core.restore();await g.core.prepareReleased('snap');await g.core.confirm();const next=g.create(),n=g.calls.length;await next.restore();assert.equal(next.state().job.id,'job');assert.equal(g.calls.slice(n).filter(c=>c.path.includes('/snapshots/')||c.path.includes('/plans/')).length,0);});
-test('fixed-source opaque stores the exact admission body hash and refuses a changed snapshot on continuation',async()=>{const o={jobLoss:true,hideReceipt:true},f=await setup('ordinary',o);await f.core.restore();await f.core.prepareReleased('snap');await f.core.confirm();const k=[...f.store.keys()].find(k=>k.startsWith('rh-analysis-job:v2:')),p=JSON.parse(f.store.get(k));assert.equal(p.createHash,await fullStudyInputHash({action:'analysis.job.create',studyId:'study',body:{requestKey:p.createKey,snapshotId:'snap'}}));f.store.set(k,JSON.stringify({...p,snapshotId:'different'}));const next=f.create();await next.restore();await assert.rejects(()=>next.continue());assert.equal(f.calls.filter(c=>c.method==='POST').length,1);});
+test('fixed-source opaque stores the exact admission body hash and refuses a changed snapshot on continuation',async()=>{const o={jobLoss:true,hideReceipt:true},f=await setup('ordinary',o);await f.core.restore();await f.core.prepareReleased('snap');await f.core.confirm();const k=[...f.store.keys()].find(k=>k.startsWith('rh-analysis-job:v2:')),p=JSON.parse(f.store.get(k));assert.equal(p.createHash,await fullStudyInputHash({action:'analysis.job.create',studyId:'study',body:f.calls.find(c=>c.method==='POST').body}));f.store.set(k,JSON.stringify({...p,snapshotId:'different'}));const next=f.create();await next.restore();await assert.rejects(()=>next.continue());assert.equal(f.calls.filter(c=>c.method==='POST').length,1);});
 test('current-reader Job deep link is GET-only and a later403 hides restricted metadata without erasing unknown opaque',async()=>{const o={selectedJobId:'job'},f=await setup('ordinary',o);f.setURL('https://qa.invalid'+analysisUrl('study',{jobId:'job'}));f.setActor('reader',0);const current=f.create();await current.restore();assert.equal(current.state().job.id,'job');assert(f.calls.every(c=>c.method==='GET'));o.readStatus=403;await current.poll();assert.equal(current.state().job,null);assert.match(current.state().error,/unavailable/);const g=await setup('ordinary',{jobLoss:true,hideReceipt:true});await g.core.restore();await g.core.prepareReleased('snap');await g.core.confirm();const bytes=[...g.store.values()];g.setActor('actor',1);await g.create().restore();assert.deepEqual([...g.store.values()],bytes);assert.equal(g.calls.filter(c=>c.method==='POST').length,1);});
 test('an actual V2 unknown Job intent also blocks the original V1 create path before release',async()=>{const f=await setup('ordinary',{jobLoss:true,hideReceipt:true});await f.core.restore();await f.core.prepareReleased('snap');await f.core.confirm();const legacy=createAnalysisStart({branch:'ordinary',studyId:'study',request:f.request,storage:f.storage,current:f.current});await assert.rejects(()=>legacy.prepare({plan:f.plan,preview:f.preview,reason:'second intent'}));assert.equal(f.calls.filter(c=>c.method==='POST').length,1);});
 
@@ -139,13 +139,15 @@ test('P12: a stop race with a failed status read stays recoverable by GET only',
  assert.equal(cancellationCalls(f).length,1);
 });
 
-test('only the opening click reuses current reads, confirmation always reads again',async()=>{
+test('confirmation checks identity and current plan and binds server-side source verification to the POST',async()=>{
  const f=await setup();await f.core.restore();f.calls.length=0;
  const match={identity:{accountId:'actor',tenantId:'tenant',authVersion:0},plan:f.plan,snapshot:f.snapshot};
  await f.core.prepareReleased('snap',match);
  assert.equal(f.calls.length,0);assert.ok(f.core.state().confirming);
  await f.core.confirm();
- assert.deepEqual(f.calls.slice(0,4).map(c=>c.path),['/auth/me','/research-studies/study/analysis/plans/plan?limit=20','/research-studies/study/analysis/snapshots/snap','/research-studies/study/analysis/jobs']);
+ assert.deepEqual(f.calls.slice(0,3).map(c=>c.path),['/auth/me','/research-studies/study/analysis/plans/plan?limit=20','/research-studies/study/analysis/jobs']);
+ const expected=await fullStudyInputHash({tenantId:'tenant',actor:'actor',authVersion:0,studyId:'study',planId:'plan',reviewId:'review',snapshotId:'snap',manifestHash:f.snapshot.basis.manifestHash});
+ assert.equal(f.calls[2].body.expectedBasisHash,expected);
  assert.equal(f.calls.filter(c=>c.method==='POST').length,1);
 });
 test('a changed identity, preview, plan or gate fails closed, including after the dialog opens',async()=>{
@@ -162,9 +164,33 @@ test('a changed identity, preview, plan or gate fails closed, including after th
   if(['revoked','forbidden','tenant'].includes(mode)){
    await f.core.prepareReleased('snap',match);
    if(mode==='revoked')f.plan.review.decision='revoked';
-   if(mode==='forbidden')options.snapshotUnavailable=true;
+   if(mode==='forbidden')options.beforeJob=async path=>{if(path.includes('/plans/'))throw Object.assign(Error('denied'),{status:403});};
    await f.core.confirm();
   }else await assert.rejects(f.core.prepareReleased('snap',match));
   assert.equal(f.calls.filter(c=>c.method==='POST').length,0,mode);
  }
+});
+test('legacy fixed job receipt survives upgrade and an explicit retry uses its original body',async()=>{
+ const options={jobLoss:true,hideReceipt:true},f=await setup('ordinary',options);
+ await f.core.restore();await f.core.prepareReleased('snap');await f.core.confirm();
+ const k=[...f.store.keys()].find(k=>k.startsWith('rh-analysis-job:v2:')),c=JSON.parse(f.store.get(k));
+ const body={requestKey:c.createKey,snapshotId:'snap'};
+ c.createHash=await fullStudyInputHash({action:'analysis.job.create',studyId:'study',body});
+ f.store.set(k,JSON.stringify(c));f.receipts.clear();f.calls.length=0;
+ const upgraded=f.create();await upgraded.restore();
+ assert.equal(upgraded.state().retryable,true);assert(f.calls.every(x=>x.method==='GET'));
+ await upgraded.continue();
+ assert.deepEqual(f.calls.filter(x=>x.method==='POST').map(x=>x.body),[body]);
+ assert(f.calls.some(x=>x.path.endsWith('/snapshots/snap')));
+ assert.equal(upgraded.state().accepted,true);
+});
+test('stale server basis keeps the original operation without automatic resubmission',async()=>{
+ const f=await setup('ordinary',{beforeJob:async(path,init)=>{
+  if(init.method==='POST')throw Object.assign(Error('stale'),{status:409,code:'ANALYSIS_JOB_BASIS_CHANGED'});
+ }});
+ await f.core.restore();await f.core.prepareReleased('snap');
+ await Promise.all([f.core.confirm(),f.core.confirm()]);
+ assert.equal(f.core.state().accepted,false);assert.equal(f.core.state().requiresProof,true);
+ assert.equal(f.core.state().checkpoint.createKey,f.calls.find(x=>x.method==='POST').body.requestKey);
+ assert.equal(f.calls.filter(x=>x.method==='POST').length,1);
 });

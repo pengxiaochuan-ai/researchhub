@@ -117,3 +117,35 @@ test('presenter failure rolls back new admission and optional internal callbacks
  const h=fixture();for(const delta of [{presentInTransaction:{}},{assertAdmissionReady:{}}])assert.throws(()=>createExecutionJobs({...h.options,...delta}));const expected=Error('present failed'),api=createExecutionJobs({...h.options,presentInTransaction:async()=>{throw expected;}});await assert.rejects(api.create(actor,'study',body),e=>e===expected);assert.deepEqual(h.state,{jobs:[],audits:[],cancellations:[]});
 });
 test('a read-only readiness callback returning false cannot silently admit a new Job',async()=>{const h=fixture(),api=createExecutionJobs({...h.options,assertAdmissionReady:()=>false});await assert.rejects(api.create(actor,'study',body),e=>e.status===503&&e.code==='ANALYSIS_JOB_CONSUMER_UNAVAILABLE');assert.equal(h.reads,0);assert.deepEqual(h.state,{jobs:[],audits:[],cancellations:[]});});
+
+const expected={tenantId:actor.tenantId,actor:actor.accountId,authVersion:actor.authVersion,studyId:'study',planId:'plan',reviewId:'review',snapshotId:'snapshot',manifestHash:hash};
+test('confirmed basis is a precondition, never a substitute for current authority or idempotency',async()=>{
+ const h=fixture(),input={...body,expectedBasisHash:requestHash(expected)};
+ const created=await h.api.create(actor,'study',input);
+ assert.equal(created.receipt.requestHash,requestHash({action:'analysis.job.create',studyId:'study',body:input}));
+ assert.deepEqual(await h.api.create(actor,'study',input),created);
+ assert.equal(h.reads,1);assert.equal(h.authorizations,1);
+ await assert.rejects(h.api.create(actor,'study',body),{code:'RESEARCH_REQUEST_KEY_CONFLICT'});
+ await assert.rejects(h.api.create(actor,'study',{...input,expectedBasisHash:'f'.repeat(64)}),{code:'RESEARCH_REQUEST_KEY_CONFLICT'});
+ assert.equal(h.state.audits.length,1);assert.equal(h.state.jobs.length,1);
+});
+test('actor, review or source mismatch cannot create a job or audit entry',async()=>{
+ for(const k of Object.keys(expected)){
+  const h=fixture(),expectedBasisHash=requestHash({...expected,[k]:k==='authVersion'?3:'different'});
+  await assert.rejects(h.api.create(actor,'study',{...body,expectedBasisHash}),{code:'ANALYSIS_JOB_BASIS_CHANGED'});
+  assert.equal(h.reads,1);assert.equal(h.state.jobs.length+h.state.audits.length,0);
+ }
+ for(const value of [null,[],1,'broken']){
+  const h=fixture();
+  await assert.rejects(h.api.create(actor,'study',{...body,expectedBasisHash:value}),{status:400});
+  assert.equal(h.reads,0);
+ }
+});
+test('confirmed admission still stops if permission or source was revoked',async()=>{
+ for(const k of ['resolveFixedBasisInTransaction','authorizeOperatorInTransaction']){
+  const h=fixture();
+  h.options.authority[k]=async()=>{throw researchError(403,'REVOKED','revoked');};
+  await assert.rejects(h.api.create(actor,'study',{...body,expectedBasisHash:requestHash(expected)}),{code:'REVOKED'});
+  assert.equal(h.state.jobs.length+h.state.audits.length,0);
+ }
+});

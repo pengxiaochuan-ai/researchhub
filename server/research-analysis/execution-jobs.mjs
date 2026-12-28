@@ -64,13 +64,23 @@ export function createExecutionJobs({studies,authority,deployment,repository=exe
  }
  return Object.freeze({
   async create(u,studyId,body){
-   only(body,['requestKey','snapshotId']);validateMutation(body);if(!identifier(body.snapshotId))fail(400,'RESEARCH_INPUT_INVALID','请选择已放行的数据。');
+   only(body,['requestKey','snapshotId','expectedBasisHash']);validateMutation(body);
+   if(Object.hasOwn(body,'expectedBasisHash')&&!digest(body.expectedBasisHash))fail(400,'RESEARCH_INPUT_INVALID','请重新核对已放行数据。');
+   if(!identifier(body.snapshotId))fail(400,'RESEARCH_INPUT_INVALID','请选择已放行的数据。');
    const hash=requestHash({action,studyId,body});
    return transaction(u,studyId,async(tx,s,actor)=>{
     await repo.lockRequest(tx,s,actor,body.requestKey);const old=await repo.findByRequest(tx,s,actor,body.requestKey);
     if(old){exact(old,s);if(old.request_hash!==hash)conflict();receiptActor(old,actor);return admission(old,await present(tx,actor,s,old));}
     await ready();
     const basis=fixed(await authority.resolveFixedBasisInTransaction(tx,actor,s,body.snapshotId),body.snapshotId),ref=operator(await authority.authorizeOperatorInTransaction(tx,actor,s));
+    // A client precondition never substitutes for resolving the current basis
+    // and operator above. Reject stale confirmation before either durable write.
+    if(body.expectedBasisHash!==undefined){
+     const expected=requestHash({tenantId:s.tenantId,actor:actor.accountId,authVersion:actor.authVersion,
+      studyId,planId:basis.planId,reviewId:basis.reviewId,snapshotId:basis.snapshotId,manifestHash:basis.manifestHash});
+     if(basis.branch!=='ordinary'||expected!==body.expectedBasisHash)
+      fail(409,'ANALYSIS_JOB_BASIS_CHANGED','已确认的数据或授权发生变化，请重新核对。');
+    }
     const jobId='analysis-job-'+id(),auditId='analysis-job-audit-'+id(),nativeKey='analysis-job-native-'+requestHash({jobId}),items=basis.branch==='ordinary'?[{targetId:'ordinary',snapshotId:body.snapshotId}]:basis.slices.map(v=>({targetId:v.sliceId,sliceId:v.sliceId,snapshotId:v.snapshotId}));
     const row={id:jobId,tenant_id:s.tenantId,study_group_id:s.studyGroupId,research_project_id:s.researchProjectId,study_id:studyId,deployment_id:config.deploymentId,actor_id:actor.accountId,actor_auth_version:actor.authVersion,request_key:body.requestKey,request_hash:hash,branch:basis.branch,snapshot_id:body.snapshotId,plan_id:basis.planId,review_id:basis.reviewId,manifest_hash:basis.manifestHash,operator_ref:ref,operator_hash:requestHash(ref),native_create_key:nativeKey,admission_audit_id:auditId,status:'queued',lease_generation:0,compute_attempt:0,checkpoint:{version:1,runGroupId:null,targets:items.map(v=>({...v,methodKey:basis.branch==='ordinary'?nativeKey:'analysis-job-native-slice-'+requestHash({studyId,actor:actor.accountId,requestKey:nativeKey,snapshotId:v.snapshotId}),runId:null,inputHash:null})),pending:null,finishedClaimIds:[]}};
     await ready();

@@ -77,7 +77,7 @@ export function runtimeAnalysisFactory({require,env,readTechnicalSource,readFeat
   }
   if(admission)archive=registeredAnalysisServices({admission,studies,load,require,methods,storage,deploymentScope:reportScope});
   const services={analysis,runs:createT16Runs({studies,methods}),reports};
-  Object.defineProperty(services,'jobSupport',{value:{ordinary:{analysis,core,methods}}});
+  Object.defineProperty(services,'jobSupport',{value:{ordinary:{analysis,core,methods,admissionAnalysis:readAnalysis}}});
   return services;
  }
  return {

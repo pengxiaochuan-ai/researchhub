@@ -42,7 +42,10 @@ export function composeAnalysisJobs({studies,prisma,deploymentScope,createServic
    return ordinaryOnly?{ordinary}:{ordinary,full:support.full.jobBranch};
   },
  });
- const authority=createExecutionJobAuthority({ordinary:support.ordinary,full:support.full,ordinaryOnly,hash});
+ // Share only locked source reads inside the admission transaction. The
+ // consumer above still validates independently before it runs any work.
+ const ordinary={...support.ordinary,analysis:support.ordinary.admissionAnalysis??support.ordinary.analysis};
+ const authority=createExecutionJobAuthority({ordinary,full:support.full,ordinaryOnly,hash});
  const presentInTransaction=createExecutionJobPresenter({hash,availability:()=>consumer.availability().available,authorizeCancellationInTransaction:authority.authorizeCancellationInTransaction});
  const jobs=createExecutionJobs({studies,authority,deployment:deploymentScope,presentInTransaction,assertAdmissionReady(){if(!consumer.availability().available)throw unavailable();}});
  let starting=null,stopping=null;
