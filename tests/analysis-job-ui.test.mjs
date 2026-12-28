@@ -118,7 +118,10 @@ test('one dialog binds a human release reason and prevents duplicate confirmatio
 });
 test('an existing matching release uses a single compute confirmation; no second release',async()=>{
  const h=atPreview();
- h.props.session.releaseSync.existingSnapshot=async()=>'original';
+ const match={snapshot:{basis:{snapshotId:'original'}}};
+ h.props.session.releaseSync.existingSnapshot=async()=>match;
+ const prepare=h.start.core.prepareReleased;
+ h.start.core.prepareReleased=(id,checked)=>{assert.equal(checked,match);return prepare(id);};
  h.buttons(h.render())[0].props.onClick();await tick();
  const dialog=h.dialog(h.render());
  assert.equal(dialog.props.confirmLabel,'确认开始分析');

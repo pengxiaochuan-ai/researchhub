@@ -61,3 +61,44 @@ test('slow reload reserves recovery for the next page, a cancelled navigation pe
  target.dispatchEvent(new Event('beforeunload'));
  assert.equal(leaving.current,false);
 });
+
+test('a candidate only overlaps reads, never replaces current approval, gate or snapshot validation',async()=>{
+ for(const mode of ['ok','changed','removed','replaced','denied','gate','review','revoked','stale','forbidden']){
+  const {plan,preview,snapshot}=await fixture('ordinary');
+  const entry={snapshotId:'snap',manifestHash:snapshot.basis.manifestHash,qualityGateId:'gate',createdAt:'2026-12-25T00:00:00Z'};
+  plan.snapshots=[entry];
+  const fresh=structuredClone(plan),calls=[];
+  let reading=false;
+  if(mode==='removed')fresh.snapshots=[];
+  if(mode==='replaced')fresh.snapshots[0].snapshotId='another';
+  if(mode==='gate')fresh.snapshots[0].qualityGateId='another';
+  if(mode==='review')fresh.review.sequence++;
+  if(mode==='revoked')fresh.review.decision='revoked';
+  if(mode==='denied')fresh.capabilities.canReleaseSnapshot=false;
+  if(mode==='stale')snapshot.manifest.extra=true;
+  async function request(path){
+   calls.push(path);
+   if(path==='/auth/me')return{accountId:mode==='changed'?'other':'actor',authVersion:0,tenantId:'tenant'};
+   if(path.endsWith('/plans/plan?limit=20')){
+    reading=true;await Promise.resolve();reading=false;return fresh;
+   }
+   assert.equal(path,'/research-studies/study/analysis/snapshots/snap');
+   assert.ok(reading);
+   if(mode==='forbidden')throw Object.assign(Error('lost permission'),{status:403});
+   return snapshot;
+  }
+  const run=()=>matchingRelease({branch:'ordinary',actor:'actor',authVersion:0,plan,preview,request},{starting:true});
+  if(mode==='ok')assert.equal((await run()).snapshot.basis.snapshotId,'snap');
+  else await assert.rejects(run(),undefined,mode);
+  assert.equal(calls.length,mode==='changed'?1:3);
+ }
+});
+test('full study root snapshot lists omit gate IDs, still verify the released gate',async()=>{
+ const {plan,preview,snapshot}=await fixture('full');
+ plan.snapshots=[{snapshotId:'snap',manifestHash:snapshot.basis.manifestHash}];
+ const request=async path=>path==='/auth/me'?{accountId:'actor',authVersion:0,tenantId:'tenant'}:path.includes('/plans/')?plan:snapshot;
+ const start=()=>matchingRelease({branch:'full',actor:'actor',authVersion:0,plan,preview,request},{starting:true});
+ assert.equal((await start()).snapshot.basis.snapshotId,'snap');
+ snapshot.qualityGate.status='blocked';
+ await assert.rejects(start());
+});

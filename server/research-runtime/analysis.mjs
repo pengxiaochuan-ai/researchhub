@@ -53,7 +53,7 @@ export function runtimeAnalysisFactory({require,env,readTechnicalSource,readFeat
   ?{...scope,enabledWorkerKinds:[...new Set([...scope.enabledWorkerKinds,'research-artifact-export'])]}
   :scope;
  const admission=registeredAnalysisAdmission(env.RH_FULL_STUDY_TARGETS_JSON,scope);
- let reports,agentAnalysis,archive,stageOutputs,readRunDetail;
+ let reports,agentAnalysis,archive,stageOutputs,readRunDetail,readAnalysis;
  function createServices(studies,{jobAdapter}){
   const core=createT15AnalysisCore({load,readTechnicalSource,requireApprovedSyntheticScope:true});
   const analysis=createT15AnalysisService({studies,core});
@@ -70,7 +70,8 @@ export function runtimeAnalysisFactory({require,env,readTechnicalSource,readFeat
    readRunDetail=createRunDetail(deps);
    // No memoized service state. Mutations and exports retain the original verifier.
    const readCore={...core,project:(...args)=>projectLockedForms(core,readPair,...args)};
-   const reader=createT17Reports({...reportDeps,analysis:createT15AnalysisService({studies,core:readCore})});
+   readAnalysis=createT15AnalysisService({studies,core:readCore});
+   const reader=createT17Reports({...reportDeps,analysis:readAnalysis});
    const {read,list,preview,readForAssetInTransaction}=reader;
    reports={...reports,read,list,preview,readForAssetInTransaction};
   }
@@ -90,7 +91,12 @@ export function runtimeAnalysisFactory({require,env,readTechnicalSource,readFeat
    const runDetail=(user,studyId,runId,signal)=>admission?.matches(user,studyId)
     ?agentAnalysis.runs.read(user,studyId,runId)
     :readRunDetail(user,studyId,runId,signal);
-   return {...agentAnalysis,stageOutputs,runDetail};
+   // HTTP snapshot reads only. Keep archive routing, job, agent and export verification intact.
+   const analysis={...agentAnalysis.analysis,readSnapshot(user,studyId,snapshotId,phase='snapshot'){
+    const reader=phase==='snapshot'&&!admission?.matches(user,studyId)?readAnalysis:agentAnalysis.analysis;
+    return reader.readSnapshot(user,studyId,snapshotId,phase);
+   }};
+   return {...agentAnalysis,analysis,stageOutputs,runDetail};
   },
   getAgentAnalysis(){
    if(!agentAnalysis)throw Error('RESEARCH_RUNTIME_ANALYSIS_NOT_READY');

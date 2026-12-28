@@ -35,8 +35,9 @@ export default function AnalysisJobControl({start,session,branch,studyId,release
   trigger.current=document.activeElement;
   pending.current=true;setChecking(true);setIssue('');
   try{
-   const id=fixed||await session.releaseSync?.existingSnapshot?.();
-   if(id)await start.core.prepareReleased(id);
+   const match=fixed?null:await session.releaseSync?.existingSnapshot?.();
+   const id=fixed||match?.snapshot.basis.snapshotId;
+   if(id)await start.core.prepareReleased(id,match);
    intent.current={signature};
    setNote('');setOpen(id?'fixed':'release');
   }catch(e){setIssue(e.message);}

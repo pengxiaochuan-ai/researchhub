@@ -4,12 +4,18 @@ import {validAnalysisPlan,validAnalysisSnapshot,validAnalysisPreview} from '../.
 import {validFullStudyPlan,validFullStudyPreview,fullStudyInputHash} from '../../src/full-study-ui-session.js';
 
 // A peer only wakes this page. Its messages are never used as release evidence.
-export async function matchingRelease({request,branch,actor,authVersion,plan,preview}){
+export async function matchingRelease({request,branch,actor,authVersion,plan,preview},{starting=false}={}){
  const {studyId,planId}=plan,full=branch==='full';
  const base='/research-studies/'+studyId+'/analysis';
  const me=await request('/auth/me');
  if(!actor||me.accountId!==actor||!Number.isSafeInteger(authVersion)||me.authVersion!==authVersion)throw Error('登录身份发生变化，请重新进入。');
- const fresh=await request(base+'/plans/'+planId+'?limit=20');
+ // The displayed list is only a lookup hint. Only the freshly authorized list
+ // can select the snapshot. Never reuse a response from another click or peer.
+ const candidate=starting&&!full&&plan.snapshots?.find(item=>item.manifestHash===preview.manifestHash);
+ const [fresh,read]=await Promise.all([
+  request(base+'/plans/'+planId+'?limit=20'),
+  candidate?request(base+'/snapshots/'+candidate.snapshotId):null
+ ]);
  if(!(full?validFullStudyPlan:validAnalysisPlan)(fresh,studyId,planId)||fresh.contentHash!==plan.contentHash||fresh.review?.decision!=='approved'||fresh.review.reviewId!==plan.review?.reviewId||fresh.review.sequence!==plan.review.sequence)throw Error('计划或审批已变化，请重新核对。');
  const hash=full?await fullStudyInputHash({...preview.manifest,qualityEvaluation:preview.evaluation}):preview.manifestHash;
  let page=fresh,match;
@@ -21,15 +27,20 @@ export async function matchingRelease({request,branch,actor,authVersion,plan,pre
   if(typeof cursor!=='string'||cursors.has(cursor))throw Error('快照列表已有变化，请重新核对。');
   cursors.add(cursor);
   page=await request(base+'/plans/'+planId+'?'+new URLSearchParams({limit:'20',cursor}));
-  if(!(full?validFullStudyPlan:validAnalysisPlan)(page,studyId,planId)||page.contentHash!==fresh.contentHash||page.review?.reviewId!==fresh.review.reviewId||page.review?.decision!=='approved')throw Error('分页期间计划或审批已变化。');
+  if(!(full?validFullStudyPlan:validAnalysisPlan)(page,studyId,planId)||page.contentHash!==fresh.contentHash||page.review?.reviewId!==fresh.review.reviewId||page.review?.decision!=='approved'||page.review.sequence!==fresh.review.sequence)throw Error('分页期间计划或审批已变化。');
  }
+ if(candidate&&candidate.snapshotId!==match?.snapshotId)throw Error('放行记录已变化，请重新核对。');
  if(!match)return null;
- const snap=await request(base+'/snapshots/'+match.snapshotId);
+ const snap=candidate?read:await request(base+'/snapshots/'+match.snapshotId);
  const b=snap?.basis,q=snap?.qualityGate;
  if(b?.studyId!==studyId||b.planId!==planId||b.planReviewId!==fresh.review.reviewId||b.snapshotId!==match.snapshotId||b.manifestHash!==hash||
     q?.id!==b.qualityGateId||q?.version!==1||b.qualityGateVersion!==1||q.status!=='released'||q.blockingCount!==0||q.manifestHash!==hash||
     (full?snap.manifest?.schemaVersion!=='full-study-simulation-root-v2':!validAnalysisSnapshot(snap,fresh,match.snapshotId))||
     await fullStudyInputHash(snap.manifest)!==hash)throw Error('已有快照的固定来源暂不可核对，请重新读取。');
+ if(starting){
+  if(!fresh.capabilities.canReleaseSnapshot||(!full&&match.qualityGateId!==b.qualityGateId))throw Error('放行权限或记录已变化，请重新核对。');
+  return {plan:fresh,snapshot:snap,identity:{accountId:me.accountId,tenantId:me.tenantId,authVersion:me.authVersion}};
+ }
  return {plan:fresh,snapshot:snap};
 }
 
@@ -138,14 +149,14 @@ export default function useReleaseGuard(options){
   if(!o.preview||!o.verified||o.busy||o.pending||o.skip())throw Error('请等待当前数据核对完成。');
   let match;
   checking.current=true;
-  try{match=await matchingRelease(o);}
+  try{match=await matchingRelease(o,{starting:true});}
   finally{checking.current=false;}
   const now=latest.current;
   if(!live.current||leaving.current||o.actor!==now.actor||o.authVersion!==now.authVersion||
      !now.verified||now.busy||now.pending||now.skip()||now.plan?.planId!==o.plan.planId||
      now.plan?.review?.reviewId!==o.plan.review.reviewId||now.preview?.manifestHash!==o.preview.manifestHash)
    throw Error('数据或审批已变化，请重新核对。');
-  return match?.snapshot.basis.snapshotId??null;
+  return match;
  }
  return {guard,leaving,notify,findPeer,resolveJobPeer,validating,existingSnapshot,checking};
 }

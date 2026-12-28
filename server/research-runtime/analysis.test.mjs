@@ -4,11 +4,11 @@ import {runtimeDependencies} from './dependencies.mjs';
 import {runtimeAnalysisFactory} from './analysis.mjs';
 import {createT15AnalysisCore} from '../research-analysis/t15-analysis-core.mjs';
 
-const {load}=runtimeDependencies();
+const {load,require:coreRequire}=runtimeDependencies();
 const env={RESEARCH_METHODS_WORKER_URL:'http://127.0.0.1:19505',RESEARCH_METHODS_WORKER_TOKEN:'x'.repeat(32)};
 const scope={deploymentId:'hub',allowedTenantIds:['tenant'],enabledWorkerKinds:[]};
 const admin={tenantId:'tenant',accountId:'a',role:'tenant_admin',isTenantAdmin:true,authVersion:1};
-function assembly({ready=true,available=true,reportExportEnabled=true}={}){
+function assembly({ready=true,available=true,reportExportEnabled=true,readStageAssets}={}){
  const log=[];
  const active={findFirst:async()=>({id:'active'})};
  const tx={
@@ -20,6 +20,7 @@ function assembly({ready=true,available=true,reportExportEnabled=true}={}){
   $queryRaw:async parts=>{
    const sql=parts.join('?');log.push(sql);
    if(sql.includes('pg_class'))return [{ready}];
+   if(sql.includes('FROM rh_analysis.snapshot '))return [];
    if(sql.includes('FROM rh_analysis.discover_execution_jobs')||sql.includes('FROM rh_analysis.plan '))return [];
    assert.fail(sql);
   }
@@ -29,7 +30,7 @@ function assembly({ready=true,available=true,reportExportEnabled=true}={}){
   assert.equal(studyId,'study');assert.equal(permission,'read');
   return fn(tx,{tenantId:'tenant',studyGroupId:'group',executionProjectId:'project'});
  }};
- const factory=runtimeAnalysisFactory({env,load,scope,prisma,storage:{available},reportExportEnabled});
+ const factory=runtimeAnalysisFactory({env,load,require:coreRequire,readStageAssets,scope,prisma,storage:{available},reportExportEnabled});
  return {services:factory.create(studies),log,tx,factory,studies};
 }
 test('native job lifecycle is attached once, verifies schema before discovery and can stop',async()=>{
@@ -94,4 +95,17 @@ test('before reading subjects require a bound approved policy, exact scope and v
  for(const value of [scopeName,'本次合成研究及其固定报告授权测试'])await verify(value,'ANALYSIS_SUBJECT_UNAVAILABLE');
  corrupt=true;await verify(scopeName);
  corrupt=false;reviewedBy='author';await verify(scopeName);
+});
+test('HTTP form snapshot optimization preserves actor checks and leaves job/agent verification separate',async()=>{
+ const {factory,services,tx,log}=assembly({readStageAssets:async()=>[]});
+ const original=factory.getAgentAnalysis().analysis;
+ assert.notEqual(services.analysis.readSnapshot,original.readSnapshot);
+ assert.equal(services.analysis.assertCurrent,original.assertCurrent);
+ assert.equal(services.analysis.release,original.release);
+ assert.equal(services.analysis.preview,original.preview);
+ const read=()=>services.analysis.readSnapshot(admin,'study','snapshot');
+ await assert.rejects(read(),e=>e.code==='ANALYSIS_SNAPSHOT_NOT_FOUND');
+ tx.account.findFirst=async()=>null;
+ await assert.rejects(read(),e=>e.code!=='ANALYSIS_SNAPSHOT_NOT_FOUND');
+ assert.equal(log.filter(s=>s.includes('FROM rh_analysis.snapshot ')).length,1);
 });

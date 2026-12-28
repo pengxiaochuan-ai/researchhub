@@ -138,3 +138,33 @@ test('P12: a stop race with a failed status read stays recoverable by GET only',
  delete o.readStatus;o.readJobStatus='completed';await f.core.poll();assert.equal(f.core.state().job.status,'completed');assert.equal(f.core.state().cancelCheckpoint,null);
  assert.equal(cancellationCalls(f).length,1);
 });
+
+test('only the opening click reuses current reads, confirmation always reads again',async()=>{
+ const f=await setup();await f.core.restore();f.calls.length=0;
+ const match={identity:{accountId:'actor',tenantId:'tenant',authVersion:0},plan:f.plan,snapshot:f.snapshot};
+ await f.core.prepareReleased('snap',match);
+ assert.equal(f.calls.length,0);assert.ok(f.core.state().confirming);
+ await f.core.confirm();
+ assert.deepEqual(f.calls.slice(0,4).map(c=>c.path),['/auth/me','/research-studies/study/analysis/plans/plan?limit=20','/research-studies/study/analysis/snapshots/snap','/research-studies/study/analysis/jobs']);
+ assert.equal(f.calls.filter(c=>c.method==='POST').length,1);
+});
+test('a changed identity, preview, plan or gate fails closed, including after the dialog opens',async()=>{
+ for(const mode of ['actor','version','tenant','approval','snapshot','preview','gate','revoked','forbidden']){
+  const options={},f=await setup('ordinary',options);await f.core.restore();f.calls.length=0;
+  const match=structuredClone({identity:{accountId:'actor',tenantId:'tenant',authVersion:0},plan:f.plan,snapshot:f.snapshot});
+  if(mode==='actor')match.identity.accountId='other';
+  if(mode==='version')match.identity.authVersion++;
+  if(mode==='tenant')match.identity.tenantId='other';
+  if(mode==='approval')match.plan.review.sequence++;
+  if(mode==='snapshot')match.snapshot.basis.snapshotId='other';
+  if(mode==='preview')f.preview.manifestHash='c'.repeat(64);
+  if(mode==='gate')match.snapshot.qualityGate.status='blocked';
+  if(['revoked','forbidden','tenant'].includes(mode)){
+   await f.core.prepareReleased('snap',match);
+   if(mode==='revoked')f.plan.review.decision='revoked';
+   if(mode==='forbidden')options.snapshotUnavailable=true;
+   await f.core.confirm();
+  }else await assert.rejects(f.core.prepareReleased('snap',match));
+  assert.equal(f.calls.filter(c=>c.method==='POST').length,0,mode);
+ }
+});
