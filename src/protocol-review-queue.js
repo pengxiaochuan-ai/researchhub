@@ -16,11 +16,11 @@ export function parseDecisionPage(result,previousCursor){
  });return{items,nextCursor:result.nextCursor};
 }
 // Rebuild the opened range under current authorization; never merge prior rows.
-export async function readProtocolReviewRange(request,tab,desired=20,{signal:lifetime}={}){
+export async function readProtocolReviewRange(request,tab,desired=20,{signal:lifetime,workbench=false}={}){
  if(!['pending','processed'].includes(tab)||!Number.isSafeInteger(desired)||desired<1)throw Error('列表条件无效，请重新读取。');
  const endpoint=tab==='pending'?'protocol-reviews':'protocol-decisions',parse=tab==='pending'?parseReviewPage:parseDecisionPage,items=[],keys=new Set(),cursors=new Set(),timeout=AbortSignal.timeout(20000),signal=lifetime?AbortSignal.any([lifetime,timeout]):timeout;let cursor=null;
  do{
-  signal.throwIfAborted();const q=new URLSearchParams({limit:String(Math.min(100,desired-items.length)),...(cursor?{cursor}:{})}),page=parse(await request('/research-studies/'+endpoint+'?'+q,{signal}),cursor);
+  signal.throwIfAborted();const q=new URLSearchParams({limit:String(Math.min(100,desired-items.length)),...(workbench&&tab==='pending'?{view:'workbench'}:{}),...(cursor?{cursor}:{})}),page=parse(await request('/research-studies/'+endpoint+'?'+q,{signal}),cursor);
   signal.throwIfAborted();
   for(const item of page.items){const key=tab==='pending'?item.studyId+':'+item.protocol.id:item.decision.id;if(keys.has(key))throw Error('列表已有变化，请重新读取。');keys.add(key);items.push(item);}
   cursor=page.nextCursor;if(cursor){if(cursors.has(cursor))throw Error('列表已有变化，请重新读取。');cursors.add(cursor);}

@@ -86,14 +86,17 @@ async function readGroup(tx,user,groupId,query,executionId=null){
  return page;
 }
 export function createResearchDirectory({transact}){
- const list=(principal,input,reviewCursors=false)=>transact(principal,async(tx,user)=>{
+ const list=(principal,input,reviewCursors=false,prepareReview)=>transact(principal,async(tx,user)=>{
   const query=readDirectoryQuery(input,user),groups=await tx.studyGroup.findMany({where:{tenantId:user.tenantId},select:{id:true},orderBy:{id:'asc'}}),pages=[await readUnbound(tx,user,query)];
-  for(const group of groups)pages.push(await readGroup(tx,user,group.id,query));return mergeDirectoryPages(pages,user,query,{reviewCursors});
+  for(const group of groups)pages.push(await readGroup(tx,user,group.id,query));
+  const page=mergeDirectoryPages(pages,user,query,{reviewCursors});
+  if(prepareReview)await prepareReview(tx,user,page.items);
+  return page;
  });
  return{
   list:(principal,input)=>list(principal,input),
   // Request-local prefetch only; public list DTO and current authorization stay unchanged.
-  listForReview:(principal,input)=>list(principal,input,true),
+  listForReview:(principal,input,prepareReview)=>list(principal,input,true,prepareReview),
   execution:(principal,id,input={})=>transact(principal,async(tx,user)=>{
    if(!identifier(id)||!input||Object.keys(input).length!==1||!identifier(input.studyGroupId))invalid();await setContext(tx,user,input.studyGroupId,id);
    const [group,project,membership,member,account]=await Promise.all([

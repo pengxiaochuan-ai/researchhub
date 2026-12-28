@@ -10,3 +10,11 @@ test('fresh range errors cannot be mistaken for successful empty data or preserv
  await assert.rejects(readProtocolReviewRange(async()=>{throw Object.assign(Error('denied'),{status:403});},'processed',20),e=>e.status===403);
  await assert.rejects(readProtocolReviewRange(async()=>({items:[row('same')],nextCursor:'repeat'}),'pending',20),/变化|核对/);
 });
+
+test('only the workbench pending range opts into projection, including continuation after an empty scan',async()=>{
+ const urls=[];
+ const read=async path=>{urls.push(path);return urls.length===1?{items:[],nextCursor:'more'}:{items:[row('ok')],nextCursor:null};};
+ assert.equal((await readProtocolReviewRange(read,'pending',5,{workbench:true})).items.length,1);
+ await readProtocolReviewRange(read,'pending',5);
+ assert.deepEqual(urls.map(path=>path.split('?')[1]),['limit=5&view=workbench','limit=5&view=workbench&cursor=more','limit=5']);
+});
