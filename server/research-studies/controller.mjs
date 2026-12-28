@@ -147,6 +147,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
  const routes=[['featurePeople',Get,'research-studies/:id/feature-personnel',false],['agentHandoff',Post,'research-projects/agent-handoff',true],['agentPreview',Post,'research-projects/agent-preview',true],['directory',Get,'research-directory',false],['executionDetail',Get,'research-directory/execution/:id',false],['context',Get,'research-projects/context',false],['list',Get,'research-projects',false],['projectReceipt',Get,'research-projects/receipts/:requestKey',false],['detail',Get,'research-projects/:id',false],['create',Post,'research-projects',true],['update',Patch,'research-projects/:id',true],['createStudy',Post,'research-projects/:id/studies',true],['protocolReviews',Get,'research-studies/protocol-reviews',false],['configuration',Get,'research-studies/:id/configuration',false],['createProtocol',Post,'research-studies/:id/protocols',true],['updateConfiguration',Put,'research-studies/:id/protocols/:protocolId/configuration',true],['overview',Get,'research-studies/:id',false],['setHubRole',Put,'research-hub-roles/:hubKey/:accountId',true]];
  const releaseCommands={releaseCheck:'check',releaseSubmit:'submit',releaseReturn:'returnToDraft',releaseApprove:'approve',releaseActivate:'activate'};
  routes.unshift(['protocolDecisions',Get,'research-studies/protocol-decisions',false]);
+ if(analysisServices?.stageOutputs)routes.push(['stageOutputs',Get,'research-studies/:id/stage-outputs',false]);
  if(handoff)routes.push(
   ['crfReviewList',Get,'research-crf-reviews',false],
   ['crfReviewDetail',Get,'research-studies/:id/crf-reviews/:reviewId',false],
@@ -203,6 +204,10 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
   ResearchStudiesController.prototype[name]=async function(req,res,body,params,query){
    res.setHeader('Cache-Control','no-store');try{
     if(write){assertSessionOrigin(req,origin);if(Buffer.byteLength(JSON.stringify(body??null),'utf8')>256*1024)throw Object.assign(new Error('课题内容超过256KiB，请缩短后重试。'),{status:413,code:'RESEARCH_INPUT_TOO_LARGE'});}
+    if(name==='stageOutputs'){
+     only(query,[]);
+     return await withAnalysisListLifetime(res,signal=>analysisServices.stageOutputs(req,params.id,signal));
+    }
     if(name==='directory')return await service.directory(req.user,query);
     if(name==='executionDetail')return await service.executionDetail(req.user,params.id,query);
     if(name==='agentHandoff')return await service.agentHandoff(req.user,body);

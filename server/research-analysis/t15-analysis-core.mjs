@@ -5,7 +5,7 @@ import {projectTechnical} from './raw-technical-projection.mjs';
 import {syntheticUse} from '../../src/analysis-readiness.js';
 import {analysisBaseline,hasForm,validPairSelection} from '../../src/paired-analysis.js';
 import {verifyPairedVisits,pairedProjection} from './paired-projection.mjs';
-import {revisionReader} from '../research-capture/revision-time.mjs';
+import {revisionReader,revisionTransaction} from '../research-capture/revision-time.mjs';
 import {researchError,only} from '../research-studies/contract.mjs';
 import {createT15FormalProjectionReader} from './t15-formal-projection.mjs';
 const fail=code=>{throw researchError(409,code,code==='ANALYSIS_USE_POLICY_UNAVAILABLE'
@@ -103,10 +103,10 @@ export function createT15AnalysisCore({load,syntheticStudyIds,requireApprovedSyn
   for(const formId of [...new Set(definition.variables.map(v=>v.formVersionId))]){const form=await tx.formVersion.findFirst({where:{...s,id:formId,status:{in:['published','locked']}}});if(!form)fail('ANALYSIS_FORM_UNAVAILABLE');const fields=normalizeSchema(form.schema).fields;for(const v of definition.variables.filter(v=>v.formVersionId===formId))if(!sourceField(v,form,fields))fail('ANALYSIS_FIELD_MAPPING_INVALID');}
   return observations;
  }
- async function project(tx,user,s,studyId,plan,review,phase='snapshot'){
+ async function project(tx,user,s,studyId,plan,review,phase='snapshot',{readPair}={}){
   const definition=validateT15Plan(plan.definition);if(canonicalManifestHash(definition)!==plan.content_hash||review?.decision!=='approved')fail('ANALYSIS_PLAN_NOT_APPROVED');
   const observations=await validateSources(tx,user,s,studyId,definition);
-  const dataset=isRawPlan(definition)?observations:await projectForms(tx,user,s,studyId,definition,observations,phase);
+  const dataset=isRawPlan(definition)?observations:await projectForms(tx,user,s,studyId,definition,observations,phase,readPair);
   const visitIds=(isRawPlan(definition)?dataset.rows:observations).map(o=>o.visitId),parents={...s,acceptanceFixture:false,OR:[{subjectVisitId:{in:visitIds}},{subjectVisitId:null,subjectId:{in:definition.subjectIds}},{subjectVisitId:null,subjectId:null}]};
   const [queries,deviations]=await Promise.all([tx.dataQuery.findMany({where:parents,select:{id:true,status:true,updatedAt:true},orderBy:{id:'asc'}}),tx.protocolDeviation.findMany({where:parents,select:{id:true,status:true,updatedAt:true},orderBy:{id:'asc'}})]);
   const quality={rulesetVersion:'t15-structural-v1',queries:queries.map(q=>({...q,updatedAt:q.updatedAt.toISOString()})),deviations:deviations.map(q=>({...q,updatedAt:q.updatedAt.toISOString()}))};
@@ -114,13 +114,30 @@ export function createT15AnalysisCore({load,syntheticStudyIds,requireApprovedSyn
   const blockers=[...queries.map(q=>({...q,kind:'query'})),...deviations.map(q=>({...q,kind:'deviation'}))].filter(q=>q.status!=='closed').map(q=>q.kind+':'+q.id);
   return {manifest,manifestHash:canonicalManifestHash(manifest),evaluation:createGateEvaluation({blockingCount:blockers.length,warningCount:0,findingFingerprints:blockers,isEmpty:manifest.rowCount===0})};
  }
- async function projectForms(tx,user,s,studyId,definition,observations,phase){
+ async function projectForms(tx,user,s,studyId,definition,observations,phase,readPair){
+  // Only the overview's single projection may reuse these locked assignments.
+  // The historical revision, approval, identity and digest checks still run.
+  const locked=readPair?new Map():null;
+  const checked=readPair&&revisionTransaction(tx,get('formal-response-history','verifyFormalRevisionEnvelope'));
   for(const row of observations)for(const formId of [...new Set(definition.variables.map(v=>v.formVersionId))]){
    const assignments=await tx.formAssignment.findMany({where:{...s,subjectId:row.subjectId,enrollmentId:row.enrollmentId,subjectVisitId:row.visitId,formVersionId:formId,acceptanceFixture:false},select:{id:true},take:2});if(assignments.length!==1)fail('ANALYSIS_SOURCE_UNAVAILABLE');
-   const current=await readResponse(tx,user,s,assignments[0].id);if(!current.response.ref)fail('ANALYSIS_SOURCE_UNAVAILABLE');row.sources.push(current.response.ref);
+   const assignmentId=assignments[0].id;
+   const pair=readPair&&await readPair(checked,user,s,assignmentId,{subjectId:row.subjectId,enrollmentId:row.enrollmentId,subjectVisitId:row.visitId,formVersionId:formId});
+   if(readPair&&!pair?.fixed)fail('ANALYSIS_SOURCE_NOT_REVIEWED');
+   const current=pair?pair.current:await readResponse(tx,user,s,assignmentId);
+   if(!current.response.ref)fail('ANALYSIS_SOURCE_UNAVAILABLE');
+   row.sources.push(current.response.ref);
+   locked?.set(assignmentId,pair);
   }
   // validateSources above already owns all sorted parent locks for this entire batch.
-  const reader=createT15FormalProjectionReader({lockSources:async()=>{},authorizeUse:()=>usage(tx,user,s,studyId,definition),readResponse,readRevision,readVisit,normalizeSchema,canonicalManifestHash});
+  function source(t,u,scope,id){
+   if(t!==tx||u!==user||scope!==s||!locked.has(id))fail('ANALYSIS_SOURCE_UNAVAILABLE');
+   return locked.get(id);
+  }
+  const reader=createT15FormalProjectionReader({lockSources:async()=>{},authorizeUse:()=>usage(tx,user,s,studyId,definition),
+   readResponse:locked?(...args)=>source(...args).current:readResponse,
+   readRevision:locked?(...args)=>source(...args).fixed:readRevision,
+   readVisit,normalizeSchema,canonicalManifestHash});
   const paired=Boolean(definition.pairedVisitCode);
   const projected=await reader.read(tx,user,s,{...definition,studyId,observations,statisticalUnit:paired?'subject_visit':definition.statisticalUnit},{phase});
   return paired?pairedProjection(projected.manifest,definition):projected.manifest;

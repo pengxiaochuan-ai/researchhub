@@ -2,6 +2,8 @@ import{withDeploymentTransaction}from'../database/transactions.mjs';
 import{readAssetOverviewScopes}from'../research-assets/overview-scopes.mjs';
 import{createLegacyAssetReader}from'../research-assets/legacy-read.mjs';
 import{createHubAssetBridge}from'./hub-asset-bridge.mjs';
+import {assertDeploymentRequest} from '../http/deployment-request.mjs';
+import {assertAssetHttpContext} from '../../scripts/local-research-assets-registration-controller.mjs';
 import{authorizeBusinessAssetStudy}from'../research-assets/business-access.mjs';
 import{createBusinessAssetRegistration}from'../research-assets/business-registration.mjs';
 import{createReportSourceService}from'../research-assets/report-source-service.mjs';
@@ -80,6 +82,20 @@ export function createRuntimeAssets({config,foundation,load,require,readReport})
   for(const record of records){record.aiAvailability='unavailable';const policy=record.policies.find(v=>v.version===record.registry.workingVersionNo),ref=policy?.sourceKind==='artifact'&&policy.sourceBindings[0];if(ref&&ref.id.startsWith('rh-formal-report-')){const[b]=await tx.$queryRawUnsafe('SELECT id FROM rh_research.study_binding WHERE tenant_id=$1 AND study_group_id=$2 AND execution_project_id=$3',p.tenantId,p.studyGroupId,p.researchProjectId);if(b)record.sourceOrigin={studyId:b.id,reportId:ref.id,reportVersion:ref.version};}}
   return legacy&&!assetId?[...records,...await legacy.read(tx,p)]:records;
  };
+ // Use the catalog's own access, visibility, expiry and source rules. The
+ // outer study transaction has already acquired official then tenant locks.
+ async function readStageAssets(req,tx,scope,verifyReport){
+  assertDeploymentRequest(req,foundation.runtimePolicy,{json:false});
+  assertAssetHttpContext(req);
+  if(req.user.tenantId!==config.scope.defaultTenantId)fail();
+  const selected={tenantId:req.user.tenantId,...scope};
+  await context(tx,selected);
+  const p=await authorizeBusinessAssetStudy({tx,user:req.user,scope:selected,permission:'artifact.read'});
+  const sources=createBusinessAssetSources({readReport:verifyReport,otherSources:(t,actor,policy)=>uploads.assertSources(t,actor,policy)});
+  const records=await loadRecords(tx,p,sources);
+  const {total,items}=presentAssetCatalog({records,principal:p,query:{pageSize:'5'},now:Date.now()});
+  return {total,state:items[0]?.state??null};
+ }
  const artifacts=(tx,p)=>{
   const same=(t,g,r)=>{if(t!==p.tenantId||g!==undefined&&g!==p.studyGroupId||r!==undefined&&r!==p.researchProjectId)fail();};
   const facade={forTenant:(t,g,r)=>{same(t,g,r);return tx;},withTenantTransaction:(t,g,r,run)=>{same(t,g,r);return run(tx);}};
@@ -140,5 +156,5 @@ export function createRuntimeAssets({config,foundation,load,require,readReport})
   saveVersion:(tx,p,id,input)=>artifacts(tx,p).createVersion(p,id,input),
   readScopes:(user,tx)=>tx.$queryRawUnsafe('SELECT b.id AS "studyId",i.title FROM rh_research.study_binding b JOIN rh_research.project_intent i ON i.id=b.project_intent_id AND i.tenant_id=b.tenant_id WHERE b.tenant_id=$1 ORDER BY b.id',user.tenantId)
  });
- return{Controllers:[Registration,Catalog],hubBridge,withAccess,readSource,assertSources,loadRecords,registration,reportSource,materialBasis,reportQa,reuse,uploads,files,governance,reader,overview};
+ return{Controllers:[Registration,Catalog],readStageAssets,hubBridge,withAccess,readSource,assertSources,loadRecords,registration,reportSource,materialBasis,reportQa,reuse,uploads,files,governance,reader,overview};
 }

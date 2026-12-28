@@ -31,6 +31,16 @@ test('S01 protects results when study or permissions change, keeps partial resul
   if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:'<main id="root"></main>'});
   const segments=u.pathname.split('/'),type=segments.at(-1),studyId=segments[3];
   calls.push([req.method(),type,studyId]);
+  if(type==='stage-outputs'){
+   assert.equal(req.headers()['x-researchhub-actor'],'actor');
+   assert.equal(req.headers()['x-researchhub-auth-version'],'1');
+   assert.equal(req.headers()['x-study-group-id'],'g');
+   assert.equal(req.headers()['x-research-project-id'],studyId);
+   const viewer={accountId:'actor',authVersion:1},scope={studyGroupId:'g',researchProjectId:studyId};
+   return route.fulfill({json:{studyId,viewer,scope,assets:{restricted:true},
+    runs:{studyId,limit:5,items:[{id:'run-'+studyId,status:'completed',reviewStatus:'confirmed',analysisState:'current'}]},
+    reports:fail?{failed:true}:{studyId,limit:5,items:[{artifactId:'rh-formal-report-1',status:'released',versionNo:1,analysisState:'current'}]}}});
+  }
   if(type==='catalog')return route.fulfill({status:403,json:{message:'restricted'}});
   if(u.search!=='?view=overview')return route.abort();
   if(type==='reports'&&fail)return route.fulfill({status:503,json:{message:'service unavailable'}});
@@ -46,6 +56,7 @@ test('S01 protects results when study or permissions change, keeps partial resul
   await results.waitFor();
   assert.match(await results.innerText(),/已确认/);assert.match(await results.innerText(),/暂时无法核对/);
   assert.match(await results.innerText(),/当前不可查看/);
+  assert.deepEqual(calls,[['GET','stage-outputs','one']]);
   fail=false;
   await page.getByRole('button',{name:'重新核对成果'}).click();
   await page.getByRole('link',{name:/已发布/}).waitFor();

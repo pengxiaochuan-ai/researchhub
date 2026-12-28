@@ -1,7 +1,9 @@
+import {createFullStudySourcePairReader} from '../research-analysis/full-study-source-pair.mjs';
 import {registeredAnalysisAdmission,registeredAnalysisServices,routeRegisteredAnalysis} from './registered-analysis.mjs';
 import {createFeatureFlow} from '../research-analysis/feature-flow.mjs';
 import {createT15AnalysisCore} from '../research-analysis/t15-analysis-core.mjs';
 import {createT15AnalysisService} from '../research-analysis/t15-analysis-service.mjs';
+import {createStageOutputs} from '../research-analysis/stage-outputs.mjs';
 import {createT16Runs} from '../research-analysis/t16-runs.mjs';
 import {createT17Reports} from '../research-analysis/t17-reports.mjs';
 import {composeAnalysisJobs} from '../research-analysis/compose-jobs.mjs';
@@ -37,7 +39,7 @@ export async function assertJobSchemaReady(prisma,scope){
  }
 }
 
-export function runtimeAnalysisFactory({require,env,readTechnicalSource,readFeatureSource,mediaScopeKey,load,prisma,storage,scope,reportExportEnabled=false}){
+export function runtimeAnalysisFactory({require,env,readTechnicalSource,readFeatureSource,mediaScopeKey,load,prisma,storage,scope,readStageAssets,reportExportEnabled=false}){
  const url=env.RESEARCH_METHODS_WORKER_URL,token=env.RESEARCH_METHODS_WORKER_TOKEN;
  if(typeof url!=='string'||!url||typeof token!=='string'||token.trim().length<32)throw Error('RESEARCH_RUNTIME_METHOD_WORKER_CONFIGURATION_REQUIRED');
  const features=new(load('tenants/tenant-features.service','TenantFeaturesService'))(prisma);
@@ -50,12 +52,18 @@ export function runtimeAnalysisFactory({require,env,readTechnicalSource,readFeat
   ?{...scope,enabledWorkerKinds:[...new Set([...scope.enabledWorkerKinds,'research-artifact-export'])]}
   :scope;
  const admission=registeredAnalysisAdmission(env.RH_FULL_STUDY_TARGETS_JSON,scope);
- let reports,agentAnalysis,archive;
+ let reports,agentAnalysis,archive,stageOutputs;
  function createServices(studies,{jobAdapter}){
   const core=createT15AnalysisCore({load,readTechnicalSource,requireApprovedSyntheticScope:true});
   const analysis=createT15AnalysisService({studies,core});
   analysis.featureFlow=createFeatureFlow({studies,core,storage,readFeatureSource,mediaScopeKey,python:env.RH_EEGLAB_PYTHON});
   const methods=new(load('research-methods/research-methods.service','ResearchMethodsService'))(prisma,features,worker,quality,{assertCurrent:analysis.assertCurrent},jobAdapter);
+  if(readStageAssets)stageOutputs=createStageOutputs({
+   studies,core,load,storage,admission,deploymentScope:reportScope,readAssets:readStageAssets,
+   readPair:createFullStudySourcePairReader({require,load}).readPair,
+   createMethods:(connection,current)=>new(load('research-methods/research-methods.service','ResearchMethodsService'))(
+    connection,features,worker,quality,{assertCurrent:current.assertCurrent},jobAdapter)
+  });
   reports=createT17Reports({studies,analysis,storage,load,deploymentScope:reportScope});
   if(admission)archive=registeredAnalysisServices({admission,studies,load,require,methods,storage,deploymentScope:reportScope});
   const services={analysis,runs:createT16Runs({studies,methods}),reports};
@@ -69,7 +77,7 @@ export function runtimeAnalysisFactory({require,env,readTechnicalSource,readFeat
     ordinaryOnly:true,assertSchemaReady:()=>assertJobSchemaReady(prisma,scope)});
    agentAnalysis=archive?routeRegisteredAnalysis({admission,ordinary,archive,studies}):ordinary;
    reports=agentAnalysis.reports;
-   return agentAnalysis;
+   return stageOutputs?{...agentAnalysis,stageOutputs}:agentAnalysis;
   },
   getAgentAnalysis(){
    if(!agentAnalysis)throw Error('RESEARCH_RUNTIME_ANALYSIS_NOT_READY');

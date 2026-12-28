@@ -20,7 +20,7 @@ export async function withAnalysisListLifetime(res,read){
 // Vite's default response-close hook starts after upstream headers; register before them.
 export function configureAnalysisListProxy(proxy){
  proxy.on('proxyReq',(proxyReq,req,res)=>{
-  if(req.method!=='GET'||!/^\/api\/research-studies\/[A-Za-z0-9_-]{1,160}\/analysis\/runs$/.test((req.url??'').split('?')[0]))return;
+  if(req.method!=='GET'||!/^\/api\/research-studies\/[A-Za-z0-9_-]{1,160}\/(?:analysis\/runs|stage-outputs)$/.test((req.url??'').split('?')[0]))return;
   let dispose=()=>{},finished=false;
   const finish=()=>{finished=true;dispose();};
   proxyReq.once('close',finish);

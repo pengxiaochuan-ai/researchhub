@@ -53,6 +53,19 @@ export function assetOutput(value,scope){
  const href='/pages/a01/?'+new URLSearchParams({studyGroupId:scope.studyGroupId,researchProjectId:scope.researchProjectId});
  const route=readCatalogListLocation(href.slice(href.indexOf('?'))+'&pageSize=5');
  const {total,items}=assertCatalogList(value,route);
- const status=items[0]?states[items[0].state]:'';
+ return assetSummary({total,state:items[0]?.state??null},scope);
+}
+
+export function assetSummary({total,state},scope){
+ check(id(scope?.studyGroupId)&&id(scope?.researchProjectId));
+ check(Number.isSafeInteger(total)&&total>=0&&(total===0?state===null:Object.hasOwn(states,state)));
+ const href='/pages/a01/?'+new URLSearchParams({studyGroupId:scope.studyGroupId,researchProjectId:scope.researchProjectId});
+ const status=states[state];
  return {href,text:total?total+' 项可见 · '+(total>1?'最近一项':'')+status:'暂无可见资产'};
+}
+
+export function verifyStage(value,studyId,scope,actor,authVersion){
+ check(value?.studyId===studyId&&value.viewer?.accountId===actor&&value.viewer.authVersion===authVersion&&
+  value.scope?.studyGroupId===scope.studyGroupId&&value.scope.researchProjectId===scope.researchProjectId);
+ return value;
 }

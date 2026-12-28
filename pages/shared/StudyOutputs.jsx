@@ -3,7 +3,8 @@ import {Button} from './Components.jsx';
 import {getPlatformUser} from '../../src/platform-user.js';
 import {createResearchProjectsClient} from '../../src/research-projects-session.js';
 import {createAssetCatalogClient} from '../../src/research-assets-catalog-client.js';
-import {analysisOutput,assetOutput,planOutput,reportOutput} from '../../src/study-outputs.js';
+import {assetRegistrationHeaders} from '../../src/research-assets-registration.js';
+import {analysisOutput,assetOutput,assetSummary,planOutput,reportOutput,verifyStage} from '../../src/study-outputs.js';
 import './study-outputs.css';
 
 const labels={runs:'分析结果',reports:'研究报告',assets:'科研资产'};
@@ -48,13 +49,36 @@ function OutputList({studyId,scope:{studyGroupId,researchProjectId},actor,authVe
     }
     if(!signal.aborted)setData(old=>({...old,[key]:item}));
    }
-   if(analysis)void load('runs',async()=>analysisOutput(await read('runs?view=overview'),studyId)
+   async function stage(){
+    if(!analysis||!reports)return null;
+    const combined=createResearchProjectsClient({fetchImpl:(url,init)=>fetch(url,{...init,headers:{
+     ...init.headers,...assetRegistrationHeaders({accountId:actor,authVersion}),
+     'X-Study-Group-Id':studyGroupId,'X-Research-Project-Id':researchProjectId
+    }})});
+    const result=await combined.request('/research-studies/'+studyId+'/stage-outputs',{signal});
+    if(result.separate===true)return null;
+    return verifyStage(result,studyId,scope,actor,authVersion);
+   }
+   const combined=stage();
+   async function section(key,readSingle){
+    const result=await combined;
+    if(signal.aborted)throw signal.reason;
+    if(!result)return readSingle();
+    const part=result[key];
+    if(!part||part.restricted)throw Object.assign(Error('当前不可查看'),{status:403});
+    if(part.failed)throw Error('读取失败');
+    return part;
+   }
+   if(analysis)void load('runs',async()=>analysisOutput(await section('runs',()=>read('runs?view=overview')),studyId)
      ??planOutput(await read('plans?limit=2'),studyId));
-   if(reports)void load('reports',async()=>reportOutput(await read('reports?view=overview'),studyId));
+   if(reports)void load('reports',async()=>reportOutput(await section('reports',()=>read('reports?view=overview')),studyId));
    void load('assets',async()=>{
-    const client=createAssetCatalogClient({scope,user:{accountId:actor,authVersion},
-     fetchImpl:(url,init)=>fetch(url,{...init,signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])})});
-    return assetOutput(await client.get('/research-assets/catalog?pageSize=5'),scope);
+    const value=await section('assets',()=>{
+     const catalog=createAssetCatalogClient({scope,user:{accountId:actor,authVersion},
+      fetchImpl:(url,init)=>fetch(url,{...init,signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])})});
+     return catalog.get('/research-assets/catalog?pageSize=5');
+    });
+    return await combined?assetSummary(value,scope):assetOutput(value,scope);
    });
   }
   function resume(){
