@@ -11,3 +11,16 @@
 17:57 的[只读检查](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/52270880552)与 [plan](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/52270901059) 一致。OSS 当前指针与服务器副本一致，均指向 hub-runtime-0807b449-52253881813001。前后端在运行，镜像标识、服务器清单、控制文件与两份本地安装包核验通过。OSS 中该版本的清单、控制文件、前后端包与模板均为 404，核心源包仍在。前一次成功为 hub-runtime-e2abfe7a-52250280745001。未据此推定可用的 OSS 历史版本数。
 
 17:59:47 的[生产只读计划](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/52271168111)已报告 HUB_RELEASE_MANIFEST_MISSING 与准确路径 releases/researchhub/hub-runtime-0807b449-52253881813001/runtime-release.json，未进入切换。停止摘要也应保留原始 HTTP 404。已恢复通用只读排障脚本，工作流定义不变。该时点尚未完成本轮生产页面验收。
+
+## 恢复与生产复测
+
+[恢复检查](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/52271148368/attempts/2)确认上次成功版本的 OSS 指针、清单、控制清单及模板与服务器记录一致。前后端归档可读，服务器本地归档摘要匹配。独立的历史版本枚举返回 AttributeError，未以此认定更早目录已完整恢复。[只读计划](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/52271914461)确认成套重建、数据库无变更。
+
+[生产发布](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/52272125362)于北京时间 18:14:51 确认 hub-runtime-2f46cbcb-52272125362001，11 个发布文件和 13 个控制包成员绑定成功，真实浏览器检查通过，无数据库迁移。18:12:41 至 18:15:23 抽查 S01 页面 27 次，均为 200，采样间隔内的可用性未作推断。
+
+18:15:38 起使用原合成课题、租户管理员、生产域名真实浏览器验证。13 项检查通过。浏览器页面记录的 76 次研究接口请求均为 GET 200。复测前后比对执行方案标识、任务版本、访视状态与时间等字段的摘要一致。
+
+- S01 的三条数据采集待办分别关联 SYN-GY28-001、SYN-DZ28-002、SYN-GY28-004。逐项核对概览、任务列表、详情、受试者、入组与访视。点击后 S08 聚焦任务详情，再到 S09 对应的 V1 筛选与基线。三次访视完成，三条任务均仍待核对，未重采或关闭任务。
+- 从概览选择执行方案 v1 和直接进入不带版本的 S11 均打开执行版。方案名称、研究目的、研究人群和统计计划有内容，逐字段匹配并只读。V1 至 V4 的访视名称和标识均一致。11 项计分映射中 V1 表5总分为主要结局，其余 10 项为次要结局。
+- 受试者入口打开 4 人建档列表。排程覆盖 3 人共 12 次访视，V1 已完成 3 次。复测日无到期或逾期，下一批为 2027-01-11 的 V2，共 3 人。全表逐行复算与概览一致。正式方案与个人草稿入口分别核验。
+- S01 在 1440、1366、720、390 像素宽度无横向溢出。截图、录屏和核对记录仅保存在本机 docs/testing/evidence/s01-production-1228/。本次限合成研究的生产路径验证，不代替临床验证或人工任务确认。
