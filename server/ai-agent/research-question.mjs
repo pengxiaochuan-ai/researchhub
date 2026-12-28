@@ -160,11 +160,20 @@ function parse(text,asOf,source,localScope,previous){
   limits.push(numberOf(count));return ' ';
  });
  if(limits.length>1||limits.some(n=>!Number.isInteger(n)||n<1||n>10))return {clarification:'本次可精查 1–10 篇论文。请确认要查看的篇数。'};
- const comparisonWords=registrationQuery&&includePapers?words
+ // Treat presentation as distinct from eligibility. Do not discard any
+ // population, comparator, exclusion or unrecognised quality threshold.
+ const trialsOnly=designs.length===1&&designs[0]==='rct'&&!registrationQuery;
+ const quality=/高质量(?:的)?\s*(?=随机对照(?:临床)?(?:试验|研究|实验)|随机试验|RCTs?)/iu;
+ const qualityRequested=trialsOnly&&quality.test(words);
+ const brief=/简(?:要|短|明|洁)(?:地)?(?=列出|给出|介绍|总结|概述)/u;
+ const trialOptions={...qualityRequested&&{trialQuality:true}};
+ const taskWords=trialsOnly?words.replace(quality,' ').replace(brief,' ')
+  .replace(/(?:注明|标注|标明|附上|提供|给出)(?:参考文献|论文|文献)?(?:来源|出处)/gu,' '):words;
+ const comparisonWords=registrationQuery&&includePapers?taskWords
   .replace(/同时(?=检索|查询|查找|搜索|比较)/gu,' ')
   .replace(/(?:追查|追踪|核对|关联|匹配|查找|比对)(?:相同|同一|对应|共同)?(?:的)?(?:临床试验|试验)?(?:登记号|注册号)/gu,' ')
   .replace(registration,' ').replace(rct,' ')
-  .replace(compareTrials?/临床试验(?!注册|登记)/gu:/^$/u,' '):words;
+  .replace(compareTrials?/临床试验(?!注册|登记)/gu:/^$/u,' '):taskWords;
  // Comparing dimensions is a presentation request. Keep named comparators and exclusions.
  const topicWords=stripWrappers(comparisonWords
   .replace(/(^|[？?，,。；;])\s*(?:请)?(?:比较|对比)(?:各(?:项)?研究的?)?干预(?:方案|措施)?[、，,]对照(?:组|措施)?(?:和|与|及|、)(?:主要)?结局(?:指标)?(?=\s*(?:[。？！?!，,；;]|$))/gu,'$1 ')
@@ -174,6 +183,7 @@ function parse(text,asOf,source,localScope,previous){
   .replace(/(针灸|针刺|电针|艾灸)治(?=抑郁|失眠|焦虑)/gu,'$1 '));
  if(topicWords.length<2)return null;
  if(isSyndromeTopic(q)){
+  if(qualityRequested)return termsQuestion;
   const focus=syndromeTopic(topicWords,dict);
   if(!focus||registrationQuery)return termsQuestion;
   if(!epmc&&!pubmed&&/国内(?:外|[及和与]国外)/.test(cleaned))indexes.push('pubmed');
@@ -201,10 +211,10 @@ function parse(text,asOf,source,localScope,previous){
  const topic=ordered.map(g=>g.zh).join('干预');
  // Apply defaults only after checking which filters were actually restated.
  const prior=previous?.topic===topic&&date?previous:null;
- return {topic,terms,date,
+ return {topic,terms,date,...trialOptions,
   designs:prior&&!designs.length?prior.designs:designs,
   indexes:prior&&!pubmed&&!epmc&&!registrationQuery?prior.indexes:indexes,
-  limit:limits[0]??prior?.limit??10,asOf,local:p};
+  limit:limits[0]??prior?.limit??(trialsOnly&&brief.test(words)?5:10),asOf,local:p};
 }
 
 export function researchQuestion(text,{asOf=new Date().toISOString().slice(0,10),previous}={}){
@@ -223,7 +233,7 @@ export function compileTopicReview(query,source){
   const electro=source.terms.find(t=>t.zh==='电针'&&t.enabled);
   return electro?{...group,terms:[...new Set([...group.terms,electro.zh,...electro.en])]}:group;
  });
- const warning=[p.warning,'仅按主题查找当前领域资料，日期、研究类型及人群需核对来源。'].filter(Boolean).join('');
+ const warning=[p.warning,parsed.trialQuality?'未评级，需核对试验全文。':'','仅按主题查找当前领域资料，日期、研究类型及人群需核对来源。'].filter(Boolean).join('');
  return {...p,originalQuery:query,conceptGroups,appliedTerms:[...new Set(conceptGroups.flatMap(g=>g.terms))],warning,
   agentTaskPlan:{schema:'hub-agent-question-plan.v1',task:'research_topic_review',topicQuery:topic,originalQuestion:query,date,designs,limit,...parsed.evidenceFocus&&{evidenceFocus:parsed.evidenceFocus}}};
 }

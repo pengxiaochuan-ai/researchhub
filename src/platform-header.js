@@ -21,17 +21,21 @@ function createPlatformHeader(admin) {
   const header = document.createElement('header');
   header.className = 'global-platform-header';
   header.dataset.platformHeader = 'true';
+  // The separate platform console keeps its tenant search and reconciliation tools.
+  const managementTools = admin ? `
+    <button class="qiyan-header-search" type="button" aria-label="搜索租户">
+      ${searchIcon}<span>搜索租户名称或编号</span>
+    </button>
+    <button class="qiyan-header-notification" type="button" aria-label="待对账">
+      ${bellIcon}${admin.pending ? '<i aria-hidden="true"></i>' : ''}
+    </button>
+    <span class="qiyan-header-separator" aria-hidden="true"></span>
+  ` : '';
   header.innerHTML = `
     <button class="qiyan-header-brand" type="button" aria-label="返回灵枢心域首页">
       <span class="lingshu-brand-icon brand-logo-tone"><img src="${lingshuLogoUrl}" width="66" height="67" alt=""/></span><span class="lingshu-brand-copy"><b>灵枢心域</b><small>针灸防治情志病AI科研空间</small></span>
     </button>
-    <button class="qiyan-header-search" type="button" aria-label="打开全局搜索">
-      ${searchIcon}<span>搜索课题、文献、研究问题或数据...</span>
-    </button>
-    <button class="qiyan-header-notification" type="button" aria-label="通知中心">
-      ${bellIcon}<i aria-hidden="true"></i>
-    </button>
-    <span class="qiyan-header-separator" aria-hidden="true"></span>
+    ${managementTools}
     <button class="qiyan-user-trigger" data-user-trigger type="button" aria-label="打开用户菜单" aria-expanded="false">
       <span class="qiyan-user-avatar" data-user-avatar></span>
       <span class="qiyan-user-copy"><b data-user-name></b><small data-user-role></small></span>
@@ -41,14 +45,8 @@ function createPlatformHeader(admin) {
 
   if (admin) {
     header.dataset.tokenManagement = 'true';
-    const search = header.querySelector('.qiyan-header-search');
-    search.setAttribute('aria-label', '搜索租户');
-    search.querySelector('span').textContent = '搜索租户名称或编号';
-    search.addEventListener('click', admin.onSearch);
-    const bell = header.querySelector('.qiyan-header-notification');
-    bell.setAttribute('aria-label', '待对账');
-    if (!admin.pending) bell.querySelector('i').remove();
-    bell.addEventListener('click', admin.onPending);
+    header.querySelector('.qiyan-header-search').addEventListener('click', admin.onSearch);
+    header.querySelector('.qiyan-header-notification').addEventListener('click', admin.onPending);
     const trigger = header.querySelector('[data-user-trigger]');
     trigger.addEventListener('click', admin.onUser);
     updateUser(header, {displayName:admin.name,roleName:'平台管理员',authenticated:true});
@@ -60,12 +58,6 @@ function createPlatformHeader(admin) {
 
   header.querySelector('.qiyan-header-brand').addEventListener('click', () => {
     window.location.assign('/pages/p002/#home');
-  });
-  header.querySelector('.qiyan-header-search').addEventListener('click', () => {
-    window.dispatchEvent(new CustomEvent('qiyan:search-open'));
-  });
-  header.querySelector('.qiyan-header-notification').addEventListener('click', () => {
-    window.dispatchEvent(new CustomEvent('qiyan:notifications-open'));
   });
   header.querySelector('.qiyan-user-trigger').addEventListener('click', () => {
     window.dispatchEvent(new CustomEvent('qiyan:user-menu-open', { detail: getPlatformUser() }));

@@ -1,3 +1,4 @@
+import {PersonalQuotaProvider} from './PersonalTokenQuota.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import {researchProjectsUrl} from '../../src/research-projects-session.js';
 import { createAuthClient } from '../../src/auth-session.js';
@@ -53,7 +54,7 @@ export default function RealAiWorkspace() {
   const identityKey=[accountKey,scope?.studyGroupId,scope?.researchProjectId].join(':');
   const navigate=href=>{history.pushState(null,'',href);setRoute(readRoute());};
   const created=(id,{preserveComposer=false}={})=>{history.replaceState(null,'',hubAiRouteHref(route,id));setHistoryRevision(v=>v+1);setRoute(previous=>({...readArticleAiRoute(location.search),...(preserveComposer?{instanceKey:previous.instanceKey??previous.sessionId??''}:{})}));};
-  return <AgentHistoryProvider key={accountKey} user={state.user} navigate={navigate} refreshKey={historyRevision}><main className="platform-main real-ai-workspace" aria-busy={state.checking||state.kind==='loading'}>
+  return <AgentHistoryProvider key={accountKey} user={state.user} navigate={navigate} refreshKey={historyRevision}><PersonalQuotaProvider user={state.user} paused={state.kind!=='ready'||state.checking}><main className="platform-main real-ai-workspace" aria-busy={state.checking||state.kind==='loading'}>
     {state.checking&&<p className="real-ai-revalidation" role={state.message?'alert':'status'}>{state.message||'正在重新核验当前身份；会话与未发送输入保留，核验前暂停提交。'}{state.message&&<button onClick={()=>setAttempt(x=>x+1)}>重新核验</button>}</p>}
     {state.kind === 'ready'&&route.kind!=='invalid'&&!unavailable ? route.kind==='report-qa'
       ? <ReportQaWorkspace key={[state.user.tenantId,state.user.accountId,state.user.authVersion,route.scope.studyGroupId,route.scope.researchProjectId,route.assetId,route.version].join(':')} user={state.user} route={route} paused={state.checking}/>
@@ -71,5 +72,5 @@ export default function RealAiWorkspace() {
           {state.kind==='error'&&<button onClick={()=>setAttempt(x=>x+1)}>重新核验</button>}
         </div>
           <div className="composer"><label htmlFor="ai-unavailable-question">研究问题</label><textarea id="ai-unavailable-question" placeholder="核验授权后开始提问" disabled /><button disabled>发送</button></div></section></div>}
-  </main></AgentHistoryProvider>;
+  </main></PersonalQuotaProvider></AgentHistoryProvider>;
 }

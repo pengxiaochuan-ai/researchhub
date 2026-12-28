@@ -1,3 +1,4 @@
+import {PersonalTokenQuota} from './PersonalTokenQuota.jsx';
 import './report-asset-qa.css';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createAssetCatalogClient} from '../../src/research-assets-catalog-client.js';
@@ -192,7 +193,7 @@ function ReportSession({storageKey,user,route,paused}){
     {receipt.state!=='settled'&&<Button disabled={Boolean(busy)} onClick={()=>void run('charge')}>{busy==='charge'?'正在核对…':'核对上次用量'}</Button>}
    </section>}
    {result&&status?.canSearch&&!paused&&<ReportResult route={route} result={result} reportKind={status.reportKind}/>}
-  </div><div className="composer"><form onSubmit={e=>{e.preventDefault();void run('search');}}>
+  </div><div className="composer"><PersonalTokenQuota running={busy==='generate'||busy==='charge'}/><form onSubmit={e=>{e.preventDefault();void run('search');}}>
    <label htmlFor="report-qa-question">研究问题</label>
    <textarea id="report-qa-question" rows={3} maxLength={8000} readOnly={Boolean(busy)} value={question} onChange={e=>{if(last&&!last.lookupDisabled)remember(last.answered?null:{...last,lookupDisabled:true});setQuestion(e.target.value);setResult(null);setError('');}} placeholder={status?.reportKind==='paired'?'例如：请解释配对变化的样本标准差':status?.reportKind==='technical'?'例如：请解释采集指标的均值':'例如：请解释样本标准差'} disabled={paused||Boolean(busy)}/>
    <div className="composerTools">

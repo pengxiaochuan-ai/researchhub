@@ -34,7 +34,20 @@ export function createHubBilling({scope,transaction,billing}){
  }
  return{
   ...createAccountQuotaAdmin({transaction,actor,billing}),
-  async me(user){return transaction(async tx=>{await actor(tx,user);return billing.myTokenQuota(user,tx);});},
+  async me(user,query={}){
+   const personal=query.view==='personal';
+   if(Object.keys(query).some(key=>key!=='view'||!personal))fail(400,'HUB_TOKEN_QUERY_INVALID','查询条件无效。');
+   return transaction(async tx=>{
+    await actor(tx,user);
+    if(!personal)return billing.myTokenQuota(user,tx);
+    const {tenantId,accountId,authVersion}=user;
+    const q=await billing.accountQuotaSnapshot(tx,tenantId,accountId);
+    // Return only the current actor's effective quota, never tenant or grant details.
+    return {tenantId,accountId,authVersion,
+     effectiveRemainingTokens:q.effectiveRemaining.toString(),reservedTokens:q.accountReserved.toString(),
+     dailyLimitTokens:q.policy.daily_limit?.toString()??null,dailyRemainingTokens:q.dailyRemaining?.toString()??null};
+   });
+  },
   async detail(user,id){return transaction(async tx=>{await actor(tx,user,true);return detailView(tx,user,await inspect(tx,user,id));});},
   async list(user,query={}){
    if(Object.keys(query).some(k=>!['page','status'].includes(k))||query.status&&!['pending','settled'].includes(query.status))fail(400,'HUB_TOKEN_QUERY_INVALID','查询条件无效。');

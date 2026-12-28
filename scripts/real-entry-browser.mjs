@@ -31,14 +31,8 @@ try{
   await page.getByRole('link',{name:/进入研究设计草稿：/}).first().waitFor();
   assert.equal(await page.getByText('王教授').count(),0);
   assert.equal(await page.getByText('查看当前浏览器保存的演示课题').count(),0);
-  await page.getByRole('button',{name:'打开全局搜索'}).click();
-  await page.getByRole('heading',{name:'全局搜索尚未接入'}).waitFor();
-  assert.equal(await page.getByRole('searchbox',{name:'搜索本机演示与页面'}).count(),0);
-  await page.getByRole('button',{name:'关闭',exact:true}).click();
-  await page.getByRole('button',{name:'通知中心'}).click();
-  await page.getByRole('heading',{name:'服务端通知尚未接入'}).waitFor();
-  assert.equal(await page.getByText('本机操作与提醒').count(),0);
-  await page.getByRole('button',{name:'关闭',exact:true}).click();
+  await page.getByRole('button',{name:'打开用户菜单'}).waitFor();
+  assert.equal(await page.locator('header.global-platform-header .qiyan-header-search,header.global-platform-header .qiyan-header-notification').count(),0);
   await page.screenshot({path:out+'owner-q02.png',fullPage:true});
   await page.goto(base+'/pages/a01/');
   await page.getByRole('link',{name:/查看本人方法资产候选：/}).first().waitFor();
@@ -51,9 +45,8 @@ try{
   await page.goto(base+'/pages/k01/');
   await page.locator('[data-user-name]').filter({hasText:'合成科研人员'}).waitFor();
   assert.equal(await page.getByText('王教授').count(),0);
-  await page.getByRole('button',{name:'打开全局搜索'}).click();
-  await page.getByRole('heading',{name:'全局搜索尚未接入'}).waitFor();
-  await page.getByRole('button',{name:'关闭',exact:true}).click();
+  await page.getByRole('button',{name:'打开用户菜单'}).waitFor();
+  assert.equal(await page.locator('header.global-platform-header .qiyan-header-search,header.global-platform-header .qiyan-header-notification').count(),0);
   await page.evaluate(()=>sessionStorage.removeItem('lingshu-demo-mode'));
   await page.goto(base+'/pages/g02/');
   await page.getByRole('heading',{name:'此页面的真实数据尚未接通'}).waitFor();

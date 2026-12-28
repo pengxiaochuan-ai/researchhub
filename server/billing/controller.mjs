@@ -13,7 +13,7 @@ export function createHubBillingController({require,origin,service}){
      return await service[name](req.user,params.id,body);
     }
     if(name==='accountQuota')return await service.accountQuota(req.user,params.id);
-    if(name==='me')return await service.me(req.user);
+    if(name==='me')return await service.me(req.user,query);
     if(name==='list')return await service.list(req.user,query);
     return await service.detail(req.user,params.id);
    }catch(e){

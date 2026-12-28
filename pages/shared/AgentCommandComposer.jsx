@@ -1,3 +1,6 @@
+import {PersonalTokenQuota,usePersonalWarning} from './PersonalTokenQuota.jsx';
+import ConfirmDialog from './ConfirmDialog.jsx';
+import {researchQuestion} from '../../server/ai-agent/research-question.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {ArrowUp} from 'lucide-react';
 import './agent-command-composer.css';
@@ -8,7 +11,7 @@ import {useRecordAgentHistory} from './AgentHistory.jsx';
 import {belowGenerationReserve,isConditionLookupOnly} from '../../src/agent-condition-intent.js';
 import {agentCommandView} from '../../src/agent-command-view.js';
 import {agentQuestionError,agentQuestionLength,AGENT_QUESTION_MAX_CHARACTERS} from '../../src/agent-question.js';
-export default function AgentCommandComposer({children,visitUploadAvailable=false,reviewRef,client,sessionId,paused=false,unavailable=false,inputUnavailable=unavailable,running=false,onRefresh,getSession,onPendingChange,onDirtyChange,initialQuestion='',label='研究问题',inputId='hub-agent-question',quota,networkIntent,studyOnlyContext=false}){
+export default function AgentCommandComposer({children,offerPublicTrials=false,visitUploadAvailable=false,reviewRef,client,sessionId,paused=false,unavailable=false,inputUnavailable=unavailable,running=false,onRefresh,getSession,onPendingChange,onDirtyChange,initialQuestion='',label='研究问题',inputId='hub-agent-question',quota,networkIntent,studyOnlyContext=false}){
  const [question,setQuestion]=useState(initialQuestion),[editing,setEditing]=useState(null),[editText,setEditText]=useState(''),[mutating,setMutating]=useState(false);
  useEffect(()=>{onDirtyChange?.(Boolean(question.trim()||editing));},[question,editing,onDirtyChange]);
  useEffect(()=>()=>onDirtyChange?.(false),[onDirtyChange]);
@@ -25,19 +28,52 @@ export default function AgentCommandComposer({children,visitUploadAvailable=fals
  const editError=agentQuestionLength(editText)>AGENT_QUESTION_MAX_CHARACTERS?agentQuestionError(editText):'';
  const studyConditionsOnly=studyOnlyContext&&networkIntent?.enabled===false&&quota?.studyConditionsOnly===true&&
   belowGenerationReserve(quota)&&!running&&!editing&&!waiting.length&&isConditionLookupOnly(question);
+ const warning=usePersonalWarning(quota);
+ const quotaMessage=belowGenerationReserve(quota)&&warning?warning:quota?.message;
  const description=[questionError&&inputId+'-error',quota?.blocked&&inputId+'-quota'].filter(Boolean).join(' ')||undefined;
  const cannotSend=blocked||Boolean(quota?.blocked&&!studyConditionsOnly)||commands.sending||commands.uncertain||Boolean(agentQuestionError(question));
  React.useImperativeHandle(reviewRef,()=>async (original,enabled=true)=>{
   if(blocked||quota?.blocked||commands.sending||commands.uncertain||running||!sessionId)return false;
   return commands.submit(original,getSession,confirmed=>recordHistory?.(confirmed),{enabled});
  });
- const submit=async event=>{event.preventDefault();if(cannotSend)return;const original=question;await commands.submit(original,getSession,confirmed=>{if(currentQuestion.current===original)setQuestion('');recordHistory?.(confirmed);},networkIntent,studyConditionsOnly);};
+ const [trialPrompt,setTrialPrompt]=useState(null);
+ const mayOffer=offerPublicTrials&&!networkIntent?.enabled&&!waiting.length&&!running&&!editing;
+ const showTrialPrompt=mayOffer&&trialPrompt?.question===question&&trialPrompt.sessionId===sessionId;
+ const send=async intent=>{
+  setTrialPrompt(null);
+  if(cannotSend)return;
+  const original=question;
+  await commands.submit(original,getSession,confirmed=>{
+   if(currentQuestion.current===original)setQuestion('');
+   recordHistory?.(confirmed);
+  },intent,studyConditionsOnly);
+ };
+ const submit=event=>{
+  event.preventDefault();
+  if(cannotSend)return;
+  // Use the same conservative parser as the server. No network or session
+  // creation is needed to show this choice, and consent is per command.
+  if(mayOffer&&/随机|RCT/i.test(question)){
+   const plan=researchQuestion(question);
+   if(plan?.designs?.includes('rct')&&!plan.indexes.includes('trials')){
+    setTrialPrompt({question,sessionId});
+    return;
+   }
+  }
+  return send(networkIntent);
+ };
  const keyDown=event=>{
   if(event.key!=='Enter'||event.shiftKey||composing.current||event.nativeEvent.isComposing||event.keyCode===229)return;
   event.preventDefault();if(!event.repeat&&!cannotSend)event.currentTarget.form.requestSubmit();
  };
  const save=async()=>{if(!editing||mutating||agentQuestionError(editText))return;setMutating(true);try{if(await commands.edit(editing,editText))setEditing(null);}finally{setMutating(false);}};
  return <>
+  {showTrialPrompt&&<ConfirmDialog title="在哪里查找随机对照试验？" danger={false}
+   confirmLabel="仅本次检索公开文献" confirmDisabled={cannotSend}
+   onConfirm={()=>send({enabled:true})} onCancel={()=>setTrialPrompt(null)}>
+   <p>公开检索只使用疾病、干预和试验类型等检索词。只查领域资料时，范围限于你有权查看的内容。两种方式生成回答都会消耗本人额度。</p>
+   <Button disabled={cannotSend} onClick={()=>send(networkIntent)}>只查领域资料</Button>
+  </ConfirmDialog>}
   {!!waiting.length&&<section className="agent-command-queue" aria-label="待执行指令">
    <div className="agent-command-heading"><b>{counts.map(([label,count],index)=><React.Fragment key={label}>{index>0?' / ':''}<span>{label} · {count}</span></React.Fragment>)}</b>{commands.paused&&<Button onClick={commands.resume} disabled={paused||unavailable}>继续队列</Button>}</div>
    {commands.uncertain&&<p role="alert">执行状态尚未确认，后续指令保持等待。</p>}
@@ -53,10 +89,11 @@ export default function AgentCommandComposer({children,visitUploadAvailable=fals
   </section>}
   {commands.clarification&&<p role="alert">{commands.clarification}</p>}
   {commands.error&&(!commands.uncertain||commands.restricted)&&<p role="alert">{commands.error} <Button onClick={commands.refresh} disabled={paused||unavailable}>重新获取状态</Button></p>}
+  <PersonalTokenQuota quota={quota} commands={commands} running={running}/>
   <form className="agent-question-form" onSubmit={submit}><label htmlFor={inputId}>{label}</label>
    <AgentQuestion id={inputId} value={question} aria-invalid={Boolean(questionError)} aria-describedby={description} onChange={e=>{commands.clearClarification();setQuestion(e.target.value);}} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}} onKeyDown={keyDown} placeholder="请输入研究问题" disabled={paused||inputUnavailable||commands.restricted}/>
    {questionError&&<p id={inputId+'-error'} role="alert">{questionError}</p>}
-   {quota?.blocked&&<p id={inputId+'-quota'} role="status">{studyConditionsOnly?'生成回答的额度不足。可以核对当前课题条件，不联网、不调用模型。':visitUploadAvailable?'访视原件仍可上传并核对归档。AI 生成受限。'+quota.message:quota.message}</p>}
+   {quota?.blocked&&<p id={inputId+'-quota'} role="status">{studyConditionsOnly?'生成回答的额度不足。可以核对当前课题条件，不联网、不调用模型。':visitUploadAvailable?'访视原件仍可上传并核对归档。'+quotaMessage:quotaMessage}</p>}
    {commands.sending&&<p role="status">正在确认提交…</p>}
    <div className="agent-question-actions">
     {children}
