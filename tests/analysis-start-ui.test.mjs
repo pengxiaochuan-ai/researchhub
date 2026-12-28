@@ -53,6 +53,12 @@ test('V2 actual ordinary plan keeps its recovery Control without preview and its
  const deps={studyDataHref,React,useEffect:()=>{},useState:v=>[v,()=>{}],useRef:v=>({current:v}),useCallback:fn=>fn,Button:()=>{},Card:()=>{},ConfirmDialog:()=>{},FullStudyModeGate:()=>{},FullStudyAnalysisWorkspace:()=>{},AnalysisStartControl:Control,useFormalAnalysis:()=>session,useAnalysisStart:()=>start,...analysis,methodsUrl,captureUrl,analysisOptions,displayField,visitStatus:{},location:{search:'?formalAnalysis=1&studyId=study&planId=plan'},document:{},window:{}};
  const {LegacyFormalAnalysisWorkspace,PlanDetail}=new Function(...Object.keys(deps),code.replace('export default function','function')+'\nreturn {LegacyFormalAnalysisWorkspace,PlanDetail};')(...Object.values(deps)),all=(tree,predicate)=>!tree||typeof tree!=='object'?[]:[...(predicate(tree)?[tree]:[]),...React.Children.toArray(tree.props?.children).flatMap(c=>all(c,predicate))];
  const detail=PlanDetail({route:{studyId:'study'},session,onDirty:()=>{},start});assert.equal(all(detail,n=>n.type===Control).length,1);assert.equal(all(detail,n=>n.type===Control)[0].props.start.result.id,'run');
+ const receipt={...start,releaseConfirmed:true,requiresProof:false,checkpoint:{...start.checkpoint,snapshotId:'fixed',contentHash:plan.contentHash,reviewSequence:1,reviewId:'review'}};
+ plan.review.reviewId='review';
+ const links=start=>all(PlanDetail({route:{studyId:'study'},session,onDirty:()=>{},start}),n=>n.type==='a'&&n.props.children==='查看本次放行的固定快照');
+ assert.match(links(receipt)[0].props.href,/snapshotId=fixed/);
+ assert.equal(links({...receipt,requiresProof:true}).length,0);
+ assert.equal(links({...receipt,checkpoint:{...receipt.checkpoint,reviewSequence:2}}).length,0);
  const workspace=LegacyFormalAnalysisWorkspace(),list=all(workspace,n=>n.type==='a'&&n.props.children==='查看分析计划列表')[0];assert.equal(list.props.href,analysisUrl('study'));const next=mountAdapter('ordinary');next.render();assert.equal(next.render().checkpoint,null);
 });
 

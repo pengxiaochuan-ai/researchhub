@@ -10,7 +10,7 @@ import {createT15FormalProjectionReader,assertT15ProjectionCurrent} from './t15-
 import {pairedProjection} from './paired-projection.mjs';
 import {deriveT17Presentation} from './t17-report-presentation.mjs';
 import {analysisOptions,displayField} from '../../src/analysis-form-options.js';
-import {validAnalysisManifest,validAnalysisDefinition,pairedVersions,displayAnalysisCell} from '../../src/formal-analysis-session.js';
+import {validAnalysisManifest,validAnalysisDefinition,pairedVersions,displayAnalysisCell,validAnalysisPreview,validAnalysisSnapshot,syntheticPlanVersions} from '../../src/formal-analysis-session.js';
 
 const deps=runtimeDependencies(),policy=createResearchFormAdapter(deps).policy;
 const hash=deps.load('research-methods/data-quality-release-policy','canonicalManifestHash');
@@ -28,7 +28,7 @@ function answers(form,subject,followup){
  if(form.id==='hamd17'&&subject==='s3'&&followup)values.hamd17_raw_16=3;
  return values;
 }
-function fixture(){
+function fixture(paired=true){
  const forms=['phq9-zh-CN-v1','fang-2023-table5-v1','hamd17-items-v1'].map(key=>{
   const {schema,scoring}=key==='hamd17-items-v1'?ratingSheets.find(f=>f.scoring.algorithm===key):getSourceFormProfile(key);
   const form={id:key.split('-')[0],status:'published',schema,scoring};
@@ -41,10 +41,10 @@ function fixture(){
  const protocol={primaryOutcomes:refs.slice(0,1),secondaryOutcomes:refs.slice(1)};
  const options={forms,outcomes,protocol,baseline,later};
  const variables=analysisOptions(options).totals.map(({variable},i)=>({...variable,key:'v'+(i+1)}));
- const definition={schemaVersion:'t15-synthetic-plan-v1',dataClassification:'synthetic',purposeKey:'synthetic-research-only',method:'descriptive',statisticalUnit:'subject',protocolVersionId:'protocol',visitCode:'BASELINE',pairedVisitCode:'V4',subjectIds:['s1','s2','s3'],variables,...pairedVersions,reason:'核对三个总分及配对变化'};
+ const definition={schemaVersion:'t15-synthetic-plan-v1',dataClassification:'synthetic',purposeKey:'synthetic-research-only',method:'descriptive',statisticalUnit:'subject',protocolVersionId:'protocol',visitCode:'BASELINE',subjectIds:['s1','s2','s3'],variables,...(paired?{...pairedVersions,pairedVisitCode:'V4'}:syntheticPlanVersions),reason:'核对三个总分及配对变化'};
  const plan={studyId:'study',planId:'plan',review:{reviewId:'review',sequence:1,decision:'approved'},contentHash:hash(definition),definition};
  const observations=[],visits=new Map(),sources=new Map();
- for(const subjectId of definition.subjectIds)for(const {code} of [later,baseline]){
+ for(const subjectId of definition.subjectIds)for(const {code} of paired?[later,baseline]:[baseline]){
   const visitId=subjectId+'-'+code,enrollmentId='enroll-'+subjectId;
   visits.set(visitId,{id:visitId,subject:{id:subjectId},enrollmentId,protocolVersionId:'protocol',visitPlan:{code},status:'completed',scheduleState:'scheduled',version:1,completionIntegrity:'current'});
   const sourceRefs=forms.map(form=>{
@@ -64,7 +64,7 @@ function fixture(){
   readVisit:async(_,u,s,id)=>visits.get(id),readResponse:async(_,u,s,id)=>sources.get(id).current,
   readRevision:async(_,u,s,id)=>sources.get(id).revision,normalizeSchema:normalize,canonicalManifestHash:hash
  });
- const read=()=>reader.read({}, {tenantId:scope.tenantId,accountId:'tester'},scope,{...definition,studyId:plan.studyId,observations,statisticalUnit:'subject_visit'});
+ const read=()=>reader.read({}, {tenantId:scope.tenantId,accountId:'tester'},scope,{...definition,studyId:plan.studyId,observations,statisticalUnit:paired?'subject_visit':'subject'});
  return {options,plan,definition,sources,read,forms};
 }
 test('only the matching fixed outcome, version, form and visit are marked, including all-select Table 5',()=>{
@@ -125,4 +125,32 @@ test('invalid source, forged answers, missing review and corrections cannot use 
  revision.answers.phq9_total=20;
  delete definition.variables[0].source;
  await assert.rejects(read(),{code:'ANALYSIS_FIELD_MAPPING_INVALID'});
+});
+
+test('S05 three baseline totals bind one source contract through preview, snapshot, calculation and report',async()=>{
+ const {plan,forms,read}=fixture(false);
+ const raw=await read(),manifest={...structuredClone(raw.manifest),
+  analysisPlan:{id:plan.planId,contentHash:plan.contentHash,reviewId:'review',reviewSequence:1}};
+ const manifestHash=hash(manifest);
+ const preview={studyId:plan.studyId,planId:plan.planId,manifestHash,manifest,
+  evaluation:{status:'review_required',blockingCount:0,warningCount:0,blockingFingerprints:[]}};
+ const basis={type:'study-analysis-snapshot',studyId:plan.studyId,planId:plan.planId,planReviewId:plan.review.reviewId,
+  snapshotId:'snapshot',manifestHash,qualityGateId:'gate',qualityGateVersion:1};
+ for(const k of ['purposeKey','protocolVersionId','sapVersion','variableMapVersion','executionPolicyVersionId','consentViewHash','blindingViewHash'])basis[k]=manifest[k];
+ const snapshot={basis,manifest,qualityGate:{id:'gate',manifestHash,version:1,status:'released',blockingCount:0,blockingFingerprints:[]}};
+ assert(validAnalysisPreview(preview,plan));
+ assert(validAnalysisSnapshot(snapshot,plan,'snapshot'));
+ const run=workerInput(snapshot);
+ assert.equal(run.rows.length,3);
+ assert.deepEqual({...run.rows[0].values},{v1:2,v2:24,v3:0});
+ const presentation=()=>deriveT17Presentation(manifest,forms,normalize,hash);
+ assert.deepEqual(presentation().variables.map(v=>v.label),forms.map(f=>f.scoreField.label));
+ const cell=manifest.rows[2].cells[1],source=cell.source;
+ for(const change of [{kind:undefined},{kind:undefined,source:'score_total'},{source:'score_total'},{kind:'other'},{formVersionId:'other'}]){
+  cell.source={...source,...change};
+  if(change.kind===undefined&&Object.hasOwn(change,'kind'))delete cell.source.kind;
+  assert(!validAnalysisPreview(preview,plan));
+  assert(!validAnalysisSnapshot(snapshot,plan,'snapshot'));
+  assert.throws(presentation,{code:'REPORT_SOURCE_INVALID'});
+ }
 });

@@ -1,3 +1,4 @@
+import {matchesCellSource} from '../../src/analysis-score.js';
 import {researchError} from '../research-studies/contract.mjs';
 import {analysisBaseline,hasForm,pairColumns} from '../../src/paired-analysis.js';
 const reject=()=>{throw researchError(409,'ANALYSIS_PAIR_INVALID','请核对基线与复查的访视安排、表单版本和完成状态。');};
@@ -9,7 +10,7 @@ export async function verifyPairedVisits(tx,scope,definition){
 }
 function cellsFor(v,baseline,later){
  const a=baseline.cells.find(c=>c.key===v.key),b=later.cells.find(c=>c.key===v.key);
- if(!a||!b||a.source.kind!==v.source||b.source.kind!==v.source||a.source.formDefinitionHash!==b.source.formDefinitionHash||
+ if(!a||!b||!matchesCellSource(v,a.source)||!matchesCellSource(v,b.source)||a.source.formDefinitionHash!==b.source.formDefinitionHash||
     a.source.ref.assignmentId===b.source.ref.assignmentId||a.source.ref.responseId===b.source.ref.responseId)reject();
  const missing=a.missing!==null||b.missing!==null;
  const value=missing?null:b.value-a.value;

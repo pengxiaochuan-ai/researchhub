@@ -1,4 +1,4 @@
-import {validVariableSource,isScoreVariable} from './analysis-score.js';
+import {validVariableSource,isScoreVariable,matchesCellSource} from './analysis-score.js';
 import {rawMetrics,rawVersions,isRawPlan,validRawSelection,validRawCell} from './raw-technical-analysis.js';
 export {analysisBaseline,hasForm,numericField,pairedCode,pairedLabel,pairedVersions} from './paired-analysis.js';
 import {pairColumns,validPairSelection} from './paired-analysis.js';
@@ -93,7 +93,7 @@ export function validAnalysisManifest(m,plan){
  }
  if(d.pairedVisitCode&&!validPairedRows(m.rows,d))return false;
  return m.rows.every(row=>row&&d.subjectIds.includes(row.subjectId)&&id(row.enrollmentId)&&id(row.visitId)&&row.protocolVersionId===d.protocolVersionId&&['planned','due_soon','overdue','in_progress','deviation','completed'].includes(row.visitStatus)&&count(row.visitVersion)&&['not_completed','current','requires_review','legacy_unversioned'].includes(row.completionIntegrity)&&(row.visitStatus!=='completed'||row.completionIntegrity==='current')&&Array.isArray(row.cells)&&row.cells.length===variables.length&&new Set(row.cells.map(c=>c.key)).size===row.cells.length&&(isRawPlan(d)||row.cells.every(c=>{
-  const variable=variables.find(v=>v.key===c.key),s=c.source,f=s?.ref;if(!variable||c.unit!==variable.unit||s?.formVersionId!==variable.formVersionId||s.fieldKey!==variable.fieldKey||s.kind!==variable.source||!hash(s.formDefinitionHash)||!positive(s.responseVersion)||!id(f?.assignmentId)||!id(f.responseId)||!positive(f.revisionNo)||!hash(f.contentHash))return false;
+  const variable=variables.find(v=>v.key===c.key),s=c.source,f=s?.ref;if(!variable||c.unit!==variable.unit||!matchesCellSource(variable,s)||!hash(s.formDefinitionHash)||!positive(s.responseVersion)||!id(f?.assignmentId)||!id(f.responseId)||!positive(f.revisionNo)||!hash(f.contentHash))return false;
   if(isScoreVariable(variable)&&c.missing!==null&&c.missing!=='null')return false;
   if(c.missing==='not_recorded'||c.missing==='null')return c.value===null;
   if(c.missing==='blank')return c.value==='';if(c.missing!==null)return false;
