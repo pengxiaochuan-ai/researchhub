@@ -46,7 +46,7 @@ test('V2 same actor new authVersion uses an isolated owner and never republishes
 test('V2 full read-only recovery from another plan does not adopt a group into that unrelated plan',()=>{const h=mountAdapter();h.render();h.render();h.session.view.plan={...h.session.view.plan,planId:'other-plan'};h.emit({restored:true,busy:false,requiresProof:false,checkpoint:{actor:'actor',authVersion:0,planId:'plan',stage:'completed',runId:'group',pending:null},result:{id:'group'}});assert.equal(h.render().result.id,'group');assert(!h.calls.includes('adopt'));assert(!h.calls.includes('save own URL'));});
 test('V2 known successful modal closes automatically and its removed trigger has a stable host focus fallback',async()=>{const h=mount(),host={isConnected:true,focus(){}};let tree=h.render();assert(tree.ref);tree.ref.current=host;h.buttons(tree)[0].props.onClick();await tick();tree=h.render();assert.equal(h.dialog(tree).props.fallbackFocus,host);h.start.confirming=false;h.start.busy=false;h.start.requiresProof=false;h.start.checkpoint={stage:'completed',pending:null,runId:'run',createKey:'key'};h.start.result={id:'run',status:'needs_review'};let completed=0;h.props.onComplete=()=>completed++;h.render();h.flushEffects();tree=h.render();assert.equal(h.dialog(tree),undefined);assert.equal(h.links(tree).length,1);assert.equal(completed,1);});
 test('V2 unknown or merely stored completed modal stays open and cannot clear the current reason',async()=>{const h=mount();h.buttons(h.render())[0].props.onClick();await tick();h.start.confirming=false;h.start.checkpoint={stage:'completed',pending:null,runId:'unproved',createKey:'key'};h.start.requiresProof=true;h.start.result={id:'unproved',status:'needs_review'};let completed=0;h.props.onComplete=()=>completed++;h.render();h.flushEffects();assert(h.dialog(h.render()));assert.equal(completed,0);});
-test('V2 actual ordinary plan keeps its recovery Control without preview and its completed adapter preserves the original list navigation',async()=>{
+test('V2 actual ordinary plan keeps its recovery Control without preview and its completed adapter opens the plan directory in place',async()=>{
  const h=mountAdapter('ordinary');h.render();h.render();h.emit({restored:true,busy:false,requiresProof:false,checkpoint:{actor:'actor',authVersion:0,studyId:'study',planId:'plan',stage:'completed',pending:null,runId:'run'},result:{id:'run',status:'needs_review'}});const start=h.render();assert.equal(start.result.id,'run');assert.equal(h.lock.current,false);assert(!h.calls.includes('save own URL'));
  const text=readFileSync(new URL('../pages/shared/FormalAnalysisWorkspace.jsx',import.meta.url),'utf8').replace(/^import .*;\n/gm,''),{code}=await transformWithEsbuild(text,'FormalAnalysisWorkspace.jsx',{loader:'jsx',jsx:'transform'});
  const Control=()=>{},plan={studyId:'study',planId:'plan',definition:{protocolVersionId:'protocol',subjectIds:[],variables:[],reason:'synthetic'},contentHash:'a'.repeat(64),review:{decision:'approved',sequence:1},capabilities:{canReviewPlan:false,canReleaseSnapshot:true},snapshots:[]},session={actor:'actor',revision:0,view:{plan,configuration:{forms:[],protocols:[]}},busy:false,blocked:false,verified:true,pending:null};
@@ -59,7 +59,14 @@ test('V2 actual ordinary plan keeps its recovery Control without preview and its
  assert.match(links(receipt)[0].props.href,/snapshotId=fixed/);
  assert.equal(links({...receipt,requiresProof:true}).length,0);
  assert.equal(links({...receipt,checkpoint:{...receipt.checkpoint,reviewSequence:2}}).length,0);
- const workspace=LegacyFormalAnalysisWorkspace(),list=all(workspace,n=>n.type==='a'&&n.props.children==='查看分析计划列表')[0];assert.equal(list.props.href,analysisUrl('study'));const next=mountAdapter('ordinary');next.render();assert.equal(next.render().checkpoint,null);
+ let opened=0;
+ session.openDirectory=()=>{opened++};
+ const workspace=LegacyFormalAnalysisWorkspace(),switcher=all(workspace,n=>n.props.className==='fa-switch')[0];
+ assert.equal(switcher.type,'details');
+ switcher.props.onToggle({currentTarget:{open:true}});
+ assert.equal(opened,1);
+ assert.equal(all(workspace,n=>n.type==='a'&&n.props.children==='研究概览')[0].props.href,'/pages/s01/?researchStudy=1&studyId=study');
+ const next=mountAdapter('ordinary');next.render();assert.equal(next.render().checkpoint,null);
 });
 
 test('existing Methods run does not request a new analysis preview',()=>{const h=mountAdapter('ordinary',{studyId:'study',runId:'run'});delete h.session.preview;assert.doesNotThrow(()=>{h.render();h.render();h.render();});assert(!h.calls.includes('preview GET'));});

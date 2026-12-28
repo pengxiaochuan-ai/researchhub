@@ -24,10 +24,9 @@ export function FormalOverview({item,studyId,authenticated,onRetry}){
   const [readCenters,setReadCenters]=useState(false);
   const {project,study,preparation}=item;
   const scope=studyExecutionScope(study,studyId);
-  const {active,detail}=overviewProgress(item);
+  const {preparing,detail}=overviewProgress(item);
   const canVisit=item.workflowCapabilities?.canReadVisits===true;
   const protocol=preparation?.executingProtocol??selectFormalProtocol(preparation?.protocols).protocol;
-  const preparing=active==='prepare';
   const visits=canVisit&&(preparing&&item.counts?.subjects===0&&!preparation.executingProtocol
     ? <section id="study-due-visits" tabIndex={-1} className="rs-panel rs-upcoming" aria-label="今日待访视">
        <h2>访视安排</h2><p>尚无受试者。请先核对方案和入组条件。</p>
@@ -46,10 +45,10 @@ export function FormalOverview({item,studyId,authenticated,onRetry}){
     onOpenCenters={()=>setReadCenters(true)}
     outputs={authenticated&&<StudyOutputs studyId={studyId} scope={scope} capabilities={item.workflowCapabilities}/>}
     dueVisits={visits} preparing={preparing}
-    workflow={<StudyWorkflowNav item={item} studyId={studyId} active={active} onRetry={onRetry}/>}
+    workflow={<StudyWorkflowNav item={item} studyId={studyId} onRetry={onRetry}/>}
   >
     {protocol&&!preparation.executingProtocol&&<p>{protocol.title} · 第 {protocol.versionNumber} 版 · {protocolStatusLabel(protocol.status)}</p>}
-    {(active!=='visits'||item.counts?.subjects===0)&&<p>{detail}</p>}
+    {detail&&<p>{detail}</p>}
     {Array.isArray(preparation?.items)&&preparation.items.length>0&&<ul>{preparation.items.map(entry=><li key={entry.key}>{entry.label} · {entry.message??(entry.status==='ready'?'已准备':'待准备')}</li>)}</ul>}
   </StudyOverviewLayout>;
 }

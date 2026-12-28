@@ -40,7 +40,7 @@ async function mount(branch){
 }
 for(const branch of ['full','ordinary'])test('V4 actual '+branch+' parent keeps recovery modal through plan missing/loaded/revision while busy and only explicitly continues',async()=>{
  const h=await mount(branch);let r=h.render();h.button(r,'核对上次分析结果').props.onClick();r=h.render();assert.equal(r.dialogs.length,1);assert.equal(r.dialogs[0].props.busy,true);const owner=r.control.identity;
- h.session.view=view(plan());for(const change of [()=>{},()=>{h.session.revision++;},()=>{h.session.view=null;},()=>{h.session.view=view(plan());}]){change();r=h.render();assert.equal(r.control.identity,owner);assert.equal(r.dialogs.length,1);assert.equal(r.dialogs[0].props.busy,true);assert(r.control.parents.some(p=>p.type===Card&&p.title===(branch==='full'?'整课题分析计划':'分析数据准备')));}
+ h.session.view=view(plan());for(const change of [()=>{},()=>{h.session.revision++;},()=>{h.session.view=null;},()=>{h.session.view=view(plan());}]){change();r=h.render();assert.equal(r.control.identity,owner);assert.equal(r.dialogs.length,1);assert.equal(r.dialogs[0].props.busy,true);assert(r.control.parents.some(p=>p.type===Card&&p.title===(branch==='full'?'整课题分析计划':'统计分析')));}
  h.start.busy=false;h.start.requiresProof=false;h.start.checkpoint.pending=null;r=h.render();assert.equal(r.dialogs.length,1);assert.equal(r.dialogs[0].props.busy,false);assert.equal(h.continued(),0);r.dialogs[0].props.onConfirm();assert.equal(h.continued(),1);
  h.setScope(branch+':study:actor:1');h.start.checkpoint=null;h.start.active=false;r=h.render();assert.notEqual(r.control?.identity,owner);assert.equal(r.dialogs.length,0);
 });

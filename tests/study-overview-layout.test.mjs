@@ -54,7 +54,9 @@ test('formal versions, personal drafts and legacy project actions keep distinct 
     assert.match(formal,/执行方案 v2/);assert.match(formal,/我的待办/);assert.match(formal,/核对问卷/);
     assert.match(formal,/2026\/12\/17/);
     assert.ok(links(formal).includes('/pages/s08/?formalTasks=1&studyId=study-B&taskId=t1'));
-    assert.match(formal,/aria-current="step"/);
+    assert.doesNotMatch(formal,/aria-current="step"/);
+    assert.match(formal,/方案执行中/);
+    assert.match(formal,/需本研究的报告读取权限/);
     assert.ok(links(formal).includes('/pages/s09/?formalCapture=1&studyId=study-B'));
     props.item.workflowCapabilities.canReadVisits=false;
     const denied=render(FormalOverview,props);
@@ -64,7 +66,9 @@ test('formal versions, personal drafts and legacy project actions keep distinct 
     props.item.counts.subjects=0;
     const preparing=render(FormalOverview,props);
     assert.match(preparing,/核对方案和入组条件/);
-    assert.ok(preparing.includes('aria-current="step"'));assert.ok(preparing.includes('访视与采集'));
+    assert.doesNotMatch(preparing,/aria-current="step"/);
+    assert.match(preparing,/访视与采集/);
+    assert.match(preparing,/完善研究方案/);
     assert.ok(links(formal).includes(design));
     assert.ok(links(formal).includes(aiEntry));
     assert.ok(links(formal).includes(members));

@@ -10,11 +10,13 @@ test('recommend preparation without implying approval, activation or a completed
  assert.match(progress('protocol_required',[{status:'pending_review'}]).detail,/查看审核进度/);
  assert.match(progress('protocol_approved').detail,/启用/);
  assert.match(progress('execution_needs_check').detail,/窗口/);
- assert.equal(progress('execution_needs_check').active,'prepare');
- assert.equal(progress('unknown').active,null);
+ for(const status of ['protocol_required','protocol_approved','execution_needs_check']){
+  assert.equal(progress(status).preparing,true);
+ }
+ assert.equal(progress('unknown').preparing,false);
 });
-test('visit priority requires actual execution and permission, independent of task totals',()=>{
- assert.equal(progress('protocol_executing').active,'visits');
- assert.equal(progress('protocol_executing',[],false).active,null);
+test('execution keeps enrollment and permission hints without claiming the current page is a visit',()=>{
+ assert.deepEqual(progress('protocol_executing'),{preparing:false,detail:null});
+ assert.match(progress('protocol_executing',[],false).detail,/访视权限/);
  assert.match(progress('protocol_executing',[],true,0).detail,/受试者/);
 });

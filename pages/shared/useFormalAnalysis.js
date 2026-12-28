@@ -11,23 +11,49 @@ export default function useFormalAnalysis(route,analysisStartLock){
  function forget(){clearRelease(marker.current);if(actor.current&&route)try{sessionStorage.removeItem(key(actor.current));}catch{}marker.current=null;memory.current=null;setPending(null);}
  function reset(message='',identity=false){epoch.current++;client.current?.invalidate();forget();reader.current=null;writer.current=null;current.current=null;setView(null);setVerified(false);setBusy(false);setError(message);setNotice('');setRevision(x=>x+1);wantPreview.current=false;if(identity){actor.current=null;authVersion.current=null;restored.current=false;}}
  if(!client.current)client.current=createCaptureClient({onAccessLost:e=>{reset(e.message,e.status===401);if(e.status===401)window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));}});
- async function readView({quiet=false}={}){
+ async function readPlans(limit=20){
+  const page=await client.current.request(base+'/plans?limit='+limit);
+  if(!validAnalysisPage(page,route.studyId))throw Error('分析计划列表暂不可核对，请重新读取。');
+  return page;
+ }
+ function canOpenOnlyPlan(page){
+  if(location.hash==='#feature-pairs'||page.items.length!==1||page.nextCursor||route.rawSubjectId||route.jobId||route.snapshotId||route.runGroupId||marker.current||analysisStartLock?.inFlight)return false;
+  // Recovery owns its original URL. Never choose a new target under an outstanding operation.
+  try{return !sessionStorage.getItem(key(actor.current))&&!sessionStorage.getItem('rh-analysis-job:v2:'+actor.current+':'+authVersion.current+':'+route.studyId);}
+  catch{return false;}
+ }
+ async function readView({quiet=false,choose=false,planId}={}){
   const config=quiet&&current.current?.configuration?current.current.configuration:await client.current.request('/research-studies/'+route.studyId+'/configuration');
   if(config?.study?.id!==route.studyId||!Array.isArray(config.protocols)||!Array.isArray(config.forms))throw Error('研究和固定字段暂不可核对，请重新读取。');
-  const ids=selection.current,value={configuration:config,...(quiet&&current.current?.sourceError?{sourceError:current.current.sourceError}:{})};
-  if(ids.planId){const plan=await client.current.request(base+'/plans/'+ids.planId+'?limit=20');if(!validAnalysisPlan(plan,route.studyId,ids.planId))throw Error('分析计划来源暂不可核对，请重新读取。');value.plan=quiet&&current.current?.plan?.planId===plan.planId&&current.current.plan.contentHash===plan.contentHash?{...plan,snapshots:current.current.plan.snapshots,nextSnapshotsCursor:current.current.plan.nextSnapshotsCursor}:plan;
-   if(ids.snapshotId||wantPreview.current&&plan.review?.decision==='approved')try{
+  const ids=planId?{planId}:selection.current,value={configuration:config,...(quiet&&current.current?.sourceError?{sourceError:current.current.sourceError}:{})};
+  if(!ids.planId){
+   const page=await readPlans(quiet?1:20);
+   value.plans=quiet&&current.current?.plans?{...current.current.plans,capabilities:page.capabilities}:page;
+   if(!choose||!canOpenOnlyPlan(page))return value;
+   planId=page.items[0].planId;
+  }else if(current.current?.plans&&!marker.current){
+   value.plans=current.current.plans;
+  }
+  const target=planId??ids.planId;
+  if(target){const plan=await client.current.request(base+'/plans/'+target+'?limit=20');if(!validAnalysisPlan(plan,route.studyId,target))throw Error('分析计划来源暂不可核对，请重新读取。');value.plan=quiet&&current.current?.plan?.planId===plan.planId&&current.current.plan.contentHash===plan.contentHash?{...plan,snapshots:current.current.plan.snapshots,nextSnapshotsCursor:current.current.plan.nextSnapshotsCursor}:plan;
+   if(ids.snapshotId||!planId&&wantPreview.current&&plan.review?.decision==='approved')try{
     if(ids.snapshotId){value.snapshot=await client.current.request(base+'/snapshots/'+ids.snapshotId);if(!validAnalysisSnapshot(value.snapshot,plan,ids.snapshotId))throw Error('快照与当前分析计划不匹配，请从计划重新进入。');}
     else {value.preview=await client.current.request(base+'/plans/'+ids.planId+'/preview');if(!validAnalysisPreview(value.preview,plan))throw Error('当前分析来源暂不可核对，请重新读取。');if(quiet&&current.current?.preview&&current.current.preview.manifestHash!==value.preview.manifestHash)throw Error('分析来源已有变化，请重新核对原值与放行条件。');}delete value.sourceError;
    }catch(e){if(e.stale||sensitive(e))throw e;delete value.preview;delete value.snapshot;value.sourceError=e.message;wantPreview.current=false;}
-   if(plan.review?.decision!=='approved'&&current.current?.preview){wantPreview.current=false;value.sourceError='分析计划批准已有变化，请先核对当前审批。';}
-  }else {const page=await client.current.request(base+'/plans?limit='+(quiet?'1':'20'));if(!validAnalysisPage(page,route.studyId))throw Error('分析计划列表暂不可核对，请重新读取。');value.plans=quiet&&current.current?.plans?{...current.current.plans,capabilities:page.capabilities}:page;}
+   if(!planId&&plan.review?.decision!=='approved'&&current.current?.preview){wantPreview.current=false;value.sourceError='分析计划批准已有变化，请先核对当前审批。';}
+  }
   return value;
  }
- async function load({quiet=false,resetInput=false}={}){
+ async function load({quiet=false,resetInput=false,planId}={}){
   if(!route||!actor.current||writer.current||reader.current)return false;const token=++epoch.current,r=Symbol();reader.current=r;if(!quiet)setBusy(true);
   try{const me=await client.current.request('/auth/me');if(token!==epoch.current)return false;if(me.accountId!==actor.current||!Number.isSafeInteger(me.authVersion)||authVersion.current!==null&&authVersion.current!==me.authVersion){reset('登录状态已变化，请重新核对。',true);window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));return false;}authVersion.current=me.authVersion;
-   const next=await readView({quiet});if(token!==epoch.current)return false;current.current=next;setView(old=>sameValue(old,next)?old:next);setVerified(true);if(!marker.current)setError('');
+   const next=await readView({quiet,planId,choose:!quiet&&!current.current});if(token!==epoch.current)return false;
+   if(next.plan&&next.plan.planId!==selection.current.planId){
+    selection.current={planId:next.plan.planId,snapshotId:null};
+    wantPreview.current=false;setNotice('');
+    history.replaceState(null,'',analysisUrl(route.studyId,{planId:next.plan.planId}));
+   }
+   current.current=next;setView(old=>sameValue(old,next)?old:next);setVerified(true);if(!marker.current)setError('');
    if(!restored.current){restored.current=true;let p;try{p=JSON.parse(sessionStorage.getItem(key(actor.current))||'null');}catch{}if(validAnalysisMarker(p,scope())){marker.current=p;setPending(p);setError('上次操作结果尚未确认，请先核对。');}else if(p)forget();}
    if(resetInput)setRevision(x=>x+1);return true;
   }catch(e){if(token===epoch.current&&!e.stale){if(sensitive(e)){reset(e.message);return false;}setVerified(false);setError(e.message);if(e.status===404){current.current=null;setView(null);}else if(current.current){current.current={...current.current,preview:null,snapshot:null};setView(current.current);}}return false;}
@@ -64,7 +90,26 @@ export default function useFormalAnalysis(route,analysisStartLock){
     }catch(problem){if(token===epoch.current&&!problem.stale)setError(problem.message);return false;}
    }
    setError(e.status===404?'尚未查到原操作结果，核对标记仍保留；请稍后再核对，不要重复提交。':e.message);}return false;}finally{if(writer.current===w){writer.current=null;setBusy(false);}}}
- async function preview(){if(!verified||pending||writer.current||reader.current)return false;wantPreview.current=true;selection.current.snapshotId=null;history.replaceState(null,'',analysisUrl(route.studyId,{planId:selection.current.planId}));return load();}
+ function selectPlan(planId){
+  if(!verified||pending||reader.current||writer.current||analysisStartLock?.current||
+     !current.current?.plans?.items.some(item=>item.planId===planId))return false;
+  void load({planId,resetInput:true});
+  return true;
+ }
+ async function openDirectory(){
+  if(!verified||pending||reader.current||writer.current||current.current?.plans)return;
+  const token=++epoch.current,r=Symbol();reader.current=r;setBusy(true);
+  try{
+   const page=await readPlans();
+   if(token!==epoch.current)return;
+   current.current={...current.current,plans:page};setView(current.current);setError('');
+  }catch(e){if(token===epoch.current&&!e.stale){if(sensitive(e))reset(e.message);else setError(e.message);}}
+  finally{if(reader.current===r){reader.current=null;setBusy(false);}}
+ }
+ async function preview(){
+  if(!verified||pending||writer.current)return false;
+  if(reader.current){setNotice('正在核对当前计划，请稍后重试。');return false;}
+  setNotice('');wantPreview.current=true;selection.current.snapshotId=null;history.replaceState(null,'',analysisUrl(route.studyId,{planId:selection.current.planId}));return load();}
  async function more(kind){if(!verified||pending||reader.current||writer.current)return;const previous=current.current,detail=kind==='snapshots',cursor=detail?previous.plan.nextSnapshotsCursor:previous.plans.nextCursor;if(!cursor)return;const token=++epoch.current,r=Symbol();reader.current=r;setBusy(true);setError('');try{const value=await client.current.request(base+'/plans'+(detail?'/'+previous.plan.planId:'')+'?'+new URLSearchParams({limit:'20',cursor}));if(token!==epoch.current)return;const prior=detail?previous.plan.snapshots:previous.plans.items,rows=detail?value.snapshots:value.items,next=detail?value.nextSnapshotsCursor:value.nextCursor;if(!(detail?validAnalysisPlan(value,route.studyId,previous.plan.planId)&&value.contentHash===previous.plan.contentHash:validAnalysisPage(value,route.studyId))||!rows.length||next===cursor||rows.some(p=>prior.some(q=>(detail?q.snapshotId:q.planId)===(detail?p.snapshotId:p.planId))))throw Error('列表已有变化，请重新读取当前计划。');const v=detail?{...previous,plan:{...value,snapshots:[...prior,...rows]}}:{...previous,plans:{...value,items:[...prior,...rows]}};current.current=v;setView(v);}catch(e){if(token===epoch.current&&!e.stale)setError(e.message);}finally{if(reader.current===r){reader.current=null;setBusy(false);}}}
  const releaseSync=useReleaseGuard({
   branch:'ordinary',actor:actor.current,authVersion:authVersion.current,plan:view?.plan,preview:view?.preview,
@@ -79,5 +124,5 @@ export default function useFormalAnalysis(route,analysisStartLock){
    setVerified(true);history.replaceState(null,'',analysisUrl(route.studyId,selection.current));
    setNotice('已核对同一来源的放行快照，无需再次放行。');
  }
- return {releaseSync,view,busy,verified,pending,error,notice:releaseSync.validating?'正在核对当前来源和已有放行记录，请勿重复操作。':notice,revision,actor:actor.current,blocked:releaseSync.validating||busy||!verified||!!pending||!!analysisStartLock?.current,load,send:(action,body)=>action==='release'?releaseSync.guard(()=>send(action,body)):send(action,body),recover,preview:()=>analysisStartLock?.current?false:preview(),more,request:(...args)=>client.current.request(...args)};
+ return {openDirectory,selectPlan,releaseSync,view,busy,verified,pending,error,notice:releaseSync.validating?'正在核对当前来源和已有放行记录，请勿重复操作。':notice,revision,actor:actor.current,blocked:releaseSync.validating||busy||!verified||!!pending||!!analysisStartLock?.current,load,send:(action,body)=>action==='release'?releaseSync.guard(()=>send(action,body)):send(action,body),recover,preview:()=>analysisStartLock?.current?false:preview(),more,request:(...args)=>client.current.request(...args)};
 }
