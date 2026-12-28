@@ -37,3 +37,6 @@
 .rh-formal-analysis .fa-heading .fa-study{margin:8px 0 0}
 .rh-formal-analysis .fa-mapping{margin-bottom:12px}
 .rh-formal-analysis .fa-mapping>summary{cursor:pointer}
+.rh-formal-analysis .fa-separate{margin-top:12px}
+.rh-formal-analysis .fa-separate>summary{cursor:pointer;color:var(--text-secondary);font-size:14px;line-height:22px}
+.rh-formal-analysis .fa-separate[open]>summary{margin-bottom:10px}

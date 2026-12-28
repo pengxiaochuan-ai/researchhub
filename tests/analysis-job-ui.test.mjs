@@ -28,7 +28,7 @@ test('progress is read-only, stopping has its own explicit dialog, and blocked u
 test('full child renders no standalone confirmation and links to original full Study analysis',()=>{const h=mount();h.props.session.view.source={basis:{rootSnapshotId:'root'},manifest:{schemaVersion:'full-study-simulation-slice-v2'}};const tree=h.render();assert.equal(h.buttons(tree).length,0);assert(all(tree,n=>n.type==='a'&&n.props.href===analysisUrl('study')).length);});
 
 function adapter(options={}){const slots=[],queued=[],owners=[],captures=[],timers=[],listeners=new Map(),lock={current:true};let cursor=0,user={id:'actor',authenticated:true,authVersion:0},route=options.route??{studyId:'study',jobId:'job'},httpStatus=202;
- const location={href:'https://qa.invalid'+analysisUrl('study',Object.fromEntries(Object.entries(route).filter(([k])=>k!=='studyId')))},session={verified:true,busy:false,pending:null,view:options.view??{},preview:options.preview??(()=>{throw Error('Job deep link must not preview');})};
+ const location={href:'https://qa.invalid'+analysisUrl('study',Object.fromEntries(Object.entries(route).filter(([k])=>k!=='studyId')))},session={verified:true,capabilities:options.branch==='full'?{canCreateRun:true}:undefined,busy:false,pending:null,view:options.view??{},preview:options.preview??(()=>{throw Error('Job deep link must not preview');})};
  const useRef=v=>{const i=cursor++;return slots[i]??(slots[i]={current:v});},useState=v=>{const i=cursor++;if(!(i in slots))slots[i]=v;return[slots[i],v=>slots[i]=typeof v==='function'?v(slots[i]):v];},useEffect=(fn,deps)=>{const i=cursor++,old=slots[i];if(!old||deps.some((v,n)=>v!==old.deps[n]))queued.push(()=>{old?.cleanup?.();slots[i]={deps,cleanup:fn()};});};
  const factory=o=>{let last={};const owner={o,polls:0,actions:[],emit:v=>{last=v;o.onChange(v);}},engine={prepare:async value=>owner.actions.push({kind:'release',value}),prepareReleased:async snapshotId=>owner.actions.push({kind:'fixed',snapshotId}),state:()=>last,restore:async()=>owner.emit({transport:'jobs',restored:true,checkpoint:null,dirty:false}),dispose:()=>{},expireReason:()=>{},poll:async()=>{owner.polls++;}};owner.engine=engine;owners.push(owner);return engine;};
  const window={addEventListener:(k,fn)=>listeners.set(k,fn),removeEventListener:k=>listeners.delete(k)},source=readFileSync(new URL('../pages/shared/useAnalysisStart.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,'').replace('export default function','return function');
@@ -57,7 +57,7 @@ test('actual Methods page exposes only a validated original Job progress link, n
 test('actual Full page uses nullable current group.jobId for its original progress link',async()=>{const group={id:'group',runGroupId:'group',studyId:'study',jobId:'job',status:'needs_review',reviewStatus:'pending_review',remaining:0,slices:[],capabilities:{canReview:false,canCancel:false,canProcessRun:false}};for(const [value,expected]of [[group,1],[{...group,jobId:null},0],[{...group,jobId:'../bad'},0],[{...group,studyId:'foreign'},0]]){const h=await originalWorkspace('full',value),links=all(h.tree,n=>n.type==='a'&&n.props.children==='查看后台分析进度');assert.equal(links.length,expected);if(expected)assert.equal(links[0].props.href,analysisUrl('study',{jobId:'job'}));assert(!all(h.tree,n=>n.type===h.Button&&n.props.children==='停止尚未完成的分析').length);}});
 
 
-test('actual full plan-only hook and Control merge-release despite preload and preview retaining an old snapshot',async()=>{const H='a'.repeat(64),plan={planId:'plan',contentHash:H,review:{reviewId:'review',decision:'approved'},capabilities:{canReleaseSnapshot:true}},old={basis:{snapshotId:'old-root'},manifest:{schemaVersion:'full-study-simulation-root-v2'}},view={plan,snapshot:old,snapshotId:'old-root'},preview={manifestHash:H,evaluation:{status:'review_required',blockingCount:0}};let previews=0;const h=adapter({branch:'full',route:{studyId:'study',planId:'plan'},view,preview:()=>{previews++;view.preview=preview;}});h.render();const start=h.render();assert.equal(previews,1);assert.equal(view.snapshot,old);assert.equal(h.render().snapshotId,null);assert.equal(h.owners[0].o.current().snapshotId,null);const ui=mount();ui.props.start=h.render();ui.props.session=h.session;ui.props.branch='full';ui.props.reason='synthetic';const t=ui.render(),button=ui.buttons(t).find(n=>n.props.children==='确认数据并开始分析');assert(button);assert.equal(button.props.disabled,false);button.props.onClick();await tick();assert.equal(h.owners[0].actions[0].kind,'release');assert.equal(h.owners[0].actions[0].value.preview,preview);assert(!h.owners[0].actions.some(x=>x.kind==='fixed'));});
+test('actual full plan-only hook and Control merge-release despite preload and preview retaining an old snapshot',async()=>{const H='a'.repeat(64),plan={planId:'plan',contentHash:H,review:{reviewId:'review',decision:'approved'},capabilities:{canReleaseSnapshot:true}},old={basis:{snapshotId:'old-root'},manifest:{schemaVersion:'full-study-simulation-root-v2'}},view={plan,snapshot:old,snapshotId:'old-root'},preview={manifestHash:H,evaluation:{status:'review_required',blockingCount:0}};let previews=0;const h=adapter({branch:'full',route:{studyId:'study',planId:'plan'},view,preview:()=>{previews++;view.preview=preview;}});h.render();const start=h.render();assert.equal(previews,1);assert.equal(view.snapshot,old);assert.equal(h.render().snapshotId,null);assert.equal(h.owners[0].o.current().snapshotId,null);const ui=mount();ui.props.start=h.render();ui.props.session=h.session;ui.props.branch='full';ui.props.start.core.confirm=async()=>{};const t=ui.render(),button=ui.buttons(t).find(n=>n.props.children==='开始分析');assert(button);assert.equal(button.props.disabled,false);button.props.onClick();await tick();assert.equal(h.owners[0].actions.length,0);enterReason(ui);await ui.dialog(ui.render()).props.onConfirm();assert.equal(h.owners[0].actions[0].kind,'release');assert.equal(h.owners[0].actions[0].value.preview,preview);assert(!h.owners[0].actions.some(x=>x.kind==='fixed'));});
 test('actual hook preserves explicit full snapshot/group compute-only, Job read-only and ordinary fixed source',async()=>{for(const testCase of [{branch:'full',route:{studyId:'study',planId:'plan',snapshotId:'selected-root'},view:{snapshotId:'preloaded-root'},expected:'selected-root'},{branch:'full',route:{studyId:'study',runGroupId:'group'},view:{snapshotId:'group-root'},expected:'group-root'},{branch:'full',route:{studyId:'study',jobId:'job'},view:{snapshotId:'preloaded-root'},expected:null},{branch:'ordinary',route:{studyId:'study',planId:'plan'},view:{source:{basis:{snapshotId:'ordinary-fixed'}}},expected:'ordinary-fixed'}]){const h=adapter(testCase);h.render();const start=h.render();assert.equal(start.snapshotId,testCase.expected);assert.equal(h.owners[0].o.current().snapshotId,testCase.expected);const ui=mount();ui.props.start=start;ui.props.session=h.session;ui.props.branch=testCase.branch;const t=ui.render(),button=ui.buttons(t).find(n=>n.props.children==='开始分析');if(testCase.route.jobId){assert.equal(button,undefined);continue;}assert(button);button.props.onClick();await tick();assert.deepEqual(h.owners[0].actions,[{kind:'fixed',snapshotId:testCase.expected}]);}});
 
 test('stopping before dispatch shows an unstarted item, not a zero stopped count or queued status',()=>{
@@ -76,12 +76,72 @@ test('P12: completed results never offer to stop again, an unverified receipt st
 
 for(const branch of ['ordinary','full'])test(branch+' combined release uses standalone guard before starting any job',async()=>{
  const h=mount();
- h.props.branch=branch;h.props.reason='synthetic';
+ h.props.branch=branch;
+ if(branch==='full')h.props.session.capabilities={canCreateRun:true};
  h.start.snapshotId=null;h.start.core.prepare=async()=>{h.start.confirming=true;};
  h.props.session.view={plan:{definition:{variables:[{valueType:'number'}]},review:{decision:'approved'},capabilities:{canReleaseSnapshot:true}},preview:{evaluation:{status:'review_required',blockingCount:0}}};
  let guards=0;
  h.props.session.releaseSync={guard:async()=>{guards++;return false;}};
  h.buttons(h.render())[0].props.onClick();await tick();
- h.dialog(h.render()).props.onConfirm();await tick();
+ enterReason(h);await h.dialog(h.render()).props.onConfirm();await tick();
  assert.equal(guards,1);assert(!h.calls.some(c=>c[0]==='confirm'));
+});
+
+function enterReason(h,value='合成研究基线核对'){
+ const fields=all(h.dialog(h.render()),n=>n.type==='textarea');
+ assert.equal(fields.length,1);
+ fields[0].props.onChange({target:{value}});
+}
+function atPreview(){
+ const h=mount();h.start.snapshotId=null;
+ h.props.session.view={
+  plan:{planId:'p',definition:{variables:[{valueType:'number'}]},review:{decision:'approved'},capabilities:{canReleaseSnapshot:true}},
+  preview:{manifestHash:'one',manifest:{subjectCount:3,rowCount:3},evaluation:{status:'review_required',blockingCount:0,warningCount:1}}
+ };
+ h.start.core.prepare=async x=>{h.calls.push(['prepare',x.reason]);h.start.confirming=true;};
+ h.props.session.releaseSync={guard:fn=>fn()};
+ return h;
+}
+test('one dialog binds a human release reason and prevents duplicate confirmation',async()=>{
+ const h=atPreview();
+ h.buttons(h.render())[0].props.onClick();await tick();
+ assert.match(text(h.dialog(h.render())),/3 名受试者.*3 条观察.*1 项告警/);
+ enterReason(h,'   ');assert(h.dialog(h.render()).props.confirmDisabled);
+ await h.dialog(h.render()).props.onConfirm();assert.deepEqual(h.calls,[]);
+ enterReason(h);h.dialog(h.render()).props.onCancel();assert.deepEqual(h.calls,[]);
+ h.buttons(h.render())[0].props.onClick();await tick();
+ assert(h.dialog(h.render()).props.confirmDisabled);
+ enterReason(h,'  已核对本批来源  ');
+ const dialog=h.dialog(h.render());
+ await Promise.all([dialog.props.onConfirm(),dialog.props.onConfirm()]);
+ assert.deepEqual(h.calls,[['prepare','已核对本批来源'],['confirm']]);
+});
+test('an existing matching release uses a single compute confirmation; no second release',async()=>{
+ const h=atPreview();
+ h.props.session.releaseSync.existingSnapshot=async()=>'original';
+ h.buttons(h.render())[0].props.onClick();await tick();
+ const dialog=h.dialog(h.render());
+ assert.equal(dialog.props.confirmLabel,'确认开始分析');
+ assert.equal(all(dialog,n=>n.type==='textarea').length,0);
+ await dialog.props.onConfirm();
+ assert.deepEqual(h.calls,[['fixed','original'],['confirm']]);
+});
+test('never start on changed sources, unavailable raw labels, missing rights or unresolved quality',async()=>{
+ const h=atPreview(),v=h.props.session.view;
+ h.buttons(h.render())[0].props.onClick();await tick();enterReason(h);
+ v.preview.manifestHash='changed';
+ const d=h.dialog(h.render());assert(d.props.confirmDisabled);await d.props.onConfirm();assert.deepEqual(h.calls,[]);
+ d.props.onCancel();
+ for(const change of [x=>x.releaseBlocked=true,x=>x.session.view.plan.capabilities.canReleaseSnapshot=false,
+  x=>x.session.view.preview.evaluation.blockingFingerprints=['issue'],x=>x.session.view.preview.evaluation.blockingCount=1,
+  x=>x.session.view.plan.review.decision='revoked',x=>{x.branch='full';},x=>{x.branch='full';x.session.capabilities={canCreateRun:false};}]){
+  const scoped=atPreview();change(scoped.props);assert.equal(scoped.buttons(scoped.render()).length,0);
+ }
+});
+test('pending calculation shows the confirmed release and avoids a second launch',()=>{
+ const h=mount();
+ Object.assign(h.start,{dirty:true,requiresProof:true,retryable:true,checkpoint:{pending:'create',snapshotId:'snap'}});
+ const t=h.render();
+ assert.match(text(t),/数据已放行.*暂未查到计算任务/);
+ assert(!h.buttons(t).some(b=>b.props.children==='开始分析'));
 });

@@ -86,6 +86,7 @@ export default function useReleaseGuard(options){
  function notify(){try{channel.current?.postMessage('refresh');}catch{}}
  async function guard(write){
   const o=latest.current;
+  if(write&&o.refresh?.current&&!await o.refresh.current)return false;
   if(checking.current){
    if(write)o.setError('正在核对已有放行记录，本次尚未重新放行。');
    return false;
@@ -128,5 +129,23 @@ export default function useReleaseGuard(options){
   const first=attempted.current===pending?null:setTimeout(()=>{attempted.current=pending;check();},900),timer=setInterval(()=>{if(!document.hidden)check();},15000);
   return()=>{clearTimeout(first);clearInterval(timer);};
  },[pending,options.isRelease,options.busy]);
- return {guard,leaving,notify,findPeer,resolveJobPeer,validating};
+ // Read-only lookup before the user decides. Never adopt a peer or start a job here.
+ async function existingSnapshot(){
+  const o=latest.current;
+  if(o.refresh?.current&&!await o.refresh.current)throw Error('当前数据暂时无法核对，请重试。');
+  if(checking.current)throw Error('正在核对已有放行记录，请稍后重试。');
+  if(!o.plan?.snapshots?.length&&!o.plan?.nextSnapshotsCursor)return null;
+  if(!o.preview||!o.verified||o.busy||o.pending||o.skip())throw Error('请等待当前数据核对完成。');
+  let match;
+  checking.current=true;
+  try{match=await matchingRelease(o);}
+  finally{checking.current=false;}
+  const now=latest.current;
+  if(!live.current||leaving.current||o.actor!==now.actor||o.authVersion!==now.authVersion||
+     !now.verified||now.busy||now.pending||now.skip()||now.plan?.planId!==o.plan.planId||
+     now.plan?.review?.reviewId!==o.plan.review.reviewId||now.preview?.manifestHash!==o.preview.manifestHash)
+   throw Error('数据或审批已变化，请重新核对。');
+  return match?.snapshot.basis.snapshotId??null;
+ }
+ return {guard,leaving,notify,findPeer,resolveJobPeer,validating,existingSnapshot,checking};
 }
