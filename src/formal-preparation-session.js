@@ -58,15 +58,14 @@ export function selectFormalProtocol(protocols=[],protocolId,{pinnedId,newDraft=
  return {protocol,missing:false};
 }
 export function formalStatusHint(protocol,canConfigure=true){
- if(!canConfigure&&(!protocol||protocol.status==='draft'))return protocol?'当前草稿仅供查阅。':'当前没有可查看的研究方案。';
- if(!protocol)return '新建草稿。保存后可继续配置访视和采集要求。';
+ if(!protocol)return canConfigure?'可直接填写方案、安排访视和选择量表，完成后一起保存。':'当前没有可查看的研究方案。';
  const hint={
-  draft:'保存后可继续完善，批准与启动另行办理。',
-  executing:'当前版本正在执行，配置只读。调整安排请另建草稿并重新审核。',
-  pending_review:'当前版本待审核，配置只读。请在下方核对审核进度。',
-  approved:'当前版本已批准，配置只读。请在下方核对启用条件。',
-  superseded:'当前版本已被替代，仅供查阅。',
-  archived:'当前版本已归档，仅供查阅。'
+  draft:canConfigure?'草稿 · 可直接编辑':'草稿 · 只读',
+  executing:'执行中 · 只读'+(canConfigure?'。调整安排需新建方案草稿并重新审核。':''),
+  pending_review:'待审核 · 只读',
+  approved:'已批准 · 只读。可在下方核对启用条件。',
+  superseded:'已替代 · 只读',
+  archived:'已归档 · 只读'
  };
  return '方案 v'+protocol.versionNumber+' · '+(hint[protocol.status]??'当前版本仅供查阅。');
 }

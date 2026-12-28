@@ -34,3 +34,27 @@ export function visitRequirement(kind,item){
  return {kind,code:isForm?item.templateKey:item.code,name:item.name,required:true,
   config:isForm?{formVersionId:item.id,allowedCaptureModes:['researcher']}:{scaleVersionId:item.id}};
 }
+
+// Only exact visit references belong in the version summary. Keep unavailable
+// references visible without substituting a similar title or a newer version.
+export function visitVersions(visits,{forms=[],scales=[]}){
+ const rows=new Map();
+ visits.forEach((visit,i)=>{
+  const name=visit.name?.trim();
+  const label=name&&visits.filter(v=>v.name?.trim()===name).length===1?name:
+   '访视 '+(i+1)+(name?' · '+name:'');
+  for(const [j,r] of visit.requirements.entries()){
+   if(r.kind!=='form_response'&&r.kind!=='scale')continue;
+   const isForm=r.kind==='form_response';
+   const id=isForm?r.config?.formVersionId:r.config?.scaleVersionId;
+   const key=id?r.kind+':'+id:'missing:'+i+':'+j;
+   if(!rows.has(key)){
+    const item=id&&(isForm?forms:scales).find(x=>x.id===id&&!x.simulationOnly);
+    rows.set(key,{key,kind:r.kind,name:item?.name||r.name||'未命名表单或量表',item,visits:[]});
+   }
+   const assigned=rows.get(key).visits;
+   if(!assigned.includes(label))assigned.push(label);
+  }
+ });
+ return [...rows.values()];
+}

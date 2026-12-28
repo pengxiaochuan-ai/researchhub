@@ -33,7 +33,9 @@ test('S11 without a version shows newest draft, executing, pending, approved or 
  assert.doesNotMatch(formalStatusHint(versions[1]),/保存后/);
  assert.match(formalStatusHint(versions[3]),/待审核/);
  assert.match(formalStatusHint(versions[4]),/启用/);
- assert.match(formalStatusHint(null),/新建草稿/);
+ assert.match(formalStatusHint(null),/直接填写.*访视.*量表/);
+ assert.doesNotMatch(formalStatusHint(null),/保存后|新建草稿/);
+ assert.match(formalStatusHint(versions[0]),/直接编辑/);
  assert.doesNotMatch(formalStatusHint(versions[0],false),/保存/);
 });
 test('S11 explicit version never falls back, dirty selection stays pinned and blank draft stays detached',()=>{

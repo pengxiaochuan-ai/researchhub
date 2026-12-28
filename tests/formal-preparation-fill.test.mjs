@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {visitVersions} from '../src/visit-instruments.js';
 import assert from 'node:assert/strict';
 import {missingText,weekSchedule,statisticsOutline,availableRequirement} from '../src/formal-preparation-fill.js';
 import {normalizeConfiguration} from '../server/research-execution/protocols.mjs';
@@ -73,4 +74,21 @@ test('S11 statistics outline follows selected scores only, no guessed analysis o
  assert.equal(statisticsOutline(d,catalog),'');
  d.visitPlans.at(-1).requirements=[];
  assert.equal(statisticsOutline(d,catalog),'');
+});
+
+test('visit summary lists referenced versions only, across visits and exact sources',()=>{
+ const data={forms:[{id:'old',name:'PHQ-9'},{id:'one',name:'PHQ-9'},{id:'two',name:'PHQ-9'},{id:'demo',simulationOnly:true}],scales:[{id:'one',name:'量表'}]};
+ const form=id=>({kind:'form_response',name:'原表',config:{formVersionId:id}});
+ const visits=[
+  {name:'V1',requirements:[form('one'),form('one'),{kind:'modality_file'},form('demo')]},
+  {name:'V2',requirements:[form('one'),form('two'),form('gone'),{kind:'scale',config:{scaleVersionId:'one'}}]}
+ ];
+ assert.deepEqual(visitVersions([],data),[]);
+ const rows=visitVersions(visits,data);
+ assert.deepEqual(rows.map(r=>[r.name,r.item?.id,r.visits]),[
+  ['PHQ-9','one',['V1','V2']],['原表',undefined,['V1']],['PHQ-9','two',['V2']],
+  ['原表',undefined,['V2']],['量表','one',['V2']]
+ ]);
+ visits[1].requirements.shift();
+ assert.deepEqual(visitVersions(visits,data)[0].visits,['V1']);
 });

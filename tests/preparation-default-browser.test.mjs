@@ -102,6 +102,12 @@ test('S11 opens the executing version, starts a separate draft, recovers interru
   await p.goto(url+'&protocolId=unknown');
   await p.getByRole('alert').filter({hasText:'方案不存在'}).waitFor();
   assert.equal(await title.count(),0);
+  await p.goto(url+'&protocolId=active');
+  await button('继续编辑草稿 v3').click();
+  await p.waitForURL(url+'&protocolId=another');
+  assert.equal(await title.inputValue(),'模拟方案 another');
+  assert.equal(await title.isEditable(),true);
+  protocols.push(protocol('pending','pending_review',4));
   // New-draft shortcuts do not inherit approvals or write before an explicit save.
   await p.goto(url+'&protocolId=active');
   await button('新建方案草稿').click();
@@ -123,10 +129,14 @@ test('S11 opens the executing version, starts a separate draft, recovers interru
   const search=p.getByLabel('查找表单或量表',{exact:true}).first();
   await search.fill('not-an-instrument');
   await p.getByText('没有可分配的匹配版本',{exact:true}).waitFor();
+  await p.getByText('请在「访视安排」中添加表单或量表。').waitFor();
   await search.fill('PHQ-9');
   await button('加入 V1 入组基线').click();
   await button('加入以下 3 次访视').click();
   assert.equal(await button('加入以下 3 次访视').count(),0);
+  const assigned=p.getByRole('list',{name:'本方案使用的表单与量表'});
+  assert.equal(await assigned.locator(':scope > li').count(),1);
+  assert.match(await assigned.innerText(),/V1.*V2.*V3.*V4/);
   const choices=p.locator('select').filter({has:p.locator('option[value="primaryOutcomes"]')});
   assert.equal(await choices.count(),4);
   await choices.last().selectOption('primaryOutcomes');
@@ -147,6 +157,21 @@ test('S11 opens the executing version, starts a separate draft, recovers interru
   assert(await title.isDisabled());
   assert.equal(await button('保存方案草稿').count(),0);
   assert.equal(await p.getByLabel('查找表单或量表',{exact:true}).count(),0);
+  await p.goto(url+'&protocolId=active');
+  await title.waitFor();
+  assert.equal(await button('继续编辑草稿 v3').count(),0);
+  assert.equal(await button('新建方案草稿').count(),0);
+  canConfigure=true;
+  protocols.splice(1,2);
+  await p.reload();
+  await button('查看待审方案 v4').click();
+  await p.waitForURL(url+'&protocolId=pending');
+  assert.equal(await title.isDisabled(),true);
+  protocols.length=0;
+  await p.goto(url);
+  await p.getByText(/可直接填写方案/).waitFor();
+  assert.equal(await title.isEditable(),true);
+  assert.equal(await button('添加访视').isEnabled(),true);
   assert.equal(writes.length,3);
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}

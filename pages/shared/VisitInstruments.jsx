@@ -2,7 +2,7 @@ import React,{useState} from 'react';
 import {FormPreview} from './CaptureFields.jsx';
 import {Button} from './Components.jsx';
 import {availableRequirement} from '../../src/formal-preparation-fill.js';
-import {instrumentMeta,matchesInstrument,referenceHits} from '../../src/visit-instruments.js';
+import {instrumentMeta,matchesInstrument,referenceHits,visitVersions} from '../../src/visit-instruments.js';
 
 export function InstrumentSearch({value,onChange}){
  return <label className="ep-label">查找表单或量表
@@ -21,6 +21,18 @@ export function InstrumentPreview({form,summary='查看填写内容'}){
    <FormPreview key={form.id} schema={form.schema}/>
   </>}
  </details>;
+}
+
+export function AssignedVersions({data,visits,active}){
+ const rows=visitVersions(visits,data);
+ if(!rows.length)return <p>{active?'请在「访视安排」中添加表单或量表。':'此方案未安排表单或量表。'}</p>;
+ return <ul className="ep-version-list" aria-label="本方案使用的表单与量表">{rows.map(({key,kind,name,item,visits})=>{
+  const title=item?name+' · '+(item.versionLabel||'v'+item.versionNumber):name+' · 固定版本不可用，请核对访视安排';
+  return <li key={key}>
+   {kind==='form_response'&&item?.schema?<InstrumentPreview form={item} summary={title+' · 查看表单'}/>:<strong>{title}</strong>}
+   <span>{visits.join('、')}</span>
+  </li>;
+ })}</ul>;
 }
 
 export function ReferenceHits({query,data}){

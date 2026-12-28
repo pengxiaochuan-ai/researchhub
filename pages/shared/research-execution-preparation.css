@@ -63,3 +63,10 @@
 
 .execution-preparation .ep-assign .ep-actions{margin-top:0;min-width:0;max-width:100%}
 .execution-preparation .ep-assign .ui-button{white-space:normal;height:auto;min-height:44px;max-width:100%;overflow-wrap:anywhere;text-align:left}
+
+.execution-preparation .ep-summary .ep-template-picker{margin-bottom:0;padding-top:8px}
+.execution-preparation .ep-version-list{list-style:none;padding:0;margin:0;overflow-wrap:anywhere}
+.execution-preparation .ep-version-list>li{padding:12px 0}
+.execution-preparation .ep-version-list>li+li{border-top:1px solid var(--border)}
+.execution-preparation .ep-version-list>li>details{margin:0}
+.execution-preparation .ep-version-list>li>span{display:block;color:var(--text-secondary);line-height:22px}

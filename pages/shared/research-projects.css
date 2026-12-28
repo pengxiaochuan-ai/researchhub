@@ -70,3 +70,11 @@
 @media(max-width:360px){
  body[data-platform-page="q02"] header.global-platform-header .lingshu-brand-copy{display:none!important}
 }
+
+@media(min-width:601px){
+ .rh-research-projects .wf-toolbar{align-items:flex-end}
+ .rh-research-projects .wf-toolbar input{box-sizing:border-box;height:40px}
+}
+.rh-project-actions .ui-button.rh-group-hint{border:0;background:transparent;color:var(--brand-primary);padding-inline:0;text-decoration:underline;text-underline-offset:4px}
+.rh-project-creation .q01-field select[data-needs-group]{border-color:var(--brand-primary)}
+.rh-project-actions .ui-button.primary:disabled[aria-describedby="project-group-hint"]{background:var(--surface,#fff);border:1px solid var(--border,#dbe2ef);color:var(--text-secondary,#526685);cursor:not-allowed}
