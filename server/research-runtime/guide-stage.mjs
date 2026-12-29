@@ -24,24 +24,35 @@ export function guideFromOverview(item,{summary,tasks,subjects}={}){
  const studyId=study.id;
  const links=Object.fromEntries(studyWorkflowStages(item,studyId).map(s=>[s.key,s.href]));
  const title=String(study.name??'').replace(/(?:https?:\/\/|www\.)\S+/gi,'').replace(/[\p{Cc}\p{Cf}<>*_#~`[\]\\]/gu,' ').trim().slice(0,180)||'当前课题';
- const draft=capabilities.canConfigure&&p.protocols.find(v=>v.status==='draft');
+ const version=p.executingProtocol?.versionNumber;
+ const phaseSummary=[
+  Number.isSafeInteger(version)?'执行方案 v'+version:'',
+  Number.isSafeInteger(summary?.total)&&Number.isSafeInteger(summary?.completed)&&summary.total>0?'全研究已排期访视完成 '+summary.completed+' / '+summary.total+' 次':'',
+  summary?.due===0?'今日暂无待访视':''
+ ].filter(Boolean).join(' · ');
+ // Match the alternative version offered by S11. An older unreviewed
+ // submission does not block revision of an already executing protocol.
+ const alternative=capabilities.canConfigure&&selectFormalProtocol(p.protocols.filter(v=>
+  v.status==='draft'||v.status==='pending_review'&&(!version||v.versionNumber>version)
+ )).protocol;
+ const draft=alternative?.status==='draft',review=alternative?.status==='pending_review';
  const scales={
-  href:draft?formalUrl('s11',studyId,draft.id):links.prepare,topicId:'visit-scales',
-  stage:p.label,action:draft?'继续配置访视与量表':'核对方案与量表',
+  href:alternative?formalUrl('s11',studyId,alternative.id):links.prepare,topicId:'visit-scales',
+  stage:p.label,action:draft?'继续配置访视与量表':review?'查看待审方案 v'+alternative.versionNumber:'核对方案与量表',
   path:'研究概览 → '+(p.executingProtocol?'执行方案':'准备研究')+' → 访视安排',
   steps:!capabilities.canConfigure?['你可以查看方案。需要调整时，请联系有方案配置权限的负责人。']:
-    !draft&&p.protocols.some(v=>v.status==='pending_review')?['已有方案待审核，请先核对审核进度。不要重复提交或直接修改执行版。']:
-    [draft?'继续已有草稿，避免重复新建。':p.executingProtocol?'执行版不能直接修改。需要变更时，请另建方案草稿。':'在方案草稿中安排访视。',
+    review?['已有方案待审核，请先核对审核进度。不要重复提交或直接修改执行版。']:
+    [draft?'继续已有草稿，避免重复新建。':p.executingProtocol?'当前执行版只读。如需调整，点「新建方案草稿」，保留现有入组记录。':'在方案草稿中安排访视。',
      '选中要安排的访视，搜索量表名称并核对版本，再选择必采要求和允许的填写方式。保存后按流程送审，审核启用后才能用于采集。']
  };
  const results=links.analysis?{
-  href:methodsUrl(studyId),topicId:'run-analysis',stage:p.label,action:'核对统计结果',path:'研究概览 → 分析结果 → 统计分析',
-  steps:['先按方案版本核对已有计算、来源和样本范围。如结果待审核，请交有审核权限的独立人员复核。不要为查看结果重复计算。','结果审核通过后，再进入「审核交付」核对报告。']
+  href:methodsUrl(studyId),topicId:'run-analysis',stage:p.label,action:'查看近期运行',path:'研究概览 → 阶段成果 → 分析结果',
+  steps:['单项计算请在「近期分析运行」中核对方案版本、来源和样本范围。整研究批次请从研究概览上方的「分析结果」进入。如结果待审核，请交有审核权限的独立人员复核。不要为查看结果重复计算。','结果审核通过后，再进入「审核交付」核对报告。']
  }:{href:researchStudyUrl(studyId),topicId:'prepare-study',stage:p.label,action:'返回研究概览',path:'研究概览 → 分析结果',
   steps:['本人暂无分析权限。请联系租户管理员核对统计分析授权。']};
  const reports=links.delivery?{
   href:links.delivery,topicId:'save-report',stage:p.label,action:'查看研究报告',path:'研究概览 → 审核交付',
-  steps:['核对所选报告的方案版本、关联结果和审核状态。已有待审稿时，请独立审核人复核，不重复送审。','如尚无报告，请先核对统计结果是否已审核通过。']
+  steps:['在「近期报告」中选择报告，核对方案版本、关联结果和审核状态。已有待审稿时，请独立审核人复核，不重复送审。','如尚无报告，请先核对统计结果是否已审核通过。']
  }:{href:researchStudyUrl(studyId),topicId:'prepare-study',stage:p.label,action:'返回研究概览',path:'研究概览 → 审核交付',
   steps:['本人暂无报告查看权限。请联系研究负责人核对分工和授权。']};
  const schedule=summary?.next?.day?'下批访视预计在 '+summary.next.day+'，请按实际时间窗安排。':'';
@@ -50,10 +61,11 @@ export function guideFromOverview(item,{summary,tasks,subjects}={}){
   steps:[...(summary.due?['今日待访视 '+summary.due+' 次。请先核对已开始和逾期的记录。']:[]),
    ...(summary.pendingAnchor?['仍有访视日期待定，请先核对起始事件。']:[]),
    schedule||(summary.total>0&&summary.completed===summary.total&&!summary.pendingAnchor?'已排期访视全部完成。':'目前没有可确认的后续访视日期。'),
-   '请在对应访视中核对允许时间窗、必填量表和必采原件。不要按预计日期提前录入，也不要重复采集已完成的访视。']
+   ...(schedule&&summary.total>1?['在「随访安排」用「查找访视」按日期筛选。若尚有未加载的记录，请点「读取更多访视」。']:[]),
+   '请核对允许时间窗、必填量表和必采原件。不要提前录入或重复采集。']
  }:{href:links.prepare,topicId:'prepare-study',stage:p.label,action:'核对访视计划',path:'研究概览 → 研究方案',
   steps:['暂时无法核对实际排期。请先核对方案、入组状态和本人访视查看权限。']};
- const hint=(stage,action,path,topicId,href,...steps)=>({studyId,title,stage,action,path:'研究概览 → '+path,topicId,href,steps,scales,results,reports,visits});
+ const hint=(stage,action,path,topicId,href,...steps)=>({studyId,title,phaseSummary,stage,action,path:'研究概览 → '+path,topicId,href,steps,scales,results,reports,visits});
  const progress=overviewProgress(item);
  if(progress.preparing){
   const approved=p.status==='protocol_approved'&&p.protocols.find(x=>protocolPreparation([x]).status==='protocol_approved');
@@ -87,7 +99,7 @@ export function guideFromOverview(item,{summary,tasks,subjects}={}){
  const task=tasks?.[0];
  if(task&&valid(task.id)){
   return hint('方案执行中 · 有本人待办','核对本人待办','我的待办','follow-up',formalTasksUrl({studyId},task.id),
-   task.status==='blocked'?'先核对受阻原因，再联系负责人处理。':'先核对任务的关联记录和状态。若对应访视已完成，请核对待办，避免重新采集。',
+   task.status==='blocked'?'先核对受阻原因，再联系负责人处理。':'请先查看任务的关联记录。如果显示「访视已完成，任务待核对」，点「核对关联访视」，不要重新采集。',
    ...(schedule?[schedule]:[]));
  }
  if(schedule&&links.visits){

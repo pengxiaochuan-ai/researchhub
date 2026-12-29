@@ -70,6 +70,25 @@ test('subject permissions and visit completeness gate links to enrollment and an
  expectGuide(guideFromOverview(item),'s01','prepare-study');
 });
 
+test('v3 takes precedence over a stale v2 review and separates work from visits due today',()=>{
+ const v3={...active,id:'v3',versionNumber:3},pending={...protocol('pending_review','v2'),versionNumber:2};
+ const item=overview([v3,pending]);
+ const summary={total:24,completed:6,due:0,pendingAnchor:0,next:{day:'2027-01-11'}};
+ const g=guideFromOverview(item,{summary,tasks:[task]});
+ assert.equal(g.scales.href.includes('protocolId=v3'),true);
+ assert.match(g.scales.steps.join(''),/新建方案草稿/);
+ assert.doesNotMatch(g.scales.steps.join(''),/先核对审核进度/);
+ assert.match(g.phaseSummary,/执行方案 v3.*6 ?\/ ?24.*今日暂无待访视/);
+ assert.match(g.stage,/本人待办/);
+ assert.match(g.phaseSummary,/全研究已排期/);
+ assert.match(g.visits.steps.join(''),/读取更多访视/);
+ assert.match(g.visits.steps.join(''),/2027-01-11/);
+ const newer=guideFromOverview(overview([{...pending,id:'v4',versionNumber:4},v3]));
+ assert.match(newer.scales.href,/protocolId=v4/);
+ assert.match(newer.scales.steps.join(''),/审核进度/);
+ assert.doesNotMatch(newer.phaseSummary,/今日暂无|完成 0/);
+});
+
 const user={tenantId:'tenant',studyGroupId:'group',researchProjectId:'project',accountId:'person',authVersion:4};
 function fixture(){
  const context={session:HUB_CONTEXT_KEY,bindings:[{id:'study'}],role:'tenant_admin',approved:true,versions:[active],member:true,taskAllowed:true};
@@ -144,6 +163,9 @@ test('a follow-up about the next visit does not treat an open task as a due visi
  assert.doesNotMatch(state.visits.steps.join(''),/今日待访视/);
  assert.match(state.results.href,/s06/);
  assert.match(state.reports.href,/s10/);
+ assert.match(state.results.path,/阶段成果/);
+ assert.match(state.results.steps.join(''),/整研究批次/);
+ assert.match(state.reports.steps.join(''),/近期报告/);
  const denied=guideFromOverview(overview([active],{canReadAnalysis:false,canReadReports:false,canReadVisits:false}));
  assert.doesNotMatch(JSON.stringify(denied),/s06|s10|s09|2027-01-11/);
 });

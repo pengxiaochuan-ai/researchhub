@@ -132,7 +132,7 @@ export async function projectCurrentStage({user,sessionId,raw,jobs,messages,stag
   const guide=dynamicTopics[topic]?value?.[dynamicTopics[topic]]:value;
   const ok=ids.has(m.id)&&guide&&verifiedStageLink(guide.href,value.studyId);
   const detail=ok&&topic==='liveDetail'?['点击下方「'+guide.action+'」，进入本课题的「'+guide.path.split(' → ').at(-1)+'」。']:[];
-  const content=ok?['**'+value.title+'**','当前进度 · '+guide.stage,'**下一步 · '+guide.action+'**',...detail,...(detail.length?[]:[guide.path]),...guide.steps,'来源 · 当前研究概览（已重新核对）'].join('\n\n'):answer('unavailable').text;
+  const content=ok?['**'+value.title+'**','当前进度 · '+guide.stage,...(value.phaseSummary?[value.phaseSummary]:[]),'**下一步 · '+guide.action+'**',...detail,...(detail.length?[]:[guide.path]),...guide.steps,'来源 · 当前研究概览（已重新核对）'].join('\n\n'):answer('unavailable').text;
   const platformGuide=ok?{stage:{href:guide.href,studyId:value.studyId,label:guide.action},help:options.get(guide.topicId)?.help}:{};
   return {...m,content,meta:{sourceStatus:'current',platformGuide}};
  });
