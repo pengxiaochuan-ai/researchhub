@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+
+const require=createRequire(import.meta.url);
+const {build}=createRequire(require.resolve('vite'))('esbuild');
+
+test('reading consecutive abstracts preserves the paper list independently of synthesis',{skip:!process.env.RH_PLAYWRIGHT},async t=>{ const {chromium}=require(process.env.RH_PLAYWRIGHT);
+ const bundle=await build({loader:{'.css':'empty'},bundle:true,write:false,platform:'browser',stdin:{
+  resolveDir:process.cwd(),loader:'jsx',contents:`
+   import React from 'react';
+   import {createRoot} from 'react-dom/client';
+   import ReviewPapers from './pages/shared/ReviewPapers.jsx';
+   const root=createRoot(document.querySelector('main'));
+   const literature={items:[1,2].map(id=>({id,title:'文献'+id,abstract:'摘要'+id,source:'PubMed',url:'https://pubmed.ncbi.nlm.nih.gov/'+id+'/'}))};
+   window.show=(status,key)=>root.render(<ReviewPapers key={key} job={{status,literature}} answer={{meta:{sourceStatus:'snapshot',literature}}}/>);
+  `}});
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ t.after(()=>browser.close());
+ const page=await browser.newPage();
+ page.setDefaultTimeout(4000);
+ await page.setContent('<main></main>');
+ await page.addScriptTag({content:bundle.outputFiles[0].text});
+ const show=(status,key=1)=>page.evaluate(([status,key])=>window.show(status,key),[status,key]);
+ const list=page.locator('.review-papers'),heading=list.locator(':scope > summary');
+ const abstracts=list.locator('li summary'),jump=page.getByRole('button',{name:'查看 AI 解读'});
+ await show('processing');
+ await abstracts.first().click();
+ await list.getByText('摘要1',{exact:true}).waitFor();
+ await show('completed');
+ await jump.waitFor();
+ await abstracts.first().click();
+ await jump.waitFor({state:'hidden'});
+ assert(await list.evaluate(el=>el.open));
+ await abstracts.nth(1).click();
+ await jump.waitFor();
+ await heading.press('Enter');
+ await abstracts.first().waitFor({state:'hidden'});
+ await jump.waitFor({state:'hidden'});
+ await heading.press('Enter');
+ await list.getByText('摘要2',{exact:true}).waitFor();
+ await show('completed',2);
+ await abstracts.first().waitFor({state:'hidden'});
+ await heading.click();
+ await abstracts.first().click();
+ await jump.waitFor();
+ await abstracts.first().click();
+ await jump.waitFor({state:'hidden'});
+ assert(await abstracts.nth(1).isVisible());
+});

@@ -8,6 +8,13 @@ export default function ReviewPapers({job,answer}){
  const batch=completed?answer?.meta?.sourceStatus==='snapshot'&&answer.meta.literature:
   ['processing','failed'].includes(job.status)&&job.literature;
  const [reading,setReading]=useState(false);
+ const [expanded,setExpanded]=useState(null);
+ const open=expanded??!completed;
+ const onAbstractToggle=event=>{
+  const anyOpen=!!event.currentTarget.closest('ol')?.querySelector('details[open]');
+  if(anyOpen)setExpanded(true);
+  setReading(anyOpen);
+ };
  const items=batch?.items;
  if(!Array.isArray(items)||!items.length||!items.every(i=>publicIndex.test(i?.url)))return null;
  const jump=event=>{
@@ -17,14 +24,16 @@ export default function ReviewPapers({job,answer}){
   target.scrollIntoView({block:'start'});
  };
  return <>
- {completed&&reading&&<Button onClick={jump}>查看 AI 解读</Button>}
- <details className="review-papers"  open={!completed||reading}>
+ {completed&&open&&reading&&<Button onClick={jump}>查看 AI 解读</Button>}
+ <details className="review-papers" open={open} onToggle={event=>{
+  if(event.target===event.currentTarget&&event.currentTarget.open!==open)setExpanded(event.currentTarget.open);
+ }}>
   <summary>检索结果（{items.length} 条）{batch.partial?' · 部分检索未完成':''}</summary>
   <ol>{items.map(i=><li key={i.id}>
    <a href={i.url} target="_blank" rel="noopener noreferrer">{i.title}</a>
    <div className="paper-meta">
     <span>{i.source}{i.comparison?' · 方法对照':''}</span>
-    {i.abstract?<details onToggle={e=>setReading(!!e.currentTarget.closest('ol')?.querySelector('details[open]'))}>
+    {i.abstract?<details onToggle={onAbstractToggle}>
      <summary>原文摘要{i.truncated?'（节选）':''}</summary>
      <p>{i.abstract}</p>
     </details>:<span>{i.registry?'试验注册记录':'未提供摘要'}</span>}

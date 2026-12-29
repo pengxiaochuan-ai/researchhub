@@ -15,3 +15,13 @@
 ## 生产发布阻断
 
 2026-12-29，GitHub Actions 52483388700 的 release 作业在第 17 步上传超时取消。17:28:08 最后可见后端发布包进度 54,525,952 / 695,359,463 字节。未进入切换，未触发本轮新问题的生产付费复测。GitHub 集成的重跑操作返回 403。生产首批文献及完整解读时长待实测。
+
+## 生产首次贯通与连续阅读问题
+
+新发布任务 52492462731 已成功部署 9d2f7cff。北京时间 2026-12-29 17:46:18，管理员新建对话并确认原题检索。一次 Europe PMC 查询命中 29 条，读取 20 条，筛选后交付 5 篇。9.345 秒时 5 篇均可点击、摘要可展开，任务仍在生成。9.443 秒展开首篇摘要，19.093 秒检测到完整回答，阅读位置保留。相比同一次完整解读提前 9.748 秒。既往完整回答中位数 21.755 秒，本次为一次观测，不能据此推断持续加速。真实 DeepSeek 调用一次，694 输入、179 输出，合计 873 Token，可用余额 66,065 → 65,192。原有预留不变。
+
+检索式 `(TITLE:"electroacupuncture" OR TITLE:"electro-acupuncture") AND (TITLE:"depression" OR TITLE:"depressive disorder") AND PUB_TYPE:"Randomized Controlled Trial" sort_date:y`
+
+来源 [39620153](https://europepmc.org/article/MED/39620153)、[31015098](https://europepmc.org/article/MED/31015098)、[22238631](https://europepmc.org/article/MED/22238631)、[35232229](https://europepmc.org/article/MED/35232229)、[25038733](https://europepmc.org/article/MED/25038733)。五条候选不等同于五项已判为高质量的试验。
+
+首次历史回看时，用户收起当前唯一展开的摘要会使外层列表一起收起。将外层列表展开状态与当前阅读状态分离，收起摘要后继续显示相邻论文。验证原记录逐篇开关、手动收起与重开列表，不再提交生成请求。
