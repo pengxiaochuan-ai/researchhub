@@ -109,6 +109,11 @@ test('G03 real PG rollback: revocation, seat, admission, replay, stale sessions 
   const [audit]=logs;
   assert.equal(audit.accountId,p.accountId);
   assert.equal(audit.meta.operation,'delete_account');
+  assert.deepEqual(audit.meta.changes,[{key:'status',before:'active',after:'deleted'}]);
+  const history=await tx.auditLog.findMany({where:{tenantId,action:'update_account',target:b.username}});
+  assert.equal(history.length,2);
+  assert.deepEqual(history.find(x=>x.meta.requestKey===stop.requestKey).meta.changes,[{key:'status',before:'active',after:'disabled'}]);
+  assert.deepEqual(history.find(x=>x.meta.requestKey===next.requestKey).meta.changes,[{key:'status',before:'disabled',after:'deleted'}]);
   assert.equal(audit.meta.restoreRevocationId,deletionMarker(p,a.id,input.requestKey).id);
   const auditApi=createGovernanceAudit({transact:(_,fn)=>fn(tx),cursorSecret:'g03-isolated-only-account-test-secret'});
   const detail=await auditApi.detail({...p,role:actor.role},audit.id);

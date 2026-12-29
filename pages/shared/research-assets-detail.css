@@ -41,3 +41,9 @@
  .research-assets-detail .asset-preview-container .asset-preview { grid-template-columns:minmax(0,1fr); }
 }
 html[data-page="a02"] .research-assets-detail button.ui-button{font-size:var(--text-body-size);line-height:var(--text-body-line)}
+.research-asset-reading .asset-technical {margin-top:var(--space-4);overflow-wrap:anywhere;}
+.research-asset-reading .asset-technical summary {cursor:pointer;font-size:var(--text-body-size);line-height:var(--text-body-line);color:var(--brand-primary);}
+.research-asset-reading .asset-technical summary:focus-visible {outline:2px solid var(--brand-primary);outline-offset:2px;}
+.research-asset-reading table td {font-variant-numeric:tabular-nums;}
+.research-assets-detail .research-asset-reading .asset-statistics :is(td,th) {padding:var(--space-2);border-bottom:1px solid var(--border-color);text-align:right;}
+.research-assets-detail .research-asset-reading .asset-statistics :is(td,th):first-child {text-align:left;}

@@ -79,7 +79,7 @@ export function deleteProject({transact,replay,receipt,repo,missing,conflict}){
    const changed=await tx.$executeRaw`UPDATE rh_research.project_intent SET version=version+1,updated_at=now()
     WHERE tenant_id=${user.tenantId} AND id=${id} AND version=${row.version}`;
    if(changed!==1)conflict();
-   return receipt(tx,user,body,deletion,id,{deleted:true,intentId:id},study?.study_group_id,undefined,study?.execution_project_id);
+   return receipt(tx,user,body,deletion,id,{deleted:true,intentId:id},study?.study_group_id,{projectId:study?.execution_project_id,before:row});
   });
  };
 }

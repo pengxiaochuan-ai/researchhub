@@ -37,6 +37,9 @@ test('real PG: fixed material, no implicit approval, exceptional supplement, CAS
  await assert.rejects(svc.decide(admin,own.id,request),e=>e.code==='HUB_ADMISSION_EMAIL_CHANGED');
  await direct(tx=>tx.account.update({where:{id},data:{emailNormalized:email}}));
  const first=await svc.decide(admin,own.id,request);assert.equal(first.status,'needs_information');assert.deepEqual(await svc.decide(admin,own.id,request),first);
+ const requests=await direct(tx=>tx.auditLog.findMany({where:{tenantId,action:'hub.admission.needs_information',target:own.id}}));
+ assert.equal(requests.length,1);
+ assert.deepEqual(requests[0].meta.changes,[{key:'status',before:'pending',after:'needs_information'}]);
  assert.equal((await svc.operation(admin,request.requestKey,proof)).state,'committed');
  await assert.rejects(svc.operation(admin,request.requestKey,{...proof,requestHash:'0'.repeat(64)}),e=>e.status===409);
  await assert.rejects(svc.decide(admin,own.id,{...request,reason:'changed'}),e=>e.status===409);

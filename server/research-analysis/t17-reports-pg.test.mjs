@@ -2,7 +2,7 @@ import {approveNewAnalysisFixtureAccount} from './analysis-admission-fixture.mjs
 import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import {createRequire} from 'node:module';
 import {createT17Reports} from './t17-reports.mjs';import {createT15AnalysisCore} from './t15-analysis-core.mjs';import {createT15AnalysisService} from './t15-analysis-service.mjs';import {createT15AnalysisFixture} from './t15-analysis-fixture.mjs';
 import {createResearchStudiesService} from '../research-studies/commands.mjs';import {setContext} from '../research-studies/repository.mjs';
-import {loadFixtureInput} from '../../../app/server/scripts/wp01/local-config.mjs';import {assertFixtureTarget,withFixtureTransaction,validateFixtureConfig} from '../../../app/server/scripts/wp01/fixture-guard.mjs';
+import {loadFixtureInput} from '../../../app/server/scripts/wp01/local-config.mjs';import {assertFixtureTarget,withFixtureTransaction,validateFixtureConfig,fixtureClient,checkFixtureIdentity,readFixtureIdentity} from '../../../app/server/scripts/wp01/fixture-guard.mjs';
 const require=createRequire(new URL('../../../app/server/package.json',import.meta.url));require('ts-node').register({project:new URL('../../../app/server/tsconfig.json',import.meta.url).pathname,transpileOnly:true});
 const load=(path,name)=>require('./src/'+path+'.ts')[name],authLock=load('common/worker-publication','lockAuthorizationMutation');
 const assign=load('study-operations/formal-response-assignment','assignVisitFormInTransaction'),write=load('study-operations/formal-response-commands','writeAnswersInTransaction'),review=load('study-operations/formal-response-review','reviewFormalResponseInTransaction');
@@ -10,8 +10,14 @@ const {env}=loadFixtureInput('../.superpowers/sdd/implementation-plan/wp01-full-
 test(process.env.RH_T17_REAL_STORAGE==='1'?'actual PG, existing DOCX renderer and real MinIO put/reread; test Run fixture and all PG rows rollback':'actual PG immutable reports/reviews/receipts and real DOCX renderer; storage double is only a contract test, all rows rollback',async()=>{
  assert.equal((await assertFixtureTarget(env)).databaseName,'wp01_test_full_baseline');const prefix=validateFixtureConfig(env).runId+'__t17_'+randomUUID().slice(0,8);let realStorage;const storedKeys=[];
  if(process.env.RH_T17_REAL_STORAGE==='1'){const root=new URL('../../../',import.meta.url).pathname,state=JSON.parse(readFileSync(root+'.tmp/researchhub-knowledge-local/runtime.json')),storageEnv=JSON.parse(readFileSync(root+'.tmp/wp01-pre-release/rehearsal-o7gOnS/runtime.json')).profiles[0].env;assert.equal(storageEnv.S3_ENDPOINT,'http://127.0.0.1:19402');assert.match(state.key,/^rh-/);for(const k of ['S3_ENDPOINT','S3_ACCESS_KEY','S3_SECRET_KEY','S3_REGION'])process.env[k]=storageEnv[k];process.env.S3_BUCKET=state.key;realStorage=new(load('storage/storage.service','StorageService'))();realStorage.onModuleInit();assert(await realStorage.probeAvailable(),'T17_LOCAL_STORAGE_UNAVAILABLE');}
+ // This rollback covers the full report lifecycle, including real DOCX rendering.
+ // Keep the same identity and per-statement guards as withFixtureTransaction.
+ const config=validateFixtureConfig(env),client=fixtureClient(config.directUrl);
+ const rollback=new Error('T17_ALL_SYNTHETIC_ROLLBACK');
  try{
- await assert.rejects(withFixtureTransaction(env,'direct',async tx=>{
+ await assert.rejects(client.$transaction(async tx=>{
+  await tx.$executeRawUnsafe('SET LOCAL statement_timeout = 10000');
+  checkFixtureIdentity(config,'direct',await readFixtureIdentity(tx));
   const f=await createT15AnalysisFixture(tx,prefix),core=createT15AnalysisCore({load,syntheticStudyIds:[f.studyId]});
   await approveNewAnalysisFixtureAccount(tx,f);
   const studies=createResearchStudiesService({prisma:{withTenantTransaction:async(_t,_g,_p,fn)=>fn(tx)},scope:{product:'researchhub',allowedTenantIds:[f.id.tenant]},lockAuthorization:authLock,createResearchProject:()=>{throw Error('unused');}}),analysis=createT15AnalysisService({studies,core});
@@ -44,6 +50,12 @@ test(process.env.RH_T17_REAL_STORAGE==='1'?'actual PG, existing DOCX renderer an
   await assert.rejects(()=>api.create(reader,f.studyId,{requestKey:prefix+'-reader-create',runId:run.id}),e=>code(e)==='REPORT_FORBIDDEN');await assert.rejects(()=>api.review(reader,f.studyId,created.artifactId,{requestKey:prefix+'-reader-review',versionNo:1,decision:'approved',reason:'Unprivileged synthetic check'}),e=>code(e)==='REPORT_FORBIDDEN');
   const before=await api.read(f.user,f.studyId,created.artifactId);assert.equal(before.contentMd,reportPreview.contentMd);assert.equal(before.contentHash,reportPreview.contentHash);assert.equal((await api.read(reader,f.studyId,created.artifactId)).contentHash,before.contentHash);assert.match(before.contentMd,/columns.value.mean/);assert.equal(before.reviews.length,0);
   const reviewed=await api.review(f.user,f.studyId,created.artifactId,{requestKey:prefix+'-report-review',versionNo:1,decision:'approved',reason:'Actual synthetic administrator checked source and table'});assert(reviewed.reviewId);await api.release(f.user,f.studyId,created.artifactId,{requestKey:prefix+'-report-release',versionNo:1,reason:'Approve controlled synthetic delivery'});
+  assert.equal(Object.hasOwn(reviewed,'auditBefore'),false);
+  for(const [action,oldState,newState] of [['plan.review','pending_review','approved'],['report.review','in_review','approved'],['report.release','approved','released']]){
+   const logs=await tx.auditLog.findMany({where:{...f.scope,action:'researchhub.analysis.'+action}});
+   assert.equal(logs.length,1);
+   assert.deepEqual(logs[0].meta.changes,[{key:'status',before:oldState,after:newState}]);
+  }
   const exportBody={requestKey:prefix+'-export',versionNo:1,format:'docx'},queued=await api.export(f.user,f.studyId,created.artifactId,exportBody);assert.deepEqual(await api.export(f.user,f.studyId,created.artifactId,exportBody),queued);
   const ready=await api.processExport(f.user,f.studyId,queued.jobId);assert.equal(ready.status,'ready');const downloaded=await api.download(f.user,f.studyId,queued.jobId);assert.equal(downloaded.buffer.subarray(0,2).toString(),'PK');assert(downloaded.buffer.length>1000);assert.equal(realStorage?storedKeys.length:objects.size,1);if(realStorage){const evidence=new URL('../../docs/testing/evidence/research-t17-2026-11-12/',import.meta.url);mkdirSync(evidence,{recursive:true});writeFileSync(new URL('real-storage-contract-report.docx',evidence),downloaded.buffer,{mode:0o600});writeFileSync(new URL('storage-contract.json',evidence),JSON.stringify({synthetic:true,businessAcceptance:false,actualMinioPut:true,actualMinioReread:true,renderer:'existing renderResearchArtifact docx',fileSize:downloaded.buffer.length,sha256:downloaded.sha256,fixtureRun:true,fixtureMethodRun:true,allPgRowsRollback:true},null,2)+'\n');}assert.equal('storageKey'in ready.file,false);
   assert.deepEqual(await api.receipt(f.user,f.studyId,exportBody.requestKey,{action:'analysis.report.export',targetId:created.artifactId}),queued);
@@ -53,7 +65,10 @@ test(process.env.RH_T17_REAL_STORAGE==='1'?'actual PG, existing DOCX renderer an
   await tx.$executeRaw`INSERT INTO public.study_participation_event(id,"tenantId","studyGroupId","researchProjectId","subjectId","enrollmentId","protocolVersionId","policyVersionId","policyHash",sequence,kind,decision,evidence,reason,"effectiveAt","recordedBy") SELECT ${prefix+'-withdraw'},${f.id.tenant},${f.id.group},${f.id.project},${f.subjects[0].subjectId},${f.subjects[0].enrollmentId},${f.id.protocol},${f.id.policy},"contentHash",4,'data_use_consent','withdrawn','synthetic','Synthetic report withdrawal',now(),${f.id.account} FROM public.study_execution_policy_version WHERE id=${f.id.policy}`;
   for(const action of [()=>api.preview(f.user,f.studyId,{runId:run.id}),()=>api.read(f.user,f.studyId,created.artifactId),()=>api.download(f.user,f.studyId,queued.jobId),()=>api.receipt(f.user,f.studyId,exportBody.requestKey,{action:'analysis.report.export',targetId:created.artifactId})])await assert.rejects(action,e=>code(e)==='PARTICIPATION_CAPTURE_BLOCKED');
   assert.equal((await api.list(f.user,f.studyId)).items[0].analysisState,'blocked');assert.equal(await tx.researchArtifactFile.count({where:{artifactId:created.artifactId}}),1);
-  throw Error('T17_ALL_SYNTHETIC_ROLLBACK');
- }),/T17_ALL_SYNTHETIC_ROLLBACK/);
- }finally{if(realStorage)for(const key of storedKeys){assert(key.includes(prefix));await realStorage.remove(key);}}
+  throw rollback;
+ },{maxWait:8000,timeout:60000}),error=>error===rollback);
+ await withFixtureTransaction(env,'direct',async tx=>{
+  assert.equal(await tx.tenant.count({where:{id:prefix+'_tenant'}}),0);
+ },{readOnly:true});
+ }finally{await client.$disconnect();if(realStorage)for(const key of storedKeys){assert(key.includes(prefix));await realStorage.remove(key);}}
 });

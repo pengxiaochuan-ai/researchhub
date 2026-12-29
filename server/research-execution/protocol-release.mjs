@@ -1,3 +1,4 @@
+import {auditChanges} from '../audit-changes.mjs';
 import {checkFeatureSetup} from './feature-setup.mjs';
 import {analysisMessages,getFeatureSetup,hasPair,releaseAnalysisIssues} from '../../src/analysis-readiness.js';
 import {randomUUID} from 'node:crypto';
@@ -64,9 +65,9 @@ export function createProtocolReleaseService({studies,core}){
     if(body.migrateExisting)fail(409,'PROTOCOL_MIGRATION_PREVIEW_REQUIRED','历史入组转版尚需预览并显式确认。');
     impact=(await core.activateProtocolInTransaction(current,protocolId,tx,ctx.studyGroupId,ctx.executionProjectId)).impact;
    }
-   const auditId='rh-audit-'+randomUUID(),receiptId='rh-op-'+randomUUID();
-   await tx.auditLog.createMany({data:{id:auditId,...scope(ctx),accountId:user.accountId,action:'researchhub.'+key,target:protocolId,meta:{requestKey:body.requestKey,requestHash:requestHash(body),authVersion:user.authVersion}}});
    const finalProtocol=await find(tx,ctx,protocolId);
+   const auditId='rh-audit-'+randomUUID(),receiptId='rh-op-'+randomUUID();
+   await tx.auditLog.createMany({data:{id:auditId,...scope(ctx),accountId:user.accountId,action:'researchhub.'+key,target:protocolId,meta:{...auditChanges(['status',protocol.status,finalProtocol.status]),requestKey:body.requestKey,requestHash:requestHash(body),authVersion:user.authVersion}}});
    const result=JSON.parse(JSON.stringify({approvedPolicy:finalProtocol.approvedPolicyVersionId?{id:finalProtocol.approvedPolicyVersionId,contentHash:finalProtocol.approvedPolicyHash}:null,protocol:presentProtocol(finalProtocol),policy:await latestPolicy(tx,ctx,protocolId),...(impact?{impact}:{}),...(check?{check}:{}),receipt:{proofVersion:1,id:receiptId,requestKey:body.requestKey,requestHash:requestHash(body),authVersion:user.authVersion,actorId:user.accountId,studyId,action:key,targetId:protocolId}}));
    await repository.saveReceipt(tx,user,{id:receiptId,key:body.requestKey,hash:requestHash(body),action:key,target:protocolId,result,auditId});return result;
   });

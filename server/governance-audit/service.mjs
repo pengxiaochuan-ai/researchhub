@@ -1,13 +1,34 @@
 import {logicalAccountResult} from '../auth/account-deletion.mjs';
-import {auditError,parseAuditQuery,projectAudit,projectProof,safeId,actionLabels} from './contract.mjs';
+import {auditError,parseAuditQuery,projectAudit,projectProof,safeId,actionLabels,reviewActions} from './contract.mjs';
+import {resolveAuditLabels} from './object-labels.mjs';
 import {cursorCodec} from '../research-capture/capture-cursor.mjs';
 const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 export function createGovernanceAudit({transact,normalize,cursorSecret}){
  const cursors=cursorCodec(cursorSecret);
+ const options=Object.entries(actionLabels).map(([value,label])=>({value,label})).sort((a,b)=>a.label.localeCompare(b.label,'zh-CN'));
  async function current(tx,p){
   if(!p||!safeId(p.tenantId)||!safeId(p.accountId)||!Number.isInteger(p.authVersion))throw auditError(403,'HUB_AUDIT_FORBIDDEN','当前账号无权查看租户审计日志。');
   const a=await tx.account.findFirst({where:{id:p.accountId,tenantId:p.tenantId,status:'active',tenant:{status:'active'}},select:{id:true,role:true,status:true,isTenantAdmin:true,authVersion:true,tenant:{select:{status:true}}}});
   if(!a||a.role!=='tenant_admin'||!a.isTenantAdmin||a.authVersion!==p.authVersion||p.role!==a.role||a.status!=='active'||a.tenant?.status!=='active')throw auditError(403,'HUB_AUDIT_FORBIDDEN','当前账号无权查看租户审计日志。');
+ }
+ // Fetch the decision only, not report content, plan definitions or review text.
+ async function reviewEvidence(tx,p,rows){
+  const reviews=rows.filter(r=>reviewActions.has(r.action)&&r.tenantId===p.tenantId&&safeId(r.meta?.requestKey));
+  const evidence=new Map();
+  if(!reviews.length)return evidence;
+  const receipts=await tx.$queryRaw`SELECT o.tenant_id,o.actor_id,o.action,o.audit_id,o.target_id,o.request_key,
+   b.id AS study_id,b.study_group_id,b.execution_project_id,
+   o.result#>>'{receipt,action}' AS receipt_action,o.result#>>'{receipt,targetId}' AS receipt_target,o.result#>>'{receipt,requestKey}' AS receipt_key,
+   CASE WHEN o.action='analysis.report.review' THEN o.result->>'artifactId' ELSE o.result->>'planId' END AS result_target,
+   CASE WHEN o.action='analysis.report.review' THEN o.result->>'status' ELSE o.result->>'decision' END AS decision
+   FROM rh_research.operation o JOIN rh_research.study_binding b ON b.tenant_id=o.tenant_id AND b.id=o.result->>'studyId'
+   WHERE o.tenant_id=${p.tenantId} AND o.audit_id=ANY(${reviews.map(r=>r.id)}::text[])
+     AND o.actor_id=ANY(${reviews.map(r=>r.accountId)}::text[]) AND o.request_key=ANY(${reviews.map(r=>r.meta.requestKey)}::text[])`;
+  for(const r of reviews){
+   const found=receipts.filter(v=>v.audit_id===r.id);
+   if(found.length)evidence.set(r.id,projectProof(r,{kind:'analysisDecision',row:found.length===1?found[0]:null}));
+  }
+  return evidence;
  }
  async function proof(tx,p,r){
   const m=r.meta??{};
@@ -47,7 +68,6 @@ export function createGovernanceAudit({transact,normalize,cursorSecret}){
   if(n?.schemaVersion==='sensitive-audit.v1'&&n.scope?.tenantId===p.tenantId&&n.scope.studyGroupId===r.studyGroupId&&n.scope.researchProjectId===r.researchProjectId&&n.actor?.accountId===r.accountId)return{kind:'sensitive',row:n};
   return null;
  }
- async function label(tx,p,r){const a=r.accountId?await tx.account.findFirst({where:{id:r.accountId,tenantId:p.tenantId},select:{displayName:true}}):null;return a?.displayName??null;}
  async function link(tx,p,r,pr){
   if(pr?.kind==='operation'&&r.researchProjectId){
    const project=await tx.researchProject.findFirst({where:{id:r.researchProjectId,tenantId:p.tenantId,status:'active',studyGroupId:r.studyGroupId},select:{id:true}});
@@ -67,12 +87,14 @@ export function createGovernanceAudit({transact,normalize,cursorSecret}){
    const last=f.cursor?cursors.decode(f.cursor,binding,x=>safeId(x?.id)&&typeof x.createdAt==='string'&&Number.isFinite(Date.parse(x.createdAt))&&x.skip===f.skip):null;
    if(f.skip&&!last)throw auditError(400,'HUB_AUDIT_QUERY_INVALID','翻页位置已失效，请重新查询。');
    const seek=last?{...where,OR:[{createdAt:{lt:new Date(last.createdAt)}},{createdAt:new Date(last.createdAt),id:{lt:last.id}}]}:where;
-   const [found,total]=await Promise.all([tx.auditLog.findMany({where:seek,select:{id:true,tenantId:true,accountId:true,action:true,target:true,createdAt:true},orderBy:[{createdAt:'desc'},{id:'desc'}],take:f.take+1}),tx.auditLog.count({where})]),rows=found.slice(0,f.take);
-   const ids=[...new Set(rows.map(r=>r.accountId).filter(Boolean))],accounts=ids.length?await tx.account.findMany({where:{tenantId:p.tenantId,id:{in:ids}},select:{id:true,displayName:true}}):[],labels=new Map(accounts.map(a=>[a.id,a.displayName]));
-   await current(tx,p);const end=rows.at(-1);return{items:rows.map(r=>projectAudit(r,labels.get(r.accountId))),total,...f,nextCursor:found.length>f.take?cursors.encode(binding,{id:end.id,createdAt:new Date(end.createdAt).toISOString(),skip:f.skip+rows.length}):null,actionOptions:Object.entries(actionLabels).map(([value,label])=>({value,label}))};
+   const [found,total]=await Promise.all([tx.auditLog.findMany({where:seek,select:{id:true,tenantId:true,studyGroupId:true,researchProjectId:true,accountId:true,action:true,target:true,createdAt:true,meta:true},orderBy:[{createdAt:'desc'},{id:'desc'}],take:f.take+1}),tx.auditLog.count({where})]),rows=found.slice(0,f.take);
+   const labels=await resolveAuditLabels(tx,p.tenantId,rows),verified=await reviewEvidence(tx,p,rows);
+   await current(tx,p);const end=rows.at(-1);return{items:rows.map((r,i)=>({...projectAudit(r,labels[i].actorLabel,verified.get(r.id)),objectLabel:labels[i].objectLabel})),total,...f,nextCursor:found.length>f.take?cursors.encode(binding,{id:end.id,createdAt:new Date(end.createdAt).toISOString(),skip:f.skip+rows.length}):null,actionOptions:options};
   });},
   detail:async(p,id)=>{if(!safeId(id))throw auditError(404,'HUB_AUDIT_NOT_FOUND','该记录不存在或当前不可读取。');return transact(p,async tx=>{await current(tx,p);const r=await tx.auditLog.findFirst({where:{tenantId:p.tenantId,id},select:{id:true,tenantId:true,studyGroupId:true,researchProjectId:true,accountId:true,action:true,target:true,createdAt:true,meta:true}});if(!r)throw auditError(404,'HUB_AUDIT_NOT_FOUND','该记录不存在或当前不可读取。');
-   const pr=await proof(tx,p,r),evidence=projectProof(r,pr),view={...projectAudit(r,await label(tx,p,r)),evidence,navigation:['verified','receipt'].includes(evidence.status)?await link(tx,p,r,pr):null};await current(tx,p);return view;
+   const [{actorLabel,objectLabel}]=await resolveAuditLabels(tx,p.tenantId,[r]);
+   const review=(await reviewEvidence(tx,p,[r])).get(r.id);
+   const pr=review?null:await proof(tx,p,r),evidence=review??projectProof(r,pr),view={...projectAudit(r,actorLabel,evidence),objectLabel,evidence,navigation:['verified','receipt'].includes(evidence.status)?await link(tx,p,r,pr):null};await current(tx,p);return view;
   });}
  };
 }

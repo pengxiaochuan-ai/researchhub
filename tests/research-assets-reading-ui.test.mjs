@@ -20,3 +20,11 @@ test('unauthorized preview never renders private markdown, does not invent sourc
 test('verified report backlink stays separate from untrusted markdown URLs and images',async()=>{
  const html=await show(base);assert(html.includes('formalReports=1'));assert(html.includes('查看原方法报告'));assert(!html.includes('href="https://example.invalid'));assert(!html.includes('<img'));assert(html.includes('<table'));
 });
+test('all A02 kinds use the same projection; details defer raw source and never bypass restricted access',async()=>{
+ const contentMd='| 指标 | 结果 |\n| --- | --- |\n| 均值 | 4.128 |\n\n## 可复核附录\n\n受试者数固定结果路径：rowCount\n表单定义摘要：private';
+ for(const kind of ['publication','protocol','dataset','instrument','analysis']){
+  const html=await show({...base,kind,contentMd});
+  assert.match(html,/4.13/);assert.match(html,/技术详情/);assert.doesNotMatch(html,/4.128|private|rowCount/);
+ }
+ assert.doesNotMatch(await show({...base,bodyAccess:'restricted',contentMd}),/技术详情|4.13|private/);
+});

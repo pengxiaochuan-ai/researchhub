@@ -3,3 +3,9 @@
 .ga-page .ga-list>li{display:block}.ga-page .ga-row{min-width:0}.ga-page .ga-row>div{min-width:0}.ga-page .ui-button:focus-visible,.ga-page summary:focus-visible{outline:2px solid var(--brand-primary,#5746f5);outline-offset:4px}
 
 .ga-page .wf-content{font-size:14px;line-height:22px}.ga-page .ui-button{font:500 14px/22px var(--font-zh);border-radius:var(--radius-button,8px)}
+.ga-row strong,.ga-row>div {overflow-wrap:anywhere;}
+.ga-detail dd {min-width:0;}
+.ga-changes {width:100%;max-width:42rem;table-layout:fixed;border-collapse:collapse;font-size:var(--text-body-size);line-height:var(--text-body-line);}
+.ga-changes :is(th,td) {text-align:left;vertical-align:top;padding:var(--space-2);border-bottom:1px solid var(--border-color);overflow-wrap:anywhere;}
+.ga-changes tbody th {font-weight:500;}
+@media(max-width:480px){.ga-changes :is(th,td){padding-inline:2px;}}

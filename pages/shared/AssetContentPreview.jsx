@@ -2,7 +2,7 @@ import './report-asset-qa.css';
 import React,{useEffect,useRef,useState} from 'react';
 import {watchReportAccess,readReportQaCitation,reportQaPath,reportQaHref} from '../../src/report-asset-qa.js';
 import {Card} from './Components.jsx';
-import Markdown from '../../src/knowledge-reuse/components/Markdown';
+import AssetReportReading from './AssetReportReading.jsx';
 import {RESEARCH_ASSET_LABELS} from '../../src/research-assets-session.js';
 import {reportsUrl} from '../../src/formal-reports-session.js';
 const sourceNames={author:'作者手工整理',knowledge:'知识资料固定版本',artifact:'已有科研产物固定版本',upload:'上传文件'};
@@ -52,9 +52,14 @@ export default function AssetContentPreview({asset,api,scope}){
  useEffect(()=>{if(quote){const node=host.current?.querySelector('.report-qa-quote');node?.focus();node?.scrollIntoView({block:'center'});}},[quote]);
  useEffect(()=>{
   // The shared Markdown already owns each table's scroll wrapper; add local keyboard access without changing that renderer.
-  host.current?.querySelectorAll('.research-asset-reading table').forEach((table,index)=>{
+  const enhance=()=>host.current?.querySelectorAll('.research-asset-reading table').forEach((table,index)=>{
    const wrapper=table.parentElement;wrapper.tabIndex=0;wrapper.setAttribute('role','region');wrapper.setAttribute('aria-label','资产表格'+(index+1));
   });
+  enhance();
+  const root=host.current;
+  const observer=new MutationObserver(enhance);
+  if(root)observer.observe(root,{subtree:true,childList:true});
+  return ()=>observer.disconnect();
  },[asset.contentMd,allowed,quote]);
  return <div ref={host} className="asset-preview-container">
   <div className="asset-preview-context form-block">
@@ -63,7 +68,7 @@ export default function AssetContentPreview({asset,api,scope}){
    <dl className="asset-preview-use-conditions">{[['用途',asset.metadata.purpose??'未提供'],['适用限制',asset.metadata.limitations??'未提供']].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
   </div>
   <div className="asset-preview">
-   <div className="research-asset-reading" aria-label="资产正文">{allowed?quote?<><Markdown allowImages={false} headingOffset={2}>{asset.contentMd.split('\n').slice(0,quote.startLine-1).join('\n')}</Markdown><section tabIndex={-1} className="report-qa-quote" aria-label="已核对的固定版引用"><Markdown allowImages={false} headingOffset={2}>{quote.text}</Markdown></section><Markdown allowImages={false} headingOffset={2}>{asset.contentMd.split('\n').slice(quote.endLine).join('\n')}</Markdown></>:<Markdown allowImages={false} headingOffset={2}>{asset.contentMd}</Markdown>:<p>当前仅获准查看摘要。可通过本页“申请使用”申请本固定版本的正文使用许可。</p>}</div>
+   <div className="research-asset-reading" aria-label="资产正文">{allowed?<AssetReportReading key={JSON.stringify([asset.id,asset.version,quote?.startLine,quote?.endLine])} asset={asset} quote={quote}/>:<p>当前仅获准查看摘要。可通过本页“申请使用”申请本固定版本的正文使用许可。</p>}</div>
    <div className="stack"><Card title="核心信息"><div className="detail-list form-block">{[['资产类型',RESEARCH_ASSET_LABELS[asset.kind]],['材料来源',sourceNames[asset.sourceKind]??'待核对']].map(([label,value])=><p key={label}><span>{label}</span><b>{value}</b></p>)}</div></Card><Card title="摘要"><p className="form-block">{asset.metadata.summary}</p></Card></div>
   </div>
  </div>;

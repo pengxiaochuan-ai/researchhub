@@ -1,3 +1,4 @@
+import {auditChanges} from '../audit-changes.mjs';
 import {withoutDeletedAccounts} from '../auth/account-deletion.mjs';
 import {randomUUID} from 'node:crypto';
 import {only,requestHash,researchError,validateMutation} from '../research-studies/contract.mjs';
@@ -111,7 +112,7 @@ export async function changeFeatureAccess(tx,scope,actor,body){
  }
  const receipt={accountId,action,requestKey};
  await tx.auditLog.create({data:{...scope,accountId:actor,action:audit,target:accountId,
-  meta:{requestKey,digest,receipt,reason:reason.trim(),membershipId:m.id,fromRoleId:m.role.id,toRoleId:replacement.id,
+  meta:{...auditChanges(['featureAccess',m.role.key.startsWith(prefix),replacement.key.startsWith(prefix)]),requestKey,digest,receipt,reason:reason.trim(),membershipId:m.id,fromRoleId:m.role.id,toRoleId:replacement.id,
    ...(grant?{originalRoleId:m.role.id,originalDigest:hash(m.role),grantedRoleId:replacement.id,
     grantedDigest:hash(replacement),added:row.item.missing}:{})}}});
  return receipt;

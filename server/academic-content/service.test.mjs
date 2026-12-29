@@ -49,6 +49,10 @@ test('draft publication is fixed, public strips members resources and old resour
  await s.save(admin,c.content.id,{requestKey:'save-001',baseRevision:2,draft:{...full,title:'修改草稿'}});assert.equal((await s.detail(null,c.content.id)).title,'科研动态');
  await s.publish(admin,c.content.id,{requestKey:'publish-002',baseRevision:3});await assert.rejects(s.resource(null,c.content.id,key),e=>e.status===404);
  await s.withdraw(admin,c.content.id,{requestKey:'withdraw-001',baseRevision:4,reason:'撤下核对'});await assert.rejects(s.detail(null,c.content.id),e=>e.status===404);assert.equal(state.audits.length,5);
+ assert.equal(state.audits[0].meta.changes,undefined);
+ assert.deepEqual(state.audits[1].meta.changes,[{key:'status',before:'draft',after:'published'},{key:'revision',before:1,after:2}]);
+ assert.deepEqual(state.audits[2].meta.changes,[{key:'revision',before:2,after:3}]);
+ assert.deepEqual(state.audits[4].meta.changes,[{key:'status',before:'published',after:'withdrawn'},{key:'revision',before:4,after:5}]);
 });
 test('current dual admin flags and membership are checked, receipts pin complete original input',async()=>{
  const {service:s,admin,member,accounts,state}=fixture();await assert.rejects(s.create(member,{requestKey:'create-001',draft:full}),e=>e.status===403);
@@ -111,6 +115,7 @@ test('only current approved tenant administrators can delete; V1 and failed audi
  assert.equal(result.content.status,'deleted');
  assert.deepEqual(await remove(admin),result);
  assert.equal(state.events.length,2);assert.equal(state.audits.at(-1).action,'hub.academic.delete');
+ assert.deepEqual(state.audits.at(-1).meta.changes,[{key:'status',before:'draft',after:'deleted'},{key:'revision',before:1,after:2}]);
  accounts.get('admin').isTenantAdmin=false;
  await assert.rejects(remove(admin),e=>e.status===403);
  await assert.rejects(s.operation(admin,id,body.requestKey),e=>e.status===403);

@@ -1,3 +1,4 @@
+import {auditChanges} from '../audit-changes.mjs';
 import {deletionMarker,logicalAccountResult,withoutDeletedAccounts} from '../auth/account-deletion.mjs';
 import {createHash} from 'node:crypto';
 
@@ -36,7 +37,7 @@ export async function submitWithAccountReceipt({db,principal,input},submit){
  const requestHash=createHash('sha256').update(JSON.stringify([schemaVersion,principal.tenantId,principal.accountId,input.targetAccountId,input.status,input.expectedVersion])).digest('hex');
  const prior=await readAccountReceipt({db,principal,requestKey:input.requestKey});
  if(prior){if(prior.requestHash!==requestHash)fail(409,'HUB_ACCOUNT_REQUEST_CONFLICT','同一次操作的内容已变化，请核对后重新操作。');return prior.result;}
- const target=await db.account.findFirst({where:{id:input.targetAccountId,tenantId:principal.tenantId,...withoutDeletedAccounts(principal.tenantId)},select:{id:true,username:true,updatedAt:true}});
+ const target=await db.account.findFirst({where:{id:input.targetAccountId,tenantId:principal.tenantId,...withoutDeletedAccounts(principal.tenantId)},select:{id:true,username:true,status:true,updatedAt:true}});
  if(!target)fail(404,'HUB_ACCOUNT_NOT_FOUND','账号不存在或当前身份无权访问。');
  if(target.updatedAt.toISOString()!==input.expectedVersion)fail(409,'HUB_ACCOUNT_VERSION_CONFLICT','账号资料已变化，请刷新核对后重试。');
  const deleting=input.status==='deleted';
@@ -57,7 +58,7 @@ export async function submitWithAccountReceipt({db,principal,input},submit){
     if(!resultValid(result)||result.status!==storedStatus)throw Error('HUB_ACCOUNT_RECEIPT_RESULT_MISMATCH');
     const marker=deleting?deletionMarker(principal,target.id,input.requestKey):null;
     if(marker)await db.accountCapability.create({data:marker});
-    const written=await model.createMany({...args,data:{...data,researchProjectId:null,studyGroupId:null,meta:{...data.meta,...(marker?{operation:'delete_account',restoreRevocationId:marker.id}:{}),schemaVersion,requestKey:input.requestKey,requestHash,targetAccountId:target.id,result}}});
+    const written=await model.createMany({...args,data:{...data,researchProjectId:null,studyGroupId:null,meta:{...data.meta,...auditChanges(['status',target.status,marker?'deleted':current.status]),...(marker?{operation:'delete_account',restoreRevocationId:marker.id}:{}),schemaVersion,requestKey:input.requestKey,requestHash,targetAccountId:target.id,result}}});
     if(written.count!==1)throw Error('HUB_ACCOUNT_RECEIPT_NOT_WRITTEN');stamped=true;return written;
    };
   }});

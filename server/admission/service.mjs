@@ -1,3 +1,4 @@
+import {auditChanges} from '../audit-changes.mjs';
 import {restoreKey} from '../auth/account-deletion.mjs';
 import {randomUUID} from 'node:crypto';
 import {HUB_KEY,POLICY_VERSION,fail,only,requestHash,transition,decisionInput,submissionInput,registrationMaterial} from './policy.mjs';
@@ -32,10 +33,10 @@ export function createAdmissionService({transact,lockAuthorization,tenantId,hubK
   const last=events.at(-1);
   return{id:row.id,accountId:row.account_id,status:row.status,revision:row.revision,materialVersion:row.material_version,material:row.material,source:row.source,submittedAt:row.created_at,updatedAt:row.updated_at,reason:last?.reason??'',events,canSupplement:row.status==='needs_information',canResubmit:row.status==='rejected'&&row.allow_resubmit===true};
  }
- async function event(tx,p,row,{action,reason='',requestKey,hash}){
+ async function event(tx,p,row,{action,reason='',requestKey,hash},before){
   const result={id:row.id,status:row.status,revision:row.revision,materialVersion:row.material_version,allowResubmit:row.allow_resubmit};
   await tx.$executeRawUnsafe('INSERT INTO rh_admission.event(id,application_id,tenant_id,actor_id,actor_auth_version,action,revision,material_version,material,reason,policy_version,request_key,request_hash,result) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14::jsonb)',randomUUID(),row.id,tenantId,p.accountId,p.authVersion,action,row.revision,row.material_version,JSON.stringify(row.material),reason,POLICY_VERSION,requestKey,hash,JSON.stringify(result));
-  await tx.auditLog.create({data:{tenantId,accountId:p.accountId,action:'hub.admission.'+action,target:row.id,meta:{hubKey,revision:row.revision,materialVersion:row.material_version,requestKey,requestHash:hash,policyVersion:POLICY_VERSION}}});
+  await tx.auditLog.create({data:{tenantId,accountId:p.accountId,action:'hub.admission.'+action,target:row.id,meta:{...auditChanges(['status',before?.status,row.status]),hubKey,revision:row.revision,materialVersion:row.material_version,requestKey,requestHash:hash,policyVersion:POLICY_VERSION}}});
   return result;
  }
  async function replay(tx,p,requestKey,hash){
@@ -75,7 +76,7 @@ export function createAdmissionService({transact,lockAuthorization,tenantId,hubK
    const target=await tx.account.findFirst({where:{id:row.account_id,tenantId,status:'active'},select:{id:true,emailNormalized:true,emailVerifiedAt:true}});if(!target)fail(409,'HUB_ADMISSION_ACCOUNT_UNAVAILABLE','申请账号已停用，不能批准或处理。');
    if(!target.emailVerifiedAt||target.emailNormalized!==row.material.registration.email)fail(409,'HUB_ADMISSION_EMAIL_CHANGED','验证邮箱绑定已变化，请先核验身份；原材料保留。');
    const rows=await tx.$queryRawUnsafe('UPDATE rh_admission.application SET status=$1,revision=revision+1,allow_resubmit=$5,updated_at=now() WHERE id=$2 AND tenant_id=$3 AND revision=$4 RETURNING *',next,id,tenantId,input.baseRevision,input.allowResubmit);
-   if(rows.length!==1)fail(409,'HUB_ADMISSION_VERSION_CONFLICT','申请已由其他管理员处理。');return event(tx,p,rows[0],{action:input.action,reason:input.reason,requestKey:input.requestKey,hash});
+   if(rows.length!==1)fail(409,'HUB_ADMISSION_VERSION_CONFLICT','申请已由其他管理员处理。');return event(tx,p,rows[0],{action:input.action,reason:input.reason,requestKey:input.requestKey,hash},row);
   },{admin:true});},
   submit:(p,body)=>{const input=submissionInput(body),hash=requestHash(input);return run(p,async tx=>{
    const rows=await tx.$queryRawUnsafe('SELECT * FROM rh_admission.application WHERE tenant_id=$1 AND hub_key=$2 AND account_id=$3 FOR UPDATE',tenantId,hubKey,p.accountId);const row=rows[0];if(!row)fail(404,'HUB_ADMISSION_NOT_FOUND','原申请尚未核对，不能重复创建。');
@@ -84,7 +85,7 @@ export function createAdmissionService({transact,lockAuthorization,tenantId,hubK
    if(input.action==='resubmit'&&row.status==='rejected'&&!row.allow_resubmit)fail(403,'HUB_ADMISSION_RESUBMISSION_NOT_ALLOWED','此申请尚未获准重申，请联系管理员。');
    const next=transition(row.status,input.action),material={registration:row.material.registration,supplement:input.text};
    const updated=await tx.$queryRawUnsafe('UPDATE rh_admission.application SET status=$1,revision=revision+1,allow_resubmit=false,material_version=material_version+1,material=$2::jsonb,updated_at=now() WHERE id=$3 AND tenant_id=$4 AND revision=$5 RETURNING *',next,JSON.stringify(material),row.id,tenantId,input.baseRevision);
-   if(updated.length!==1)fail(409,'HUB_ADMISSION_VERSION_CONFLICT','申请已变化，请核对最新结果。');return event(tx,p,updated[0],{action:input.action,reason:input.text,requestKey:input.requestKey,hash});
+   if(updated.length!==1)fail(409,'HUB_ADMISSION_VERSION_CONFLICT','申请已变化，请核对最新结果。');return event(tx,p,updated[0],{action:input.action,reason:input.text,requestKey:input.requestKey,hash},row);
   });},
   operation:(p,key,proof={})=>run(p,async(tx,actor)=>{
    if(typeof key!=='string'||!/^[A-Za-z0-9_-]{8,128}$/.test(key))fail(400,'HUB_ADMISSION_INPUT_INVALID','操作标识无效。');

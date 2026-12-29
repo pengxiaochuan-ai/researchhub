@@ -1,15 +1,9 @@
+import {describeAudit} from './read-changes.mjs';
+import {actionLabels} from './action-labels.mjs';
+export {actionLabels};
 export const safeId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
 const code=v=>typeof v==='string'&&/^[A-Za-z0-9_.:-]{1,128}$/.test(v);
 export const auditError=(status,code,message)=>Object.assign(Error(message),{status,code});
-export const actionLabels={
- 'hub.review.retrieval':'核对科研检索范围',
- 'researchhub.protocol.create':'创建研究方案','researchhub.protocol.update':'修改研究方案','researchhub.protocol.submit':'提交方案审核','researchhub.protocol.return':'退回研究方案','researchhub.protocol.approve':'批准研究方案','researchhub.protocol.activate':'启用研究方案','researchhub.protocol.check':'检查研究方案','researchhub.protocol.policy.save':'保存研究执行规则',
- directory_team_create:'创建团队草稿',directory_team_save:'保存团队草稿',directory_team_review:'审核团队资料',directory_entity_create:'创建目录档案',directory_assertion_create:'修订目录资料',directory_decision_approve:'批准目录资料',directory_decision_revoke:'撤回目录资料',
- 'researchhub.source_review.receipt':'审核来源资料',update_account:'调整账号状态',pi_project_member_change:'维护研究成员',
- 'hub.token.reconciled':'处理Token待对账','hub.token.attempt.started':'开始模型请求','hub.token.attempt.completed':'记录模型用量','hub.token.attempt.unknown':'模型用量待核对','hub.token.execution.sealed':'固定执行用量',
- 'researchhub.session.logout':'退出登录',wp02_public_registration_confirmed:'完成账号注册',wp02_self_password_reset:'重置本人密码',wp02_member_invitation_issued:'发送研究邀请',wp02_member_invitation_resend:'重发研究邀请',wp02_member_invitation_revoke:'撤销研究邀请',wp02_member_invitation_accepted:'接受研究邀请',
- subject_detail_read:'读取受试者记录',raw_data_content_read:'读取原始资料',subject_export:'导出研究数据',update_subject:'修改受试者记录',release_data_quality_gate:'放行质量结果',research_artifact_review_approved:'批准科研产物',research_artifact_release:'放行科研产物',research_artifact_file_download:'下载科研产物'
-};
 export function parseAuditQuery(q={}){
  if(!q||typeof q!=='object'||Array.isArray(q)||Object.keys(q).some(k=>!['take','skip','action','target','cursor'].includes(k)))throw auditError(400,'HUB_AUDIT_QUERY_INVALID','查询条件无效。');
  const integer=(v,d,min,max)=>{if(v===undefined)return d;if(!/^(0|[1-9]\d*)$/.test(String(v))||!Number.isSafeInteger(Number(v))||Number(v)<min||Number(v)>max)throw auditError(400,'HUB_AUDIT_QUERY_INVALID','分页条件无效。');return Number(v);};
@@ -17,10 +11,18 @@ export function parseAuditQuery(q={}){
  if(q.cursor!==undefined&&(typeof q.cursor!=='string'||q.cursor.length>4096))throw auditError(400,'HUB_AUDIT_QUERY_INVALID','翻页位置无效，请重新查询。');
  return {take:integer(q.take,20,1,100),skip:integer(q.skip,0,0,100000),...(q.cursor?{cursor:q.cursor}:{}),...(q.action?{action:q.action}:{}),...(q.target?{target:q.target}:{})};
 }
-export function projectAudit(row,actorLabel){return{id:row.id,createdAt:new Date(row.createdAt).toISOString(),actionCode:code(row.action)?row.action:null,actionLabel:Object.hasOwn(actionLabels,row.action)?actionLabels[row.action]:'其他操作',actorLabel:actorLabel||'操作者未记录',objectId:safeId(row.target)?row.target:null,result:'未记录结果'};}
+export function projectAudit(row,actorLabel,evidence){
+ const known=typeof row.action==='string'&&Object.hasOwn(actionLabels,row.action),info=known?describeAudit(row):{};
+ const verified=evidence?.status==='verified'||evidence?.status==='receipt';
+ const verifiedResult=verified?evidence.fields.find(f=>['该次提交后的状态','该次提交后的账号状态','审核决定','该次成员状态','检索状态'].includes(f.label))?.value:null;
+ const result=evidence?.status==='unavailable'?'结果待核对':verifiedResult??info.result??(verified?'已核对原记录':'未记录结果');
+ return {id:row.id,createdAt:new Date(row.createdAt).toISOString(),actionCode:code(row.action)?row.action:null,
+  actionLabel:known?info.name??actionLabels[row.action]:'其他操作',actorLabel:actorLabel||'操作者未记录',
+  objectId:safeId(row.target)?row.target:null,result};
+}
 const unavailable=()=>({status:'unavailable',label:'该记录的依据尚不能核验，不能据此判定操作结果',fields:[]});
 const states={draft:'草稿',pending_review:'待审核',approved:'已批准',executing:'执行中',released:'已放行',active:'有效',disabled:'已停用',deleted:'已删除'};
-export function projectProof(log,proof){
+function proofDetails(log,proof){
  if(!proof){if(!Object.hasOwn(actionLabels,log.action))return{status:'unrecognized',label:'历史操作类型尚未识别，仅展示基本记录',fields:[]};if(!log.meta||!Object.keys(log.meta).length)return{status:'missing',label:'原记录未保存决定或版本依据',fields:[]};return unavailable();}const r=proof.row,fields=[];
  if(proof.kind==='review'&&log.action==='hub.review.retrieval'){
   const state={snapshot:'沿用已核对文献',complete:'索引查询完成',partial:'部分索引或记录未读取',failed:'索引读取失败'};
@@ -50,4 +52,45 @@ export function projectProof(log,proof){
   fields.push({label:'记录类型',value:'标准化敏感操作审计'});
  }else return unavailable();
  return{status:'verified',label:'已核对原版本或提交记录',fields};
+}
+
+export const reviewActions=new Set(['researchhub.analysis.plan.review','researchhub.full.analysis.plan.review','researchhub.analysis.report.review']);
+function analysisDecision(log,r){
+ const report=log.action==='researchhub.analysis.report.review',m=log.meta;
+ if(!r||!reviewActions.has(log.action)||!safeId(log.target)||!safeId(log.accountId)||!safeId(r.study_id)||
+    !safeId(log.studyGroupId)||!safeId(log.researchProjectId)||!safeId(log.tenantId)||!safeId(m?.requestKey)||
+    r.tenant_id!==log.tenantId||r.actor_id!==log.accountId||r.audit_id!==log.id||r.target_id!==log.target||
+    r.action!==log.action.slice('researchhub.'.length)||r.request_key!==m.requestKey||
+    r.study_group_id!==log.studyGroupId||r.execution_project_id!==log.researchProjectId||
+    r.receipt_action!==r.action||r.receipt_target!==r.target_id||r.receipt_key!==r.request_key||
+    r.result_target!==r.target_id||(report?m.artifactId!==r.target_id||m.studyId!==r.study_id:m.planId!==r.target_id))return unavailable();
+ const decisions=report?{approved:'已批准',changes_requested:'待修改'}:{approved:'已批准',revoked:'已撤销'};
+ if(typeof r.decision!=='string'||!Object.hasOwn(decisions,r.decision))return unavailable();
+ const after=decisions[r.decision],existing=describeAudit(log).changes[0];
+ if(existing&&existing.after!==after)return unavailable();
+ return {status:'verified',label:'已核对本次审核回执',fields:[{label:'审核决定',value:after}],
+  changes:[existing??{label:report?'报告状态':'统计计划状态',before:null,after}]};
+}
+export function projectProof(log,proof){
+ if(proof?.kind==='analysisDecision')return analysisDecision(log,proof.row);
+ const evidence=proofDetails(log,proof);
+ if(typeof log.action!=='string'||!Object.hasOwn(actionLabels,log.action))return evidence;
+ const info=describeAudit(log);
+ if(proof){
+  if(evidence.status==='unavailable')return evidence;
+  if(proof.kind==='account'&&(!log.meta?.result||proof.row.id!==log.meta.result.id||!info.result||
+     (proof.row.status==='deleted')!==(log.meta.operation==='delete_account')))return unavailable();
+  if(proof.kind==='operation'&&info.changes.length&&info.changes[0].after!==states[proof.row.result.protocol.status])return unavailable();
+  if(proof.kind==='operation'&&!info.changes.length&&['researchhub.protocol.submit','researchhub.protocol.return','researchhub.protocol.approve','researchhub.protocol.activate'].includes(log.action)){
+   info.changes.push({label:'方案状态',before:null,after:states[proof.row.result.protocol.status]});
+  }
+  return {...evidence,changes:info.changes};
+ }
+ // Failed receipt verification must not silently fall back to the snapshot.
+ if((log.action==='update_account'&&log.meta?.schemaVersion==='researchhub.account-status.receipt.v1')||
+    (log.action==='pi_project_member_change'&&log.meta?.hubResult))return evidence;
+ if(info.result||info.changes.length)return {status:'recorded',
+  label:info.changes.length?'按操作时保存的记录展示':'本次操作未记录字段变更',
+  changes:info.changes,fields:[]};
+ return evidence;
 }

@@ -57,6 +57,9 @@ test('group supplement is additive, reversible, versioned and independent of pro
   const result=await send(revoke);
   assert.deepEqual(await send(revoke),result);
   assert.equal(await evidence(),2);
+  const logs=await tx.auditLog.findMany({where:{...scope,action:'researchhub.feature_access',target:accountId}});
+  assert.deepEqual(logs.find(r=>r.meta.requestKey===requestKey).meta.changes,[{key:'featureAccess',before:false,after:true}]);
+  assert.deepEqual(logs.find(r=>r.meta.requestKey===revoke.requestKey).meta.changes,[{key:'featureAccess',before:true,after:false}]);
   assert.deepEqual((await member()).role,base);
   assert.equal((await tx.permissionRole.findUnique({where:{id:assigned.roleId}})).status,'disabled');
   assert.deepEqual(await tx.researchProjectMembership.findFirst({where:{...scope,accountId}}),membership);

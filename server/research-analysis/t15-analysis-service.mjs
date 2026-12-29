@@ -1,3 +1,4 @@
+import {auditChanges} from '../audit-changes.mjs';
 import {randomUUID} from 'node:crypto';
 import {cursorCodec,cursorBinding,pageLimit} from '../research-capture/capture-cursor.mjs';
 import {invalid,only,researchError,requestHash,validateMutation} from '../research-studies/contract.mjs';
@@ -44,8 +45,8 @@ export function createT15AnalysisService({studies,core,receipts=repository,curso
    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${s.tenantId+':'+user.accountId+':'+body.requestKey},0))::text AS locked`;
    const hash=requestHash({studyId,action,target,body}),saved=await receipts.getReceipt(tx,user,body.requestKey);
    if(saved){if(saved.request_hash!==hash)fail('RESEARCH_REQUEST_KEY_CONFLICT');return replay(tx,user,s,studyId,body.requestKey,saved,action,target);}
-   const value=await perform(tx,s),auditId=uid('audit'),result={studyId,...value,receipt:{requestKey:body.requestKey,action,targetId:target}};
-   await tx.auditLog.createMany({data:{id:auditId,...s,accountId:user.accountId,action:'researchhub.'+action,target,meta:{requestKey:body.requestKey,planId:value.planId,snapshotId:value.snapshotId??null,reason:body.reason??body.definition?.reason??null}}});
+   const {auditBefore,...value}=await perform(tx,s),auditId=uid('audit'),result={studyId,...value,receipt:{requestKey:body.requestKey,action,targetId:target}};
+   await tx.auditLog.createMany({data:{id:auditId,...s,accountId:user.accountId,action:'researchhub.'+action,target,meta:{...auditChanges(['status',auditBefore,value.decision]),requestKey:body.requestKey,planId:value.planId,snapshotId:value.snapshotId??null,reason:body.reason??body.definition?.reason??null}}});
    await receipts.saveReceipt(tx,user,{id:uid('operation'),key:body.requestKey,hash,action,target,result,auditId});return result;
   });
  }
@@ -73,7 +74,7 @@ export function createT15AnalysisService({studies,core,receipts=repository,curso
    if(body.decision==='approved')await core.validateSources(tx,user,s,studyId,p.definition);
    const reviewId=uid('review'),sequence=(r?.sequence??0)+1;
    await tx.$executeRaw`INSERT INTO rh_analysis.plan_review(id,tenant_id,study_group_id,research_project_id,study_id,plan_id,sequence,decision,reason,reviewed_by) VALUES(${reviewId},${s.tenantId},${s.studyGroupId},${s.researchProjectId},${studyId},${planId},${sequence},${body.decision},${reason(body.reason)},${user.accountId})`;
-   return {planId,reviewId,sequence,decision:body.decision};
+   return {planId,reviewId,sequence,decision:body.decision,auditBefore:r?r.decision:'pending_review'};
   });},
   preview:(user,studyId,planId)=>run(user,studyId,async(tx,s)=>{await core.authorize(tx,user,s,studyId);const {p,r}=await approved(tx,s,studyId,planId);return {studyId,planId,...await core.project(tx,user,s,studyId,p,r)};}),
   release(user,studyId,planId,body){only(body,['requestKey','previewHash','reason']);reason(body.reason);if(!id(planId)||!hex(body.previewHash))invalid();return mutate(user,studyId,body,'analysis.release',planId,async(tx,s)=>{

@@ -1,3 +1,4 @@
+import {auditChanges} from '../audit-changes.mjs';
 import {assertApprovedInTransaction} from '../admission/service.mjs';
 import {previewDeletion,deleteProject,deletedReceipt,deletion} from './project-cleanup.mjs';
 import {randomUUID} from 'node:crypto';
@@ -92,9 +93,12 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
  }
  async function result(tx,user,row,auth){const ctx=await contextIn(tx,user,row.hub_key);return{item:repo.present(row,auth.study),capabilities:{canEdit:auth.manage,canCreateStudy:auth.manage&&!auth.study&&ctx.creationGroups.length>0},creationGroups:ctx.creationGroups,hubs:ctx.hubs};}
  async function replay(tx,user,key,hash,action,target){const saved=await repo.getReceipt(tx,user,key);if(!saved)return null;if(saved.request_hash!==hash||saved.action!==action||saved.target_id!==target)throw researchError(409,'RESEARCH_REQUEST_KEY_CONFLICT','该保存请求已用于其他内容，请重新操作。');return saved.result;}
- async function receipt(tx,user,input,action,target,value,groupId,privateLocator,projectId){
+ async function receipt(tx,user,input,action,target,value,groupId,{privateLocator,projectId,before}={}){
+  const changes=action==='intent.update'
+   ?auditChanges(['version',before?.version,value.item.version])
+   :auditChanges(['status',before?.status,value.deleted?'deleted':value.item?.status]);
   const auditId='rh-audit-'+randomUUID();
-  await tx.auditLog.createMany({data:{id:auditId,tenantId:user.tenantId,accountId:user.accountId,studyGroupId:groupId??null,researchProjectId:projectId??value.item?.study?.executionProjectId??null,action:'researchhub.'+action,target,meta:{requestKey:input.requestKey,version:value.item?.version??input.expectedVersion,authVersion:user.authVersion,requestHash:requestHash(input)}}});
+  await tx.auditLog.createMany({data:{id:auditId,tenantId:user.tenantId,accountId:user.accountId,studyGroupId:groupId??null,researchProjectId:projectId??value.item?.study?.executionProjectId??null,action:'researchhub.'+action,target,meta:{...changes,requestKey:input.requestKey,version:value.item?.version??input.expectedVersion,authVersion:user.authVersion,requestHash:requestHash(input)}}});
   const id='rh-op-'+randomUUID(),out={...value,receipt:{id,requestKey:input.requestKey,action,targetId:target,requestHash:requestHash(input),authVersion:user.authVersion}};
   await repo.saveReceipt(tx,user,{id,key:input.requestKey,hash:requestHash(input),action,target,result:out,auditId,privateLocator});return out;
  }
@@ -156,14 +160,14 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
    const row=await repo.findIntent(tx,u,id),created=await result(tx,u,row,{study:null,manage:true});
    // Keep the non-content origin proof with the immutable actor-only creation receipt.
    if(agent)created.sourceAgentResult=agent.sourceAgentResult;
-   return receipt(tx,u,body,'intent.create',id,created,undefined,agent?.locator);
+   return receipt(tx,u,body,'intent.create',id,created,undefined,{privateLocator:agent?.locator});
   },{includeOfficial:fromAgent});},
   update:(user,id,body)=>{only(body,['requestKey','expectedVersion','title','question','pico','researchType','hubKey']);validateMutation(body,true);const patch=normalizeIntent(editableBody(body),{partial:true});return transact(user,async(tx,u)=>{
    const row=await repo.findIntent(tx,u,id,{lock:true}),auth=await authorize(tx,u,row,true);const prior=await replay(tx,u,body.requestKey,requestHash(body),'intent.update',id);if(prior)return prior;
    if(row.version!==body.expectedVersion)conflict();if(auth.study&&Object.hasOwn(patch,'hubKey')&&patch.hubKey!==row.hub_key)throw researchError(409,'RESEARCH_HUB_BOUND','研究建立后不能更换所属领域。');
    const input={...repo.present(row,auth.study),...patch};if(input.hubKey&&!((await contextIn(tx,u)).hubs.some(h=>h.hubKey===input.hubKey)))throw researchError(400,'RESEARCH_HUB_UNAVAILABLE','请选择当前可用的领域。');
    if(auth.study)await repo.setContext(tx,u,auth.study.study_group_id,auth.study.execution_project_id);
-   if(await repo.updateIntent(tx,u,id,row.version,input,row.status)!==1)conflict();return receipt(tx,u,body,'intent.update',id,await result(tx,u,await repo.findIntent(tx,u,id),auth),auth.study?.study_group_id);
+   if(await repo.updateIntent(tx,u,id,row.version,input,row.status)!==1)conflict();return receipt(tx,u,body,'intent.update',id,await result(tx,u,await repo.findIntent(tx,u,id),auth),auth.study?.study_group_id,{before:row});
   });},
   createStudy:(user,id,body)=>{only(body,['requestKey','expectedVersion','studyGroupId']);validateMutation(body,true);return transact(user,async(tx,u)=>{
    const row=await repo.findIntent(tx,u,id,{lock:true}),auth=await authorize(tx,u,row,true);const prior=await replay(tx,u,body.requestKey,requestHash(body),'study.create',id);if(prior)return prior;
@@ -172,7 +176,7 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
    const project=await createResearchProject(tx,u,group.id,{name:row.title,code:'rh-'+randomUUID(),description:row.question});
    const studyId='rh-study-'+randomUUID();await repo.insertBinding(tx,u,{id:studyId,intentId:id,projectId:project.id,groupId:group.id,hubKey:row.hub_key});
    if(await repo.updateIntent(tx,u,id,row.version,repo.present(row,null),'study_created')!==1)conflict();await repo.setContext(tx,u,group.id,project.id);
-   const updated=await repo.findIntent(tx,u,id);return receipt(tx,u,body,'study.create',id,await result(tx,u,updated,{manage:true,study:await repo.binding(tx,u,id)}),group.id);
+   const updated=await repo.findIntent(tx,u,id);return receipt(tx,u,body,'study.create',id,await result(tx,u,updated,{manage:true,study:await repo.binding(tx,u,id)}),group.id,{before:row});
   });},
   overview:(user,studyId)=>transact(user,async(tx,u)=>{
    const study=(await tx.$queryRaw`SELECT * FROM rh_research.study_binding WHERE tenant_id=${u.tenantId} AND id=${studyId}`)[0];if(!study)missing();const row=await repo.findIntent(tx,u,study.project_intent_id);if(!row)missing();const studyContext=await authorizeStudy(tx,u,row,study,{overview:true});
@@ -188,7 +192,7 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
    const [a,g,h]=await Promise.all([tx.account.findFirst({where:{id:accountId,tenantId:u.tenantId,status:'active'}}),tx.studyGroup.findFirst({where:{id:body.studyGroupId,tenantId:u.tenantId,status:'active'}}),tx.$queryRaw`SELECT 1 FROM rh_hub.hub WHERE tenant_id=${u.tenantId} AND hub_key=${hubKey} AND status='active'`]);if(!a||a.role==='platform_admin'||!g||!h.length)throw researchError(400,'RESEARCH_HUB_ROLE_SCOPE_INVALID','账号、课题组或领域不可用。');
    const old=(await tx.$queryRaw`SELECT * FROM rh_research.hub_role WHERE tenant_id=${u.tenantId} AND hub_key=${hubKey} AND account_id=${accountId} FOR UPDATE`)[0];if((old?.version??0)!==(body.expectedVersion??0))conflict();
    await tx.$executeRaw`INSERT INTO rh_research.hub_role (tenant_id,hub_key,account_id,study_group_id,role,status) VALUES (${u.tenantId},${hubKey},${accountId},${body.studyGroupId},${body.role},${body.status}) ON CONFLICT(tenant_id,hub_key,account_id) DO UPDATE SET study_group_id=EXCLUDED.study_group_id,role=EXCLUDED.role,status=EXCLUDED.status,version=rh_research.hub_role.version+1,updated_at=now()`;
-   return receipt(tx,u,body,'hub-role.set',target,{item:{tenantId:u.tenantId,hubKey,accountId,studyGroupId:body.studyGroupId,role:body.role,status:body.status,version:(old?.version??0)+1}});
+   return receipt(tx,u,body,'hub-role.set',target,{item:{tenantId:u.tenantId,hubKey,accountId,studyGroupId:body.studyGroupId,role:body.role,status:body.status,version:(old?.version??0)+1}},undefined,{before:old});
   });}
  });
 }

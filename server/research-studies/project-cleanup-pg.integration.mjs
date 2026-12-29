@@ -57,6 +57,7 @@ test('Q02 admin cleanup of empty native studies and drafts is scoped, atomic and
   const formal=before.items.find(i=>i.executionProjectId===id.project);
   await assert.rejects(call('previewDeletion',{id:formal.intentId}),expect(409,'RESEARCH_PROJECT_IN_USE'));
   await assert.rejects(del(formal,{requestKey:randomUUID(),expectedVersion:1}),expect(409,'RESEARCH_PROJECT_IN_USE'));
+  const deletionAudits=[];
   for(const bound of [false,true]){
    const createBody={requestKey:randomUUID(),title:'Synthetic cleanup'};
    const created=await call('create',{},createBody,{},owner);
@@ -101,9 +102,28 @@ test('Q02 admin cleanup of empty native studies and drafts is scoped, atomic and
    assert.equal(proof.n,1);
    const [audit]=await tx.$queryRaw`SELECT audit_id FROM rh_research.operation WHERE tenant_id=${id.tenant} AND action='intent.delete' AND target_id=${intentId}`;
    assert(audit.audit_id);
+   deletionAudits.push({auditId:audit.audit_id,bound});
    const retained=await tx.$queryRaw`SELECT version FROM rh_research.project_intent WHERE tenant_id=${id.tenant} AND id=${intentId}`;
    assert.equal(retained[0].version,row.version+1);
   }
+  const created=await call('create',{}, {requestKey:randomUUID(),title:'Synthetic version test'}, {}, owner);
+  const target=created.item.id;
+  const command={requestKey:randomUUID(),expectedVersion:1,title:'Updated synthetic title',question:'Private research content'};
+  await call('update',{id:target},command,{},owner);
+  await call('update',{id:target},command,{},owner);
+  await call('createStudy',{id:target},{requestKey:randomUUID(),expectedVersion:2,studyGroupId:id.group});
+  // App-scoped reads cannot see records outside the current project.
+  // Inspect the writes only after completing all actions under the app role.
+  await tx.$executeRawUnsafe('RESET ROLE');
+  for(const {auditId,bound} of deletionAudits){
+   const log=await tx.auditLog.findFirstOrThrow({where:{id:auditId,tenantId:id.tenant}});
+   assert.deepEqual(log.meta.changes,[{key:'status',before:bound?'study_created':'draft',after:'deleted'}]);
+  }
+  const rows=await tx.auditLog.findMany({where:{tenantId:id.tenant,target,action:{in:['researchhub.intent.update','researchhub.study.create']}}});
+  assert.equal(rows.length,2);
+  assert.deepEqual(rows.find(r=>r.action==='researchhub.intent.update').meta.changes,[{key:'version',before:1,after:2}]);
+  assert.deepEqual(rows.find(r=>r.action==='researchhub.study.create').meta.changes,[{key:'status',before:'draft',after:'study_created'}]);
+  assert(!JSON.stringify(rows).includes(command.question));
   throw rollback;
  }),error=>error===rollback);
  await guard.withFixtureTransaction(env,'direct',async tx=>assert.equal(await tx.tenant.count({where:{id:prefix+'_tenant'}}),0),{readOnly:true});
