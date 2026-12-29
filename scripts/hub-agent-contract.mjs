@@ -55,7 +55,7 @@ export async function projectHubMessages(messages,checkSources,user){
     if(message.role!=='assistant'){projected.push(message);continue;}
     const guide=readPlatformGuide(message,user);
     if(guide){
-      projected.push({...message,content:guide.text,meta:{sourceStatus:'current',platformGuide:guide.links}});
+      projected.push({...message,content:guide.text,meta:{sourceStatus:'current',platformGuide:guide.links,guideRoute:message.meta.provenance.guideRoute}});
       continue;
     }
     // Only this exact authored guide is independent of research sources, including in history search.

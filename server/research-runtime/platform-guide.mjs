@@ -27,7 +27,7 @@ index(handbook,'book');
 index(helpTopics,'help');
 
 const stop=/请问|麻烦|一下|我想知道|我想了解|请告诉我|能不能|可以|如何|怎么|怎样|在哪里|在哪儿|哪里|在哪|有没有|是否|支持|使用方法|操作步骤|操作路径|哪个入口|入口|步骤|教程|请|我的|这个|里面|我要|我想|帮我|给我|我|的|吗|呢|了|去|从|在/g;
-function lookup(text){
+function lookup(text,match){
  const parsed=guideQuestion(text);
  if(!parsed)return;
  const {raw,explicit,ai}=parsed;
@@ -68,17 +68,41 @@ function lookup(text){
   const preferred=raw.includes('帮助中心')?'help':raw.includes('操作手册')?'book':ai?'ai':'manual';
   const score=(exact?15:0)+alias*4+keys*3+heading*2+body+
     (item.source===preferred?6:0)+(item.article.status==='planned'&&alias?14:0);
-  if(score>high){high=score;best=item.id;}
+  if(score>high){
+   high=score;best=item.id;
+   if(match)match.strong=exact||alias>=3||item.admin||item.article.status==='planned';
+  }
  }
  return best??(explicit?'unknown':undefined);
 }
 
+export function ruleGuide(text,user){
+ const match={strong:true},id=lookup(text,match);
+ return {answer:answer(id,user),strong:Boolean(id&&id!=='unknown'&&match.strong)};
+}
+export const guideCorpus=Array.from(topics.values(),t=>({
+ id:t.id,title:t.title,admin:!!t.admin,planned:t.article.status==='planned',
+ text:[t.title,...t.terms.slice(1,9)].join(' '),
+}));
 const staticGuides={
+ researchPath:'**从研究问题到研究方案**\n\n1. 先在岐研 AI 明确研究人群、干预、对照和结局，再查找文献，比较证据与研究空白。\n2. 把已核对的文献整理成证据片段，起草 PICO 和研究方案。\n3. 在「我的课题」进入研究概览，从「准备研究」安排访视、量表和统计计划，核对后提交审核。\n\n已有课题时，从研究概览点「与岐研 AI 讨论」，问“本课题下一步做什么？”。\n\n来源 · 岐研 AI 能力清单、操作手册',
+
+ choose:'请从「我的课题」打开要继续的研究，在研究概览展开「研究信息」，点「与岐研 AI 讨论」。如无此入口，请先核对课题成员身份和岐研 AI 使用权限。',
+ clarify:'你想继续哪一步？请说出页面或操作，例如“给访视分配量表”或“更正已提交的表单”。',
+ unavailable:'暂时无法核对研究进度。请回到研究概览确认当前课题和访问权限，再查看本人待办。',
+ live:'查看本课题当前进度和下一步。',
+ liveDetail:'查看本课题当前步骤的具体操作。',
+ liveScales:'查看本课题的访视与量表配置。',
+ liveVisits:'核对本课题的访视日期与采集安排。',
+ liveResults:'核对本课题的统计结果和审核步骤。',
+ liveReports:'查看本课题的报告与交付步骤。',
+ permission:'请联系租户管理员核对本人在该课题的成员身份与操作权限，说明需要办理的事项。请勿发送账号密码或受试者资料。',
+
  overview:'**灵枢心域使用指南**\n\n- 在「我的工作台」新建课题或继续待办。\n- 在「领域研究」查论文、指南和临床注册，在「岐研 AI」检索和解读文献。\n- 在「我的课题」准备方案、安排访视、分析结果和审核交付。\n- 在「科研资产」查看与复用已获授权的成果。\n\n可以直接问我“怎么给访视分配量表？”或“怎样下载研究报告？”\n\n来源 · 灵枢心域操作手册、帮助中心',
  unknown:'在平台操作手册和帮助中心暂时没有找到对应步骤。请告诉我页面名称和想完成的操作，例如“在准备研究里怎么安排访视？”',
 };
-function answer(id,user){
- if(Object.hasOwn(staticGuides,id))return {id,text:staticGuides[id],links:{}};
+export function answer(id,user){
+ if(Object.hasOwn(staticGuides,id))return {id,text:staticGuides[id],links:id==='choose'||id==='researchPath'?{help:'start',entry:getHelpArticle('design').action.href}:{}};
  const item=topics.get(id);
  if(!item)return;
  const {article,source,title,help,example}=item;

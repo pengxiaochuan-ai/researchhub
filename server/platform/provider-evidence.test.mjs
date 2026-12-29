@@ -53,3 +53,40 @@ for(const charged of [true,false])test('independent supplier registration and '+
   }),err=>err===rollback);
  });
 });
+
+for(const charged of [true,false])test('guide intent requires original independent evidence for '+(charged?'settlement':'release'),
+ {skip:!process.env.HUB_FIXTURE_WORKSPACE},async()=>withPlatformFixture(async({transaction,load})=>{
+ const rollback=Error('rollback guide transaction');
+ await assert.rejects(transaction(async tx=>{
+  const {tenantId,operatorId,user,untouched}=await seedResolutionTenant(tx);
+  const row=await tx.tokenQuotaReservation.update({where:{id:untouched.id},data:{requestKey:'guide-intent:'+'a'.repeat(64)}});
+  const common={model,reservationId:row.id,requestKey:row.requestKey};
+  const event={tenantId,accountId:user.accountId,target:row.id};
+  const audit=(action,meta)=>tx.auditLog.create({data:{...event,action,meta:{...common,...meta}}});
+  const input=statement(row,charged);
+  await audit('hub.guide.intent.started',{inputHash:'b'.repeat(64)});
+  await audit('token_quota_reconciliation_required',{source:'guide-intent',reservedAmountRetained:true,partialUsage:[]});
+  await assert.rejects(registerStatement(tx,tenantId,input),{code:'PROVIDER_INVALID'});
+  await audit('hub.guide.intent.receipt',{inputHash:'b'.repeat(64),providerReceipt:{
+   provider:'deepseek',requestId:'response-0001',model,state:'unknown',usage:null,httpStatus:charged?503:402}});
+  await assert.rejects(registerStatement(tx,tenantId,{...input,entries:[{...input.entries[0],requestId:'mismatch-001'}]}),{code:'PROVIDER_INVALID'});
+  const Billing=load('billing/billing.service','BillingService');
+  const ctx={tenantId,operatorId,actorId:'reviewer',tx,permissions:['resolve'],id:row.id,excludeAccountIds:[operatorId],
+   billing:new Billing({elevated:{$transaction:fn=>fn(tx)}},{})};
+  const before=await previewResolution(ctx);
+  assert.equal(before.business,'平台操作意图识别');
+  assert.equal(before.canRelease,false);assert.equal(before.canSettle,false);
+  assert.equal(before.provider.attempts,1);
+  assert.equal((await registerStatement(tx,tenantId,input)).replay,false);
+  assert.equal((await registerStatement(tx,tenantId,input)).replay,true);
+  assert.equal((await previewResolution({...ctx,actorId:input.reviewer})).fingerprint,null);
+  assert.equal((await previewResolution({...ctx,excludeAccountIds:[operatorId,user.accountId]})).fingerprint,null);
+  const after=await previewResolution(ctx);
+  assert.equal(after.provider.state,charged?'verified_charge':'verified_no_charge');
+  const body={key:randomUUID(),action:charged?'settle':'release',fingerprint:after.fingerprint,...charged?{}:{evidence:input.reference}};
+  const result=await confirmResolution({...ctx,body});
+  assert.equal(result.amount,charged?'10':String(row.reservedTokens));
+  assert.equal((await previewResolution(ctx)).fingerprint,null);
+  throw rollback;
+ }),err=>err===rollback);
+}));

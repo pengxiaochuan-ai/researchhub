@@ -28,7 +28,7 @@ export function providerReceipt(response, body) {
 // Gate only new calls in this tenant, account and request family. Settled
 // calls reset the streak. Old holds still count in quota but not admission.
 export async function checkRecentHolds(tx,{tenantId,accountId},requestKey,now=Date.now()) {
- const prefix=['report-qa:','chat:'].find(p=>requestKey?.startsWith(p));
+ const prefix=['report-qa:','chat:','guide-intent:'].find(p=>requestKey?.startsWith(p));
  if(!prefix)return;
  if(!tenantId||!accountId)throw Error('HUB_TOKEN_CONTEXT_REQUIRED');
  const recent=await tx.tokenQuotaReservation.findMany({

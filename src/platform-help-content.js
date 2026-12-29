@@ -1,3 +1,4 @@
+import {verifiedStageLink} from './guide-conversation.js';
 import {researchProjectUrl,researchProjectsUrl} from './research-projects-session.js';
 import {academicHref,publicAcademicHref} from './academic-content-route.js';
 
@@ -129,8 +130,10 @@ const guideActions = [
  {label:'打开 AI 用量与对账',href:'/pages/g02/?view=token-reconciliation'},
  ...HELP_ARTICLES.map(a=>a.action).filter(Boolean),
 ];
-export function guideLinks({help,entry}){
+export function guideLinks({help,entry,stage}){
  const article=getHelpArticle(help);
+ if(stage&&verifiedStageLink(stage.href,stage.studyId))
+  return [{label:stage.label,href:stage.href},...(article?[{label:'查看帮助 · '+article.title,href:'/pages/p009/?article='+article.id}]:[])];
  const action=guideActions.find(item=>item.href===entry);
  return [
   ...(article && article.status!=='planned' && action?[action]:[]),

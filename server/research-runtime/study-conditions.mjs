@@ -40,7 +40,7 @@ export async function stageLocalConditions(tx,user,result,input,agentId,guide){
  const job=await tx.knowledgeChatJob.findFirst({where:pending});
  if(!job||job.text!==input.text.trim()||job.requestKey!==input.requestKey||job.payload?.hubSkillRoute||input.kbIds?.length)denied();
  const at=new Date();
- const intent=guide?{platformTopic:guide.id}:intro||isPaired?{}:prioritizesDirections(input.text)?{rank:true}:prefersLocalConditions(input.text)&&/设备|量表|表单/.test(input.text)?{inventory:true}:{};
+ const intent=guide?{platformTopic:guide.id,guideRoute:guide.route??'rule'}:intro||isPaired?{}:prioritizesDirections(input.text)?{rank:true}:prefersLocalConditions(input.text)&&/设备|量表|表单/.test(input.text)?{inventory:true}:{};
  const answer=await tx.message.create({data:{tenantId:user.tenantId,sessionId:where.sessionId,role:'assistant',content:guide?guide.text:intro?guideText:isPaired?pairedText:localText,
   meta:{provenance:{studyLookup:kind,...intent},requestKey:input.requestKey}}});
  const changed=await tx.knowledgeChatJob.updateMany({where:{...pending,payload:{equals:job.payload}},data:{

@@ -54,7 +54,7 @@ async function inspectNative(ctx,row){
  const report=requestKey.startsWith('report-qa:'),chat=requestKey.startsWith('chat:');
  const item={
   id,account:mask(accountId),
-  time:createdAt.toISOString(),business:report?'报告问答':chat?'科研问答':'AI 调用',
+  time:createdAt.toISOString(),business:requestKey.startsWith('guide-intent:')?'平台操作意图识别':report?'报告问答':chat?'科研问答':'AI 调用',
   reserved:String(reservedTokens),canSettle:false,canRelease:false,actual:null,
   message:'缺少完整用量凭据，保留待核实。',fingerprint:null
  };

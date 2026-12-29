@@ -1,4 +1,5 @@
-import {guideQuestion,asksForIntroduction} from '../../src/platform-guide-intent.js';
+import {conversationIntent} from '../../src/guide-conversation.js';
+import {asksForIntroduction} from '../../src/platform-guide-intent.js';
 import {PersonalTokenQuota,usePersonalWarning} from './PersonalTokenQuota.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import {researchQuestion} from '../../server/ai-agent/research-question.mjs';
@@ -30,7 +31,7 @@ export default function AgentCommandComposer({children,guideContext=false,offerP
  const studyConditionsOnly=studyOnlyContext&&networkIntent?.enabled===false&&quota?.studyConditionsOnly===true&&
   belowGenerationReserve(quota)&&!running&&!editing&&!waiting.length&&isConditionLookupOnly(question);
  const guideOnly=guideContext&&!studyConditionsOnly&&networkIntent?.enabled===false&&quota?.studyConditionsOnly===true&&
-  belowGenerationReserve(quota)&&!running&&!editing&&!waiting.length&&(asksForIntroduction(question)||Boolean(guideQuestion(question)));
+  belowGenerationReserve(quota)&&!running&&!editing&&!waiting.length&&(asksForIntroduction(question)||Boolean(conversationIntent(question)));
  const warning=usePersonalWarning(quota);
  const quotaMessage=belowGenerationReserve(quota)&&warning?warning:quota?.message;
  const description=[questionError&&inputId+'-error',quota?.blocked&&inputId+'-quota'].filter(Boolean).join(' ')||undefined;
@@ -49,7 +50,7 @@ export default function AgentCommandComposer({children,guideContext=false,offerP
   await commands.submit(original,getSession,confirmed=>{
    if(currentQuestion.current===original)setQuestion('');
    recordHistory?.(confirmed);
-  },intent,studyConditionsOnly,guideOnly);
+  },intent,studyConditionsOnly,guideOnly,guideContext&&!studyConditionsOnly&&conversationIntent(question)?(studyOnlyContext?'study':'general'):undefined);
  };
  const submit=event=>{
   event.preventDefault();
@@ -97,6 +98,8 @@ export default function AgentCommandComposer({children,guideContext=false,offerP
    <AgentQuestion id={inputId} value={question} aria-invalid={Boolean(questionError)} aria-describedby={description} onChange={e=>{commands.clearClarification();setQuestion(e.target.value);}} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}} onKeyDown={keyDown} placeholder="请输入研究问题" disabled={paused||inputUnavailable||commands.restricted}/>
    {questionError&&<p id={inputId+'-error'} role="alert">{questionError}</p>}
    {quota?.blocked&&<p id={inputId+'-quota'} role="status">{guideOnly?'仅查看助手介绍或操作指引，不联网、不使用生成额度。':studyConditionsOnly?'生成回答的额度不足。可以核对当前课题条件，不联网、不调用模型。':visitUploadAvailable?'访视原件仍可上传并核对归档。'+quotaMessage:quotaMessage}</p>}
+   {guideContext&&!quota?.blocked&&!networkIntent?.enabled&&conversationIntent(question)==='guide'&&
+    <p role="status">操作不明确时，可能使用少量 Token 匹配帮助主题。</p>}
    {checkingMaterials&&question.trim()&&!commands.sending&&!commands.uncertain&&!quota?.blocked&&<p role="status">正在核对会话资料，问题尚未发送。请在发送按钮亮起后发送。</p>}
    {commands.sending&&<p role="status">正在确认提交…</p>}
    <div className="agent-question-actions">

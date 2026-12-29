@@ -24,7 +24,11 @@ export function useLatestAgentMessage(messages=[],paused=false){
  return ref;
 }
 function completionLabel(job,messages){
- const answer=messages.find(m=>m.id===job.assistantMessageId);if(answer?.meta?.platformGuide)return '已查阅平台指引，未调用模型。';
+ const answer=messages.find(m=>m.id===job.assistantMessageId);if(answer?.meta?.platformGuide){
+  if(answer.meta.guideRoute==='model')return '已用 AI 匹配平台指引。';
+  if(answer.meta.guideRoute==='uncertain')return '需要补充操作信息，请核对下方提示。';
+  return '已查阅平台指引，未调用模型。';
+ }
  if(articleDeliveryStatus(answer)==='partial')return'本次仅交付部分解读，未交付内容及原因请核对下方说明。';
  const output=answer?.meta?.provenance?.webOutput;
  if(answer?.meta?.sourceStatus==='snapshot'&&output?.review?.frozen&&output.review.narrative?.items?.length)

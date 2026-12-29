@@ -11,8 +11,8 @@ const model=v=>typeof v==='string'&&/^deepseek-[a-z0-9._-]{1,60}$/i.test(v);
 const valid=u=>u&&integer(u.promptTokens)&&integer(u.completionTokens)&&integer(u.totalTokens)&&u.promptTokens+u.completionTokens===u.totalTokens;
 const sum=items=>items.reduce((n,u)=>n+u.totalTokens,0);
 const canonical=u=>({promptTokens:u.promptTokens,completionTokens:u.completionTokens,totalTokens:u.totalTokens});
-const terminal=['token_quota_reconciliation_settled','token_quota_reconciliation_released','hub.token.reconciled','hub.report.interpretation.settled'];
-const proofEvents=['hub.report.interpretation.receipt','hub.report.interpretation.started','token_quota_reconciliation_required','hub.token.attempt.started','hub.token.attempt.completed','hub.token.attempt.unknown','hub.token.execution.inconsistent','hub.token.execution.sealed',...terminal];
+const terminal=['token_quota_reconciliation_settled','token_quota_reconciliation_released','hub.token.reconciled','hub.report.interpretation.settled','hub.guide.intent.settled'];
+const proofEvents=['hub.guide.intent.started','hub.guide.intent.receipt','hub.report.interpretation.receipt','hub.report.interpretation.started','token_quota_reconciliation_required','hub.token.attempt.started','hub.token.attempt.completed','hub.token.attempt.unknown','hub.token.execution.inconsistent','hub.token.execution.sealed',...terminal];
 
 // Read only trusted, tenant-bound evidence. Do not return raw events to the browser.
 export async function evidenceFor(tx,row){
@@ -32,9 +32,17 @@ export async function evidenceFor(tx,row){
  const pieces=receipts.map(r=>r.partialUsage).filter(Boolean);
  const floor=pieces.reduce((n,p)=>n+Math.max(p.totalTokens||0,(p.promptTokens||0)+(p.completionTokens||0)),0);
  const lower=validParts?Math.max(sum(partial),sum(usages)+floor):null;
- const attempts=select('hub.token.attempt.started').length+select('hub.report.interpretation.started').length;
+ const attempts=select('hub.token.attempt.started').length+select('hub.report.interpretation.started').length+select('hub.guide.intent.started').length;
  const references=[...new Set(receipts.flatMap(r=>[r.responseId,r.requestId]).filter(ref))];
- const conflict=pieces.some(p=>!Object.values(p).every(integer))||!validParts||saved.length>1||holds.length>1||base.some(e=>terminal.includes(e.action)||e.action==='hub.token.execution.inconsistent'||e.accountId!==accountId||e.meta?.reservationId!==id)||
+ const guide=row.requestKey.startsWith('guide-intent:');
+ const dispatch=select('hub.guide.intent.started'),observations=select('hub.guide.intent.receipt');
+ // Guide disambiguation happens before chat enqueue. Its own dispatch and
+ // receipt are the only eligible evidence, never a chat or report record.
+ const guideConflict=guide && holds.length>0 && (h.source!=='guide-intent'||attempts!==1||dispatch.length!==1||
+  observations.length!==1||receipts.length!==1||!observations[0].meta?.providerReceipt||
+  ![dispatch[0],observations[0]].every(e=>e.meta?.requestKey===row.requestKey&&e.meta?.model===h.model&&
+   /^[a-f0-9]{64}$/.test(e.meta?.inputHash)&&e.meta.inputHash===dispatch[0].meta.inputHash));
+ const conflict=guideConflict||pieces.some(p=>!Object.values(p).every(integer))||!validParts||saved.length>1||holds.length>1||base.some(e=>terminal.includes(e.action)||e.action==='hub.token.execution.inconsistent'||e.accountId!==accountId||e.meta?.reservationId!==id)||
   !!(h&&(h.requestKey&&h.requestKey!==row.requestKey||h.reservedAmountRetained!==true));
  const bound=digest([tenantId,id,accountId,row.createdAt,row.requestKey,row.status,String(row.reservedTokens),base.map(e=>e.id)]);
  const advance=select('hub.token.hold_advanced')[0]?.meta?.amount;
@@ -95,7 +103,7 @@ export async function registerStatement(tx,tenantId,input){
   needed(!detail.live&&!detail.usage);
   const job=await tx.knowledgeChatJob.findFirst({where:{tenantId,accountId:row.accountId,requestKey:row.requestKey.split(':').at(-1)},select:{status:true,assistantMessageId:true}});
   needed(job&&!job.assistantMessageId&&['failed','cancelled'].includes(job.status));
- }else needed(/^report-qa:[a-f0-9]{64}$/.test(row.requestKey));
+ }else needed(/^(?:report-qa|guide-intent):[a-f0-9]{64}$/.test(row.requestKey));
  const fingerprint=digest(verified);
  if(proof.verified){needed(proof.verified.fingerprint===fingerprint&&proof.verified.reviewer===reviewer);return {id,fingerprint,replay:true};}
  const clashes=await tx.auditLog.count({where:{tenantId,action,OR:[
