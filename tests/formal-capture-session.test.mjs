@@ -59,3 +59,12 @@ test('quality totals distinguish submitted, excused forms, unsatisfied originals
  assert.equal(pending[0].assignmentId,'a2');
  assert.equal(visitQuality({...visit,fulfillments:null}),null);
 });
+
+test('analysis access errors explain which permission to check without exposing agent identifiers',async()=>{
+ for(const code of ['AGENT_NOT_FOUND','AGENT_ACCESS_DENIED','SKILL_NOT_ASSIGNED','METHOD_AUTHORIZATION_REVOKED','METHOD_INDEPENDENT_REVIEW_REQUIRED']){
+  const status=code==='AGENT_NOT_FOUND'?404:403;
+  const client=createCaptureClient({fetchImpl:async()=>Response.json({code,message:'internal'},{status})});
+  await assert.rejects(client.request('/research-studies/s/analysis/jobs',{method:'POST',body:{}}),
+   err=>err.code===code&&err.status===status&&new RegExp(code.startsWith('METHOD_INDEPENDENT')?'其他审核人':'准备研究').test(err.message));
+ }
+});

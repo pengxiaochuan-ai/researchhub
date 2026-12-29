@@ -4,7 +4,7 @@ import {createFullStudyReviewOperations} from './full-study-review-operations.mj
 import {fullStudyHash} from './full-study-projection.mjs';
 
 function fixture({preconfirmed=0,count=3,batch=false}={}){
- const user={tenantId:'t',accountId:'actor',authVersion:1},scope={tenantId:'t',studyGroupId:'g',researchProjectId:'p'};
+ const user={tenantId:'t',accountId:'reviewer',authVersion:1},scope={tenantId:'t',studyGroupId:'g',researchProjectId:'p'};
  const state={audits:[],receipts:[],reviews:[],runs:Array.from({length:count},(_,i)=>i+1).map(n=>({id:'run'+n,...scope,accountId:'actor',sessionId:'session',agentId:'agent',skillVersion:1,skillKey:'descriptive-statistics',idempotencyKey:'method'+n,inputSummary:{studyId:'study',snapshotId:'snap'+n},status:n<=preconfirmed?'completed':'needs_review',reviewStatus:n<=preconfirmed?'confirmed':'pending_review',updatedAt:new Date(0)})),now:1000,authorized:true,valid:true,nativeCalls:[],batchCalls:[],inTransaction:false,authorityChecks:0,checkedRows:[],deniedRows:new Set()};
  const g={a:{id:'group',accountId:'actor',meta:{studyId:'study',authVersion:1,snapshotId:'root',manifestHash:'a'.repeat(64),slices:state.runs.map(r=>({sliceId:r.id,snapshotId:r.inputSummary.snapshotId,methodKey:r.idempotencyKey}))}},current:{basis:{manifestHash:'a'.repeat(64),planId:'plan',planReviewId:'review'},manifest:{}},cancelled:false};
  const matches=(r,w)=>Object.entries(w).every(([k,v])=>v&&typeof v==='object'&&'in'in v?v.in.includes(r[k]):r[k]===v);
@@ -176,3 +176,21 @@ test('batch receipt independently binds targets hash, digest and claim audit bef
 test('expired batch cannot replace members with another valid parent subset even with a recomputed claim hash',async()=>{const f=fixture({batch:true,count:6}),o=await f.api.startReviewOperation(f.user,'study','group',command);let entered,release;const hold=new Promise(r=>release=r),started=new Promise(r=>entered=r);f.methods.reviewBatch=async()=>{entered();await hold;throw Error('owned fixture stopped');};const first=f.api.advanceReviewOperation(f.user,'study','group',o.operationId,batchStep(o));await started;const claim=f.state.audits.find(a=>a.action==='researchhub.full.analysis.review.claim'),parent=f.state.audits.find(a=>a.id===o.operationId);claim.meta.targets=structuredClone(parent.meta.targets.slice(3,6));claim.meta.targetsHash=fullStudyHash(claim.meta.targets);f.state.now+=101;const before=f.state.audits.length;await assert.rejects(f.api.readReviewOperation(f.user,'study','group',o.operationId),e=>e.status===409);await assert.rejects(f.api.advanceReviewOperation(f.user,'study','group',o.operationId,batchStep(o,'forbidden-new-attempt')),e=>e.status===409);assert.equal(f.state.audits.length,before);assert.equal(f.state.nativeCalls.length,0);release();await assert.rejects(first);});
 test('a stored batch receipt cannot be downgraded to a representative legacy claim',async()=>{const f=fixture({batch:true}),o=await f.api.startReviewOperation(f.user,'study','group',command);await f.api.advanceReviewOperation(f.user,'study','group',o.operationId,batchStep(o));const claim=f.state.audits.find(a=>a.action==='researchhub.full.analysis.review.claim'),first=claim.meta.targets[0];for(const key of ['batchVersion','targets','targetsHash','limit'])delete claim.meta[key];claim.meta.runId=first.runId;claim.meta.nativeKey=first.nativeKey;await assert.rejects(f.api.reviewStepReceipt(f.user,'study','group',o.operationId,'batch-step'),e=>e.status===409);});
 test('genuine legacy single claim without a digest keeps parent reads compatible but exact step proof still rejects',async()=>{const f=fixture(),o=await f.api.startReviewOperation(f.user,'study','group',command),r=await f.api.advanceReviewOperation(f.user,'study','group',o.operationId,step(o));const c=f.state.audits.find(a=>a.action==='researchhub.full.analysis.review.claim');delete c.meta.requestDigest;const parent=await f.api.readReviewOperation(f.user,'study','group',o.operationId);assert.equal(parent.status,r.status);assert.deepEqual(parent.progress,r.progress);assert.equal((await f.api.reviewOperationReceipt(f.user,'study','group',command.requestKey)).operationId,o.operationId);await assert.rejects(f.api.reviewStepReceipt(f.user,'study','group',o.operationId,'step-request-1'),e=>e.status===409);const next=await f.api.advanceReviewOperation(f.user,'study','group',o.operationId,step(parent,'legacy-next-step'));assert.equal(next.progress.completed,2);});
+
+test('batch self-review is rejected before claims, while old receipts still report progress',async()=>{
+ const f=fixture({batch:true}),denied=e=>e.code==='METHOD_INDEPENDENT_REVIEW_REQUIRED'&&e.status===403;
+ await assert.rejects(f.api.startReviewOperation({...f.user,accountId:'actor'},'study','group',command),denied);
+ assert.equal(f.state.audits.length,0);
+ const op=await f.api.startReviewOperation(f.user,'study','group',command);
+ const first=await f.api.advanceReviewOperation(f.user,'study','group',op.operationId,step(op));
+ const before=structuredClone(f.state.audits);
+ f.state.runs[2].accountId=f.user.accountId;
+ const historical=await f.api.reviewStepReceipt(f.user,'study','group',op.operationId,'step-request-1');
+ assert.equal(historical.stepReceipt.executionConfirmed,true);
+ assert.equal(historical.canContinue,false);
+ assert.equal(historical.status,'blocked');
+ await assert.rejects(f.api.advanceReviewOperation(f.user,'study','group',op.operationId,{...step(first,'step-request-2'),limit:3}),denied);
+ assert.deepEqual(f.state.audits,before);
+ assert.equal(f.state.nativeCalls.length,1);
+ assert.equal(f.state.batchCalls.length,0);
+});

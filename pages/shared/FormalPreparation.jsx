@@ -1,3 +1,4 @@
+import FeatureAssignment from './FeatureAssignment.jsx';
 import FeatureSetup from './FeatureSetup.jsx';
 import {getFeatureSetup,hasPair,pairIssues,withFeatureSetup} from '../../src/analysis-readiness.js';
 import {missingVisitField,windowSource,fillMissingWindows,manualVisit} from '../../src/formal-preparation-fill.js';
@@ -234,9 +235,14 @@ export default function FormalPreparation({pageId}){
  <Card title={<span id="prep-outcomes" tabIndex={-1}>3. 结局定义</span>}><ScoreOutcomes draft={draft} data={data} change={change}/>{data.outcomes?.some(o=>o.sourceType!=='form_score')&&['primaryOutcomes','secondaryOutcomes'].map((key,i)=><fieldset key={key}><legend>{i?'次要结局':'主要结局'}</legend>{data.outcomes?.filter(o=>o.sourceType!=='form_score').map(o=><label className="ep-checkbox" key={o.id}><input type="checkbox" checked={draft[key].some(x=>x.outcomeDefinitionId===o.id&&x.versionNumber===o.versionNumber)} onChange={e=>change(d=>{d[key]=e.target.checked?[...d[key],{outcomeDefinitionId:o.id,versionNumber:o.versionNumber}]:d[key].filter(x=>x.outcomeDefinitionId!==o.id);})}/>{o.name} · v{o.versionNumber}</label>)}</fieldset>)}
  {active&&<PrepJump target="statisticsSummary">填写统计计划</PrepJump>}</Card>
  {(draft.primaryOutcomes.length>0||draft.secondaryOutcomes.length>0)&&<Card title="4. 结局与采集映射">{[...draft.primaryOutcomes,...draft.secondaryOutcomes].map(x=>{const selection=scoreSelection(x,data);if(selection)return <ScoreMapping key={JSON.stringify(selection)} selection={selection} data={data} visits={draft.visitPlans}/>;const o=data.outcomes?.find(y=>y.id===x.outcomeDefinitionId&&y.versionNumber===x.versionNumber);const mapping=describeOutcomeMapping(o,data.forms,data.scales,draft.visitPlans);return <div key={x.outcomeDefinitionId}><p>{o?.name??'结局不可用'}：{mapping.source}{mapping.visit?' · '+mapping.visit:''}</p>{(mapping.sourceKey||mapping.visitKey)&&<details><summary>查看映射详情</summary>{mapping.sourceKey&&<p>采集字段标识：{mapping.sourceKey}</p>}{mapping.visitKey&&<p>访视标识：{mapping.visitKey}</p>}</details>}</div>;})}</Card>}
- <Card>{field('统计计划','statisticsSummary',3)}
- {active&&<StatisticsFill draft={draft} data={data} change={change}/>}</Card>
-</fieldset><div id="prep-save" tabIndex={-1} className="ep-actions" style={{scrollMarginTop:96}}>
+ </fieldset>
+ <Card><fieldset className="ep-controls" disabled={!active||busy||unknown||templateView.pending}>
+ {field('统计计划','statisticsSummary',3)}
+ {active&&<StatisticsFill draft={draft} data={data} change={change}/>}</fieldset>
+ {verified&&data.capabilities?.canConfigure===true&&!showPersonnel&&<fieldset className="ep-controls" disabled={switchingBlocked}>
+  <FeatureAssignment statsOnly studyId={route.studyId}/>
+ </fieldset>}</Card>
+<div id="prep-save" tabIndex={-1} className="ep-actions" style={{scrollMarginTop:96}}>
  {active&&!unknown&&!draft.primaryOutcomes.length&&(draft.visitPlans.length
   ?<PrepJump target="outcomes">送审前选择主要结局</PrepJump>
   :<PrepJump target="visits">送审前安排访视</PrepJump>)}

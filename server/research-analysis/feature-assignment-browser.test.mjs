@@ -27,6 +27,8 @@ test('S11 checks a pair, recovers a lost grant receipt and saves the chosen team
    const {tenantId,studyGroupId,researchProjectId}=scope;
    // The page and the assertions share one rollback transaction. Each request
    // resets its transaction-local study context, so they must not interleave.
+   const {setupDescriptiveTool}=await import('./statistical-access-fixture.mjs');
+   await setupDescriptiveTool(tx,tenantId,admin.accountId);
    const controller=await featureController(f);
    let tail=Promise.resolve();
    function inFixture(fn){
@@ -120,7 +122,12 @@ test('S11 checks a pair, recovers a lost grant receipt and saves the chosen team
    await btn('采用分工').waitFor();
    assert.equal(receipts,1);
    assert.match(await panel.innerText(),/已补齐课题组权限/);
-   assert.equal(await btn('撤回授权').isVisible(),false);
+   await btn('开通统计工具').click();
+   assert.match(await dialog.innerText(),/本租户内所有已获分析权限/);
+   await dialog.getByLabel('变更原因').fill('合成研究统计使用授权');
+   await btn('确认开通统计工具').click();
+   await panel.getByText('已开通描述统计工具。',{exact:true}).waitFor();
+   assert.equal(receipts,2);
    assert.equal(await panel.getByText(/审批权限已核对/).count(),0);
    await shot('02-recovered');
    await p.setViewportSize({width:320,height:875});
@@ -148,8 +155,8 @@ test('S11 checks a pair, recovers a lost grant receipt and saves the chosen team
    assert.equal(setup.collectorId,owner.accountId);
    assert.equal(setup.reviewerId,admin.accountId);
    assert(setup.variables.tongue.conditions.deviceId);
-   assert.equal(await inFixture(()=>tx.auditLog.count({where:{...scope,action:'researchhub.feature_access',target:owner.accountId}})),1);
-   assert.deepEqual(writes,['feature-access','protocols']);
+   assert.equal(await inFixture(()=>tx.auditLog.count({where:{...scope,action:'researchhub.feature_access',target:owner.accountId}})),2);
+   assert.deepEqual(writes,['feature-access','feature-access','protocols']);
    assert.deepEqual(errors,[]);
    await shot('04-saved');
    await membership('disabled');
@@ -158,7 +165,7 @@ test('S11 checks a pair, recovers a lost grant receipt and saves the chosen team
    assert.equal(await panel.getByText(/审批权限已核对/).count(),0);
    assert.equal(await btn('补齐权限').count(),0);
    assert.equal(await btn('采用分工').count(),0);
-   assert.deepEqual(writes,['feature-access','protocols']);
+   assert.deepEqual(writes,['feature-access','feature-access','protocols']);
    assert.deepEqual(errors,[]);
    await context.close();
   },{fixedPair:true,preflight:true});

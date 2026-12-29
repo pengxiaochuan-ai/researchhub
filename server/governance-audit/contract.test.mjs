@@ -112,6 +112,12 @@ test('study, enrollment, role and analysis statuses use domain-specific vocabula
  }
  const access=projectProof({...row,action:'researchhub.feature_access',meta:{requestKey:'hidden',receipt:{accountId:row.target,requestKey:'hidden',action:'grant'},changes:[{key:'featureAccess',before:false,after:true}]}},null);
  assert.deepEqual(access.changes,[{label:'多模态补权',before:'无补权',after:'有补权'}]);
+ for(const action of ['grantAnalysis','grantStatistics','revokeAnalysis','revokeStatistics']){
+  const grant=action.startsWith('grant');
+  const stats=projectProof({...row,action:'researchhub.feature_access',meta:{tool:'descriptive-statistics',requestKey:'hidden',
+   receipt:{accountId:row.target,requestKey:'hidden',action},changes:[{key:'featureAccess',before:!grant,after:grant}]}},null);
+  assert.deepEqual(stats.changes,[{label:'统计工具补权',before:grant?'无补权':'有补权',after:grant?'有补权':'无补权'}]);
+ }
  for(const [action,meta,from,to] of [['study_visit_update',{from:'planned',to:'in_progress'},'计划中','进行中'],
   ['researchhub_study_task_transition',{fromStatus:'blocked',toStatus:'completed'},'受阻','已完成']]){
   const v=projectProof({...row,action,meta},null);

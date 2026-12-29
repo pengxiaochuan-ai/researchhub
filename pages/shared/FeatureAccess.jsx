@@ -7,7 +7,9 @@ import ConfirmDialog from './ConfirmDialog.jsx';
 import './feature-access.css';
 
 const api=createGovernanceUsersClient();
-const labels={grant:'补齐权限',revoke:'撤回授权'};
+const labels={grant:'补齐权限',revoke:'撤回授权',grantAnalysis:'开通统计分析',revokeAnalysis:'撤回分析补权',grantStatistics:'开通统计工具',revokeStatistics:'撤回统计授权'};
+const statisticsAction=action=>action.endsWith('Statistics')||action.endsWith('Analysis');
+
 function matches(receipt,operation){
  return receipt?.requestKey===operation.requestKey&&receipt.accountId===operation.accountId&&receipt.action===operation.action;
 }
@@ -72,8 +74,9 @@ function AccessPanel({preparation,studyGroupId,researchProjectId,onChanged,stora
  function complete(operation){
   forget(operation);
   setDraft(null);setPending(null);setReason('');setData(null);
-  setNotice(operation.action==='grant'?'已补齐课题组权限。':'已撤回授权，恢复原角色。');
-  if(preparation&&operation.action==='grant')summary.current.parentElement.open=false;
+  setNotice(preparation?'':{grant:'已补齐课题组权限。',revoke:'已撤回授权，恢复原角色。',
+   grantAnalysis:'已开通统计分析。',revokeAnalysis:'已撤回分析补权。',grantStatistics:'已开通描述统计工具。',revokeStatistics:'已撤回本次统计工具授权。'}[operation.action]);
+  if(preparation&&['grantAnalysis','grantStatistics'].includes(operation.action))summary.current.parentElement.open=false;
   onChanged?.(operation.action);
  }
  async function run(operation,write=false){
@@ -122,7 +125,7 @@ function AccessPanel({preparation,studyGroupId,researchProjectId,onChanged,stora
     }
     else if(result.receipt===null){
      const current=result.items.find(row=>row.accountId===operation.accountId);
-     if(current?.action===operation.action&&current.version===operation.version){
+     if(current&&[current.action,current.methodAction].includes(operation.action)&&current.version===operation.version){
       setRetry(true);setNotice(operation.reason?'未查到回执。可以重试原操作。':'未查到回执。请核对原操作并填写相同的变更原因后重试。');
      }else{
       forget(operation);setPending(null);setDraft(null);setReason('');
@@ -157,13 +160,13 @@ function AccessPanel({preparation,studyGroupId,researchProjectId,onChanged,stora
  const checks=preparation?.checks;
  const visible=checks&&new Set(checks.map(person=>person.id));
  const rows=data?.items.filter(row=>!preparation||(row.active&&visible?.has(row.accountId)))??[];
- const needsGrant=checks?.some(person=>!person.eligible&&!person.review);
+ const needsGrant=checks?.some(person=>!person.review&&((!preparation.statsOnly&&!person.eligible)||person.statistics!=='ready'));
  const expand=Boolean(preparation?.blocked&&needsGrant&&(!preparation.collectorId||visible.has(preparation.collectorId)));
  const focused=rows.find(row=>row.accountId===preparation?.collectorId);
  const signature=JSON.stringify(checks);
  useEffect(()=>{
   if(expand)summary.current.parentElement.open=true;
- },[expand]);
+ },[expand,signature]);
  useEffect(()=>{
   if(!preparation||draft||pending||busy)return;
   if(summary.current.parentElement.open)void run();
@@ -176,13 +179,15 @@ function AccessPanel({preparation,studyGroupId,researchProjectId,onChanged,stora
  return <details hidden={Boolean(preparation&&!preparation.showAccess&&!pending&&!draft&&!notice&&!error)} className="feature-access" onToggle={e=>{
   if(e.currentTarget.open&&!pending&&!data)void run();
  }}>
-  <summary ref={summary}>{preparation?(needsGrant?'核对并补齐采集权限':'管理采集权限'):'多模态采集授权'}</summary>
+  <summary ref={summary}>{preparation?(preparation.statsOnly?'管理统计权限':needsGrant?'核对采集与统计权限':'管理采集与统计权限'):'多模态采集授权'}</summary>
   {!draft&&feedback}
   {!draft&&pending&&<>
    <Button disabled={busy} onClick={()=>run(pending)}>核对上次操作</Button>
    {retry&&<Button disabled={busy} onClick={event=>{
     trigger.current=event.currentTarget;
-    setDraft(data.items.find(row=>row.accountId===pending.accountId));setReason(pending.reason??'');
+    const row=data.items.find(row=>row.accountId===pending.accountId);
+    if(!row)return;
+    setDraft({...row,action:pending.action});setReason(pending.reason??'');
    }}>查看原操作</Button>}
   </>}
   {!pending&&(!preparation||error||!data)&&<Button disabled={busy} onClick={()=>run()}>{busy?'正在核对…':'刷新名单'}</Button>}
@@ -192,22 +197,32 @@ function AccessPanel({preparation,studyGroupId,researchProjectId,onChanged,stora
    {(expand&&focused?[focused]:rows).map(row=><div key={row.accountId} className="feature-access-person">
     <div>
      <strong>{row.displayName}</strong>{!preparation&&' · '+row.email}
-     {!(expand&&focused)&&<p>{!row.active?'当前研究成员关系未生效':row.missing.length?'待补齐 '+row.missing.join('、'):'采集与分析权限已具备'}</p>}
-     {!row.agentReady&&<p>请另行核对岐研 AI 附件工具权限。</p>}
-     {row.active&&row.agentReady&&!row.action&&row.missing.length>0&&<p>无法直接补齐，请核对成员的原角色。</p>}
+     {!row.active?<p>当前研究成员关系未生效</p>:<>
+      {!preparation?.statsOnly&&row.missing.length>0&&<p>待补齐 {row.missing.join('、')}</p>}
+      <p>{row.statistics==='ready'?'描述统计已开通':row.statistics==='role'?(row.methodAction==='grantAnalysis'?'待开通统计分析':'请核对工作台、对话与数据分析权限'):row.statistics==='available'?'尚未开通描述统计工具':'统计工具不可用，请核对工具配置与账号授权'}</p>
+     </>}
+     {!preparation?.statsOnly&&!row.agentReady&&<p>请另行核对岐研 AI 附件工具权限。</p>}
+     {!preparation?.statsOnly&&row.active&&row.agentReady&&!row.action&&row.methodAction!=='revokeAnalysis'&&row.missing.length>0&&<p>无法直接补齐，请核对成员的原角色。</p>}
     </div>
-    {labels[row.action]&&<Button disabled={busy||!!pending} onClick={event=>open(event,row)}>{labels[row.action]}</Button>}
+    {labels[row.methodAction]&&(!preparation||preparation.statsOnly||row.methodAction!=='grantAnalysis'||!row.action)&&<Button disabled={busy||!!pending} onClick={event=>open(event,{...row,action:row.methodAction})}>{labels[row.methodAction]}</Button>}
+    {!preparation?.statsOnly&&labels[row.action]&&<Button disabled={busy||!!pending} onClick={event=>open(event,row)}>{labels[row.action]}</Button>}
    </div>)}
   </>}
   {draft&&data&&<ConfirmDialog title={labels[draft.action]} returnFocus={trigger.current} fallbackFocus={summary.current}
-   confirmLabel={pending?retry?'重试原操作':'核对上次操作':'确认'+labels[draft.action]} danger={draft.action==='revoke'}
+   confirmLabel={pending?retry?'重试原操作':'核对上次操作':'确认'+labels[draft.action]} danger={draft.action.startsWith('revoke')}
    busy={busy} confirmDisabled={(!pending||retry)&&!reason.trim()} onConfirm={confirm} onCancel={()=>{setDraft(null);setReason('');}}>
    <p>{draft.displayName} · {draft.email}</p>
+   {statisticsAction(draft.action)?<>
+    {draft.action.endsWith('Analysis')&&<p>同步{draft.action==='grantAnalysis'?'补齐':'撤回'}“{data.group.name}”内的数据分析权限，适用于当前及今后有权参与的研究。不会增加采集和上传权限。</p>}
+    <p>统计工具授权适用于该账号在本租户内所有已获分析权限的研究。</p>
+    <p>{draft.action.startsWith('grant')?'允许启动描述统计、查看结果。审核仍需另一位有审核权限的成员。':'仅撤回此处新增的授权。正在计算的任务以及结果查看可能受到影响。'}</p>
+   </>:<>
    <p>变更适用于“{data.group.name}”中该成员当前及以后有权参加的研究。</p>
    {draft.action==='grant'?<>
     <p>补齐{draft.missing.join('、')}。</p>
     <p>不会授予管理员身份或岐研 AI 附件工具权限。</p>
    </>:<p>恢复原角色，后续原件归档、特征提取与统计分析可能中断。</p>}
+   </>}
    <label>变更原因<textarea rows={2} disabled={busy||Boolean(pending&&(!retry||pending.reason))} maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
    {feedback}
   </ConfirmDialog>}

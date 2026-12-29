@@ -54,3 +54,29 @@ test('S06 filters by a single snapshot inside Study scope before checking each r
  methods.getDescriptiveListItem=async()=>{throw Object.assign(Error('denied'),{status:403});};
  await assert.rejects(api.list({},'study',{snapshotId:'s'}),e=>e.status===403);
 });
+
+test('run author cannot review even as admin after session change, while historical receipts remain readable',async()=>{
+ const owner={tenantId:'t',accountId:'author',isTenantAdmin:true,authVersion:4};
+ const reviewer={...owner,accountId:'other'};
+ let operator=owner.accountId,writes=0;
+ const db={researchMethodRun:{findFirst:async({select})=>{assert.equal(select.accountId,true);return{id:'run',accountId:operator};}}};
+ const studies={withResearchStudyTransaction:(_user,_id,_op,fn)=>fn(db,{tenantId:'t',studyGroupId:'g',executionProjectId:'p'})};
+ const command={requestKey:'review-idempotency',conclusion:'confirmed',comment:'已复算'};
+ const methods={
+  getDescriptiveCapabilities:async()=>({runId:'run',status:'needs_review',reviewStatus:'pending_review',capabilities:{canReview:true,canCancel:true}}),
+  review:async user=>{assert.equal(user.accountId,reviewer.accountId);writes++;return{status:'completed'};},
+  getDescriptiveReviewReceipt:async(_user,_id,requestKey)=>({receipt:{requestKey}}),
+ };
+ const runs=createT16Runs({studies,methods});
+ assert.deepEqual((await runs.capabilities(owner,'study','run')).capabilities,{canReview:false,canCancel:true});
+ assert.equal((await runs.capabilities(reviewer,'study','run')).capabilities.canReview,true);
+ for(const conclusion of ['confirmed','returned','needs_input'])
+  await assert.rejects(runs.review(owner,'study','run',{...command,conclusion}),e=>e.status===403&&e.code==='METHOD_INDEPENDENT_REVIEW_REQUIRED');
+ assert.equal((await runs.reviewReceipt(owner,'study','run',command.requestKey)).receipt.requestKey,command.requestKey);
+ assert.equal(writes,0);
+ assert.equal((await runs.review(reviewer,'study','run',command)).status,'completed');
+ operator=null;
+ assert.equal((await runs.capabilities(reviewer,'study','run')).capabilities.canReview,false);
+ await assert.rejects(runs.review(reviewer,'study','run',command),e=>e.status===403);
+ assert.equal(writes,1);
+});

@@ -3,6 +3,11 @@ import {fileIssue} from './capture-file-session.js';
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(value);
 const operations={visit:['assign','start','complete','reverify'],assignment:['draft','submit','correct','review','lock','unlock'],query:['create','reply','close'],email:['send'],import:['commit'],file:['upload']};
 function taskProblemMessage(path,data){
+ if(/^\/research-studies\/[^/]+\/analysis\//.test(path)){
+  if(['AGENT_NOT_FOUND','AGENT_ACCESS_DENIED','SKILL_NOT_ASSIGNED','METHOD_AUTHORIZATION_REVOKED'].includes(data?.code))
+   return '当前账号无法使用描述统计工具。请联系管理员在“准备研究”核对分析权限。';
+  if(data?.code==='METHOD_INDEPENDENT_REVIEW_REQUIRED')return '请由未发起本次分析的其他审核人核对结果。';
+ }
  if(['FEATURE_CAPTURE_SETUP','FEATURE_CAPTURE_PERSONNEL'].includes(data?.code))return captureErrors[data.code];
  if(data?.code==='PARTICIPATION_CAPTURE_BLOCKED'&&/^\/research-studies\/[^/?]+\/analysis(?:\/|\?|$)/.test(path))return /\/analysis\/report/.test(path)?'研究参与、同意或执行政策尚未满足，当前报告暂不可用；请核对参与记录与研究政策。':'研究参与、同意或执行政策尚未满足，当前不能继续分析；请核对参与记录与研究政策。';
  return data?.message;

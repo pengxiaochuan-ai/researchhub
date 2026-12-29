@@ -1,3 +1,4 @@
+import {statisticsFor} from '../research-analysis/statistical-access.mjs';
 import {isTenantAdmin} from '../research-studies/contract.mjs';
 
 const validId=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(value);
@@ -21,7 +22,7 @@ export async function attachmentAccess(tx,tenantId,ids){
 
 // Candidate projection, not a permission grant. Caller owns the study context
 // and authorization lock. Never switch RLS to another researcher's session.
-async function eligible(tx,scope,ids,includeChecks=false){
+async function eligible(tx,scope,ids,includeChecks=false,actor){
  const result={collectors:[],reviewers:[],...(includeChecks?{checks:[]}:{})};
  const {tenantId,studyGroupId,researchProjectId}=scope??{};
  if(![tenantId,studyGroupId,researchProjectId].every(validId)||ids?.length===0)return result;
@@ -41,15 +42,24 @@ async function eligible(tx,scope,ids,includeChecks=false){
     studyGroupMemberships:{where:activeGroup,select:{role:{select:{menuPermissions:true,buttonPermissions:true}}}}},
    orderBy:[{displayName:'asc'},{id:'asc'}]
   });
- const possible=[];
+ const possible=[],stats=actor?await statisticsFor(tx,tenantId,people.map(p=>({id:p.id,review:isTenantAdmin(p)})),includeChecks?actor:undefined):null;
+ const tool=id=>stats?.get(id);
+ const reviewersFor=operator=>people.filter(p=>p.id!==operator&&isTenantAdmin(p)&&tool(p.id)?.status==='ready'&&
+  tool(p.id).agentId===tool(operator)?.agentId&&tool(p.id).skillId===tool(operator)?.skillId).map(p=>p.id);
  for(const account of people){
   const person={id:account.id,name:account.displayName};
   const review=isTenantAdmin(account);
   const has=(requiredMenus,requiredActions)=>review||account.studyGroupMemberships.some(({role})=>
    contains(role.menuPermissions,requiredMenus)&&contains(role.buttonPermissions,requiredActions));
-  if(review)result.reviewers.push(person);
+  if(review)result.reviewers.push({...person});
+  if(stats){
+   const statistics=!has(['workbench'],['data.analyze','chat.use'])?'role':tool(person.id)?.status??'unavailable';
+   const status={statistics,independentReviewers:statistics==='ready'?reviewersFor(person.id):[]};
+   if(person.id===actor)result.ownStatistics=status;
+   if(includeChecks)Object.assign(person,status);
+  }
   // Keep the single-role gate authoritative even when reporting individual duties.
-  if(has(menus,actions))possible.push(person);
+  if(has(menus,actions))possible.push({id:person.id,name:person.name});
   if(includeChecks)result.checks.push({...person,review,
    collect:has(['workbench','subjects'],['study.execute','form.fill']),
    upload:has(['workbench','data','knowledge'],['data.upload','knowledge.edit','chat.use']),
@@ -68,8 +78,8 @@ async function eligible(tx,scope,ids,includeChecks=false){
  return result;
 }
 
-export function featurePersonnel(tx,scope,{includeChecks=false}={}){
- return eligible(tx,scope,undefined,includeChecks===true);
+export function featurePersonnel(tx,scope,{includeChecks=false,actor}={}){
+ return eligible(tx,scope,undefined,includeChecks===true,actor);
 }
 
 export async function personnelIssues(tx,scope,setup){

@@ -166,7 +166,7 @@ if(process.env.RH_FEATURE_PERSONNEL_PG_TEST==='1')test('guarded PG fixture verif
   const buttons=member.role.buttonPermissions.filter(k=>k!=='data.analyze');
   await tx.permissionRole.update({where:{id:member.roleId},data:{buttonPermissions:[...buttons,'study.configure']}});
   const limited=await call(f.owner,'featurePeople');
-  assert.deepEqual(limited,{studyId:f.studyId,collectors:revoked.collectors,reviewers:revoked.reviewers});
+  assert.deepEqual(limited,{studyId:f.studyId,collectors:revoked.collectors,reviewers:revoked.reviewers,ownStatistics:{statistics:'role',independentReviewers:[]}});
   await tx.researchProjectMembership.updateMany({where:{...scope,accountId},data:{status:'disabled'}});
   assert(!(await call(f.admin,'featurePeople')).checks.some(c=>c.id===accountId));
  },{fixedPair:true});

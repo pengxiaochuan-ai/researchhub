@@ -112,10 +112,16 @@ export function describeAudit({action,target,meta}){
   }
  }else if(action==='researchhub.feature_access'&&m.receipt?.accountId===target&&m.requestKey===m.receipt?.requestKey){
   const change=m.receipt?.action,row=snapshot('featureAccess');
-  name=lookup({grant:'补齐多模态采集与分析权限',revoke:'撤回多模态补权'},change);
-  result=lookup(access,change);
-  const enabled=value=>value===true?'有补权':value===false?'无补权':null;
-  if(result)add('多模态补权',row?.after===(change==='grant')?enabled(row.before):null,row?enabled(change==='grant'):result);
+  if(m.tool==='descriptive-statistics'){
+   name=lookup({grantAnalysis:'补齐分析权限与统计工具',revokeAnalysis:'撤回分析补权',grantStatistics:'开通描述统计工具',revokeStatistics:'撤回描述统计授权'},change);
+   result=lookup({grantAnalysis:'已补齐',revokeAnalysis:'已撤回',grantStatistics:'已开通',revokeStatistics:'已撤回'},change);
+   if(result&&row?.after===['grantStatistics','grantAnalysis'].includes(change))add('统计工具补权',row.before?'有补权':'无补权',row.after?'有补权':'无补权');
+  }else{
+   name=lookup({grant:'补齐多模态采集与分析权限',revoke:'撤回多模态补权'},change);
+   result=lookup(access,change);
+   const enabled=value=>value===true?'有补权':value===false?'无补权':null;
+   if(result)add('多模态补权',row?.after===(change==='grant')?enabled(row.before):null,row?enabled(change==='grant'):result);
+  }
  }else if(action==='hub.token.account_quota_changed'){
   const nameByAction={grant:'增加账号 Token 额度',reclaim:'收回账号 Token 额度',daily:'调整账号每日 Token 上限'};
   name=lookup(nameByAction,m.input?.action);

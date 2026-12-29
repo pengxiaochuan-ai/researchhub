@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {independentReviewer,requireIndependentReviewer} from './t16-runs.mjs';
 import {only,invalid,researchError,requestHash,validateMutation} from '../research-studies/contract.mjs';
 import * as repo from '../research-studies/repository.mjs';
 import {fullStudyHash,fail} from './full-study-projection.mjs';
@@ -87,6 +88,9 @@ export function createFullStudyReviewOperations({transaction,group,rows,methods,
   const failed=finishes.find(f=>{const c=claims.find(c=>c.id===f.meta.claimId);return f.meta.status==='failed'&&c&&!allProven(c);});
   if(failed)errorCode=failed.meta.errorCode??'FULL_STUDY_REVIEW_FAILED';
   const completed=proven.size,all=completed===m.targets.length;
+  // An old operation may have been opened before independent review was required.
+  // Keep its receipts readable, but never resume a self-review.
+  if(!errorCode&&!all&&!independentReviewer(u.accountId,g.a.accountId,currentRows))errorCode='METHOD_INDEPENDENT_REVIEW_REQUIRED';
   const status=errorCode?'blocked':all?'completed':active?'processing':'ready';
   const stateHash=fullStudyHash({operationId,manifestHash:m.manifestHash,targets:m.targets.map(t=>({runId:t.runId,proven:proven.has(t.runId),status:currentRows.find(r=>r.id===t.runId)?.status,reviewStatus:currentRows.find(r=>r.id===t.runId)?.reviewStatus})),events:events.map(e=>({id:e.id,action:e.action,meta:e.meta})).sort((a,b)=>a.id.localeCompare(b.id)),errorCode:errorCode??null});
   const stepProof=claim=>({requestKey:claim.meta.requestKey,status:proven.has(claim.meta.runId)?'completed':finishes.some(f=>f.meta.claimId===claim.id&&f.meta.status==='failed')?'failed':'processing',executionConfirmed:proven.has(claim.meta.runId),runId:claim.meta.runId});
@@ -111,6 +115,7 @@ export function createFullStudyReviewOperations({transaction,group,rows,methods,
     await mutex(tx,s,u.accountId+':'+body.requestKey);const old=await repo.getReceipt(tx,u,body.requestKey);
     if(old){if(old.action!==START||old.target_id!==id||old.request_hash!==digest)fail('RESEARCH_REQUEST_KEY_CONFLICT');return(await state(tx,u,s,actor,studyId,id,old.result.operationId)).value;}
     const {g,currentRows}=await context(tx,u,s,actor,studyId,id);
+    requireIndependentReviewer(u.accountId,g.a.accountId,currentRows);
     if(currentRows.length!==g.a.meta.slices.length||currentRows.some(r=>r.status!=='needs_review'&&!(body.conclusion==='confirmed'&&r.status==='completed'&&r.reviewStatus==='confirmed')))fail('FULL_STUDY_RUN_INCOMPLETE');
     const bindings=g.a.meta.slices.map(b=>{const r=currentRows.find(r=>r.idempotencyKey===b.methodKey);if(!r)fail('FULL_STUDY_RUN_INCOMPLETE');return{runId:r.id,methodKey:b.methodKey,snapshotId:b.snapshotId,nativeKey:keyFor(body.requestKey,r.id),commandHash:fullStudyHash({runId:r.id,conclusion:normalized.conclusion,comment:normalized.comment})};});
     if(bindings.some(t=>!bound(currentRows.find(r=>r.id===t.runId),t,studyId,s)))fail('FULL_STUDY_REVIEW_BINDING_CHANGED');
@@ -132,6 +137,7 @@ export function createFullStudyReviewOperations({transaction,group,rows,methods,
     const old=await repo.getReceipt(tx,u,body.requestKey);
     if(old){if(old.action!==ADVANCE||old.target_id!==operationId||old.request_hash!==digest)fail('RESEARCH_REQUEST_KEY_CONFLICT');return{replay:await exactStep(tx,u,s,actor,studyId,id,operationId,body.requestKey)};}
     const current=await state(tx,u,s,actor,studyId,id,operationId);
+    requireIndependentReviewer(u.accountId,current.g.a.accountId,current.currentRows);
     if(current.value.stateHash!==body.expectedStateHash)fail('FULL_STUDY_REVIEW_STATE_CHANGED');
     if(current.value.status==='processing')fail('FULL_STUDY_REVIEW_PROCESSING');
     if(!current.value.canContinue)fail('FULL_STUDY_REVIEW_NOT_CONTINUABLE');

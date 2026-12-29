@@ -149,7 +149,7 @@ export function createProtocolConfigurationService({studies,core}){
  return{
   featurePeople:(user,id)=>run(user,id,'configure',async(tx,ctx,_intent,admin)=>({
    ...(admin?{management:{studyGroupId:ctx.studyGroupId,researchProjectId:ctx.executionProjectId}}:{}),
-   studyId:id, ...await featurePersonnel(tx,where(ctx),{includeChecks:admin})
+   studyId:id, ...await featurePersonnel(tx,where(ctx),{includeChecks:admin,actor:user.accountId})
   })),
   get:(user,id)=>run(user,id,'read',async(tx,ctx,intent)=>{
    const [project,protocols,candidates]=await Promise.all([

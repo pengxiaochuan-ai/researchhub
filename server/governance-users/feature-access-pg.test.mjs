@@ -66,3 +66,50 @@ test('group supplement is additive, reversible, versioned and independent of pro
   assert.equal((await featurePersonnel(tx,scope)).collectors.length,0);
  });
 });
+
+test('statistics only adds data.analyze and the two personal tool grants, then restores original rights',async()=>{
+ await withFeatureFlowFixture(async ({tx,scope,admin,owner})=>{
+  const {tenantId,studyGroupId,researchProjectId}=scope,accountId=owner.accountId;
+  const {setupDescriptiveTool}=await import('../research-analysis/statistical-access-fixture.mjs');
+  const {agentId,skillId}=await setupDescriptiveTool(tx,tenantId,admin.accountId);
+  const service=createGovernanceUsers({transact:(_actor,fn)=>fn(tx)});
+  const read=async()=> (await service.featureAccess(admin,researchProjectId,{studyGroupId})).items.find(r=>r.accountId===accountId);
+  const write=(actor,input)=>service.featureAccess(actor,researchProjectId,input,true);
+  const args=({version,methodAction})=>({studyGroupId,accountId,action:methodAction,version,reason:'合成统计授权核验',requestKey:randomUUID()});
+  const membership={tenantId,studyGroupId,accountId};
+  const member=()=>tx.studyGroupMembership.findFirstOrThrow({where:membership,include:{role:true}});
+  const role=await tx.permissionRole.create({data:{tenantId,key:randomUUID(),name:'只做统计',dataScope:'project',
+   menuPermissions:['workbench'],buttonPermissions:['chat.use']}});
+  await tx.studyGroupMembership.updateMany({where:membership,data:{roleId:role.id}});
+  const where={tenantId,accountId,agentId,scopeKey:accountId};
+  const selected=await read();
+  assert.equal(selected.methodAction,'grantAnalysis');
+  await assert.rejects(write(owner,args(selected)),{status:403});
+  const denial=await tx.agentAccess.create({data:{...where,enabled:false}});
+  assert.equal((await read()).methodAction,null);
+  await assert.rejects(write(admin,args(selected)),{status:409});
+  await tx.agentAccess.delete({where:{id:denial.id}});
+  const command=args(await read());
+  const receipt=await write(admin,command);
+  assert.deepEqual(await write(admin,command),receipt);
+  assert.equal((await read()).statistics,'ready');
+  assert.deepEqual((await member()).role.buttonPermissions,['chat.use','data.analyze']);
+  assert.deepEqual((await member()).role.menuPermissions,['workbench']);
+  assert.equal(await tx.skillAssignment.count({where:{...where,skillId}}),1);
+  assert.equal(await tx.agentAccess.count({where}),1);
+  const rollback=args(await read());
+  assert.equal(rollback.action,'revokeAnalysis');
+  await write(admin,rollback);
+  assert.deepEqual((await member()).role,role);
+  assert.equal(await tx.skillAssignment.count({where}),0);
+  assert.equal(await tx.agentAccess.count({where}),0);
+  await tx.permissionRole.update({where:{id:role.id},data:{buttonPermissions:['chat.use','data.analyze']}});
+  const old=await tx.agentAccess.create({data:where});
+  const separate=args(await read());
+  assert.equal(separate.action,'grantStatistics');
+  await write(admin,separate);
+  await write(admin,args(await read()));
+  assert.equal((await tx.agentAccess.findFirstOrThrow({where})).id,old.id);
+  assert.equal(await tx.skillAssignment.count({where}),0);
+ },{fixedPair:true,preflight:true});
+});
