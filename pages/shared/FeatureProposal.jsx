@@ -39,7 +39,7 @@ export function ParameterDetails({variables}){
 export function ParameterSummary({variables}){
  const {tongue,audio,eeg}=variables;
  return <>
-  <p><strong>舌图</strong>　从第 {tongue.selection.x} 列、第 {tongue.selection.y} 行起，选区 {tongue.selection.width} × {tongue.selection.height} 像素，测量红色通道均值。</p>
+  <p><strong>舌图</strong>　从第 {tongue.selection.x} 列、第 {tongue.selection.y} 行起，选区 {tongue.selection.width} × {tongue.selection.height} 像素，计算这一区域内所有像素的红色分量（R）平均值，范围为 0 至 255。</p>
   <p><strong>语音</strong>　从采样点 {audio.selection.start} 起取 {audio.conditions.samples} 点，测量稳态有声片段基频。</p>
   <p><strong>脑电</strong>　{eeg.conditions.leadId} 导联，从采样点 {eeg.selection.start} 起取 {eeg.conditions.samples} 点，频带 {eeg.conditions.lowHz} 至 {eeg.conditions.highHz} Hz（不含上限）。</p>
   <p className="ep-helper">图像坐标和采样点均从 0 开始。同一套参数用于所选受试者的两次访视。</p>

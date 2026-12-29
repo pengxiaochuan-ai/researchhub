@@ -125,6 +125,12 @@ test('S11 opens the executing version, starts a separate draft, recovers interru
   assert.equal(writes.length,3);
   await weeks.fill('0, 2, 4, 8');
   await button('添加这 4 次访视').click();
+  await button('补齐访视 1 的允许提前天数').click();
+  assert.equal(await p.evaluate(()=>document.activeElement.id),'prep-visit-0-windowBeforeDays');
+  await p.getByLabel('允许提前（天）',{exact:true}).first().fill('0');
+  await p.getByLabel('允许延后（天）',{exact:true}).first().fill('2');
+  await button('用本次提前、延后天数补齐其他访视空白项').click();
+  assert.equal(await p.getByLabel('允许延后（天）',{exact:true}).last().inputValue(),'2');
   assert.deepEqual(await p.getByLabel('相对起始日（天）',{exact:true}).evaluateAll(rows=>rows.map(r=>r.value)),['0','14','28','56']);
   const search=p.getByLabel('查找表单或量表',{exact:true}).first();
   await search.fill('not-an-instrument');
@@ -167,11 +173,45 @@ test('S11 opens the executing version, starts a separate draft, recovers interru
   await button('查看待审方案 v4').click();
   await p.waitForURL(url+'&protocolId=pending');
   assert.equal(await title.isDisabled(),true);
+  const visit={name:'首次复评',sequence:1,code:'V1',anchor:'enrollment',targetDayOffset:14,
+   windowBeforeDays:0,windowAfterDays:3,required:true,allowRepeat:false,requirements:[
+    {name:'舌图原件',required:true,kind:'modality_file',code:'RAW_TONGUE',config:{sourceKind:'raw',modality:'tongue'}}
+   ]};
+  protocols[0].visitPlans=[visit];
+  await p.goto(url+'&protocolId=active');
+  const raw=p.locator('.ep-analysis');
+  await raw.getByText(/必采 舌图/).waitFor();
+  assert.equal(await raw.locator('input,select,button').count(),0);
+  const schedule=p.getByRole('region',{name:'访视安排明细'});
+  await schedule.getByText(/入组后 14 天/).click();
+  await schedule.getByText(/允许提前 0 天、延后 3 天/).waitFor();
+  assert.equal(await button('移除访视').count(),0);
+  assert.equal(await button('添加访视').count(),0);
   protocols.length=0;
   await p.goto(url);
   await p.getByText(/可直接填写方案/).waitFor();
   assert.equal(await title.isEditable(),true);
   assert.equal(await button('添加访视').isEnabled(),true);
+  await button('添加访视').click();
+  const codes=p.getByLabel('访视标识',{exact:true});
+  assert.equal(await codes.first().inputValue(),'V1');
+  assert.equal(await raw.locator('details[open]').count(),0);
+  await raw.locator('summary').first().click();
+  await raw.getByLabel('访视 1必采舌图').check();
+  await raw.getByLabel('访视 1必采舌图').uncheck();
+  assert(await raw.getByLabel('访视 1必采舌图').isVisible());
+  await raw.getByLabel('指定统计基线').selectOption('V1');
+  await button('添加访视').click();
+  assert.deepEqual(await codes.evaluateAll(es=>es.map(el=>el.value)),['BASELINE','V2']);
+  await codes.last().fill('');
+  await raw.getByLabel('访视 2必采语音').check();
+  assert.equal(await raw.locator('input:disabled').count(),0);
+  await codes.last().fill('V2');
+  const pair=raw.getByLabel('合成研究 · 三模态配对复测');
+  await pair.selectOption('V2');
+  assert.equal(await raw.getByRole('checkbox').count(),0);
+  await pair.selectOption('');
+  assert.equal(await raw.locator('input:checked').count(),6);
   assert.equal(writes.length,3);
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}

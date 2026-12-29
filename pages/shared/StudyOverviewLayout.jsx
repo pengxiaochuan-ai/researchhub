@@ -1,4 +1,5 @@
-import React from 'react';
+import React,{useEffect,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {hubAiHref} from '../../src/article-ai-session.js';
 import {makeDesignWorkspaceUrl} from '../../src/research-design-session.js';
 import {makeCrfMethodAssetUrl} from '../../src/crf-method-assets-session.js';
@@ -27,6 +28,29 @@ function StudyTodos({tasks}){
  </section>;
 }
 
+// The shell owns the title card. Move only the verified study context into
+// its empty description line, keeping an inline fallback for standalone use.
+function StudyContext({title,status}){
+ const findSlot=()=>globalThis.document?.querySelector('[data-page-context="s01"] .qiyan-page-heading-copy > p:empty');
+ const [slot,setSlot]=useState(findSlot);
+ useEffect(()=>{
+  if(slot)return;
+  const locate=()=>{
+   const target=findSlot();
+   if(target)setSlot(target);
+   return target;
+  };
+  if(locate())return;
+  const observer=new MutationObserver(()=>{if(locate())observer.disconnect();});
+  observer.observe(document.body,{childList:true,subtree:true});
+  return ()=>observer.disconnect();
+ },[slot]);
+ const context=<span className={slot?'rh-study-summary rs-context-summary':'rh-study-summary'}>
+  <strong>{title}</strong><span className="rs-badge">{status}</span>
+ </span>;
+ return slot?createPortal(context,slot):context;
+}
+
 export default function StudyOverviewLayout({
  project,groupName,status,summaryAction,counts={},designScope,memberScope,subjectActions,taskAction,
  centers,onOpenCenters,dueVisits,outputs,children,studyId,myTasks,workflow,preparing=false
@@ -46,9 +70,7 @@ export default function StudyOverviewLayout({
  if(!project)return null;
  if(studyId)return <div className="rs-focus rs-workbench">
   <section className="rs-panel rs-progress" aria-label="研究进度">
-   <div className="rh-study-summary">
-    <strong>{project.title}</strong><span className="rs-badge">{status}</span>
-   </div>
+   <StudyContext title={project.title} status={status}/>
    <div className="rs-step">{children}</div>
    {workflow}
   </section>

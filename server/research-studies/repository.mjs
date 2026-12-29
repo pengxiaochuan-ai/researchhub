@@ -2,7 +2,11 @@ export async function setContext(tx,user,group='',project=''){
  await tx.$executeRaw`SELECT set_config('TimeZone','UTC',true),set_config('app.tenant_id',${user.tenantId},true),set_config('app.account_id',${user.accountId},true),set_config('app.auth_version',${String(user.authVersion)},true),set_config('app.study_group_id',${group},true),set_config('app.research_project_id',${project},true)`;
 }
 export async function findIntent(tx,user,id,{lock=false}={}){
- const rows=lock?await tx.$queryRaw`SELECT * FROM rh_research.project_intent WHERE tenant_id=${user.tenantId} AND id=${id} FOR UPDATE`:await tx.$queryRaw`SELECT * FROM rh_research.project_intent WHERE tenant_id=${user.tenantId} AND id=${id}`;
+ const rows=lock?await tx.$queryRaw`SELECT * FROM rh_research.project_intent i WHERE tenant_id=${user.tenantId} AND id=${id} FOR UPDATE`:await tx.$queryRaw`SELECT * FROM rh_research.project_intent i WHERE tenant_id=${user.tenantId} AND id=${id} AND NOT EXISTS(SELECT 1 FROM rh_research.operation o WHERE o.tenant_id=i.tenant_id AND o.action='intent.delete' AND o.target_id=i.id)`;
+ if(lock&&rows.length){
+  const [deleted]=await tx.$queryRaw`SELECT id FROM rh_research.operation WHERE tenant_id=${user.tenantId} AND target_id=${id} AND action='intent.delete' LIMIT 1`;
+  if(deleted)return null;
+ }
  return rows[0]??null;
 }
 export async function binding(tx,user,id){return(await tx.$queryRaw`SELECT * FROM rh_research.study_binding WHERE tenant_id=${user.tenantId} AND project_intent_id=${id} AND is_default=true`)[0]??null;}

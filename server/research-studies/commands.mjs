@@ -1,4 +1,5 @@
 import {assertApprovedInTransaction} from '../admission/service.mjs';
+import {previewDeletion,deleteProject,deletedReceipt,deletion} from './project-cleanup.mjs';
 import {randomUUID} from 'node:crypto';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {isTenantAdmin,normalizeIntent,only,researchError,requestHash,selectCreationGroup,validateMutation} from './contract.mjs';
@@ -91,9 +92,9 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
  }
  async function result(tx,user,row,auth){const ctx=await contextIn(tx,user,row.hub_key);return{item:repo.present(row,auth.study),capabilities:{canEdit:auth.manage,canCreateStudy:auth.manage&&!auth.study&&ctx.creationGroups.length>0},creationGroups:ctx.creationGroups,hubs:ctx.hubs};}
  async function replay(tx,user,key,hash,action,target){const saved=await repo.getReceipt(tx,user,key);if(!saved)return null;if(saved.request_hash!==hash||saved.action!==action||saved.target_id!==target)throw researchError(409,'RESEARCH_REQUEST_KEY_CONFLICT','该保存请求已用于其他内容，请重新操作。');return saved.result;}
- async function receipt(tx,user,input,action,target,value,groupId,privateLocator){
+ async function receipt(tx,user,input,action,target,value,groupId,privateLocator,projectId){
   const auditId='rh-audit-'+randomUUID();
-  await tx.auditLog.createMany({data:{id:auditId,tenantId:user.tenantId,accountId:user.accountId,studyGroupId:groupId??null,researchProjectId:value.item?.study?.executionProjectId??null,action:'researchhub.'+action,target,meta:{requestKey:input.requestKey,version:value.item?.version,authVersion:user.authVersion,requestHash:requestHash(input)}}});
+  await tx.auditLog.createMany({data:{id:auditId,tenantId:user.tenantId,accountId:user.accountId,studyGroupId:groupId??null,researchProjectId:projectId??value.item?.study?.executionProjectId??null,action:'researchhub.'+action,target,meta:{requestKey:input.requestKey,version:value.item?.version??input.expectedVersion,authVersion:user.authVersion,requestHash:requestHash(input)}}});
   const id='rh-op-'+randomUUID(),out={...value,receipt:{id,requestKey:input.requestKey,action,targetId:target,requestHash:requestHash(input),authVersion:user.authVersion}};
   await repo.saveReceipt(tx,user,{id,key:input.requestKey,hash:requestHash(input),action,target,result:out,auditId,privateLocator});return out;
  }
@@ -105,6 +106,8 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
  const editableBody=body=>Object.fromEntries(Object.entries(body).filter(([k])=>!['requestKey','expectedVersion','sourceOpportunity','sourceAgentResult'].includes(k)));
  return Object.freeze({
   withPreparationTransaction:(user,callback)=>transact(user,callback,{includeOfficial:true}),
+  previewDeletion:previewDeletion({transact,repo,missing}),
+  deleteProject:deleteProject({transact,replay,receipt,repo,missing,conflict}),
   directory:directory.list,reviewDirectory:directory.listForReview,executionDetail:directory.execution,
   // Internal composition: caller holds current authorization and the transaction.
   resolveResearchStudyInTransaction:async(tx,user,studyId,operation='read')=>{await assertApprovedInTransaction(tx,user);return resolveIn(tx,user,studyId,operation);},
@@ -115,7 +118,7 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
   context:user=>transact(user,async(tx,u)=>{const {hubRoles,...ctx}=await contextIn(tx,u);return ctx;}),
   list:(user,query={})=>transact(user,async(tx,u)=>{
    const limit=query.limit===undefined?30:Number(query.limit);if(!Number.isInteger(limit)||limit<1||limit>100||query.cursor!==undefined&&(typeof query.cursor!=='string'||query.cursor.length>200))throw researchError(400,'RESEARCH_INPUT_INVALID','列表参数无效。');
-   const rows=await tx.$queryRaw`SELECT * FROM rh_research.project_intent WHERE tenant_id=${u.tenantId} AND id>${query.cursor??''} ORDER BY id LIMIT 1001`;
+   const rows=await tx.$queryRaw`SELECT * FROM rh_research.project_intent i WHERE tenant_id=${u.tenantId} AND NOT EXISTS(SELECT 1 FROM rh_research.operation o WHERE o.tenant_id=i.tenant_id AND o.action='intent.delete' AND o.target_id=i.id) AND id>${query.cursor??''} ORDER BY id LIMIT 1001`;
    const items=[];let nextCursor=null;for(const row of rows){try{const auth=await authorize(tx,u,row);if(items.length===limit){nextCursor=items.at(-1).id;break;}items.push(repo.present(row,auth.study));}catch(e){if(e.status!==404&&e.status!==403)throw e;}}
    if(!nextCursor&&rows.length===1001)nextCursor=rows.at(-1).id;return{items,nextCursor};
   }),
@@ -128,12 +131,14 @@ export function createResearchStudiesService({prisma,scope,lockAuthorization,cre
    return value;
   },{includeOfficial:Boolean(agentOrigin)}),
   projectReceipt:(user,key,query={})=>{only(query,['action','targetId','requestHash']);validateMutation({requestKey:key});
-   if(!['intent.create','intent.update','study.create'].includes(query.action)||!/^[a-f0-9]{64}$/.test(query.requestHash??'')||(query.action!=='intent.create'&&!/^[A-Za-z0-9_-]{1,160}$/.test(query.targetId??''))||(query.targetId!==undefined&&!/^[A-Za-z0-9_-]{1,160}$/.test(query.targetId)))throw researchError(400,'RESEARCH_INPUT_INVALID','无法核对这次课题操作，请从原课题继续。');
+   if(!['intent.create','intent.update','study.create',deletion].includes(query.action)||!/^[a-f0-9]{64}$/.test(query.requestHash??'')||(query.action!=='intent.create'&&!/^[A-Za-z0-9_-]{1,160}$/.test(query.targetId??''))||(query.targetId!==undefined&&!/^[A-Za-z0-9_-]{1,160}$/.test(query.targetId)))throw researchError(400,'RESEARCH_INPUT_INVALID','无法核对这次课题操作，请从原课题继续。');
    return transact(user,async(tx,u)=>{
+    if(query.action===deletion&&!isTenantAdmin(u))denied();
     const saved=await repo.getReceipt(tx,u,key);if(!saved)throw researchError(404,'RESEARCH_RECEIPT_NOT_FOUND','上次操作尚无可核定回执，请保留输入后继续核对。');
     if(saved.action!==query.action||saved.request_hash!==query.requestHash||(query.targetId!==undefined&&saved.target_id!==query.targetId))throw researchError(409,'RESEARCH_REQUEST_KEY_CONFLICT','这次操作与原课题不一致，请保留输入并核对。');
     const proof=saved.result?.receipt;
     if(proof?.requestKey!==key||proof.action!==saved.action||proof.targetId!==saved.target_id||proof.requestHash!==saved.request_hash||proof.authVersion!==u.authVersion)throw researchError(409,'RESEARCH_RECEIPT_UNCONFIRMED','尚不能核定上次操作，请保留输入并核对已保存课题。');
+    if(query.action===deletion)return deletedReceipt(u,saved.result,query.targetId);
     const row=await repo.findIntent(tx,u,saved.target_id),auth=await authorize(tx,u,row,true);
     return {...saved.result,current:await result(tx,u,row,auth)};
    });

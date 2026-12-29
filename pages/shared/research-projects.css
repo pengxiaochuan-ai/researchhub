@@ -78,3 +78,16 @@
 .rh-project-actions .ui-button.rh-group-hint{border:0;background:transparent;color:var(--brand-primary);padding-inline:0;text-decoration:underline;text-underline-offset:4px}
 .rh-project-creation .q01-field select[data-needs-group]{border-color:var(--brand-primary)}
 .rh-project-actions .ui-button.primary:disabled[aria-describedby="project-group-hint"]{background:var(--surface,#fff);border:1px solid var(--border,#dbe2ef);color:var(--text-secondary,#526685);cursor:not-allowed}
+
+.rh-project-creation #research-project-title{min-height:68px;height:auto}
+.rh-project-creation .rh-pico{margin-top:12px}
+.rh-project-creation .rh-pico summary{cursor:pointer;color:var(--brand-primary);line-height:22px}
+.rh-project-creation .rh-pico[open] summary{margin-bottom:12px}
+.rh-research-projects .rh-project-links .ui-button.rh-delete-project{
+ margin-inline-start:auto;min-height:40px;padding:0 8px;background:transparent;
+ border-color:transparent;color:var(--text-secondary);font-size:14px;line-height:22px
+}
+.rh-research-projects .rh-project-links .ui-button.rh-delete-project:hover{
+ color:var(--danger,#b42318);border-color:currentColor
+}
+.rh-cleanup-title{font-weight:600;overflow-wrap:anywhere}

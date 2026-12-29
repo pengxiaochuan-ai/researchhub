@@ -15,11 +15,11 @@ html:has(.real-study-overview),body:has(.real-study-overview),body:has(.real-stu
 .rs-actions span{font-size:14px;line-height:22px;color:var(--text-secondary)}
 .rs-back{display:inline-block;margin:0 0 24px}
 .rs-muted{background:#fafbfe}
-.rs-overview button{min-height:40px;padding:8px 16px;border:1px solid var(--brand-primary);border-radius:6px;background:var(--surface);color:var(--brand-primary);font-size:14px;cursor:pointer}
-.rs-overview a:focus-visible,.rs-overview button:focus-visible{outline:2px solid var(--brand-primary);outline-offset:2px}
+.rs-overview :where(.rs-focus,.rs-card) button{min-height:40px;padding:8px 16px;border:1px solid var(--brand-primary);border-radius:6px;background:var(--surface);color:var(--brand-primary);font-size:14px;cursor:pointer}
+.rs-overview :where(.rs-focus,.rs-card) :is(a,button):focus-visible,.rs-overview>.rs-back:focus-visible{outline:2px solid var(--brand-primary);outline-offset:2px}
 @media(max-width:360px){body:has(.rh-study-overview) header.global-platform-header .qiyan-header-brand{width:80px!important}body:has(.rh-study-overview) header.global-platform-header .lingshu-brand-copy{display:none!important}}
 @media(max-width:760px){body[data-platform-page="s01"] .qiyan-platform-sidebar{display:none!important}body[data-platform-page="s01"][data-platform-header="true"] #root>main.rs-overview{margin-left:0!important;width:100%;min-width:0;height:auto;min-height:100vh;overflow:visible!important;padding:64px 0 24px!important}body[data-platform-page="s01"] header.global-platform-header .qiyan-header-search,body[data-platform-page="s01"] header.global-platform-header .qiyan-header-notification,body[data-platform-page="s01"] header.global-platform-header .qiyan-header-separator{display:none!important}body[data-platform-page="s01"] header.global-platform-header .qiyan-header-brand{width:calc(100% - 158px)!important;padding-left:12px!important}body[data-platform-page="s01"] header.global-platform-header .lingshu-brand-copy small{display:none!important}body[data-platform-page="s01"] header.global-platform-header .qiyan-user-trigger{right:6px!important}.rs-content{padding:0 16px}.rs-card{padding:16px}.rs-details{grid-template-columns:1fr}}
-.rs-focus{padding:0 24px 16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.rs-focus{padding:0 var(--layout-page-padding) var(--layout-content-gap);display:grid;gap:16px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
 .rs-focus :is(p,h2,dl,dd){margin:0}
 .rs-focus h2{font-size:16px;line-height:24px}
 .rs-focus a{color:var(--brand-primary);text-decoration:none}
@@ -28,7 +28,7 @@ html:has(.real-study-overview),body:has(.real-study-overview),body:has(.real-stu
 .rs-focus .rs-progress .rh-study-summary{gap:8px 14px;margin:0}
 .rs-focus .rh-study-summary strong{font-size:20px;line-height:28px}
 .rs-focus .rh-study-summary a{margin-left:auto}
-.rs-focus .rs-badge{border-radius:6px;background:var(--canvas);padding:3px 10px;color:var(--brand-primary);font-weight:600}
+.rs-focus .rs-badge,.rs-context-summary .rs-badge{border-radius:6px;background:var(--canvas);padding:3px 10px;color:var(--brand-primary);font-weight:600}
 .rs-focus :is(.rs-group,.rs-clear,.rs-reference dt,.rs-task-state,.rs-todos li>span:last-child){color:var(--text-secondary)}
 .rs-focus .rs-group{margin-top:4px}
 .rs-focus .rs-step{display:flex;align-items:baseline;gap:4px 16px;flex-wrap:wrap;margin-top:10px}
@@ -72,7 +72,7 @@ html:has(.real-study-overview),body:has(.real-study-overview),body:has(.real-stu
  .rs-focus .rh-study-flow ol{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:760px){
- .rs-focus{padding-inline:16px;gap:12px}
+ .rs-focus{gap:12px}
  .rs-focus .metrics-row{grid-template-columns:repeat(2,minmax(0,1fr))}
  .rs-focus .rh-study-summary strong{width:100%}
  .rs-focus .rh-study-flow :is(a,li>div){padding:8px}
@@ -83,6 +83,10 @@ html:has(.real-study-overview),body:has(.real-study-overview),body:has(.real-stu
 }
 
 /* Formal studies keep the daily work ahead of reference and administration. */
+.rh-study-overview .rh-study-summary.rs-context-summary{margin:4px 0 0;padding:0;gap:4px 12px;font-size:14px;line-height:22px}
+.rs-context-summary.rh-study-summary strong{font-size:16px;line-height:24px;color:var(--text-primary)}
+.rs-context-summary .rs-badge{white-space:nowrap}
+.rs-workbench .rs-progress .rs-step:first-child,.rs-workbench .rs-step:empty+.rh-study-flow ol{margin-top:0}
 .rs-workbench .rs-progress .rh-study-summary{justify-content:flex-start;padding:0}
 .rs-workbench .rh-study-flow ol{gap:8px;margin-top:12px}
 .rs-workbench .rh-study-flow :is(a,li>div){text-align:center;padding:10px 6px}
@@ -119,7 +123,6 @@ html:has(.real-study-overview),body:has(.real-study-overview),body:has(.real-stu
  .rs-workbench .rs-current .study-due-visits{grid-row:1}
  .rs-workbench .rh-study-flow :is(a,li>div){font-size:14px}
 }
-main:has(.rs-workbench) [data-page-context="s01"] .qiyan-page-heading{min-height:0;padding:0;background:transparent;border:0;margin-bottom:8px}
 .rs-workbench .rs-progress .rs-step:empty{display:none}
 main:has(.rs-workbench) [data-page-context="s01"] .qiyan-page-actions:empty{display:none}
 @media(max-width:760px){

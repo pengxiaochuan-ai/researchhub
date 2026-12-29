@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {visitVersions} from '../src/visit-instruments.js';
 import assert from 'node:assert/strict';
-import {missingText,weekSchedule,statisticsOutline,availableRequirement} from '../src/formal-preparation-fill.js';
+import {windowSource,missingVisitField,fillMissingWindows,manualVisit,missingText,weekSchedule,statisticsOutline,availableRequirement} from '../src/formal-preparation-fill.js';
 import {normalizeConfiguration} from '../server/research-execution/protocols.mjs';
 import {checkVisitForms,withVisitInstruments} from '../server/research-execution/visit-instruments.mjs';
 import {withScores} from '../server/research-capture/forms.mjs';
@@ -91,4 +91,35 @@ test('visit summary lists referenced versions only, across visits and exact sour
  ]);
  visits[1].requirements.shift();
  assert.deepEqual(visitVersions(visits,data)[0].visits,['V1']);
+});
+
+test('manual visit suggests an unused identity and keeps baseline, timing and windows explicit',()=>{
+ const draft=fresh();
+ draft.visitPlans=[{code:'V1',sequence:1},{code:'v4',sequence:3}];
+ draft.primaryOutcomes=[{formVersionId:'f',timepointCode:'V5'}];
+ draft.secondaryOutcomes=[{outcomeDefinitionId:'saved',versionNumber:1}];
+ const rows=structuredClone(draft);
+ const v=manualVisit(draft,[{id:'saved',timepointCode:'V6'}]);
+ assert.equal(v.sequence,4);
+ assert.equal(v.code,'V7');
+ assert.equal(v.name,'访视 7');
+ assert.deepEqual([v.anchor,v.targetDayOffset,v.windowBeforeDays,v.windowAfterDays],[null,null,null,null]);
+ assert.deepEqual(draft,rows);
+ const first=manualVisit({...fresh(),visitPlans:[]});
+ assert.equal(first.code,'V1');
+ assert.deepEqual(normalizeConfiguration({visitPlans:[first]}).visitPlans[0].code,'V1');
+});
+
+test('a visit window is never inferred, only missing offsets are copied, including explicit zero',()=>{
+ const {visits}=weekSchedule('0 2 4 8');
+ assert.equal(windowSource(visits),-1);
+ assert.equal(missingVisitField(visits).key,'windowBeforeDays');
+ Object.assign(visits[0],{windowBeforeDays:0,windowAfterDays:2});
+ visits[1].windowAfterDays=0;
+ visits[2].windowBeforeDays=3;
+ assert.equal(windowSource(visits),0);
+ fillMissingWindows(visits,0);
+ assert.deepEqual(visits.map(v=>[v.windowBeforeDays,v.windowAfterDays]),[[0,2],[0,0],[3,2],[0,2]]);
+ assert.equal(windowSource(visits),-1);
+ assert.equal(missingVisitField(visits),null);
 });

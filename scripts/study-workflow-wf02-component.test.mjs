@@ -23,9 +23,9 @@ function harness(){
  globalThis.sessionStorage={getItem:k=>stored.get(k)??null,setItem:(k,v)=>stored.set(k,v),removeItem:k=>stored.delete(k)};
  globalThis.setInterval=()=>0;globalThis.clearInterval=()=>{};globalThis.CustomEvent=class{constructor(type,{detail}={}){this.type=type;this.detail=detail;}};
  const result=body=>({protocol,origin:{sourceStudyId:'source',sourceProtocolId:'source-p',sourceVersionNumber:3,sourceFingerprint:preview.sourceFingerprint},receipt:{id:'operation',requestKey:body.requestKey,action:'protocol.template.import',targetId:protocol.id,studyId:'target',sourceStudyId:body.sourceStudyId,sourceProtocolId:body.sourceProtocolId,sourceFingerprint:body.sourceFingerprint,targetFingerprint:body.targetFingerprint,requestHash:requestHash(body),authVersion:globalThis.__wf02Identity.authVersion}});
- globalThis.fetch=async(path,options)=>{const body=options.body?JSON.parse(options.body):null;calls.push({path,method:options.method,body});let data;
+ globalThis.fetch=async(path,options)=>{const viewer={accountId:globalThis.__wf02Identity.id,authVersion:globalThis.__wf02Identity.authVersion};const body=options.body?JSON.parse(options.body):null;calls.push({path,method:options.method,body});let data;
   if(path==='/api/auth/me')data={accountId:globalThis.__wf02Identity.id,authVersion:globalThis.__wf02Identity.authVersion};
-  else if(path.endsWith('/configuration'))data=hooks.configuration?await hooks.configuration():configuration;
+  else if(path.endsWith('/configuration'))data={viewer,...(hooks.configuration?await hooks.configuration():configuration)};
   else if(path.includes('/protocol-templates?'))data={items:[{...source,studyTitle:'SYNTHETIC source'}],nextCursor:null};
   else if(path.includes('/protocol-templates/source/'))data=hooks.preview?await hooks.preview():preview;
   else if(path.includes('/protocol-template-imports/receipts/'))data=hooks.receipt?await hooks.receipt():{found:true,...result(lastBody)};

@@ -39,7 +39,7 @@ function Inventory({plan,view}){
       {item.qualityStatus==='alert'&&<p className="ep-field-error">质控异常，不纳入计算。</p>}
       <details><summary>原件依据</summary><p>登记编号　{item.registrationId}</p><p>文件摘要　{item.sha256}</p></details>
      </td>
-     <td>{!r?'待提取':r.state==='measured'?<span title={String(r.value)}>{decimals.format(r.value)} {r.unit}</span>:<Failure entry={{status:r.state,reason:r.reason}}/>}</td>
+     <td>{!r?'待提取':r.state==='measured'?<span title={String(r.value)}>{k==='tongue'?'选区平均红色值（R） ':''}{decimals.format(r.value)} {k==='tongue'?'（范围 '+r.unit+'）':r.unit}</span>:<Failure entry={{status:r.state,reason:r.reason}}/>}</td>
     </tr>;
    })}</tbody>
   </Scroll>

@@ -17,7 +17,7 @@ export function useResearchProjectAccess(onReset,{probePath,onProbeError,shouldR
    if(next.id!==previous.id||next.authenticated!==previous.authenticated||((!pollAccess||pollWithRead)&&next.authVersion!==previous.authVersion)){
     client.current.invalidate();
     accessLost.current=false;
-    reset.current();
+    reset.current({initialLogin:previous.status==='checking'&&!previous.id&&next.authenticated===true});
     setAccessError(next.authenticated||pollWithRead?'':'请登录后继续。');
     setRevision(value=>value+1);
    }else if(overviewFetch&&next.overviewTicket&&next.overviewTicket!==previous.overviewTicket&&!accessLost.current){

@@ -31,26 +31,27 @@ export function designWorkspaceAllowed(projectMember,role){
  return all(role?.menuPermissions,['knowledge','workbench','artifacts'])&&
    all(role?.buttonPermissions,['chat.use','artifact.read','artifact.create','artifact.edit']);
 }
-export function presentDirectoryItem(row){
+export function presentDirectoryItem(row,user){
  const hasIntent=row.intent_read===true,studyRead=hasIntent&&row.study_read===true,legacyRead=row.legacy_read===true;
  const intentUrl=hasIntent?'/pages/q01/?'+new URLSearchParams({researchCreation:'1',projectIntentId:row.intent_id}):null;
  const overview=studyRead?'/pages/s01/?'+new URLSearchParams({researchStudy:'1',studyId:row.study_id}):legacyRead?'/pages/s01/?'+new URLSearchParams({studyGroupId:row.group_id,researchProjectId:row.execution_id}):null;
  const canEdit=hasIntent&&row.can_edit===true;
  const design=legacyRead&&row.design_read===true&&identifier(row.group_id)&&identifier(row.execution_id)
   ?'/pages/q02/?'+new URLSearchParams({designWorkspace:'1',studyGroupId:row.group_id,researchProjectId:row.execution_id}):null;
+ const canDelete=Boolean(user&&isTenantAdmin(user)&&canEdit&&Number.isSafeInteger(row.intent_version)&&row.intent_version>0);
  const fullSummary=Array.from(row.summary??''),summary=fullSummary.length>160?fullSummary.slice(0,159).join('')+'…':fullSummary.join('');
- return{key:row.key,kind:hasIntent?'intent':'execution',id:hasIntent?row.intent_id:row.execution_id,title:row.title,summary,status:row.status,updatedAt:new Date(row.updated_at).toISOString(),...(row.group_id?{studyGroupId:row.group_id,studyGroupName:row.group_name}:{}),...(row.execution_id?{executionProjectId:row.execution_id}:{}),...(hasIntent?{intentId:row.intent_id}:{}),...(studyRead?{studyId:row.study_id}:{}),links:{primary:overview??intentUrl,...(overview?{overview}:{}),...(canEdit?{edit:intentUrl}:{}),...(design?{design}:{})},capabilities:{canEdit,canOpenStudy:Boolean(overview)}};
+ return{key:row.key,kind:hasIntent?'intent':'execution',id:hasIntent?row.intent_id:row.execution_id,title:row.title,summary,status:row.status,updatedAt:new Date(row.updated_at).toISOString(),...(row.group_id?{studyGroupId:row.group_id,studyGroupName:row.group_name}:{}),...(row.execution_id?{executionProjectId:row.execution_id}:{}),...(hasIntent?{intentId:row.intent_id}:{}),...(studyRead?{studyId:row.study_id}:{}),links:{primary:overview??intentUrl,...(overview?{overview}:{}),...(canEdit?{edit:intentUrl}:{}),...(design?{design}:{})},...(canDelete?{version:row.intent_version}:{}),capabilities:{canEdit,canOpenStudy:Boolean(overview),...(canDelete?{canDelete:true}:{})}};
 }
 export function mergeDirectoryPages(pages,user,query,{reviewCursors=false}={}){
  const rows=pages.flatMap(p=>p.items).sort((a,b)=>timestamp(a.updated_at)<timestamp(b.updated_at)?1:timestamp(a.updated_at)>timestamp(b.updated_at)?-1:(a.key<b.key?1:a.key>b.key?-1:0));
  const total=pages.reduce((sum,p)=>sum+p.total,0),selected=rows.slice(0,query.limit);
  const nextCursor=rows.length>query.limit?encodeDirectoryCursor(user,query,selected.at(-1)):null;
- return{items:selected.map((row,index)=>({...presentDirectoryItem(row),...(reviewCursors?{reviewCursor:index===selected.length-1?nextCursor:encodeDirectoryCursor(user,query,row)}:{})})),total,capabilities:{canCreateProject:true},nextCursor};
+ return{items:selected.map((row,index)=>({...presentDirectoryItem(row,user),...(reviewCursors?{reviewCursor:index===selected.length-1?nextCursor:encodeDirectoryCursor(user,query,row)}:{})})),total,capabilities:{canCreateProject:true},nextCursor};
 }
 async function readUnbound(tx,user,query){
  const [page]=await tx.$queryRaw`WITH allowed AS (
-  SELECT 'intent:'||i.id AS key,i.id AS intent_id,NULL::text AS execution_id,NULL::text AS study_id,NULL::text AS group_id,NULL::text AS group_name,i.title,i.question AS summary,i.status,i.updated_at,true AS intent_read,false AS study_read,false AS legacy_read,true AS can_edit
-  FROM rh_research.project_intent i WHERE i.tenant_id=${user.tenantId}
+  SELECT 'intent:'||i.id AS key,i.id AS intent_id,NULL::text AS execution_id,NULL::text AS study_id,NULL::text AS group_id,NULL::text AS group_name,i.title,i.question AS summary,i.status,i.updated_at,true AS intent_read,false AS study_read,false AS legacy_read,true AS can_edit,i.version AS intent_version
+  FROM rh_research.project_intent i WHERE i.tenant_id=${user.tenantId} AND NOT EXISTS(SELECT 1 FROM rh_research.operation o WHERE o.tenant_id=i.tenant_id AND o.action='intent.delete' AND o.target_id=i.id)
   AND NOT EXISTS(SELECT 1 FROM rh_research.study_binding b WHERE b.tenant_id=i.tenant_id AND b.project_intent_id=i.id AND b.is_default)
   AND (i.owner_id=${user.accountId} OR ${isTenantAdmin(user)} OR EXISTS(SELECT 1 FROM rh_research.hub_role r JOIN public.study_group g ON g.id=r.study_group_id AND g."tenantId"=r.tenant_id JOIN rh_hub.hub h ON h.tenant_id=r.tenant_id AND h.hub_key=r.hub_key WHERE r.tenant_id=i.tenant_id AND r.hub_key=i.hub_key AND r.account_id=${user.accountId} AND r.role='owner' AND r.status='active' AND g.status='active' AND h.status='active'))
  ),filtered AS(SELECT * FROM allowed WHERE strpos(lower(title||' '||summary),lower(${query.q}))>0),page AS(
@@ -62,7 +63,7 @@ async function readGroup(tx,user,groupId,query,executionId=null){
  await setContext(tx,user,groupId);
  const [page]=await tx.$queryRaw`WITH g AS(SELECT * FROM public.study_group WHERE "tenantId"=${user.tenantId} AND id=${groupId}),
  gm AS(SELECT m.id,r."menuPermissions",r."buttonPermissions",r."dataScope" FROM public.study_group_membership m JOIN public.permission_role r ON r.id=m."roleId" AND r."tenantId"=m."tenantId" WHERE m."tenantId"=${user.tenantId} AND m."studyGroupId"=${groupId} AND m."accountId"=${user.accountId} AND m.status='active' AND r.status='active'),
- bound AS(SELECT b.id AS study_id,b.execution_project_id,b.study_group_id,b.hub_key,i.id AS intent_id,i.owner_id,i.title,i.question,i.status AS intent_status,i.updated_at FROM rh_research.study_binding b JOIN rh_research.project_intent i ON i.id=b.project_intent_id AND i.tenant_id=b.tenant_id WHERE b.tenant_id=${user.tenantId} AND b.study_group_id=${groupId} AND b.is_default),
+ bound AS(SELECT b.id AS study_id,b.execution_project_id,b.study_group_id,b.hub_key,i.id AS intent_id,i.owner_id,i.title,i.question,i.status AS intent_status,i.version AS intent_version,i.updated_at FROM rh_research.study_binding b JOIN rh_research.project_intent i ON i.id=b.project_intent_id AND i.tenant_id=b.tenant_id WHERE b.tenant_id=${user.tenantId} AND b.study_group_id=${groupId} AND b.is_default AND NOT EXISTS(SELECT 1 FROM rh_research.operation o WHERE o.tenant_id=i.tenant_id AND o.action='intent.delete' AND o.target_id=i.id)),
  roots AS(SELECT p.id AS execution_id,p.name,p.description,p.status AS execution_status,p."updatedAt" AT TIME ZONE 'UTC' AS execution_updated_at,b.*,g.name AS group_name,g.status AS group_status,
   EXISTS(SELECT 1 FROM gm) AS group_member,
   EXISTS(SELECT 1 FROM gm WHERE jsonb_typeof("menuPermissions")='array' AND "menuPermissions" ? 'workbench') AS workbench,
@@ -77,7 +78,7 @@ async function readGroup(tx,user,groupId,query,executionId=null){
   FROM roots),allowed AS(SELECT *, (manage_intent OR study_read) AS intent_read FROM rights),projected AS(
   SELECT 'execution:'||COALESCE(execution_id,execution_project_id) AS key,CASE WHEN intent_read THEN intent_id END AS intent_id,COALESCE(execution_id,execution_project_id) AS execution_id,CASE WHEN intent_read AND study_read THEN study_id END AS study_id,${groupId}::text AS group_id,group_name,
   CASE WHEN intent_read THEN title ELSE name END AS title,CASE WHEN intent_read THEN question ELSE COALESCE(description,'') END AS summary,CASE WHEN intent_read THEN intent_status ELSE execution_status END AS status,CASE WHEN intent_read THEN updated_at ELSE execution_updated_at END AS updated_at,
-  intent_read,study_read,legacy_read,project_member,(manage_intent AND study_read) AS can_edit FROM allowed WHERE intent_read OR legacy_read
+  intent_read,study_read,legacy_read,project_member,intent_version,(manage_intent AND study_read) AS can_edit FROM allowed WHERE intent_read OR legacy_read
  ),filtered AS(SELECT * FROM projected WHERE (${executionId}::text IS NULL OR execution_id=${executionId}) AND strpos(lower(title||' '||summary),lower(${query.q}))>0),page AS(
   SELECT * FROM filtered WHERE ${query.last===null} OR updated_at<${query.last?.time??null}::timestamptz OR(updated_at=${query.last?.time??null}::timestamptz AND key COLLATE "C"<${query.last?.key??null} COLLATE "C") ORDER BY updated_at DESC,key COLLATE "C" DESC LIMIT ${query.limit+1}
  )SELECT(SELECT count(*)::int FROM filtered) AS total,COALESCE((SELECT jsonb_agg(to_jsonb(page) ORDER BY updated_at DESC,key COLLATE "C" DESC) FROM page),'[]'::jsonb) AS items,

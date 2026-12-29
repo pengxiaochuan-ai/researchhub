@@ -1,7 +1,7 @@
 // The server owns approved parameters, receipts and differences. This module
 // only collects a proposal and validates the shape of a current server view.
 export const features={
- tongue:{name:'舌图',metric:'选区红色通道均值',operator:'region-red-mean-v1',unit:'0–255'},
+ tongue:{name:'舌图',metric:'舌图选区平均红色值（R）',operator:'region-red-mean-v1',unit:'0–255'},
  audio:{name:'语音',metric:'稳态有声片段基频',operator:'steady-voice-period-v1',unit:'Hz'},
  eeg:{name:'脑电',metric:'频带功率',operator:'band-power-v1',unit:'µV²'}
 };

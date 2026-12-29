@@ -64,3 +64,50 @@ export function statisticsOutline(draft,data){
  const result=lines.join('\n');
  return result.length<=20000?result:'';
 }
+
+// A new visit has a usable local identity. Neither its baseline role nor clinical
+// timing can be inferred from its position. Do not reattach an orphaned outcome.
+export function manualVisit(draft,outcomes=[]){
+ const visits=draft.visitPlans;
+ const refs=[...draft.primaryOutcomes,...draft.secondaryOutcomes];
+ const reserved=new Set([
+  ...visits.map(v=>v.code),
+  ...refs.map(r=>r.timepointCode),
+  ...outcomes.filter(o=>refs.some(r=>r.outcomeDefinitionId===o.id)).map(o=>o.timepointCode)
+ ].map(c=>text(c).toUpperCase()));
+ const last=Math.max(0,...visits.map(v=>v.sequence).filter(n=>Number.isInteger(n)&&n>0&&n<=10000));
+ let sequence=last+1;
+ if(sequence>10000){
+  sequence=1;
+  while(visits.some(v=>v.sequence===sequence))sequence++;
+ }
+ let number=sequence;
+ while(reserved.has('V'+number)||visits.some(v=>text(v.name)==='访视 '+number))number++;
+ return {code:'V'+number,name:'访视 '+number,sequence,anchor:null,anchorEventKey:null,targetDayOffset:null,
+  windowBeforeDays:null,windowAfterDays:null,required:true,allowRepeat:false,requirements:[]};
+}
+
+export function missingVisitField(visits){
+ for(const [i,v] of visits.entries()){
+  if(!v.anchor)return {i,key:'anchor',label:'起始事件'};
+  for(const [key,label] of [['targetDayOffset','相对起始日'],['windowBeforeDays','允许提前天数'],['windowAfterDays','允许延后天数']]){
+   if(v[key]==null)return {i,key,label};
+  }
+ }
+ return null;
+}
+
+export function windowSource(visits){
+ const valid=n=>Number.isSafeInteger(n)&&n>=0&&n<=100000;
+ if(!visits.some(v=>v.windowBeforeDays==null||v.windowAfterDays==null))return -1;
+ return visits.findIndex(v=>valid(v.windowBeforeDays)&&valid(v.windowAfterDays));
+}
+
+export function fillMissingWindows(visits,index){
+ if(index<0||index!==windowSource(visits))return;
+ const source=visits[index];
+ for(const v of visits){
+  v.windowBeforeDays??=source.windowBeforeDays;
+  v.windowAfterDays??=source.windowAfterDays;
+ }
+}

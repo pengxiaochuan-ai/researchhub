@@ -69,6 +69,13 @@ test('formal versions, personal drafts and legacy project actions keep distinct 
     assert.doesNotMatch(preparing,/aria-current="step"/);
     assert.match(preparing,/访视与采集/);
     assert.match(preparing,/完善研究方案/);
+    const draft={id:'draft-1',status:'draft',versionNumber:1,title:props.item.project.title};
+    props.item.preparation.protocols=[draft];
+    const inherited=render(FormalOverview,props);
+    assert.equal(inherited.split('正式课题').length-1,1);
+    assert.match(inherited,/方案 · 第 1 版 · 草稿/);
+    draft.title='独立方案名称';
+    assert.match(render(FormalOverview,props),/独立方案名称 · 第 1 版 · 草稿/);
     assert.ok(links(formal).includes(design));
     assert.ok(links(formal).includes(aiEntry));
     assert.ok(links(formal).includes(members));

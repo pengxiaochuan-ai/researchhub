@@ -47,7 +47,7 @@ export function FormalOverview({item,studyId,authenticated,onRetry}){
     dueVisits={visits} preparing={preparing}
     workflow={<StudyWorkflowNav item={item} studyId={studyId} onRetry={onRetry}/>}
   >
-    {protocol&&!preparation.executingProtocol&&<p>{protocol.title} · 第 {protocol.versionNumber} 版 · {protocolStatusLabel(protocol.status)}</p>}
+    {protocol&&!preparation.executingProtocol&&<p>{protocol.title?.trim()&&protocol.title.trim()!==project?.title?.trim()?protocol.title:'方案'} · 第 {protocol.versionNumber} 版 · {protocolStatusLabel(protocol.status)}</p>}
     {detail&&<p>{detail}</p>}
     {Array.isArray(preparation?.items)&&preparation.items.length>0&&<ul>{preparation.items.map(entry=><li key={entry.key}>{entry.label} · {entry.message??(entry.status==='ready'?'已准备':'待准备')}</li>)}</ul>}
   </StudyOverviewLayout>;

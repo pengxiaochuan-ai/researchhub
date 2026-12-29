@@ -9,7 +9,7 @@ const revision='a'.repeat(64),policyHash='b'.repeat(64);
 const makeView=(status='pending_review',ready=true)=>({protocol:{id:'protocol',versionNumber:1,status,revision},policy:{id:'policy',contentHash:policyHash,versionNumber:1,status:['approved','executing'].includes(status)?'approved':'draft',sections:{}},approvedPolicy:['approved','executing'].includes(status)?{id:'policy',contentHash:policyHash}:null,release:{gate:{ready},currentFindings:[]},fixedReferences:{ready:true,issues:[]},policyIssues:[],submissionPolicyIssues:[],capabilities:{canManageRelease:true,canCheck:['draft','pending_review'].includes(status),canSubmitWithCheck:status==='draft',canSubmit:status==='draft'&&ready,canApprove:status==='pending_review'&&ready,canApproveAndActivate:status==='pending_review'&&ready,canActivate:status==='approved'&&ready,canReturn:status==='pending_review'}});
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
 function harness(initial=makeView()){
- let slots=[],cursor=0,effects=[],tree=null,changed=true,current=initial,blocked=false,url=new URL('http://offline/pages/s07/?formalPreparation=1&studyId=study&protocolId=protocol');const calls=[],proofs=new Map(),stored=new Map(),hooks={},dirtySignals=[],storageControl={writes:0,failAt:null},listeners={window:new Map(),document:new Map()};
+ let slots=[],cursor=0,effects=[],tree=null,changed=true,current=initial,protocolRevision,blocked=false,url=new URL('http://offline/pages/s07/?formalPreparation=1&studyId=study&protocolId=protocol');const calls=[],proofs=new Map(),stored=new Map(),hooks={},dirtySignals=[],storageControl={writes:0,failAt:null},listeners={window:new Map(),document:new Map()};
  const React={createElement:(type,props,...children)=>({type,props:{...props,children}}),useRef(v){const i=cursor++;return slots[i]??(slots[i]={current:v});},useState(v){const i=cursor++;if(!(i in slots))slots[i]=typeof v==='function'?v():v;return [slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next;changed=true;}];},useEffect(setup,deps){const i=cursor++,old=slots[i];if(!old||JSON.stringify(old.deps)!==JSON.stringify(deps))effects.push(()=>{old?.cleanup?.();slots[i]={deps,cleanup:setup()};});}};
  const module={exports:{}};new Function('require','module','exports',built.outputFiles[0].text)(n=>n==='react'?React:require(n),module,module.exports);const Component=module.exports.default;
  const saved=new Map();for(const k of ['window','document','location','sessionStorage','fetch','setInterval','clearInterval','CustomEvent','__wf03User'])saved.set(k,globalThis[k]);
@@ -21,7 +21,7 @@ function harness(initial=makeView()){
   const viewer={accountId:globalThis.__wf03User.id,authVersion:globalThis.__wf03User.authVersion};
   data={viewer,...(hooks.release?await hooks.release():current)};
  }else throw Error('Unexpected offline release request '+path);if(data?.$http)return{ok:false,status:data.$http.status,json:async()=>({code:data.$http.code,message:data.$http.message})};return{ok:true,status:200,json:async()=>data};};
- const onDirtyChange=v=>dirtySignals.push(v);function render(){cursor=0;effects=[];changed=false;tree=Component({studyId:'study',protocolId:'protocol',onDirtyChange,blocked});for(const effect of effects)effect();}
+ const onDirtyChange=v=>dirtySignals.push(v);function render(){cursor=0;effects=[];changed=false;tree=Component({studyId:'study',protocolId:'protocol',protocolRevision,onDirtyChange,blocked});for(const effect of effects)effect();}
  const walk=n=>n==null?[]:Array.isArray(n)?n.flatMap(walk):typeof n==='object'?[n,...walk(n.props?.children)]:[];
  const text=n=>n==null?'':Array.isArray(n)?n.map(text).join(''):typeof n==='object'?text(n.props?.children):String(n);
  const nodes=()=>walk(tree),button=label=>nodes().find(n=>n.type==='button'&&text(n)===label),dialog=()=>nodes().find(n=>n.type==='dialog'),panel=()=>nodes().find(n=>n.type==='policy-panel');
@@ -29,7 +29,7 @@ function harness(initial=makeView()){
   // watchPreparation coalesces focus and reconnect with an 80 ms timeout.
   if(resuming){resuming=false;await new Promise(resolve=>setTimeout(resolve,90));}
   for(let i=0;i<15;i++){if(changed)render();await new Promise(r=>setImmediate(r));}if(changed)render();}
- const api={calls,proofs,stored,hooks,dirtySignals,storageControl,proof,flush,button,dialog,panel,text,nodes,get view(){return current;},set view(v){current=v;},mount(){slots=[];changed=true;render();},unmount(){for(const s of slots)s?.cleanup?.();slots=[];tree=null;},async click(label){const b=button(label);assert.ok(b,'missing '+label);assert.notEqual(b.props.disabled,true,'disabled '+label);b.props.onClick({currentTarget:{}});await flush();},async confirm(){assert.ok(dialog());dialog().props.onConfirm();await flush();},unload(){const e={type:'beforeunload',prevented:false,preventDefault(){this.prevented=true;}};window.dispatchEvent(e);return e;},identity(value){globalThis.__wf03User={...globalThis.__wf03User,...value};window.dispatchEvent(new CustomEvent('qiyan:user-change',{detail:globalThis.__wf03User}));},focus(){window.dispatchEvent({type:'focus'});},setBlocked(value){blocked=value;changed=true;},setUrl(value){url=new URL(value,url);},cleanup(){api.unmount();for(const[k,v]of saved)if(v===undefined)delete globalThis[k];else globalThis[k]=v;}};api.mount();return api;
+ const api={calls,proofs,stored,hooks,dirtySignals,storageControl,proof,flush,button,dialog,panel,text,nodes,get view(){return current;},set view(v){current=v;},mount(){slots=[];changed=true;render();},unmount(){for(const s of slots)s?.cleanup?.();slots=[];tree=null;},async click(label){const b=button(label);assert.ok(b,'missing '+label);assert.notEqual(b.props.disabled,true,'disabled '+label);b.props.onClick({currentTarget:{}});await flush();},async confirm(){assert.ok(dialog());dialog().props.onConfirm();await flush();},unload(){const e={type:'beforeunload',prevented:false,preventDefault(){this.prevented=true;}};window.dispatchEvent(e);return e;},identity(value){globalThis.__wf03User={...globalThis.__wf03User,...value};window.dispatchEvent(new CustomEvent('qiyan:user-change',{detail:globalThis.__wf03User}));},focus(){window.dispatchEvent({type:'focus'});},setRevision(value){protocolRevision=value;changed=true;},setBlocked(value){blocked=value;changed=true;},setUrl(value){url=new URL(value,url);},cleanup(){api.unmount();for(const[k,v]of saved)if(v===undefined)delete globalThis[k];else globalThis[k]=v;}};api.mount();return api;
 }
 test('one component confirmation chains approval and activation; cancel does not persist or dispatch',async()=>{const h=harness();try{await h.flush();await h.click('批准并启用');assert.equal(h.calls.filter(c=>c.method==='POST').length,0);assert.equal(h.stored.size,0);h.dialog().props.onCancel();await h.flush();await h.click('批准并启用');await h.confirm();assert.deepEqual(h.calls.filter(c=>c.method==='POST').map(c=>c.path.split('/').at(-1)),['approve','activate']);assert.equal(h.dialog(),undefined);assert.equal(h.stored.size,0);}finally{h.cleanup();}});
 test('only approve remains separate and never activates',async()=>{const h=harness();try{await h.flush();await h.click('仅批准');await h.confirm();assert.deepEqual(h.calls.filter(c=>c.method==='POST').map(c=>c.path.split('/').at(-1)),['approve']);assert.ok(h.button('启用方案'));}finally{h.cleanup();}});
@@ -227,5 +227,23 @@ test('a reader does not get an editable policy or a startup check for an empty d
   assert.equal(h.button('提交审核'),undefined);
   assert.equal(h.panel().props.canEdit,false);
   assert.equal(h.calls.filter(c=>c.method==='POST'||c.method==='PUT').length,0);
+ }finally{h.cleanup();}
+});
+test('editor save refreshes approval view before enabling a startup check on the new revision',async()=>{
+ const h=harness(makeView('draft'));
+ const wait=deferred();
+ try{
+  await h.flush();
+  const next=makeView('draft');
+  next.protocol.revision='c'.repeat(64);
+  const start=h.calls.length;
+  h.hooks.release=()=>wait.promise;
+  h.setRevision(next.protocol.revision);
+  await h.flush();
+  assert.equal(h.button('检查启动条件').props.disabled,true);
+  wait.resolve(next);
+  await h.flush();
+  assert.equal(h.button('检查启动条件').props.disabled,false);
+  assert.deepEqual(h.calls.slice(start).map(x=>x.path.split('/').at(-1)),['release']);
  }finally{h.cleanup();}
 });
