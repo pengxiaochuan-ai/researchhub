@@ -25,3 +25,13 @@ test('acknowledged pending question is rendered once in the thread, with no edit
  assert.equal(render({command:a,messages:[{id:'a',content:'第一条真实问题'}]}),'');assert.equal(render({command:null}),'');
  assert(!render({command:{...a,text:'<script>bad()</script>'}}).includes('<script>'));
 });
+
+test('progress labels follow recorded milestones only and keep the clock out of live announcements',async()=>{
+ const {AgentProgress}=await server.ssrLoadModule('/pages/shared/AgentProgress.jsx');
+ const render=(status,progress,age=0)=>renderToStaticMarkup(React.createElement(AgentProgress,{job:{status,progress,createdAt:new Date(Date.now()-age).toISOString()}}));
+ assert.match(render('queued'),/已排队/);
+ const slow=render('processing',undefined,30000);
+ assert.match(slow,/无需重复发送/);assert.doesNotMatch(slow,/检索|摘要|正在整理/);
+ assert.match(render('processing',{stage:'searching'}),/role="status">正在检索公开文献<\/span><span aria-hidden="true">/);
+ assert.match(render('processing',{stage:'reviewing',records:5,abstracts:3}),/5 篇候选文献，3 篇有可用摘要/);
+});

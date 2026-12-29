@@ -51,6 +51,7 @@ export function useResearchData({client,acquisitionContext,identity,sessionId,en
  const imports=profiles.route==='profile'?profiles:profiles.route==='legacy'?legacyImports:{canChangeSource:false,canCancelSource:false,cancel:async()=>{throw Error('请先核对文件类型。');}};
  const overview=useResearchDataOverview({client,identity,sessionId,item:legacyImports.item,enabled:active&&!loading&&overviewEnabled&&profiles.route==='legacy'});
  return{imports,profiles,overview,analysisReady:analysisReady&&profiles.route==='legacy',analysisAvailable:Boolean(analysisReady&&overview.ready),items:active?items:[],plan:active?plan:null,error:active?(error||(!profiles.route?profiles.error:'')):'',loading:active&&(loading||profiles.loading),pending:active&&pending,nextCursor:active?nextCursor:null,refresh,preview,cancel,more:()=>!loading&&nextCursor?refresh(sessionId,nextCursor):undefined,
+  checking:scopeActive&&Boolean(sessionId&&checked!==contextKey&&!error),
   hasData:active&&items.length>0,blocksAnalysis:scopeActive&&Boolean(sessionId&&(checked!==contextKey||error||pending||items.length&&(!analysisReady||!overview.ready))),
   uploaded:()=>refresh(sidRef.current)};
 }

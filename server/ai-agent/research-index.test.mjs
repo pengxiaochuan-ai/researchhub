@@ -302,3 +302,55 @@ test('a PubMed-only paper scope checks returned IDs before EFetch and never adds
  assert.match(receipts[0].queries[1],/435\[PMID\]/);
  assert.match(receipts[0].queries[1],/2023\/01\/01:2025\/12\/31/);
 });
+
+test('remove encoded emphasis tags without swallowing scientific comparisons',async()=>{
+ const row={...article(123),title:'&lt;i&gt;Needling&lt;/i&gt; for insomnia',abstractText:'A < 3 and B > 1.'};
+ const result=await search({...plan,limit:1},{authorize,fetchImpl:async()=>page([row])});
+ assert.equal(result.sources[0].title,'Needling for insomnia');
+ assert.equal(result.sources[0].text,row.abstractText);
+});
+
+const singleRCT={...plan,designs:['rct'],limit:5};
+const trials=(start,count)=>Array.from({length:count},(_,i)=>article(start+i));
+test('single-index RCT title review reads its 20-record budget once, without requiring an unused cursor',async()=>{
+ const sizes=[];
+ const {sources,receipts:[receipt]}=await search(singleRCT,{authorize,fetchImpl:async url=>{
+  const params=new URL(url).searchParams,size=Number(params.get('pageSize'));
+  sizes.push(size);
+  return page(trials(1,size),{hitCount:29});
+ }});
+ assert.deepEqual(sizes,[20]);assert.equal(receipt.status,'complete');
+ assert.equal(receipt.requests.length,1);assert.equal(receipt.matchedButUnread,9);
+ assert.deepEqual(sources.map(s=>s.pmid),trials(1,20).map(s=>s.id));
+});
+test('single-index RCT preserves short-page cursors and title-to-abstract fallback',async()=>{
+ for(const exhausted of [true,false]){
+  const urls=[];
+  const {receipts:[r]}=await search(singleRCT,{authorize,fetchImpl:async url=>{
+   urls.push(new URL(url).searchParams);
+   return urls.length===1?page(trials(1,3),exhausted?{}:{hitCount:8,nextCursorMark:'next'}):page(trials(4,5),{hitCount:8});
+  }});
+  assert.deepEqual(urls.map(u=>u.get('pageSize')),['20','10']);
+  assert.equal(urls[1].get('cursorMark'),exhausted?null:'next');
+  assert.equal(r.scope,exhausted?'title-then-abstract':'title');
+  assert.equal(r.returned,8);
+ }
+});
+test('only size overflow may fall back to smaller RCT pages with fresh authorization',async()=>{
+ for(const failure of ['size','revoked','http']){
+  const sizes=[];
+  const pending=search(singleRCT,{authorize:async()=>failure!=='revoked'||sizes.length===0,fetchImpl:async url=>{
+   const params=new URL(url).searchParams;
+   sizes.push(Number(params.get('pageSize')));
+   if(sizes.length===1)return failure==='http'?new Response(null,{status:503}):json({payload:'x'.repeat(2097153)});
+   return page(trials(params.has('cursorMark')?11:1,10),{hitCount:20,nextCursorMark:'page2'});
+  }});
+  if(failure==='revoked')await assert.rejects(pending,{code:'HUB_NETWORK_DISABLED'});
+  else{
+   const {receipts:[r]}=await pending;
+   assert.equal(r.returned,failure==='size'?20:0);
+   assert.equal(r.requests.length,sizes.length);
+  }
+  assert.deepEqual(sizes,failure==='size'?[20,10,10]:[20]);
+ }
+});

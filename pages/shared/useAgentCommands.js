@@ -5,7 +5,7 @@ export default function useAgentCommands({client,sessionId,paused,onRefresh}){
  const epoch=useRef(0),pending=useRef(null),posting=useRef(false),refreshRef=useRef(onRefresh),last=useRef(''),reading=useRef(null),accepted=useRef(null),resolver=useRef(null);
  refreshRef.current=onRefresh;const sid=sessionId??ensured;
  const [syncError,setSyncError]=useState('');
- const context=useRef(null);
+ const context=useRef(null),refreshedAt=useRef(0);
  const [clarify,setClarify]=useState(null);
  useEffect(()=>{context.current={client,sid,paused};return()=>{context.current=null;};},[client,sid,paused]);
  const denied=reason=>[401,403,404,409].includes(reason.status);
@@ -24,13 +24,17 @@ export default function useAgentCommands({client,sessionId,paused,onRefresh}){
   const commands=[...next.items,...(next.recent??[])];
   const found=pending.current&&commands.find(i=>i.requestKey===pending.current.requestKey);
   if(found){const text=pending.current.text;pending.current=null;setUncertain(false);setError('');accepted.current?.({...found,sessionId:id,text});accepted.current=null;}
-  const signature=commands.map(i=>i.id+':'+i.status+':'+i.version).join('|');
-  if(signature!==last.current||next.items.some(i=>['queued','processing'].includes(i.status))){
+  const signature=commands.length===0?'':JSON.stringify([id,commands.map(i=>[i.id,i.status,i.version,i.progress])]);
+  // Only live reviews have reliable milestones. Keep other queues on their
+  // existing refresh path and periodically revalidate unchanged reviews.
+  const active=next.items.filter(i=>['queued','processing'].includes(i.status));
+  const refreshActive=active.some(i=>!i.progress)||(active.length>0&&Date.now()-refreshedAt.current>=10000);
+  if(signature!==last.current||refreshActive){
    // A failed terminal read must stay dirty even when the next queue is identical.
    last.current=null;
    await refreshRef.current?.();
    if(turn!==epoch.current)return;
-   last.current=signature;
+   last.current=signature;refreshedAt.current=Date.now();
   }
   setSyncError('');
   return next;

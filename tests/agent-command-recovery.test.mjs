@@ -104,3 +104,26 @@ for(const status of [201,422,0]){
   assert.equal(writes,1);assert.equal(receipts,status===201?1:0);h.dispose();
  });
 }
+
+test('active literature progress updates on stage changes and retries a lost final read without replay',async()=>{
+ let progress={stage:'searching'},finished=false,reads=0;
+ const mounted=mount({get:async()=>finished?done:{items:[{...item,progress}]},onRefresh:async()=>{
+  reads++;if(reads===3)throw Error('lost');
+ }});
+ try{
+  await mounted.tick();assert.equal(reads,1);
+  progress={stage:'reviewing',records:5,abstracts:4};
+  await mounted.tick();await mounted.tick();assert.equal(reads,2);
+  finished=true;await mounted.tick();await mounted.tick();await mounted.tick();assert.equal(reads,4);
+ }finally{mounted.dispose();}
+});
+
+test('unchanged public review periodically revalidates the conversation',async t=>{
+ let now=100,reads=0;
+ t.mock.method(Date,'now',()=>now);
+ const mounted=mount({get:async()=>({items:[{...item,progress:{stage:'searching'}}]}),onRefresh:async()=>{reads++;}});
+ try{
+  await flush();now+=9999;await mounted.tick();assert.equal(reads,1);
+  now++;await mounted.tick();assert.equal(reads,2);
+ }finally{mounted.dispose();}
+});

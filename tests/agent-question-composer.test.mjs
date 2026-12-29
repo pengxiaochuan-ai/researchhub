@@ -41,3 +41,11 @@ test('visit original upload is distinct from generation quota and never enables 
  assert.doesNotMatch(render(false),/原件仍可上传/);
  assert.match(render(true),/<button(?=[^>]*aria-label="发送")[^>]*disabled[^>]*>/);
 });
+
+test('a typed question remains visibly unsent until session materials are checked',async()=>{
+ const {default:Composer}=await vite.ssrLoadModule('/pages/shared/AgentCommandComposer.jsx');
+ const render=(checkingMaterials,initialQuestion)=>renderToStaticMarkup(React.createElement(Composer,{client:{},unavailable:checkingMaterials,inputUnavailable:false,checkingMaterials,initialQuestion}));
+ assert.match(render(true,'试验有哪些？'),/问题尚未发送/);
+ assert.doesNotMatch(render(false,'试验有哪些？'),/问题尚未发送/);
+ assert.doesNotMatch(render(true,''),/问题尚未发送/);
+});

@@ -4,6 +4,7 @@ import {createAgentPaired} from './agent-paired.mjs';
 import {belowGenerationReserve,isConditionLookupOnly} from '../../src/agent-condition-intent.js';
 import {createStudyLookup,projectStudyConditions,stageLocalConditions,asksForConditions,prefersLocalConditions,requestsPaired} from './study-conditions.mjs';
 import {reviewOffers} from '../ai-agent/research-review-route.mjs';
+import {projectActiveProgress} from './agent-progress.mjs';
 import {projectDesignFailures} from './design-failure-feedback.mjs';
 import {createSmartSearchAdapter} from './hub-turn-smart-search.mjs';
 import {normalizeNetworkIntent} from '../ai-agent/network-intent.mjs';
@@ -316,7 +317,11 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
    return chat.studyLookup(req.user,id);
   }
   async state(req,id,q,commandsOnly=false){const chat=getChat();await chat.requireReady(req.user);const session=await own(chat,req.user,id);if(Object.keys(q).some(k=>!['limit','before'].includes(k)))invalid();const limit=Number(q.limit??60);if(!Number.isSafeInteger(limit)||limit<1||limit>100)invalid();const result=await getQueue().state(req.user,id,{limit,...(q.before?{before:q.before}:{})});if(parseArticleContext(session.contextKey))return chat.article.state(req.user,session,result);const hub=isHubConversation(session.contextKey)||isPrivateMaterialSession(session),kbId=hub?null:knowledgeContextId(session.contextKey);
-   const jobs=isHubConversation(session.contextKey)?await projectDesignFailures(chat,req.user,id,result.jobs):result.jobs;
+   let jobs=result.jobs;
+   if(isHubConversation(session.contextKey)){
+    jobs=await projectDesignFailures(chat,req.user,id,jobs);
+    jobs=await projectActiveProgress(chat,req.user,id,jobs);
+   }
    let messages=hub?await chat.projectHub(req.user,session,result.messages,jobs):await chat.knowledge.evidence.project(req.user,kbId,result.messages);
    if(!commandsOnly&&chat.studyLookup&&isHubConversation(session.contextKey)){
     req.res?.setHeader('Cache-Control','no-store');
@@ -335,7 +340,7 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
   async commands(req,id){
    const chat=getChat();if(chat.privateMaterials&&await chat.privateMaterials.belongs(req.user,id))return chat.privateMaterials.commands.list(req.user,id);
    const state=await this.state(req,id,{},true),messages=new Map(state.messages.map(m=>[m.id,m]));
-   const items=state.jobs.map(j=>({id:j.id,sessionId:id,status:j.status,version:1,requestKey:messages.get(j.userMessageId)?.meta?.requestKey,text:messages.get(j.userMessageId)?.content??'',createdAt:j.createdAt,...j.designFailure&&{designFailure:j.designFailure}}));
+   const items=state.jobs.map(j=>({id:j.id,sessionId:id,status:j.status,version:1,requestKey:messages.get(j.userMessageId)?.meta?.requestKey,text:messages.get(j.userMessageId)?.content??'',createdAt:j.createdAt,...j.progress&&{progress:j.progress},...j.designFailure&&{designFailure:j.designFailure}}));
    return{items,recent:items.filter(j=>['completed','failed'].includes(j.status)),paused:false};
   }
   async command(req,id,bodyInput){

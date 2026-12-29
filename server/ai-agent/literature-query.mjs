@@ -1,3 +1,4 @@
+import {stripEvidenceWording} from './evidence-wording.mjs';
 import {readFileSync} from 'node:fs';
 import {routeDigest} from './skill-routing.mjs';
 import {agentQuestionError} from '../../src/agent-question.js';
@@ -23,6 +24,7 @@ export function planLiteratureQuery(question,{today=new Date().toISOString().sli
  residue=residue.replace(/系统综述|systematic review/gi,()=>{if(design)design='invalid';else design='systematic review[Publication Type]';return'';});
  if(design==='invalid')return clarification('本次只看随机试验，还是系统综述？');
  if(scope==='hub-only'&&(date||design))return clarification('当前Hub检索尚不能可靠应用这些限定；是否改用PubMed检索或取消年份、研究类型限定？');
+ residue=stripEvidenceWording(residue);
  const matched=[];let unknown='';
  for(let i=0;i<residue.length;){
   const a=aliases.find(a=>residue.slice(i,i+a.value.length).toLowerCase()===a.value.toLowerCase()&&(!/^[\x00-\x7f]+$/.test(a.value)||!/[a-z0-9]/i.test(residue[i-1]??'')&&!/[a-z0-9]/i.test(residue[i+a.value.length]??'')));

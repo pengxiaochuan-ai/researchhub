@@ -100,6 +100,12 @@ function SourceFields({row,observation}){
  </details>;
 }
 
+function TrialExcerpt({row}){
+ if(row.indirect)return <>仅供核对。研究人群、设计或摘要信息不足以支持直接比较。</>;
+ const field=['分组与对照','人群','结局指标'].map(name=>row.fields.find(f=>f.field===name)).find(Boolean);
+ return field?<><strong>摘要原句</strong>　{field.quote}</>:<>请打开来源核对分组和结局。</>;
+}
+
 export function ResearchReview({message,context}){
  const {webOutput:out,webEvidence}=message.meta?.provenance??{};
  const review=out?.review;
@@ -122,7 +128,7 @@ export function ResearchReview({message,context}){
   <details open>
    <summary>文献比较与依据（{review.rows.length} 条）</summary>
    <div className="review-scroll" role="region" aria-label="文献比较表" tabIndex={0}>
-    <table><thead><tr><th>文献与阅读范围</th><th>{review.narrative?'本批观察与原文':measurements?'测量方法与原文':fields.length?'条件原句与分组':'研究方案与原文'}</th></tr></thead>
+    <table><thead><tr><th>文献与阅读范围</th><th>{review.narrative?'本批观察与原文':measurements?'测量方法与原文':fields.length?'条件原句与分组':review.trialEvidence?'摘要与依据':'研究方案与原文'}</th></tr></thead>
      <tbody>{review.rows.map(row=>{
       const s=webEvidence.sources.find(r=>r.id===row.id);
       if(!s)return null;
@@ -134,7 +140,7 @@ export function ResearchReview({message,context}){
        <div>{[row.design,row.population,row.preprint?'预印本':''].filter(Boolean).join(' · ')} · {s.coverage==='registry'?'仅登记':s.coverage==='metadata'?'仅题录':'摘要选段'}</div>
       </td><td>{excluded?<><strong>未纳入综述</strong> · {excluded.slice(row.id.length+2)}</>:fields.length>0&&s.coverage==='abstract'
         ?<RequestedConditions row={row} fields={fields}/>
-        :row.summary||observation?.summary||(measurements?'仅作候选，未核实目标证候的测量方法。':'仅作候选，尚不能据此比较干预结果。')}
+        :review.trialEvidence&&!row.summary?<TrialExcerpt row={row}/>:row.summary||observation?.summary||(measurements?'仅作候选，未核实目标证候的测量方法。':'仅作候选，尚不能据此比较干预结果。')}
        {s.coverage==='abstract'&&<SourceFields row={row} observation={observation}/>}
       </td></tr>;
      })}</tbody>

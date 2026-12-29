@@ -1,3 +1,4 @@
+import {stripEvidenceWording} from './evidence-wording.mjs';
 import {isSyndromeTopic,syndromeTopic} from './syndrome-topic.mjs';
 import dictionary from '../hub-sources/search-dictionary-v1.json' with { type: 'json' };
 import {compileHubQuery} from '../hub-sources/search-query-plan.mjs';
@@ -175,7 +176,7 @@ function parse(text,asOf,source,localScope,previous){
   .replace(registration,' ').replace(rct,' ')
   .replace(compareTrials?/临床试验(?!注册|登记)/gu:/^$/u,' '):taskWords;
  // Comparing dimensions is a presentation request. Keep named comparators and exclusions.
- const topicWords=stripWrappers(comparisonWords
+ const topicWords=stripWrappers(stripEvidenceWording(comparisonWords)
   .replace(/(^|[？?，,。；;])\s*(?:请)?(?:比较|对比)(?:各(?:项)?研究的?)?干预(?:方案|措施)?[、，,]对照(?:组|措施)?(?:和|与|及|、)(?:主要)?结局(?:指标)?(?=\s*(?:[。？！?!，,；;]|$))/gu,'$1 ')
   .replace(/继续(?:检索|查询|搜索|查找)|再查(?:找|询)?/gu,' ')
   .replace(/(?:只|仅)?(?:从|在|查|检索|查询)?\s*(?:Europe\s*PMC|PubMed|ClinicalTrials\.gov)\s*(?:上|中)?/gi,' ')

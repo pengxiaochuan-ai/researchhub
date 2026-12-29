@@ -9,6 +9,7 @@ const validDate=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&!Number.isN
 // Strip known display markup only. Raw '<' and '>' can delimit independent
 // scientific conditions, and are not reliable tag boundaries.
 const clean=v=>typeof v==='string'?v.replace(/<\/?(?:h[1-6]|b|strong|em|i|u|p|br|span|sup|sub|div|a|ul|li|ol)\b[^>]{0,500}>/gi,' ')
+  .replace(/&lt;\/?(?:i|b|em|strong|sup|sub)&gt;/gi,'')
   .replace(/\s+/g,' ').trim():'';
 const urls={
   europepmc:'https://www.ebi.ac.uk/europepmc/webservices/rest/search',
@@ -129,6 +130,9 @@ async function collect(plan,{index,design,singleQuery,pmids},budget,{signal,auth
   const monitor=mode==='monitor';
   const comparablePage=mode==='comparison';
   const titleOnly=!singleQuery&&mode==='review'&&index==='europepmc'&&plan.terms.length>1;
+  // A single RCT title search can read the existing cap in one trip.
+  // Registry joins, comparisons, monitoring and multi-index plans keep their page policy.
+  const batchRCT=titleOnly&&design==='rct'&&plan.indexes.length===1&&plan.designs.length===1;
   const query=singleQuery??compileQuery(plan,index,design,titleOnly);
   const scope=titleOnly?'title':index==='trials'?'registration':'title-abstract';
   const receipt={index,source:index,sourceName:names[index],design,query,queries:[query],scope,duplicates:0,
@@ -149,8 +153,15 @@ async function collect(plan,{index,design,singleQuery,pmids},budget,{signal,auth
   let cursor=monitor&&index==='europepmc'?'*':null,read=0;
   try{
     for(let n=0;n<2&&read<budget;n++){
-      const size=Math.min(monitor?5:10,budget-read);
-      const {total,rows,next}=await page(plan,request,size,cursor);
+      let size=Math.min(monitor?5:batchRCT&&n===0?20:10,budget-read);
+      const {total,rows,next}=await page(plan,request,size,cursor).catch(error=>{
+        // Only a response-size violation warrants another (re-authorized)
+        // read. Never retry a cancellation, denied access or network failure.
+        if(size<=10||accessError||!['RESEARCH_INDEX_SIZE','ERR_BUFFER_TOO_LARGE'].includes(error?.code))throw error;
+        signal?.throwIfAborted();
+        size=10;
+        return page(plan,request,size,cursor);
+      });
       if(!Number.isSafeInteger(total)||total<0||!Array.isArray(rows)||rows.length>size||total<rows.length)invalid();
       // A wider TITLE_ABS query subsumes title hits. Never sum the hit counts.
       if(n===0||!cursor)receipt.total=total;
@@ -176,7 +187,7 @@ async function collect(plan,{index,design,singleQuery,pmids},budget,{signal,auth
       if(monitor&&(receipt.omitted||receipt.duplicates)){
         invalid(receipt.omitted?'RESEARCH_INDEX_RECORD_OMITTED':'RESEARCH_MONITOR_INCOMPLETE');
       }
-      if(monitor&&read===budget)break;
+      if((monitor||batchRCT)&&read===budget)break;
       if(read>=total){
         // Use an otherwise unused page only if the title search was exhausted.
         // The second call changes the field, not the topic, dates or study type.
