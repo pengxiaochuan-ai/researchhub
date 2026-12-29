@@ -76,7 +76,9 @@ jobs:
           node --test deploy/backend-package.test.mjs server/api-proxy.test.mjs server/static.test.mjs
           bash -n scripts/run-hub-runtime-command.sh
       - name: Install existing OSS SDK
-        run: python3 -m pip install 'oss2==2.19.1'
+        run: |
+          python3 -m pip install 'oss2==2.19.1'
+          python3 tests/hub-oss-transfer.test.py
       - name: Plan from the last successful pair
         id: prepare
         env:

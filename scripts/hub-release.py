@@ -66,7 +66,11 @@ def main():
  previous=json.loads((directory/'previous-release.json').read_text());plan=json.loads((directory/'plan.json').read_text()) if (directory/'plan.json').exists() else None
  if a.action=='reuse':
   kind=a.component;need(kind is not None and plan['build'][kind] is False,'HUB_RELEASE_REUSE_REJECTED');name='researchhub.tar.gz' if kind=='frontend' else 'backend-image.tar.gz';path=directory/('previous-'+name)
-  store.get_object_to_file(PREFIX+previous['tag']+'/'+name,str(path));runtime.canonical_image_id(path,previous[kind+'Image'],previous['files'][name]['sha256'])
+  key=PREFIX+previous['tag']+'/'+name
+  result=store.get_object_to_file(key,str(path))
+  runtime.canonical_image_id(path,previous[kind+'Image'],previous['files'][name]['sha256'])
+  receipt={'key':key,'file':previous['files'][name],'etag':result.etag,'crc':result.server_crc}
+  path.with_name(path.name+'.verified.json').write_text(json.dumps(receipt))
   with subprocess.Popen(['gzip','-dc',str(path)],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL) as producer:
    try:subprocess.run(['docker','load'],stdin=producer.stdout,stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True,timeout=300)
    finally:producer.stdout.close()

@@ -97,13 +97,128 @@ def upload_progress(name):
    last[0]=now
  return progress
 
-def upload(args):
+PART = 8 * 1024 * 1024
+WORKERS = 8
+WINDOW = 120
+MIN_RATE = 512 * 1024
+RETRY = 75
+ARCHIVES = {'researchhub.tar.gz':'frontend', 'backend-image.tar.gz':'backend'}
+PRIVATE = {'x-oss-object-acl':'private'}
+
+def transfer(store,key,path,callback):
  import oss2
- need(re.fullmatch(r'hub-runtime-[a-f0-9]{8}-[0-9]+',args.tag),'HUB_RELEASE_TAG_REJECTED');store=bucket(connect_timeout=120);directory=pathlib.Path(args.directory)
+ oss2.resumable_upload(store,key,str(path),headers=PRIVATE.copy(),multipart_threshold=PART,
+                       part_size=PART,num_threads=WORKERS,progress_callback=callback)
+
+def archive_worker(args):
+ # A separate process lets the supervisor stop blocked SDK threads without
+ # deleting the runner's resumable-upload record or restarting the release.
+ import oss2
+ import logging
+ logger=logging.getLogger('oss2')
+ logger.addHandler(logging.NullHandler())
+ logger.propagate=False
+ path=pathlib.Path(args.directory)/args.name
+ need(path.is_file() and not path.is_symlink(),'HUB_RELEASE_FILE_REJECTED')
+ key=release_prefix(args.tag)+args.name
+ try:
+  transfer(bucket(connect_timeout=120),key,path,lambda done,total: print(done,flush=True))
+ except Exception as exc:
+  status=getattr(exc,'status',None)
+  transient=isinstance(exc,(oss2.exceptions.RequestError,TimeoutError,ConnectionError)) or status in (408,429,500,502,503,504)
+  print(json.dumps({'artifact':args.name,'kind':type(exc).__name__,'httpStatus':status,'retryable':transient}),file=sys.stderr,flush=True)
+  raise SystemExit(RETRY if transient else 1)
+
+def monitor(worker,path,window=WINDOW):
+ import select
+ size=path.stat().st_size
+ report=upload_progress(path.name)
+ start=time.monotonic()
+ baseline=None
+ done=0
+ while True:
+  remaining=window-(time.monotonic()-start)
+  if remaining<=0:
+   # The SDK reports the existing checkpoint first, then completed bytes
+   # when scheduling more parts. The last worker batch can be silent.
+   if baseline is None or done==baseline or (done-baseline<MIN_RATE*window and size-done>WORKERS*PART):
+    print(json.dumps({'artifact':path.name,'event':'slow-upload','confirmedBytes':done}),file=sys.stderr,flush=True)
+    worker.kill()
+    worker.wait()
+    return RETRY
+   start=time.monotonic()
+   baseline=done
+   continue
+  if not select.select([worker.stdout],[],[],remaining)[0]:continue
+  line=worker.stdout.readline()
+  if not line:return worker.wait(timeout=10)
+  need(line.strip().isdigit(),'HUB_UPLOAD_PROGRESS_INVALID')
+  done=max(done,int(line))
+  if baseline is None:baseline=done
+  report(done,size)
+
+def archive_attempt(path,tag):
+ command=[sys.executable,__file__,'upload-archive','--directory',str(path.parent),'--name',path.name,'--tag',tag]
+ with subprocess.Popen(command,stdout=subprocess.PIPE,bufsize=0) as worker:
+  try:return monitor(worker,path)
+  finally:
+   if worker.poll() is None:worker.kill()
+
+def upload_archive(path,tag):
+ start=time.monotonic()
+ for attempt in range(1,4):
+  result=archive_attempt(path,tag)
+  if result==0:
+   print(json.dumps({'artifact':path.name,'event':'uploaded','attempt':attempt,'elapsedSeconds':round(time.monotonic()-start,1)}),file=sys.stderr,flush=True)
+   return
+  need(result==RETRY,'HUB_ARCHIVE_UPLOAD_FAILED')
+  need(attempt<3,'HUB_ARCHIVE_UPLOAD_RETRIES_EXHAUSTED')
+  print(json.dumps({'artifact':path.name,'event':'resume','attempt':attempt+1}),file=sys.stderr,flush=True)
+  time.sleep(2**attempt)
+
+def release_prefix(tag):
+ need(re.fullmatch(r'hub-runtime-[a-f0-9]{8}-[0-9]+',tag or ''),'HUB_RELEASE_TAG_REJECTED')
+ return 'releases/researchhub/'+tag+'/'
+
+def copy_reused(store,path,tag):
+ # Bind the conditional copy to the exact GET checked by canonical_image_id.
+ receipt=path.with_name('previous-'+path.name+'.verified.json')
+ if not receipt.exists():return False
+ current=json.loads((path.parent/'runtime-release.json').read_text())
+ pointer=current['previousRelease']
+ previous_path=path.parent/'previous-release.json'
+ verify_digest(previous_path,pointer['manifestSha256'])
+ previous=json.loads(previous_path.read_text())
+ source_tag=pointer['tag']
+ source=release_prefix(source_tag)+path.name
+ component=current['components'][ARCHIVES[path.name]]
+ need(current['tag']==tag and previous['tag']==source_tag!=tag and component['built'] is False and
+      component['reusedFrom']==source_tag,'HUB_COPY_REFERENCE_MISMATCH')
+ info=current['files'][path.name]
+ if previous['files'][path.name]!=info:return False
+ verified=json.loads(receipt.read_text())
+ need(verified['key']==source and verified['file']==info==file_info(path),'HUB_COPY_SOURCE_MISMATCH')
+ etag=verified['etag']
+ crc=verified['crc']
+ if not etag or crc is None:return False
+ need(re.fullmatch(r'[A-Za-z0-9_-]+',etag) and type(crc) is int,'HUB_COPY_RECEIPT_INVALID')
+ key=release_prefix(tag)+path.name
+ store.copy_object(store.bucket_name,source,key,headers={**PRIVATE,'x-oss-copy-source-if-match':etag})
+ result=store.head_object(key)
+ need(result.content_length==info['bytes'] and result.server_crc==crc,'HUB_COPY_RESULT_MISMATCH')
+ print(json.dumps({'artifact':path.name,'event':'copied','bytesSaved':info['bytes']}),file=sys.stderr,flush=True)
+ return True
+
+def upload(args):
+ prefix=release_prefix(args.tag)
+ store=bucket(connect_timeout=120)
+ directory=pathlib.Path(args.directory)
  names=['researchhub.tar.gz','backend-image.tar.gz','ARTIFACTS.sha256','TAG.txt','docker-compose.ecs.yml','cloud-assistant-bootstrap.sh','ecs-release.sh','oss-release-transfer.py','SHA256SUMS','backend-compose.yml','runtime-release.json']
  for name in names:
   p=directory/name;need(p.is_file() and not p.is_symlink(),'HUB_RELEASE_FILE_REJECTED')
-  oss2.resumable_upload(store,'releases/researchhub/'+args.tag+'/'+name,str(p),headers={'x-oss-object-acl':'private'},multipart_threshold=8*1024*1024,part_size=4*1024*1024,num_threads=2,progress_callback=upload_progress(name))
+  if name in ARCHIVES and copy_reused(store,p,args.tag):continue
+  if p.stat().st_size>=PART and name in ARCHIVES:upload_archive(p,args.tag)
+  else:transfer(store,prefix+name,p,upload_progress(name))
  print(json.dumps({'uploaded':len(names),'tag':args.tag,'privateAcl':True,'manifestSha256':file_info(directory/'runtime-release.json')['sha256']}))
 
 def main():
@@ -111,6 +226,11 @@ def main():
  f=sub.add_parser('fetch');f.add_argument('--key',required=True);f.add_argument('--sha256',required=True);f.add_argument('--bucket');f.add_argument('--target',required=True);f.set_defaults(fn=fetch)
  c=sub.add_parser('collect');c.add_argument('--directory',required=True);c.add_argument('--context',required=True);c.add_argument('--tag',required=True);c.add_argument('--source-sha',required=True);c.set_defaults(fn=collect)
  u=sub.add_parser('upload');u.add_argument('--directory',required=True);u.add_argument('--tag',required=True);u.set_defaults(fn=upload)
+ worker=sub.add_parser('upload-archive')
+ worker.add_argument('--directory',required=True)
+ worker.add_argument('--tag',required=True)
+ worker.add_argument('--name',choices=ARCHIVES,required=True)
+ worker.set_defaults(fn=archive_worker)
  a=p.parse_args();need(hasattr(a,'fn'),'HUB_ARTIFACT_ACTION_REQUIRED');a.fn(a)
 if __name__=='__main__':
  try:main()

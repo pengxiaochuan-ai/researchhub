@@ -2,6 +2,15 @@ import importlib.util,pathlib,tempfile,hashlib,unittest,json
 from unittest.mock import patch
 s=importlib.util.spec_from_file_location('bootstrap',str(pathlib.Path(__file__).with_name('hub-runtime-bootstrap.py')));m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 class BootstrapTests(unittest.TestCase):
+ def test_disk_reserve_reports_exact_shortfall_and_keeps_strict_boundary(self):
+  import io,contextlib
+  release={'files':{'researchhub.tar.gz':{'bytes':104768302},'backend-image.tar.gz':{'bytes':695401922}}}
+  self.assertEqual(m.disk_reserve(release),7495648192)
+  for free,missing in [(5873229824,1622418369),(7495648192,1),(7495648193,0),(19797229568,0)]:
+   with contextlib.redirect_stdout(io.StringIO()) as output:
+    self.assertEqual(m.report_reserve(release,free),not missing)
+   self.assertEqual(json.loads(output.getvalue().splitlines()[0])['shortfallBytes'],missing)
+   self.assertEqual('::warning::' in output.getvalue(),bool(missing))
  def test_v2_checkpoint_is_the_current_bridge_pair_and_exact_staged_admission(self):
   release={'tag':'bridge','backendImage':'backend:bridge','frontendImage':'frontend:bridge','coreDigest':'55d56847c17af69fe4616613cb46e0cdc3ae263f9d7a205f267290c504a94669','supportedBudgetExtensions':['citation-review-v1'],'supportedExecutionProfiles':['bounded-hub-knowledge-v2']};raw=json.dumps(release).encode();control={'previousManifestSha256':hashlib.sha256(raw).hexdigest(),'executionPolicy':{'profile':'bounded-hub-knowledge-v2','admissionSha256':'a'*64}}
   m.knowledge_checkpoint(release,control,raw,'a'*64)

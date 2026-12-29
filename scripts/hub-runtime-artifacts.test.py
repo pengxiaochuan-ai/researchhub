@@ -89,7 +89,7 @@ class ArtifactUploadTransport(unittest.TestCase):
     self.assertTrue(args[1].startswith('releases/researchhub/'+self.tag+'/'))
     self.assertTrue(pathlib.Path(args[2]).is_file())
     self.assertTrue(callable(kwargs.pop('progress_callback')))
-    self.assertEqual(kwargs,{'headers':{'x-oss-object-acl':'private'},'multipart_threshold':8*1024*1024,'part_size':4*1024*1024,'num_threads':2})
+    self.assertEqual(kwargs,{'headers':{'x-oss-object-acl':'private'},'multipart_threshold':8*1024*1024,'part_size':8*1024*1024,'num_threads':8})
    result=json.loads(output);self.assertEqual(result['uploaded'],len(self.names));self.assertTrue(result['privateAcl'])
    self.assertEqual(result['manifestSha256'],m.file_info(root/'runtime-release.json')['sha256'])
  def test_nine_mib_archive_crosses_the_configured_multipart_boundary(self):
@@ -99,7 +99,11 @@ class ArtifactUploadTransport(unittest.TestCase):
   with tempfile.TemporaryDirectory() as directory:
    root=self.fixture(directory)
    with (root/'researchhub.tar.gz').open('r+b') as file:file.truncate(9*1024*1024)
-   self.upload(root,sdk_upload)
+   def worker(path,tag):
+    m.transfer(object(),m.release_prefix(tag)+path.name,path,lambda *_:None)
+    return 0
+   with patch.object(m,'archive_attempt',side_effect=worker) as attempt:self.upload(root,sdk_upload)
+   attempt.assert_called_once_with(root/'researchhub.tar.gz',self.tag)
   self.assertEqual(decisions,[True])
  def test_manifest_is_uploaded_after_every_archive_and_control(self):
   keys=[]
@@ -139,4 +143,93 @@ class ArtifactUploadTransport(unittest.TestCase):
   sdk.Auth.assert_called_once_with('synthetic-key','synthetic-secret')
   self.assertEqual(sdk.Bucket.call_args.kwargs,{'connect_timeout':120})
   self.assertEqual(sdk.Bucket.call_args.args[1:3],('https://oss-cn-hangzhou.aliyuncs.com','synthetic-bucket'))
+ def test_only_retryable_archives_resume_with_same_path_and_tag(self):
+  for outcomes,expected in [([75,75,0],3),([1],1),([75]*3,3)]:
+   with self.subTest(outcomes=outcomes),tempfile.TemporaryDirectory() as d:
+    root=self.fixture(d)
+    path=root/self.names[0]
+    with path.open('wb') as f:f.truncate(m.PART)
+    sent=[]
+    with patch.object(m,'archive_attempt',side_effect=outcomes) as attempt,patch.object(m.time,'sleep'):
+     with (self.assertRaises(ValueError) if outcomes[-1] else contextlib.nullcontext()):
+      self.upload(root,lambda _,key,*a,**k:sent.append(key))
+    self.assertEqual(attempt.call_args_list,[unittest.mock.call(path,self.tag)]*expected)
+    self.assertEqual(any(key.endswith('runtime-release.json') for key in sent),outcomes[-1]==0)
+ def test_watchdog_stops_silent_and_slow_workers_and_discounts_previous_parts(self):
+  # A new attempt may start at 100 MiB. That is not new transfer progress.
+  import subprocess,sys
+  with tempfile.TemporaryDirectory() as d:
+   path=pathlib.Path(d)/self.names[0]
+   with path.open('wb') as f:f.truncate(200*1024**2)
+   for script in ['pass','print(104857600);print(104857601)']:
+    with subprocess.Popen([sys.executable,'-u','-c',script+';import time;time.sleep(4)'],stdout=subprocess.PIPE,bufsize=0) as proc:
+     self.assertEqual(m.monitor(proc,path,window=0.3),m.RETRY)
+     self.assertLess(proc.returncode,0)
+ def test_worker_classifies_errors_without_logging_sensitive_messages(self):
+  class NetworkError(Exception):pass
+  sdk=types.SimpleNamespace(exceptions=types.SimpleNamespace(RequestError=NetworkError))
+  with tempfile.TemporaryDirectory() as d:
+   root=self.fixture(d)
+   args=types.SimpleNamespace(directory=d,name=self.names[0],tag=self.tag)
+   for status,code in [(403,1),(412,1),(429,75),(503,75),(None,75)]:
+    exc=(NetworkError if status is None else Exception)('sensitive')
+    exc.status=status
+    with patch.dict('sys.modules',{'oss2':sdk}),patch.object(m,'bucket'),patch.object(m,'transfer',side_effect=exc),contextlib.redirect_stderr(io.StringIO()) as logs,self.assertRaises(SystemExit) as out:
+     m.archive_worker(args)
+    self.assertEqual(out.exception.code,code)
+    self.assertNotIn('sensitive',logs.getvalue())
+ def reused(self,root,crc=123):
+  path=root/self.names[1]
+  info=m.file_info(path)
+  previous='hub-runtime-aaaaaaaa-2'
+  key=m.release_prefix(previous)+path.name
+  old=root/'previous-release.json'
+  old.write_text(json.dumps({'tag':previous,'files':{path.name:info}}))
+  (root/('previous-'+path.name+'.verified.json')).write_text(json.dumps({'key':key,'file':info,'etag':'ETAG-2','crc':crc}))
+  current={'tag':self.tag,'previousRelease':{'tag':previous,'manifestSha256':m.file_info(old)['sha256']},
+           'components':{'backend':{'built':False,'reusedFrom':previous}},'files':{path.name:info}}
+  (root/'runtime-release.json').write_text(json.dumps(current))
+  store=unittest.mock.Mock(bucket_name='private-test')
+  store.head_object.return_value=types.SimpleNamespace(content_length=info['bytes'],server_crc=crc)
+  return store,key,path
+ def test_verified_copy_uses_same_bucket_private_acl_and_etag(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=self.fixture(d)
+   store,key,path=self.reused(root)
+   target=m.release_prefix(self.tag)+path.name
+   with patch.object(m,'bucket',return_value=store),patch.object(m,'transfer') as transfer:
+    m.upload(types.SimpleNamespace(directory=d,tag=self.tag))
+   store.copy_object.assert_called_once_with('private-test',key,target,headers={'x-oss-copy-source-if-match':'ETAG-2','x-oss-object-acl':'private'})
+   store.head_object.assert_called_once_with(target)
+   sent=[call.args[1] for call in transfer.call_args_list]
+   self.assertNotIn(target,sent)
+   self.assertTrue(sent[-1].endswith('/runtime-release.json'))
+ def test_missing_crc_or_changed_archive_uses_upload(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=self.fixture(d)
+   store,key,path=self.reused(root,None)
+   self.assertFalse(m.copy_reused(store,path,self.tag))
+   store,key,path=self.reused(root)
+   path.write_bytes(b'retagged frontend or changed bytes')
+   manifest=root/'runtime-release.json'
+   current=json.loads(manifest.read_text())
+   current['files'][path.name]=m.file_info(path)
+   manifest.write_text(json.dumps(current))
+   self.assertFalse(m.copy_reused(store,path,self.tag))
+   store.copy_object.assert_not_called()
+ def test_bad_copy_never_publishes_manifest(self):
+  for failure in ['local','previous','denied','crc','size']:
+   with self.subTest(failure=failure),tempfile.TemporaryDirectory() as d:
+    root=self.fixture(d)
+    store,key,path=self.reused(root)
+    if failure=='local':path.write_bytes(b'changed after collection')
+    if failure=='previous':(root/'previous-release.json').write_text('{}')
+    if failure=='denied':store.copy_object.side_effect=PermissionError()
+    if failure=='crc':store.head_object.return_value.server_crc=0
+    if failure=='size':store.head_object.return_value.content_length=0
+    with patch.object(m,'bucket',return_value=store),patch.object(m,'transfer') as transfer,self.assertRaises((ValueError,PermissionError)):
+     m.upload(types.SimpleNamespace(directory=d,tag=self.tag))
+    self.assertEqual(transfer.call_count,1)
+    if failure in ('local','previous'):store.copy_object.assert_not_called()
+
 if __name__=='__main__':unittest.main()

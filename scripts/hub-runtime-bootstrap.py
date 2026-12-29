@@ -39,6 +39,16 @@ def knowledge_checkpoint(release,control,previous_raw,admission_sha):
  need(all(x.get('coreDigest')==core and profile in x.get('supportedExecutionProfiles',[]) for x in (release,previous)),'HUB_K01_CHECKPOINT_REJECTED')
  need(previous.get('tag')==release.get('tag') and previous.get('backendImage')==release.get('backendImage') and previous.get('frontendImage')==release.get('frontendImage'),'HUB_K01_CHECKPOINT_NOT_CURRENT_BRIDGE')
 
+def disk_reserve(release):
+ return 4*1024**3+4*sum(release['files'][name]['bytes'] for name in ('researchhub.tar.gz','backend-image.tar.gz'))
+
+def report_reserve(release,free):
+ required=disk_reserve(release)
+ missing=max(0,required+1-free)
+ print(json.dumps({'status':'hub-disk-reserve','freeBytes':free,'requiredExclusive':required,'shortfallBytes':missing}),flush=True)
+ if missing:print('::warning::ResearchHub disk below reserve for this package size. Shortfall: %d bytes.'%missing,flush=True)
+ return not missing
+
 def main():
  import oss2
  os.umask(0o077);need(os.geteuid()==0,'HUB_BOOTSTRAP_ROOT_REQUIRED');need(OPS.resolve()==OPS,'HUB_RUNTIME_OPS_PATH_REJECTED');tag=os.environ['HUB_RUNTIME_TAG'];sha=os.environ['HUB_RUNTIME_CONTROL_SHA256'];action=os.environ['HUB_RUNTIME_ACTION']
@@ -63,12 +73,13 @@ def main():
  if action in ('pair-cache-audit','pair-cache-maintain'):
   result=cache['retain'](OPS,store,release,'audit' if action=='pair-cache-audit' else 'maintain')
   print(json.dumps(result),flush=True)
+  report_reserve(release,result['freeAfter'])
   return
  if action in ('pair-release','pair-stage'):
-  required=4*1024**3+4*sum(release['files'][name]['bytes'] for name in ('researchhub.tar.gz','backend-image.tar.gz'))
+  required=disk_reserve(release)
   if action=='pair-release' and shutil.disk_usage(str(OPS)).free<=required:
    print(json.dumps(cache['retain'](OPS,store,release,'prepare',required)),flush=True)
-  need(shutil.disk_usage(str(OPS)).free>required,'HUB_PAIR_DISK_RESERVE_REQUIRED')
+  need(report_reserve(release,shutil.disk_usage(str(OPS)).free),'HUB_PAIR_DISK_RESERVE_REQUIRED')
  if action=='activate-front' or action.startswith('pair-'):fetch(store,'releases/researchhub/'+tag+'/researchhub.tar.gz',directory/'researchhub.tar.gz',release['files']['researchhub.tar.gz']['sha256'])
  if action=='activate' or action.startswith('pair-'):fetch(store,'releases/researchhub/'+tag+'/backend-image.tar.gz',directory/'backend-image.tar.gz',release['files']['backend-image.tar.gz']['sha256'])
  if action=='pair-stage':

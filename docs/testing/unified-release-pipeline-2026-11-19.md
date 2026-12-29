@@ -1,3 +1,11 @@
+## 2026-12-29 UTC · OSS 上传与生产磁盘
+
+[首轮发布](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/52546016600/attempts/1)在切换前被磁盘预留拦截。两份归档共 800,170,224 字节，要求超过 7,495,648,192 字节，实际 5,873,229,824 字节。[15:37 UTC 生产只读审计](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/52554231804)可用 19,797,229,568 字节，比上述门槛多 11.46 GiB。当前及回滚版本受保护。未清理文件或降低门槛。
+
+本机 Python 3.12 配合 oss2 2.19.1 执行 134 项 Python 测试，另有 17 项 Node 测试通过。运行 tests/hub-oss-transfer.test.py 时，真实 SDK 与本地模拟存储交互，8 个工作线程同时进入上传。64 MiB 文件第 4 片注入超时后，第二个进程从 56 MiB 开始，仅补传缺失的 8 MiB。条件复制测试在 HTTP 传输层截获 PUT 与 HEAD，核对同桶路径、私有权限、ETag、长度及 CRC64。测试覆盖持续低速、两次恢复耗尽、拒绝访问、清单最后提交、磁盘等于门槛及仅多 1 字节的边界。
+
+未将本地测试耗时作为公网提速依据。生产实际吞吐、条件复制与预留提示待启用新脚本的发布记录核实。旧任务重新执行仍使用旧提交。
+
 ## 2026-11-24 · ResearchHub 发布缓存留存复验
 
 生产只读审计确认当前 `hub-runtime-33a9ffd3-45155206512001` 与上一回滚版本 `hub-runtime-be32ffdb-45145871325001`。首轮维护逐份验证 OSS 及本地完整 SHA-256 后回收 8 份旧安装包，空间由 13,336,592,384 增至 14,988,513,280 字节，保留当前与回滚版本。无符合规则的生产镜像被清理。维护完成后的线上 Chrome 实测 H01 及其动态接口 HTTP 200，列表可读取。 [只读审计](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/45310594110) · [首次维护](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/45310746920)

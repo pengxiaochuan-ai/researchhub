@@ -162,10 +162,16 @@ class FrontendReleaseTests(unittest.TestCase):
  def test_reuse_backend_loads_original_tag_without_retagging(self):
   with tempfile.TemporaryDirectory() as d:
    directory=pathlib.Path(d);old=manifest('old','old');original=b'original';old['files']['backend-image.tar.gz']={'bytes':len(original),'sha256':hashlib.sha256(original).hexdigest()}
-   (directory/'previous-release.json').write_text(json.dumps(old));(directory/'plan.json').write_text(json.dumps({'build':{'backend':False}}));store=MagicMock();store.get_object_to_file.side_effect=lambda key,name:pathlib.Path(name).write_bytes(original)
+   (directory/'previous-release.json').write_text(json.dumps(old));(directory/'plan.json').write_text(json.dumps({'build':{'backend':False}}));store=MagicMock()
+   def download(key,name):
+    pathlib.Path(name).write_bytes(original)
+    return MagicMock(etag='tested-etag',server_crc=123)
+   store.get_object_to_file.side_effect=download
    producer=MagicMock();producer.stdout=io.BytesIO();producer.wait.return_value=0
    with patch.object(sys,'argv',['release','reuse','--directory',str(directory),'--component','backend']),patch.object(release.artifacts,'bucket',return_value=store),patch.object(release.runtime,'canonical_image_id') as canonical,patch.object(release.subprocess,'Popen') as popen,patch.object(release.subprocess,'run') as run:
     popen.return_value.__enter__.return_value=producer;release.main()
+   self.assertEqual(json.loads((directory/'previous-backend-image.tar.gz.verified.json').read_text()),
+                    {'key':'releases/researchhub/old/backend-image.tar.gz','file':old['files']['backend-image.tar.gz'],'etag':'tested-etag','crc':123})
    self.assertEqual((directory/'backend-image.tar.gz').read_bytes(),original);self.assertEqual(canonical.call_args.args[1],old['backendImage']);self.assertEqual([call.args[0] for call in run.call_args_list],[['docker','load']])
 
 if __name__=='__main__':unittest.main()
