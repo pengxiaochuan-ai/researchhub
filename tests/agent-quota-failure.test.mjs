@@ -117,3 +117,18 @@ test('temporary provider failures distinguish an interruption from absent eviden
  assert.match(await render({...job,synthesisFailure:{actualTokens:123}}),/123 Token/);
  assert.doesNotMatch(await render({...job,errorMessage:job.errorMessage+' unexpected'}),/unexpected|模型服务暂时不可用/);
 });
+
+test('candidate papers remain readable on a failed synthesis and never enable a plan or a second request',async()=>{
+ const item={id:'W1',url:'https://europepmc.org/article/MED/123',title:'Paper title',source:'Europe PMC',abstract:'<img src=x>Study abstract',truncated:true};
+ const literature={items:[item],partial:true};
+ const active=await render({status:'processing',literature});
+ assert.match(active,/正在生成 AI 解读/);
+ const html=await render({status:'failed',literature,errorCode:'KNOWLEDGE_CHAT_FAILED',errorMessage:'MODEL_ROUTE_UNAVAILABLE: deepseek-v4-pro:http_500'});
+ for(const text of [active,html]){
+  assert.match(text,/Paper title/);assert.match(text,/原文摘要（节选）/);
+  assert.match(text,/部分检索未完成/);assert.match(text,/&lt;img/);
+  assert.doesNotMatch(text,/<img|核对方案依据|<button/);
+ }
+ assert.doesNotMatch(await render({status:'completed',literature}),/Paper title/);
+ assert.doesNotMatch(await render({status:'failed',literature:{items:[{...item,url:'javascript:test'}]}}),/Paper title/);
+});

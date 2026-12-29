@@ -1,3 +1,4 @@
+import {reviewPapers} from './review-papers.mjs';
 import {eligibleSyndromeBasis} from './syndrome-measures.mjs';
 import {syndromeFocus} from './syndrome-topic.mjs';
 import {excerptOf} from '../research-studies/plan-literature.mjs';
@@ -65,6 +66,33 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
   if(context.policyHash!==SMART_POLICY_HASH||context.hash!==turn.web.hash||context.routeHash!==turn.skillRoute.snapshotHash||context.queryHash!==routeDigest(turn.query))fail();
   if(context.parentJobId){const parent=await parentInTx(tx,turn,context.parentJobId);if(context.previous?.seen&&routeDigest(context.previous.seen)!==routeDigest(parent.runtime.proximity?.identifiers??null))fail();if(parent.hash!==context.parentHash||routeDigest(parent.sources)!==routeDigest(context.sources)||routeDigest(parent.runtime.reviewHash?parent.runtime.selectedIds:null)!==routeDigest(context.previous?.selectedIds??null)||routeDigest(parent.runtime.searchScope??null)!==routeDigest(context.previous?.searchScope??null))fail();}
   if(turn.webEvidence&&assertWebEvidence(job.payload.hubWebEvidence).hash!==turn.webEvidence.hash)fail();return job;
+ }
+ // Candidate papers are independent of model delivery. The receipt stays
+ // on this job only and is never accepted as a finished evidence snapshot.
+ async function projectPapers(user,session,jobs){
+  const pending=jobs.filter(j=>j.status==='failed'||j.status==='processing'&&j.progress?.stage==='reviewing');
+  if(!pending.length||user.tenantId!==tenantId||!isHubConversation(session.contextKey))return jobs;
+  const visible=new Map();
+  await transaction(async tx=>{
+   const rows=await tx.knowledgeChatJob.findMany({where:{...owned(user,session.id),id:{in:pending.map(j=>j.id)},
+    status:{in:['processing','failed']},payload:{path:['hubReviewPapers','schema'],equals:'hub-papers.v1'}}});
+   for(const job of rows){
+    const target=pending.find(j=>j.id===job.id&&j.status===job.status&&j.userMessageId===job.userMessageId);
+    const {hubReviewPapers:stored,hubReviewStage:stage,hubWebContext,hubSkillRoute:route}=job.payload??{};
+    if(!target||!stored||route?.decision?.mode!=='hub-smart-search')continue;
+    try{
+     const ctx=checked(hubWebContext,'hub-web-context.v1'),batch=checked(stored,'hub-papers.v1');
+     if(!ctx.networkEnabled||ctx.policyHash!==SMART_POLICY_HASH||batch.policyHash!==SMART_POLICY_HASH||
+        ctx.routeHash!==route.snapshotHash||ctx.queryHash!==routeDigest(job.text)||
+        batch.contextHash!==ctx.hash||batch.jobId!==job.id||batch.userMessageId!==job.userMessageId||
+        stage?.contextHash!==ctx.hash||stage.batchHash!==batch.hash||stage.records!==batch.items.length||
+        !['complete','partial'].includes(stage.status)||!await routing.checkReviewRead(tx,user,session.id,job))continue;
+     if(ctx.parentJobId&&ctx.parentHash!==(await parentInTx(tx,{user,sessionId:session.id},ctx.parentJobId)).hash)continue;
+     visible.set(job.id,{items:batch.items,partial:stage.status==='partial'});
+    }catch{ /* An invalid or revoked snapshot cannot expose the cached abstract. */ }
+   }
+  },user);
+  return jobs.map(job=>visible.has(job.id)?{...job,literature:visible.get(job.id)}:job);
  }
  const validate=turn=>transaction(tx=>validateInTx(tx,turn),turn.user);
  // The previous batch can be outside the visible message page. Revalidate
@@ -158,19 +186,23 @@ export function createSmartSearchSession({root,tenantId,transaction,routing,exec
    const seen=nearest&&parent?.runtime?.proximity?.identifiers;
    const context=signed({schema:'hub-web-context.v1',policyHash:SMART_POLICY_HASH,routeHash:turn.skillRoute.snapshotHash,queryHash:routeDigest(turn.query),networkEnabled:!frozen,sources:parent?.sources??[],...(parent?{parentJobId:turn.skillRoute.decision.previousJobId,parentHash:parent.hash,...parent.runtime.reviewHash&&{previous:{selectedIds:parent.runtime.selectedIds,searchScope:parent.runtime.searchScope??null,...basis&&{basis},...seen&&{seen}}}}:{})});
    const changed=await tx.knowledgeChatJob.updateMany({where:{...owned(turn.user,turn.sessionId),id:turn.jobId,status:'processing',payload:{equals:job.payload}},data:{payload:{...job.payload,hubWebContext:context}}});if(changed.count!==1)fail();return context;
-  },turn.user);},validate,validateInTx,
+  },turn.user);},validate,validateInTx,projectPapers,
   async execute(turn,options){
    await validate(turn);
    const taskPlan=turn.skillRoute.decision.taskPlan;
    const execute=taskPlan?.schema===REVIEW?runReview:run;
-   // Persist only stage counts before requesting a synthesis. A failed model
-   // call must not erase a completed retrieval or imply that it was billed.
-   const recordStage=stage=>transaction(async tx=>{
+   // Commit the selected papers with the counts, before model dispatch.
+   // The audit contains only counts and a digest, never article content.
+   const recordStage=(stage,selected)=>transaction(async tx=>{
     const job=await validateInTx(tx,turn),{user}=turn;
-    const saved={...stage,contextHash:turn.web.hash};
+    const items=reviewPapers(selected);
+    const batch=items.length&&turn.web.networkEnabled&&['complete','partial'].includes(stage.status)
+     ?signed({schema:'hub-papers.v1',policyHash:SMART_POLICY_HASH,contextHash:turn.web.hash,
+      jobId:job.id,userMessageId:job.userMessageId,items}):null;
+    const saved={...stage,contextHash:turn.web.hash,...batch&&{batchHash:batch.hash}};
     const changed=await tx.knowledgeChatJob.updateMany({
      where:{...owned(user,turn.sessionId),id:turn.jobId,status:'processing',payload:{equals:job.payload}},
-     data:{payload:{...job.payload,hubReviewStage:saved}},
+     data:{payload:{...job.payload,hubReviewStage:saved,hubReviewPapers:batch}},
     });
     if(changed.count!==1)fail();
     await tx.auditLog.create({data:{tenantId,accountId:user.accountId,studyGroupId:user.studyGroupId,

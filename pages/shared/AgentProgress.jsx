@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 
-function label({status,progress}){
+function label({status,progress,literature}){
+ if(status==='processing'&&literature?.items?.length)return '文献已找到，正在生成 AI 解读';
  if(status==='queued')return '已排队，等待处理';
  if(progress?.stage==='searching')return '正在检索公开文献';
  if(progress?.stage==='reviewing'){

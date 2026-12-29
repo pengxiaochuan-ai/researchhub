@@ -179,7 +179,7 @@ export async function createRuntimeChat({getAgentAnalysis,drafts,config,env,tran
   transaction:(fn,user)=>load('common/worker-publication','withAuthorizationMutation')(prisma,user.tenantId,fn,{studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId}),
   authorize:async(tx,user)=>{await lock(tx,user.tenantId,{includeOfficial:true});await bindHubTransactionScope(tx,user);await assertHubAgent(scope(tx,user));},
  });
- const projectHub=async(u,session,messages,jobs=[])=>{const ordinary=messages.filter(m=>!m.meta?.provenance?.webEvidence&&!m.meta?.provenance?.privateMaterials&&!m.meta?.provenance?.hubResearchDesign),projected=await projectHubMessages(ordinary,s=>current(u,s)),byId=new Map(projected.map(m=>[m.id,m]));const designed=await researchDesign.project(u,session,messages.map(m=>byId.get(m.id)??m));return reviewActions(u,session,await smartSearch.project(u,session,privateMaterials?await privateMaterials.analysis.project(u,session,designed):designed),jobs);};
+ const projectHub=async(u,session,messages,jobs=[],includePapers=false)=>{const ordinary=messages.filter(m=>!m.meta?.provenance?.webEvidence&&!m.meta?.provenance?.privateMaterials&&!m.meta?.provenance?.hubResearchDesign),projected=await projectHubMessages(ordinary,s=>current(u,s)),byId=new Map(projected.map(m=>[m.id,m]));const designed=await researchDesign.project(u,session,messages.map(m=>byId.get(m.id)??m));return reviewActions(u,session,await smartSearch.project(u,session,privateMaterials?await privateMaterials.analysis.project(u,session,designed):designed,includePapers),jobs);};
  const readResearchResult=async(user,ref,tx)=>{
   const verify=async db=>{
    if(!ref?.sessionId||!ref.messageId||!user.studyGroupId||!user.researchProjectId)invalid();
@@ -203,7 +203,7 @@ export async function createRuntimeChat({getAgentAnalysis,drafts,config,env,tran
    return {...m,meta:{...m.meta,reviewOffer:{topic:plan.topic,...plan.webTopic&&{webTopic:true},...plan.retry&&{retry:true},...plan.evidenceFocus&&{evidenceFocus:plan.evidenceFocus},terms:plan.terms,scope:plan.indexes,date:plan.date,...plan.expanded&&{expanded:plan.expanded}}}};
   });
  }
- return{...runtime,studyLookup,paired,discovery,monitor,readResearchResult,draftIngestion:services.ingestion,draftStatus:status,draftSearch:(u,i)=>services.knowledge.search(u,i),generateReport,sessions,knowledge,article,privateMaterials,projectHub,status:entryStatus,requireReady,agentId,current,read,queueFence:{prisma:withQueueBranches(queueFence.prisma,[article?.queueFence,privateMaterials?.queueFence]),bind:queue=>{queueFence.bind(queue);drafts?.bind(queue);privateMaterials?.bindQueue(queue);return queue;}},chatBudget,withSessionAdmission,historyAction,researchDesign};
+ return{...runtime,studyLookup,paired,discovery,monitor,readResearchResult,draftIngestion:services.ingestion,draftStatus:status,draftSearch:(u,i)=>services.knowledge.search(u,i),generateReport,sessions,knowledge,article,privateMaterials,projectHub,projectPapers:smartSearch.projectPapers,status:entryStatus,requireReady,agentId,current,read,queueFence:{prisma:withQueueBranches(queueFence.prisma,[article?.queueFence,privateMaterials?.queueFence]),bind:queue=>{queueFence.bind(queue);drafts?.bind(queue);privateMaterials?.bindQueue(queue);return queue;}},chatBudget,withSessionAdmission,historyAction,researchDesign};
 }
 
 // Only fixed routing guidance can cross the controller boundary. Never expose
@@ -320,9 +320,11 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
    let jobs=result.jobs;
    if(isHubConversation(session.contextKey)){
     jobs=await projectDesignFailures(chat,req.user,id,jobs);
+    req.res?.setHeader('Cache-Control','no-store');
     jobs=await projectActiveProgress(chat,req.user,id,jobs);
+    if(!commandsOnly&&chat.projectPapers)jobs=await chat.projectPapers(req.user,session,jobs);
    }
-   let messages=hub?await chat.projectHub(req.user,session,result.messages,jobs):await chat.knowledge.evidence.project(req.user,kbId,result.messages);
+   let messages=hub?await chat.projectHub(req.user,session,result.messages,jobs,!commandsOnly):await chat.knowledge.evidence.project(req.user,kbId,result.messages);
    if(!commandsOnly&&chat.studyLookup&&isHubConversation(session.contextKey)){
     req.res?.setHeader('Cache-Control','no-store');
     messages=await projectStudyConditions({user:req.user,session,raw:result.messages,messages,jobs,lookup:chat.studyLookup});

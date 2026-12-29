@@ -28,7 +28,7 @@ const matches=(obj,where)=>Object.entries(where).every(([k,v])=>{
 });
 
 import {runResearchReview} from '../ai-agent/research-review.mjs';
-function fixture(review=false){
+function fixture(review=false,onProvider){
  const prompt=review?'最新的针灸 领域 关于治疗抑郁症有那些方案':text;
  const job={id:'j',...user,...claim,sessionId:'s',userMessageId:'u',text:prompt,requestKey:input.requestKey,status:'queued',attempts:0,payload:{kbIds:[],attachments:[]}};
  const jobs=[job],audit=[],requests=[],settled=[],reads=[],messages=[];
@@ -63,7 +63,7 @@ function fixture(review=false){
   runReview:opts=>runResearchReview({...opts,search:async(plan,{authorize})=>{
    assert.equal(await authorize(),true);reads.push(plan.topic);
    const retrievedAt=new Date().toISOString();
-   return{sources:[{id:'MED-test',date:plan.asOf,title:'Acupuncture for depression',text:excerpt,coverage:'abstract',url:'https://example.org/a',index:'europepmc',retrievedAt}],
+   return{sources:[{id:'MED-test',date:plan.asOf,title:'Acupuncture for depression',text:excerpt,coverage:'abstract',url:'https://europepmc.org/article/MED/123456',index:'europepmc',retrievedAt}],
     receipts:[{index:'europepmc',status:'complete',returned:1,total:1,design:null,retrievedAt}]};
   }}),
   run:opts=>runSmartSearch({...opts,readPage:async(url,{authorize})=>{
@@ -87,6 +87,7 @@ function fixture(review=false){
  }
  const billing={reserveTokenQuota:async()=>({id:'r',reservedTokens:'32768'}),settleTokenQuotaInTransaction:async(db,u,id,tokens)=>settled.push(tokens)};
  const call=async(messages,model,tools)=>{
+  if(onProvider)await onProvider();
   const body={messages,model:model.model,max_tokens:model.maxTokens,thinking:{type:'disabled'},...(tools?{tools,tool_choice:'auto'}:{response_format:{type:'json_object'}})};
   const response=await execution.guardFetch(async()=>{
    requests.push(body);
@@ -165,4 +166,27 @@ test('research topic uses one audited OpenCode synthesis and transfers only veri
  const changed=structuredClone(message);changed.meta.provenance.webOutput.review.rows[0].quote='edited';
  assert.equal((await f.smartSearch.project(user,session,[changed]))[0].meta.sourceStatus,'restricted');
  f.revoke();await assert.rejects(read);
+});
+
+test('selected abstracts are readable before dispatch and after failure, bound to one active owner and route',{timeout:30000},async()=>{
+ const jobView=status=>[{id:'j',userMessageId:'u',status,progress:{stage:'reviewing'}}];
+ const show=async(status,actor=user,s=session,view=jobView(status))=>(await f.smartSearch.projectPapers(actor,s,view))[0].literature;
+ let early;
+ const f=fixture(true,async()=>{early=await show('processing');throw Error('MODEL_USAGE_INVALID:missing_usage');});
+ await f.stage();f.job.status='processing';
+ await assert.rejects(f.run());
+ assert.equal(early.items[0].abstract,excerpt);
+ assert(!JSON.stringify(f.audit).includes(excerpt));
+ f.job.status='failed';
+ assert.deepEqual(await show('failed'),early);
+ for(const key of ['tenantId','accountId','studyGroupId','researchProjectId'])assert.equal(await show('failed',{...user,[key]:'other'}),undefined);
+ assert.equal(await show('failed',user,{...session,id:'other'}),undefined);
+ assert.equal(await show('failed',user,session,[{...jobView('failed')[0],userMessageId:'other'}]),undefined);
+ const stored=f.job.payload.hubReviewPapers;
+ stored.items[0].abstract='changed';
+ assert.equal(await show('failed'),undefined);
+ stored.items[0].abstract=excerpt;
+ f.revoke();
+ assert.equal(await show('failed'),undefined);
+ assert.equal(f.messages.length,0);
 });

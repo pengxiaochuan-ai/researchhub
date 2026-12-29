@@ -1,3 +1,4 @@
+import {reviewPapers} from '../ai-agent/review-papers.mjs';
 import {reviewFollowup} from '../ai-agent/research-review-route.mjs';
 import {longitudinalDesignRequest} from '../ai-agent/research-design.mjs';
 import {fileURLToPath} from 'node:url';
@@ -31,6 +32,10 @@ export function createSmartSearchAdapter({config,prisma,load,researchDesign,run,
   root:fileURLToPath(new URL('../../',import.meta.url)),tenantId,transaction,run,runReview,
   routing:{
    validateInTx:async(...args)=>(await researchDesign.ready).validateInTx(...args),
+   checkReviewRead:async(tx,user,sid,job)=>{
+    checkPublicJob(job.payload);
+    return (await researchDesign.ready).checkReviewRead(tx,user,sid,job);
+   },
    assertNetwork:async(...args)=>(await researchDesign.ready).assertNetwork(...args),
   },
   executionCurrent:(turn,tx)=>tx?load('common/worker-claim','assertLiveClaim')(tx,config.scope,turn.execution.claim):turn.assertExecution(),
@@ -85,11 +90,12 @@ export function createSmartSearchAdapter({config,prisma,load,researchDesign,run,
    if(turn.web.networkEnabled&&!effectiveNetworkIntent(job.payload.networkIntent,job.text).enabled)fail();
   },
   verify:(turn,tx)=>tx?service.validateInTx(tx,turn):service.validate(turn),
+  projectPapers:service.projectPapers,
   readReview:service.readReview,
   readDiscovery:service.readDiscovery,
   execute:service.execute,
   provenance:service.provenance,
-  async project(user,session,messages){
+  async project(user,session,messages,includePapers=false){
    if(!messages.some(m=>m.meta?.provenance?.webEvidence))return messages;
    const ids=messages.filter(m=>m.role==='user').map(m=>m.id);
    if(ids.length){
@@ -109,7 +115,9 @@ export function createSmartSearchAdapter({config,prisma,load,researchDesign,run,
     if(!p?.webEvidence)return m;
     const sources=p.webEvidence.sources.map(({id,url,title,coverage,retrievedAt,scope,doi,pmid,date,sourceName})=>({id,url,title,coverage,retrievedAt,...scope&&{scope},...sourceName&&{sourceName,doi,pmid,date}}));
     const tools=p.webEvidence.tools.map(({tool,status,requestedUrl,at,query,provider})=>({tool,status,requestedUrl,at,...provider==='web_fetch_exa'&&{provider},...tool==='hub_public_websearch'&&{query}}));
-    return{...m,meta:{...m.meta,sourceStatus:'snapshot',provenance:{mode,answerScope:p.answerScope,webOutput:{status:p.webOutput.status,...p.webEvidence.runtime?.reviewHash&&{review:p.webOutput.review,version:p.webEvidence.hash}},webEvidence:{sources,tools}}}};
+    const items=includePapers&&m.meta.sourceStatus==='snapshot'&&p.webOutput.review&&!p.webOutput.review.frozen
+     ?reviewPapers(p.webEvidence.sources):[];
+    return{...m,meta:{...m.meta,...items.length&&{literature:{items,partial:p.webOutput.review.counts?.some(r=>r.status!=='complete')===true}},sourceStatus:'snapshot',provenance:{mode,answerScope:p.answerScope,webOutput:{status:p.webOutput.status,...p.webEvidence.runtime?.reviewHash&&{review:p.webOutput.review,version:p.webEvidence.hash}},webEvidence:{sources,tools}}}};
    });
   },
  };

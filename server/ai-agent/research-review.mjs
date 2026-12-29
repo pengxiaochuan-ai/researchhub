@@ -738,7 +738,7 @@ async function executeReview({root,tenantId,query,taskPlan,networkEnabled,source
  const eligible=selected.filter(s=>eligibleReviewSource(s,plan));
  const status=frozen?'snapshot':receipts.every(r=>r.status==='failed')?'failed':
   receipts.every(r=>r.status==='complete')?'complete':'partial';
- await recordStage({schema:'hub-review-stage.v1',status,records:selected.length,abstracts:eligible.length});
+ await recordStage({schema:'hub-review-stage.v1',status,records:selected.length,abstracts:eligible.length},networkEnabled?selected:[]);
  if(status==='failed')fail('RESEARCH_INDEX_UNAVAILABLE');
  if(!sources.length&&plan.trialQuality&&omitted.some(r=>r.reason==='未核实为目标人群随机对照试验摘要'))fail('RESEARCH_NO_ABSTRACT');
  if(!sources.length)fail(omitted.length?'RESEARCH_DATE_UNVERIFIED':status==='complete'?'SMART_NO_RECORD':'RESEARCH_INDEX_UNAVAILABLE');

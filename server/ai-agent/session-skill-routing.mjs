@@ -99,6 +99,16 @@ export function createSessionSkillRouting({tenantId,agentId,catalog,contextOf,tr
   prepare:(user,sid,jid)=>transaction(tx=>validateInTx(tx,user,sid,jid),user),
   validate:(user,sid,jid,route)=>transaction(tx=>validateInTx(tx,user,sid,jid,route),user),
   validateInTx,
+  // A failed retrieval can be read but cannot act as a completed turn.
+  async checkReviewRead(tx,user,sid,job){
+   const session=await own(tx,user,sid);
+   if(job.sessionId!==sid||!['processing','failed'].includes(job.status)||
+      Object.entries(owner(user)).some(([key,value])=>job[key]!==value)||
+      job.payload?.hubSkillRoute?.decision?.taskPlan?.schema!==REVIEW||
+      !effectiveNetworkIntent(job.payload.networkIntent,job.text).enabled)return false;
+   const stored=job.payload.hubSkillRoute;
+   return routeDigest(await bind(tx,user,session,job.text,job.payload,stored,true))===routeDigest(stored);
+  },
   async validateFailedInTx(tx,user,sid,jid){
    const session=await own(tx,user,sid),job=await tx.knowledgeChatJob.findFirst({where:{...owner(user),id:jid,sessionId:sid,status:'failed'}});
    if(!job?.payload?.hubSkillRoute)failure('HUB_SKILL_ROUTE_CHANGED','失败任务的技能版本无法核对。');
