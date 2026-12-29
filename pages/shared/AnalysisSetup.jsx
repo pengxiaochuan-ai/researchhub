@@ -1,10 +1,11 @@
+import {PrepJump} from './PreparationFill.jsx';
 import {Button} from './Components.jsx';
 import React from 'react';
 import {analysisUrl} from '../../src/formal-analysis-session.js';
 import FeatureSetup,{SetupReview} from './FeatureSetup.jsx';
 import {getFeatureSetup,withFeatureSetup,analysisMessages,hasPair,rawFiles,rawNames,modalities,pairIssues,rawRequirement,setVisitPair,releaseAnalysisIssues} from '../../src/analysis-readiness.js';
 
-export function AnalysisSetup({studyId,canConfigure=true,readOnly=false,visits,onChange,onBaseline,lockedCodes=[]}){
+export function AnalysisSetup({studyId,separateSetup=false,canConfigure=true,readOnly=false,visits,onChange,onBaseline,lockedCodes=[]}){
  const bases=visits.filter(v=>v.code==='BASELINE');
  const start=bases.length===1?bases[0]:null;
  const follow=visits.find(v=>rawFiles(v).some(r=>r.config.pairRole==='followup'));
@@ -44,7 +45,7 @@ export function AnalysisSetup({studyId,canConfigure=true,readOnly=false,visits,o
  });
  const checks=<>
   {issues.map(code=><p role="alert" key={code}>{analysisMessages[code]}</p>)}
-  {studyId&&paired&&!issues.length&&(!canConfigure?<SetupReview value={getFeatureSetup(visits)}/>:
+  {!separateSetup&&studyId&&paired&&!issues.length&&(!canConfigure?<SetupReview value={getFeatureSetup(visits)}/>:
     <FeatureSetup readOnly={fixed} key={studyId} studyId={studyId} value={getFeatureSetup(visits)} onChange={value=>onChange(withFeatureSetup(visits,value))}/>)}
  </>;
  if(fixed){
@@ -75,6 +76,7 @@ export function AnalysisSetup({studyId,canConfigure=true,readOnly=false,visits,o
    </select></label>}
    {!onBaseline&&!start&&<p>需要配对时，请先在执行准备中指定基线。</p>}
    {paired?<p>配对的两次访视须采齐三类原件。取消配对后可调整。</p>:<p>勾选后为必采，缺少原件时不能完成访视。</p>}
+   {separateSetup&&paired&&!issues.length&&<PrepJump target="personnel">安排采集与审批</PrepJump>}
    {rawRows}
    {paired&&(!start||!unique||!choices.includes(follow)||issues.length>0)&&<Button onClick={()=>onChange(setVisitPair(visits,''))}>解除不完整配对，保留原件</Button>}
    {checks}
@@ -83,7 +85,7 @@ export function AnalysisSetup({studyId,canConfigure=true,readOnly=false,visits,o
  </div>;
 }
 
-export function AnalysisStatus({protocol,sections,dirty,access,studyId}){
+export function AnalysisStatus({personnelLink=false,protocol,sections,dirty,access,studyId}){
  const visits=protocol?.visitPlans??[];
  if(!hasPair(visits))return null;
  const setup=getFeatureSetup(visits);
@@ -92,9 +94,9 @@ export function AnalysisStatus({protocol,sections,dirty,access,studyId}){
  return <section className="ep-notice"><strong>原件配对 · {issues.length?'请核对配置':dirty?'用途变更待保存':'时点、必采原件和用途已匹配'}</strong>
   <p>{visits.filter(v=>rawFiles(v).some(r=>r.config.pairRole)).map(v=>v.name+'（'+rawFiles(v).map(r=>rawNames[r.config.modality]).join('、')+'）').join(' → ')}</p>
   {dirty&&issues.map(k=><p key={k}>{analysisMessages[k]}</p>)}
-  {setup&&<SetupReview value={setup} names={access?.assigned}/>}
-  {!setup&&access&&(!access.upload||!access.analyze)&&<p>当前账号缺少{[!access.upload&&'原件上传',!access.analyze&&'分析'].filter(Boolean).join('、')}权限，请在采集前确定有权归档并申请提取的成员。</p>}
-  {!setup&&access?.otherReviewer===false&&<p role="alert">当前没有其他在用的租户管理员可审批本人提交的特征计划。请在采集前安排有权的研究成员归档，由你独立审批。</p>}
+  {personnelLink?<PrepJump target="personnel">核对采集分工与参数</PrepJump>:setup&&<SetupReview value={setup} names={access?.assigned}/>}
+  {!personnelLink&&!setup&&access&&(!access.upload||!access.analyze)&&<p>当前账号缺少{[!access.upload&&'原件上传',!access.analyze&&'分析'].filter(Boolean).join('、')}权限，请在采集前确定有权归档并申请提取的成员。</p>}
+  {!personnelLink&&!setup&&access?.otherReviewer===false&&<p role="alert">当前没有其他在用的租户管理员可审批本人提交的特征计划。请在采集前安排有权的研究成员归档，由你独立审批。</p>}
   <p>每人每次每类归档一份。完成同意核对、质量测量和访视后，由归档人申请提取，独立审批人批准并核对放行。</p>
   {studyId&&protocol.status==='executing'&&access?.analyze&&<a href={analysisUrl(studyId)+'#feature-pairs'}>查看配对分析</a>}
  </section>;

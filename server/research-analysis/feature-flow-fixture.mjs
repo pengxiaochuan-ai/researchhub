@@ -299,10 +299,10 @@ export async function featureController(f){
  const Controller=createResearchStudiesController({require,load,prisma:f.prisma,scope,origin,storage:f.storage,
   createAnalysisServices:studies=>factory.create(studies)});
  const ctrl=new Controller();
- return async(user,name,body,query={},from=origin)=>{
+ return async(user,name,body,query={},from=origin,protocolId)=>{
   let cache;
   const result=await ctrl[name]({user,headers:{origin:from,'content-type':'application/json'}},
-   {setHeader:(key,value)=>{if(key==='Cache-Control')cache=value;}},body,{id:f.studyId},query);
+   {setHeader:(key,value)=>{if(key==='Cache-Control')cache=value;}},body,{id:f.studyId,...(protocolId?{protocolId}:{})},query);
   assert.equal(cache,'no-store');
   return JSON.parse(JSON.stringify(result));
  };

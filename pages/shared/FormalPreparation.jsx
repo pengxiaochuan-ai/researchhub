@@ -1,3 +1,5 @@
+import FeatureSetup from './FeatureSetup.jsx';
+import {getFeatureSetup,hasPair,pairIssues,withFeatureSetup} from '../../src/analysis-readiness.js';
 import {missingVisitField,windowSource,fillMissingWindows,manualVisit} from '../../src/formal-preparation-fill.js';
 import {TextReuse,VisitSchedule,VisitSummary,StatisticsFill,PrepLinks,PrepJump} from './PreparationFill.jsx';
 import {ScoreOutcomes,ScoreMapping,scoreSelection} from './ScoreOutcomes.jsx';
@@ -173,6 +175,7 @@ export default function FormalPreparation({pageId}){
  const lengthIssue=protocolLengthIssue(draft);
  const active=pageId==='s11'&&verified&&data?.capabilities?.canConfigure===true&&(!route?.protocolId||route.protocolId===protocol?.id)&&(!draft?.id||protocol?.status==='draft')&&!restricted;
  const editor=pageId==='s11'&&!restricted&&Boolean(data&&draft);
+ const showPersonnel=editor&&data.capabilities?.canConfigure===true&&hasPair(draft.visitPlans)&&!pairIssues(draft.visitPlans).length;
  const canRevise=editor&&data.capabilities?.canConfigure&&protocol&&protocol.status!=='draft'&&!dirty.current;
  const other=canRevise&&selectFormalProtocol(data.protocols.filter(p=>
   p.status==='draft'||(p.status==='pending_review'&&p.versionNumber>protocol.versionNumber)
@@ -184,6 +187,7 @@ export default function FormalPreparation({pageId}){
   <div className="ep-actions">
    {route&&go(route.reviewList?'返回方案审核':route.governance?'返回治理总览':'返回研究概览',formalBackHref(route))}
    {route&&pageId!=='s02'&&go('查看研究方案',formalUrl('s02',route.studyId,route.protocolId))}
+   {showPersonnel&&<PrepJump target="personnel">采集分工</PrepJump>}
    {other&&<Button disabled={switchingBlocked} onClick={e=>navigate(formalUrl('s11',route.studyId,other.id),e)}>{other.status==='draft'?'继续编辑草稿':'查看待审方案'} v{other.versionNumber}</Button>}
    {canRevise&&<Button disabled={switchingBlocked} onClick={startDraft}>新建方案草稿</Button>}
    {editor&&!protocol&&creating.current&&go('返回原方案',formalUrl('s11',route.studyId,creating.current.from))}
@@ -199,7 +203,7 @@ export default function FormalPreparation({pageId}){
  {error&&<p role="alert" className="ep-error">{error}{dirty.current?' 未保存输入已保留。':''}{!restricted&&error.includes('冲突')&&<Button type="button" onClick={async()=>{try{const x=await client.current.request(path+'/configuration');setLatest(x.protocols?.find(p=>p.id===protocol?.id)??null);}catch(e){setError(e.message);}}}>核对最新版本</Button>}</p>}{latest&&<Card title="最新已保存方案"><p>{latest.title} · v{latest.versionNumber} · {protocolStatusLabel(latest.status)}</p><p>{latest.purpose||'研究目的待确认'}</p><p>当前输入仍保留；重新读取将放弃当前修改。</p><Button onClick={e=>setLeave({reload:true,trigger:e.currentTarget})}>放弃修改并读取最新版本</Button></Card>}{notice&&notice!=='草稿已保存。'&&<p role="status" className="ep-notice">{notice}</p>}{busy&&!data&&<p role="status">正在读取研究方案…</p>}{restricted&&<p role="alert">当前账号无法继续查看此研究，请重新核对权限。</p>}
  {!restricted&&data&&pageId==='s02'&&<Card title="研究方案">{data.protocols?.length?<ul>{data.protocols.map(p=><li key={p.id}><strong>{p.title||'未命名草稿'}</strong> · v{p.versionNumber} · {protocolStatusLabel(p.status)} {go('查看详情',formalUrl('s07',route.studyId,p.id))}{originSummary(p)}</li>)}</ul>:<p>尚无方案草稿。</p>}{data.capabilities?.canConfigure&&go('配置研究方案',formalUrl('s11',route.studyId))}</Card>}
  {!restricted&&data&&pageId==='s07'&&<Card title="方案详情">{protocol?<><p>{protocol.title} · v{protocol.versionNumber} · {protocolStatusLabel(protocol.status)}</p>{originSummary(protocol)}<p>{protocol.purpose||'研究目的待确认'}</p>{[['研究方法',protocol.methodsSummary],['研究人群',protocol.populationSummary],['统计计划',protocol.statisticsSummary]].map(([label,value])=><p key={label}>{label}：{value||'待确认'}</p>)}{[['主要结局',protocol.primaryOutcomes],['次要结局',protocol.secondaryOutcomes]].map(([label,items])=><p key={label}>{label}：{items?.map(ref=>{const o=data.outcomes?.find(x=>x.id===ref.outcomeDefinitionId&&x.versionNumber===ref.versionNumber);return o?(o.sourceType==='form_score'?(protocol.visitPlans?.find(v=>v.code===o.timepointCode)?.name||o.timepointCode)+' · '+o.name:o.name+' v'+o.versionNumber):'已固定版本当前不可用';}).join('、')||'待确认'}</p>)}<p>访视安排</p><ul>{protocol.visitPlans?.map(v=><li key={v.id}>{v.name}（顺序 {display(v.sequence)}，相对起始日 {display(v.targetDayOffset)}，提前 {display(v.windowBeforeDays)} 天，延后 {display(v.windowAfterDays)} 天）<ul>{v.requirements?.map(r=>{const source=r.kind==='form_response'?data.forms?.find(x=>x.id===r.config?.formVersionId):data.scales?.find(x=>x.id===r.config?.scaleVersionId);return <li key={r.id}>{r.name} · {r.required?'必采':'选采'} · {originalPurpose(r)||(source?'v'+source.versionNumber:'已固定版本当前不可用')}{r.kind==='form_response'?' · '+captureModes(r.config).map(m=>m==='researcher'?'研究人员录入':'受试者自填').join(' / '):''}{r.kind==='form_response'&&source?.schema&&<InstrumentPreview form={source}/>}</li>;})}</ul></li>)}</ul>{data.capabilities?.canConfigure&&protocol.status==='draft'&&go('继续编辑',formalUrl('s11',route.studyId,protocol.id))}</>:<p>方案不存在或当前不可查看。</p>}</Card>}
- {editor&&<><form onSubmit={e=>{e.preventDefault();void save();}}><fieldset disabled={!active||busy||unknown||templateView.pending}><Card title="执行准备配置">
+ {editor&&<><form className="ep-form" onSubmit={e=>{e.preventDefault();void save();}}><fieldset className="ep-controls" disabled={!active||busy||unknown||templateView.pending}><Card title="执行准备配置">
  {!protocol&&active&&!unknown&&data.projectDefaults&&<p>已带入课题信息，请核对后补充。</p>}
  {active&&!unknown&&<><PrepLinks saved={!!protocol&&!dirty.current}/>
   {!protocol&&creating.current&&<TextReuse draft={draft} source={data.protocols.find(p=>p.id===creating.current.from)} change={change}/>}</>}
@@ -207,7 +211,7 @@ export default function FormalPreparation({pageId}){
  {field('方案名称','title')}{field('研究目的','purpose',3)}{field('研究方法','methodsSummary',3)}{field('研究人群','populationSummary',3)}</Card>
  <Card title={<span id="prep-visits" tabIndex={-1}>1. 访视安排</span>}>
  {active&&!draft.visitPlans.length&&<VisitSchedule change={change}/>}
- {draft.visitPlans.length>0&&<AnalysisSetup studyId={route.studyId} canConfigure={data.capabilities?.canConfigure===true} readOnly={!active} visits={draft.visitPlans} onChange={visits=>change(d=>{d.visitPlans=visits;})}
+ {draft.visitPlans.length>0&&<AnalysisSetup separateSetup={showPersonnel} studyId={route.studyId} canConfigure={data.capabilities?.canConfigure===true} readOnly={!active} visits={draft.visitPlans} onChange={visits=>change(d=>{d.visitPlans=visits;})}
  lockedCodes={(data.outcomes??[]).filter(o=>[...draft.primaryOutcomes,...draft.secondaryOutcomes].some(x=>x.outcomeDefinitionId===o.id)).map(o=>o.timepointCode)}
  onBaseline={code=>change(d=>{
   d.visitPlans.find(v=>v.code===code).code='BASELINE';
@@ -220,6 +224,12 @@ export default function FormalPreparation({pageId}){
  <p>采集要求</p>{v.requirements.map((r,j)=>r.kind==='modality_file'&&r.config?.sourceKind==='raw'?null:<div className="ep-requirement" key={r.id??j}><p>{r.name} <label><input type="checkbox" checked={r.required===true} onChange={e=>change(d=>{d.visitPlans[i].requirements[j].required=e.target.checked;})}/>必采</label> <Button onClick={()=>change(d=>{d.visitPlans[i].requirements.splice(j,1);})}>移除</Button></p>{r.kind==='form_response'&&<CaptureModeField name={r.name} config={r.config} form={data.forms?.find(form=>form.id===r.config?.formVersionId)} onChange={modes=>change(d=>{d.visitPlans[i].requirements[j].config={...r.config,allowedCaptureModes:modes};})}/> }</div>)}{active&&<VisitInstruments data={data} visit={v} visits={draft.visitPlans} onAdd={items=>change(d=>{
   for(const {index,requirement} of items)d.visitPlans[index].requirements.push(requirement);
  })}/>}<label className="ep-checkbox"><input type="checkbox" checked={v.required===true} onChange={e=>change(d=>{d.visitPlans[i].required=e.target.checked;})}/>必需访视</label><label className="ep-checkbox"><input type="checkbox" checked={v.allowRepeat===true} onChange={e=>change(d=>{d.visitPlans[i].allowRepeat=e.target.checked;})}/>允许重复</label><Button onClick={()=>change(d=>{d.visitPlans.splice(i,1);})}>移除访视</Button></fieldset>)}<div className="ep-actions"><Button onClick={()=>change(d=>{d.visitPlans.push(manualVisit(d,data.outcomes));})}>添加访视</Button>{active&&!!draft.visitPlans.length&&<PrepJump target="outcomes">核对量表结局</PrepJump>}</div></>}</Card>
+ </fieldset>
+ {showPersonnel&&<fieldset className="ep-controls" disabled={switchingBlocked}>
+  <FeatureSetup key={route.studyId} studyId={route.studyId} readOnly={!active} value={getFeatureSetup(draft.visitPlans)}
+   onChange={value=>change(d=>{d.visitPlans=withFeatureSetup(d.visitPlans,value);})}/>
+ </fieldset>}
+ <fieldset className="ep-controls" disabled={!active||busy||unknown||templateView.pending}>
  <Card title="2. 表单与量表版本"><AssignedVersions data={data} visits={draft.visitPlans} active={active}/></Card>
  <Card title={<span id="prep-outcomes" tabIndex={-1}>3. 结局定义</span>}><ScoreOutcomes draft={draft} data={data} change={change}/>{data.outcomes?.some(o=>o.sourceType!=='form_score')&&['primaryOutcomes','secondaryOutcomes'].map((key,i)=><fieldset key={key}><legend>{i?'次要结局':'主要结局'}</legend>{data.outcomes?.filter(o=>o.sourceType!=='form_score').map(o=><label className="ep-checkbox" key={o.id}><input type="checkbox" checked={draft[key].some(x=>x.outcomeDefinitionId===o.id&&x.versionNumber===o.versionNumber)} onChange={e=>change(d=>{d[key]=e.target.checked?[...d[key],{outcomeDefinitionId:o.id,versionNumber:o.versionNumber}]:d[key].filter(x=>x.outcomeDefinitionId!==o.id);})}/>{o.name} · v{o.versionNumber}</label>)}</fieldset>)}
  {active&&<PrepJump target="statisticsSummary">填写统计计划</PrepJump>}</Card>
@@ -232,6 +242,6 @@ export default function FormalPreparation({pageId}){
   :<PrepJump target="visits">送审前安排访视</PrepJump>)}
  {active&&!unknown&&missingTime&&<PrepJump target={'visit-'+missingTime.i+'-'+missingTime.key}>补齐访视 {missingTime.i+1} 的{missingTime.label}</PrepJump>}
  {notice==='草稿已保存。'&&!dirty.current&&protocol?.status==='draft'&&<span role="status">草稿已保存。</span>}{data.capabilities?.canConfigure&&(!protocol||protocol.status==='draft')&&<Button primary={(dirty.current||!protocol)&&!(templateView.preview?.canImport&&!dirty.current)} type="submit" disabled={!active||busy||unknown||templateView.pending||!!lengthIssue||!!protocol&&!dirty.current} loading={busy}>保存方案草稿</Button>}{unknown&&<Button onClick={()=>void save(true)} disabled={busy||!verified||data?.capabilities?.canConfigure!==true}>核对上次保存结果</Button>}</div></form></>}
- {!restricted&&data&&protocol&&['s11','s07'].includes(pageId)&&<ExecutionRelease key={protocol.id} studyId={route.studyId} protocolId={protocol.id} protocolRevision={protocol.revision} blocked={dirty.current||unknown||templateView.pending||Boolean(write.current)} onChanged={()=>void load(false,true)} onDirtyChange={value=>{externalDirty.current=value;}}/>}
+ {!restricted&&data&&protocol&&['s11','s07'].includes(pageId)&&<ExecutionRelease personnelLink={showPersonnel&&!dirty.current} key={protocol.id} studyId={route.studyId} protocolId={protocol.id} protocolRevision={protocol.revision} blocked={dirty.current||unknown||templateView.pending||Boolean(write.current)} onChanged={()=>void load(false,true)} onDirtyChange={value=>{externalDirty.current=value;}}/>}
  {leave&&<ConfirmDialog title="离开前保留修改" confirmLabel="放弃修改并离开" returnFocus={leave.trigger} fallbackFocus={root.current?.querySelector('button')} onCancel={()=>setLeave(null)} onConfirm={()=>{if(mutation.current.pending()||templates.current.pending()||write.current)return;dirty.current=false;externalDirty.current=false;if(leave.reload){setLeave(null);void load(true);}else location.assign(leave.url);}} confirmDisabled={Boolean(mutation.current.pending()||templates.current.pending()||write.current)}><p>{templates.current.pending()?'模板带入结果尚未确认，请取消并先核对。':write.current?'当前操作正在保存，请稍候再离开。':unknown?'上次保存结果尚未确认，请先核对结果。':'未保存的输入将被放弃，可取消并先保存草稿。'}</p></ConfirmDialog>}</div></main>;
 }

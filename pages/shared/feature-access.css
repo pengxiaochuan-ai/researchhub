@@ -21,3 +21,12 @@
 .feature-access-person p { margin: 4px 0; }
 .feature-access [role=alert] { color: var(--danger); }
 .feature-access dialog label { display: grid; gap: 8px; }
+.execution-preparation .ep-feature-setup {
+  background: var(--surface, #fff);
+  scroll-margin-top: 96px;
+  overflow-wrap: anywhere;
+}
+.ep-assignment .ep-actions { justify-content: space-between; }
+.ep-assignment .ep-actions > span { flex: 1 1 260px; }
+.ep-assignment [role=alert] { color: var(--danger); }
+.ep-assignment .feature-access { margin: 8px 0; }

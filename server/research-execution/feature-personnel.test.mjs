@@ -89,6 +89,47 @@ test('specific Agent denial wins, explicit grant overrides wildcard, missing fil
  }
 });
 
+test('management preflight isolates each missing duty without disclosing ineligible candidates to other owners',async()=>{
+ const required={
+  collect:['workbench','subjects','study.execute','form.fill'],
+  upload:['workbench','data','knowledge','data.upload','knowledge.edit','chat.use'],
+  analyze:['workbench','data.analyze']
+ };
+ for(const key of ['buttonPermissions','menuPermissions']){
+  for(const permission of scenario().state.permissions[key]){
+   const {tx,state}=scenario();
+   state.permissions[key]=state.permissions[key].filter(k=>k!==permission);
+   const {checks,...roster}=await featurePersonnel(tx,scope,{includeChecks:true});
+   assert.deepEqual(await featurePersonnel(tx,scope),roster);
+   assert(!JSON.stringify(roster).includes('researcher'));
+   assert.deepEqual(checks[0],{id:'researcher',name:'研究人员',agentReady:true,review:false,eligible:false,
+    collect:!required.collect.includes(permission),upload:!required.upload.includes(permission),
+    analyze:!required.analyze.includes(permission)},permission);
+   assert.deepEqual(checks[1],{id:'admin',name:'审核人员',agentReady:true,review:true,eligible:true,
+    collect:true,upload:true,analyze:true});
+   assert.deepEqual(checks.filter(c=>c.eligible).map(c=>c.id),roster.collectors.map(c=>c.id));
+  }
+ }
+});
+
+test('agent denial, unavailable study, or split duties cannot qualify a collector',async()=>{
+ const {tx,state}=scenario(),read=()=>featurePersonnel(tx,scope,{includeChecks:true});
+ state.grants.push({scopeKey:'researcher',enabled:false});
+ const denied=await read();
+ assert.deepEqual(denied.checks[0],{id:'researcher',name:'研究人员',collect:true,upload:true,analyze:true,
+  agentReady:false,review:false,eligible:false});
+ state.grants.pop();
+ const role=structuredClone(state.permissions);
+ state.permissions.menuPermissions=['workbench','subjects'];
+ role.menuPermissions=['workbench','knowledge','data'];
+ state.accounts[0].studyGroupMemberships.push({role});
+ const split=await read();
+ assert.equal(split.checks[0].eligible,false);
+ assert.deepEqual(await personnelIssues(tx,scope,setup),['pair_collector']);
+ state.entitlement=false;
+ assert.deepEqual(await read(),{collectors:[],reviewers:[],checks:[]});
+});
+
 if(process.env.RH_FEATURE_PERSONNEL_PG_TEST==='1')test('guarded PG fixture verifies an actual uploader and independently authorized reviewer',async()=>{
  const {withFeatureFlowFixture,featureController}=await import('../research-analysis/feature-flow-fixture.mjs');
  await withFeatureFlowFixture(async f=>{
@@ -100,6 +141,11 @@ if(process.env.RH_FEATURE_PERSONNEL_PG_TEST==='1')test('guarded PG fixture verif
   assert.equal(candidates.studyId,f.studyId);
   assert.deepEqual(candidates.collectors,people.collectors);
   assert.deepEqual(candidates.reviewers,people.reviewers);
+  assert.deepEqual(candidates.management,{studyGroupId:scope.studyGroupId,researchProjectId:scope.researchProjectId});
+  assert.deepEqual(candidates.checks.filter(c=>c.eligible).map(c=>c.id),[selected.collectorId]);
+  assert.deepEqual(candidates.checks.filter(c=>c.review).map(c=>c.id),[selected.reviewerId]);
+  assert(!candidates.checks.some(c=>c.email||c.username));
+  await assert.rejects(call(f.admin,'featurePeople',undefined,{includeChecks:'true'}),err=>err.getStatus?.()===400);
   await assert.rejects(call(f.owner,'featurePeople'),err=>[403,404].includes(err.getStatus?.()));
   assert.deepEqual(people.collectors.map(x=>x.id),[selected.collectorId]);
   assert.deepEqual(people.reviewers.map(x=>x.id),[selected.reviewerId]);
@@ -108,5 +154,20 @@ if(process.env.RH_FEATURE_PERSONNEL_PG_TEST==='1')test('guarded PG fixture verif
    assert.deepEqual(await personnelIssues(tx,{...scope,[k]:'not-the-same'},selected),['pair_collector','pair_reviewer']);
   }
   assert.deepEqual(await personnelIssues(tx,scope,{...selected,reviewerId:selected.collectorId}),['pair_reviewer','pair_independent']);
+  const accountId=selected.collectorId;
+  const member=await tx.studyGroupMembership.findFirstOrThrow({where:{tenantId:scope.tenantId,studyGroupId:scope.studyGroupId,accountId},include:{role:true}});
+  await tx.permissionRole.update({where:{id:member.roleId},data:{buttonPermissions:member.role.buttonPermissions.filter(k=>k!=='data.analyze')}});
+  const revoked=await call(f.admin,'featurePeople');
+  assert(!revoked.collectors.some(c=>c.id===accountId));
+  assert.equal(revoked.checks.find(c=>c.id===accountId)?.analyze,false);
+  assert.deepEqual(await personnelIssues(tx,scope,selected),['pair_collector']);
+  // A study manager may configure the protocol but cannot see access details.
+  await tx.researchProjectMembership.updateMany({where:{...scope,accountId},data:{roleKey:'project_manager'}});
+  const buttons=member.role.buttonPermissions.filter(k=>k!=='data.analyze');
+  await tx.permissionRole.update({where:{id:member.roleId},data:{buttonPermissions:[...buttons,'study.configure']}});
+  const limited=await call(f.owner,'featurePeople');
+  assert.deepEqual(limited,{studyId:f.studyId,collectors:revoked.collectors,reviewers:revoked.reviewers});
+  await tx.researchProjectMembership.updateMany({where:{...scope,accountId},data:{status:'disabled'}});
+  assert(!(await call(f.admin,'featurePeople')).checks.some(c=>c.id===accountId));
  },{fixedPair:true});
 });

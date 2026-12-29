@@ -386,7 +386,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
     if(name==='protocolTemplatePreview'){only(query,[]);return await protocolTemplates.preview(req.user,params.id,params.sourceStudyId,params.sourceProtocolId);}
     if(name==='protocolTemplateImport')return await protocolTemplates.import(req.user,params.id,body);
     if(name==='protocolTemplateReceipt')return await protocolTemplates.receipt(req.user,params.id,params.requestKey,query);
-    if(name==='featurePeople')return await configuration.featurePeople(req.user,params.id);
+    if(name==='featurePeople'){only(query,[]);return await configuration.featurePeople(req.user,params.id);}
     if(name==='configuration')return {...await configuration.get(req.user,params.id),viewer:{accountId:req.user.accountId,authVersion:req.user.authVersion}};
     if(name==='createProtocol')return await configuration.create(req.user,params.id,body);
     if(name==='updateConfiguration')return await configuration.update(req.user,params.id,params.protocolId,body);

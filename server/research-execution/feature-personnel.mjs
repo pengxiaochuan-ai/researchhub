@@ -21,8 +21,8 @@ export async function attachmentAccess(tx,tenantId,ids){
 
 // Candidate projection, not a permission grant. Caller owns the study context
 // and authorization lock. Never switch RLS to another researcher's session.
-async function eligible(tx,scope,ids){
- const result={collectors:[],reviewers:[]};
+async function eligible(tx,scope,ids,includeChecks=false){
+ const result={collectors:[],reviewers:[],...(includeChecks?{checks:[]}:{})};
  const {tenantId,studyGroupId,researchProjectId}=scope??{};
  if(![tenantId,studyGroupId,researchProjectId].every(validId)||ids?.length===0)return result;
  const [project,enabled]=await Promise.all([
@@ -44,20 +44,32 @@ async function eligible(tx,scope,ids){
  const possible=[];
  for(const account of people){
   const person={id:account.id,name:account.displayName};
-  if(isTenantAdmin(account)){
-   result.reviewers.push(person);
-   possible.push(person);
-  }else if(account.studyGroupMemberships.some(({role})=>contains(role.menuPermissions,menus)&&contains(role.buttonPermissions,actions))){
-   possible.push(person);
+  const review=isTenantAdmin(account);
+  const has=(requiredMenus,requiredActions)=>review||account.studyGroupMemberships.some(({role})=>
+   contains(role.menuPermissions,requiredMenus)&&contains(role.buttonPermissions,requiredActions));
+  if(review)result.reviewers.push(person);
+  // Keep the single-role gate authoritative even when reporting individual duties.
+  if(has(menus,actions))possible.push(person);
+  if(includeChecks)result.checks.push({...person,review,
+   collect:has(['workbench','subjects'],['study.execute','form.fill']),
+   upload:has(['workbench','data','knowledge'],['data.upload','knowledge.edit','chat.use']),
+   analyze:has(['workbench'],['data.analyze'])
+  });
+ }
+ const allowed=await attachmentAccess(tx,tenantId,(result.checks??possible).map(p=>p.id));
+ result.collectors=possible.filter(p=>allowed.has(p.id));
+ if(includeChecks){
+  const qualified=new Set(result.collectors.map(p=>p.id));
+  for(const check of result.checks){
+   check.agentReady=allowed.has(check.id);
+   check.eligible=qualified.has(check.id);
   }
  }
- const allowed=await attachmentAccess(tx,tenantId,possible.map(p=>p.id));
- result.collectors=possible.filter(p=>allowed.has(p.id));
  return result;
 }
 
-export function featurePersonnel(tx,scope){
- return eligible(tx,scope);
+export function featurePersonnel(tx,scope,{includeChecks=false}={}){
+ return eligible(tx,scope,undefined,includeChecks===true);
 }
 
 export async function personnelIssues(tx,scope,setup){

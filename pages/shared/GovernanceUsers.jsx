@@ -18,7 +18,12 @@ export default function GovernanceUsers(){
  const generation=useRef(0),inFlight=useRef(false),trigger=useRef(null),currentUser=useRef(null),currentVersion=useRef(null);
  const isAdmin=user?.role==='tenant_admin'&&user.isTenantAdmin===true;
  const scope=selection.split('|');
- async function initialize(){const n=++generation.current;setBusy(true);setError('');try{const identity=await auth.me();if(n!==generation.current)return;if(!identity){location.assign('/pages/p003/?returnTo=%2Fpages%2Fg03%2F');return;}if(currentUser.current&&currentUser.current!==identity.accountId){setAccounts(null);setMembers(null);setDialog(null);setPending(null);setSelection('');}currentUser.current=identity.accountId;currentVersion.current=identity.authVersion;const s=await api.studies();if(n!==generation.current)return;setStudies(s.items);setUser(identity);try{const saved=JSON.parse(sessionStorage.getItem('rh-governance-pending')??'null');if(saved?.actor===identity.accountId&&saved?.authVersion===identity.authVersion)setPending(saved.operation);else sessionStorage.removeItem('rh-governance-pending');}catch{setError('无法恢复上次操作记录，请先核对操作结果。');}}catch(e){if(n===generation.current)setError(e.message);}finally{if(n===generation.current)setBusy(false);}}
+ async function initialize(){const n=++generation.current;setBusy(true);setError('');try{const identity=await auth.me();if(n!==generation.current)return;if(!identity){location.assign('/pages/p003/?returnTo=%2Fpages%2Fg03%2F');return;}if(currentUser.current&&currentUser.current!==identity.accountId){setAccounts(null);setMembers(null);setDialog(null);setPending(null);setSelection('');}currentUser.current=identity.accountId;currentVersion.current=identity.authVersion;const s=await api.studies();if(n!==generation.current)return;setStudies(s.items);setUser(identity);try{const saved=JSON.parse(sessionStorage.getItem('rh-governance-pending')??'null');if(saved?.actor===identity.accountId&&saved?.authVersion===identity.authVersion)setPending(saved.operation);else {
+   sessionStorage.removeItem('rh-governance-pending');
+   const params=new URLSearchParams(location.hash.slice(1));
+   const selected=s.items.find(row=>row.studyGroupId===params.get('studyGroupId')&&row.researchProjectId===params.get('researchProjectId'));
+   if(selected){setSelection(selected.studyGroupId+'|'+selected.researchProjectId);setTab('members');}
+  }}catch{setError('无法恢复上次操作记录，请先核对操作结果。');}}catch(e){if(n===generation.current)setError(e.message);}finally{if(n===generation.current)setBusy(false);}}
  useEffect(()=>{initialize();const clear=event=>{
   const u=event.detail;
   if(event.type==='qiyan:user-change'&&u?.authenticated&&u.id&&u.id===currentUser.current&&
