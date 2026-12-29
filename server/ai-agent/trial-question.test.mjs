@@ -81,3 +81,21 @@ test('require an exact per-paper sentence key, reject unsupported ratings and se
  assert.equal((await compare('S1','高质量研究，电针与假电针')).summary,undefined);
  assert.equal((await compare('S1','电针与手针')).summary,undefined);
 });
+
+test('compact trial rows bind the exact sentence, preserve the legacy policy and reject unsupported claims',async()=>{
+ const taskPlan=route(question,true).taskPlan;
+ const run=items=>runResearchReview({taskPlan,query:question,networkEnabled:true,authorize:async()=>true,authorizeNetwork:async()=>true,
+  recordUsage:()=>{},tokenBudget:12288,search:async()=>({sources:papers,receipts:[{index:'europepmc',status:'complete',returned:papers.length,total:papers.length}]}),
+  synthesize:async({instruction})=>{
+   assert.match(instruction,/\["W1","S1"/);
+   return {text:JSON.stringify({items}),runtimeEvidence:{providerCalls:1}};
+  }});
+ const r=await run([['W1','S1','比较电针与假针对照。']]);
+ const evidence={sources:r.sources,runtime:r.runtimeEvidence};
+ assert.equal(assertReviewOutput(r.validation,evidence).rows[0].quote,quote);
+ assert.equal(assertReviewOutput({...r.validation,policy:'12cbdeb892908d71221522b7a6cece7d1fc5bf19a4c0cc01c6c7c2417227a9fc'},evidence).rows[0].quote,quote);
+ for(const row of [['W1','S1','高质量试验，有效。'],['W1','S2','比较电针与假针对照。'],['W2','S1','比较电针与假针对照。'],['W1','S1','比较电针与假针对照。','extra']]){
+  const out=await run([row]);
+  assert.ok(!out.validation.review.rows[0].summary);
+ }
+});

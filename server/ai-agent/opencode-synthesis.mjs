@@ -21,7 +21,7 @@ async function persistedFinal(client,sessionId,options,knownResult,authorize){
 }
 // One fixed-evidence synthesis, not an autonomous tool loop. Real BYOK remains
 // in the Hub provider; the child receives only a per-run loopback capability.
-export async function runOpenCodeSynthesis({root,tenantId,instruction,text,authorize,providerCall,signal,timeoutMs=100000,completionMode='request'}){
+export async function runOpenCodeSynthesis({root,tenantId,instruction,text,authorize,providerCall,signal,timeoutMs=100000,completionMode='request',evidenceReady}){
  if(typeof authorize!=='function'||await authorize()!==true)throw Error('HUB_OPENCODE_ACCESS_DENIED');
  signal?.throwIfAborted();
  const binary=await hubOpenCodeBinary();
@@ -33,8 +33,10 @@ export async function runOpenCodeSynthesis({root,tenantId,instruction,text,autho
    if(calls)throw Error('HUB_OPENCODE_NO_AUTOMATIC_RETRY');
    let body='';for await(const chunk of req){body+=chunk;if(body.length>256000)throw Error('HUB_PROXY_INPUT_LIMIT');}
    const input=JSON.parse(body);
-   if(!Array.isArray(input.messages)||!input.messages.some(m=>m.role==='user'&&typeof m.content==='string'&&m.content.includes(text))||input.tools?.length)throw Error('HUB_OPENCODE_INPUT_CHANGED');
-   if(await authorize()!==true)throw Error('HUB_OPENCODE_ACCESS_DENIED');signal?.throwIfAborted();calls++;
+   if(!text||typeof providerCall!=='function'||!Array.isArray(input.messages)||!input.messages.some(m=>m.role==='user'&&typeof m.content==='string'&&m.content.includes(text))||input.tools?.length)throw Error('HUB_OPENCODE_INPUT_CHANGED');
+   if(await authorize()!==true)throw Error('HUB_OPENCODE_ACCESS_DENIED');signal?.throwIfAborted();
+   if(calls)throw Error('HUB_OPENCODE_NO_AUTOMATIC_RETRY');
+   calls++;
    // The harness may append cwd/OS metadata and final-step prompts. None are
    // literature evidence or authorized public model input. Bind exactly the
    // selected method and task that this proxy was created to synthesize.
@@ -47,13 +49,26 @@ export async function runOpenCodeSynthesis({root,tenantId,instruction,text,autho
     res.write('data: '+JSON.stringify({...common,choices:[{index:0,delta:{role:'assistant',content:known.text},finish_reason:null}]})+'\n\n');
     res.write('data: '+JSON.stringify({...common,choices:[{index:0,delta:{},finish_reason:'stop'}],usage})+'\n\n');res.end('data: [DONE]\n\n');
    }else{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({id,object:'chat.completion',model:'deepseek-v4-pro',choices:[{index:0,message:{role:'assistant',content:known.text},finish_reason:'stop'}],usage}));}
-  }catch(error){proxyError??=error;res.writeHead(503,{'Content-Type':'application/json'});res.end(JSON.stringify({error:{message:'HUB_MODEL_EXECUTION_UNAVAILABLE',type:'server_error'}}));}
+  }catch(error){
+   // The one-shot capability cannot serve a retry. A 503 makes the harness
+   // back off repeatedly even though the provider outcome is already final.
+   proxyError??=error;
+   res.writeHead(422,{'Content-Type':'application/json','x-should-retry':'false'});
+   res.end(JSON.stringify({error:{message:'HUB_MODEL_EXECUTION_UNAVAILABLE',type:'invalid_request_error'}}));
+  }
  });
  await new Promise((resolve,reject)=>{proxy.once('error',reject);proxy.listen(0,'127.0.0.1',resolve);});
  try{
   paths=await prepareHubWorkspace({root:workspaceRoot,tenantId,deploymentId:'hub-literature',mode:'literature',instruction,provider:{baseURL:`http://127.0.0.1:${proxy.address().port}/v1`,apiKey:token,model:'deepseek-v4-pro'}});
   runtime=await startHubPreflightRuntime({bin:binary,paths});
   const session=await runtime.client.createSession('Hub fixed public literature synthesis');
+  if(evidenceReady){
+   const input=await evidenceReady;
+   if(!input)return null;
+   signal?.throwIfAborted();
+   if(await authorize()!==true)throw Error('HUB_OPENCODE_ACCESS_DENIED');
+   ({text,providerCall}=input);
+  }
   const options={agent:'qiyan',providerID:'deepseek',modelID:'deepseek-v4-pro',text,timeoutMs,signal,tools:{}};
   const response=completionMode==='persisted-final'
    ?await persistedFinal(runtime.client,session.id,options,()=>known,authorize)
@@ -75,4 +90,23 @@ export async function runOpenCodeSynthesis({root,tenantId,instruction,text,autho
   throw reason;
  }
  finally{await runtime?.stop();proxy.closeAllConnections();await new Promise(resolve=>proxy.close(resolve));await rm(workspaceRoot,{recursive:true,force:true});}
+}
+
+// Per question only. The isolated child has neither evidence nor a provider
+// callback until selection, input limits and the caller's gates have passed.
+export function prepareReviewSynthesis({root,tenantId,instruction,signal,authorize}){
+ let release,consumed=false;
+ const evidenceReady=new Promise(resolve=>{release=resolve;});
+ const result=runOpenCodeSynthesis({root,tenantId,instruction,signal,authorize,evidenceReady,completionMode:'persisted-final'});
+ // Observe startup failure even if retrieval fails first. send still propagates it.
+ const settled=result.then(()=>{},()=>{});
+ return {
+  send({instruction:expected,text,providerCall}){
+   if(consumed||instruction!==expected||!text||typeof providerCall!=='function')throw Error('HUB_OPENCODE_INPUT_CHANGED');
+   consumed=true;
+   release({text,providerCall});
+   return result;
+  },
+  async close(){consumed=true;release(null);await settled;}
+ };
 }

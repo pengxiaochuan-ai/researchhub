@@ -97,3 +97,10 @@ test('a frozen narrative distinguishes this batch from unread search matches and
  m.meta.sourceStatus='restricted';assert.equal(visibleAnswer(m,'授权已撤回'),'授权已撤回');
  assert.equal(m.content,content);
 });
+
+test('missing usage does not imply a free call, no evidence, or an automatic retry',async()=>{
+ const html=await render({status:'failed',errorCode:'KNOWLEDGE_CHAT_FAILED',errorMessage:'MODEL_USAGE_INVALID:missing_usage'});
+ assert.match(html,/用量待核实/);
+ assert.match(html,/不会自动重试/);
+ assert.doesNotMatch(html,/未调用模型|missing_usage|已扣费|未计费/);
+});

@@ -16,6 +16,7 @@ export function agentFailureMessage(job){
  if(job?.status==='failed'&&job.errorCode==='KNOWLEDGE_CHAT_FAILED'&&job.designFailure)return designFailureMessage(job.designFailure);
  if(job?.errorCode==='KNOWLEDGE_CHAT_FAILED'&&job.errorMessage==='HUB_AGENT_NO_EVIDENCE')return '当前领域没有可用依据，或来源未通过核对。问题已保留，请核对资料范围。';
  if(job?.errorCode==='KNOWLEDGE_CHAT_FAILED'){
+  if(job.status==='failed'&&job.errorMessage==='MODEL_USAGE_INVALID:missing_usage')return '模型未返回完整用量凭据，回答未交付。本次用量待核实，不会自动重试。请联系管理员核对，避免重复发送。';
   if(job.errorMessage==='HUB_ANSWER_NOT_DELIVERABLE:NUMERIC_BOUNDARY')return '回答含无法与依据核对的数值，未予展示。可改问定性结论和研究局限。模型已调用，不会自动重试。';
   if(job.status==='failed'&&job.synthesisFailure){
    const tokens=job.synthesisFailure.actualTokens;
