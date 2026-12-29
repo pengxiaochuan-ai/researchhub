@@ -10,7 +10,6 @@ export function ClinicalRegistryFilters({query,onQuery,filters,options,onFilter,
     {[['studyType','研究类型'],['disease','疾病'],['intervention','干预方式']].map(([key,label])=><label key={key}>{label}<select
       aria-label={label} value={filters[key]} disabled={disabled} style={{width:65}} title={filters[key]||'全部'} onChange={event=>onFilter(key,event.target.value)}>
       <option value="">全部</option>{options[key].map(value=><option key={value} value={value}>{value}</option>)}</select></label>)}
-    <label>研究状态<select disabled aria-label="研究状态（暂不可用）"><option>全部</option></select></label>
     <button type="button" onClick={onReset}>重置</button></>;
 }
 
@@ -79,12 +78,12 @@ export function RealClinicalRegistries({getIdentity}={}) {
     <div className="reg-view-row"><div className="reg-views"><button type="button" className="on">研究列表</button></div></div>
     <section className="reg-filters"><div className="reg-bar"><ClinicalRegistryFilters query={query} onQuery={setQuery} filters={filters} options={options}
       onFilter={(key,value)=>setFilters(current=>({...current,[key]:value}))} onReset={()=>{setQuery('');setFilters(emptyClinicalFilters());}} disabled={state.status!=='ready'}/></div>
-      <div className="reg-meta"><p>当前可见 {state.status==='ready'?filtered.length:'—'} 条注册来源；研究状态筛选暂不可用。</p></div></section>
+      <div className="reg-meta"><p>当前可见 {state.status==='ready'?filtered.length:'—'} 条注册来源。</p></div></section>
     {state.status === 'loading' && <section className="real-registry__state" role="status">正在读取已审核注册来源…</section>}
     {state.status === 'error' && <section className="real-registry__state" role="alert">
       <h3>暂时无法读取注册来源</h3><p>{state.message}</p><button type="button" onClick={load}>重试</button>
     </section>}
-    <section className="reg-panel"><div className="reg-table-wrap"><table><thead><tr>{['研究题目','注册号','研究类型','主要疾病','干预方式','牵头机构','城市','研究状态','注册日期 / 来源更新','来源','操作'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{filtered.map(item=><ClinicalRegistryRow key={item.documentId} item={item} onDetail={remember}/>)}</tbody></table></div><div className="reg-pager"><span>{state.status==='ready'?`当前 ${filtered.length} 条获准来源`:'正在核验来源'}</span><button disabled>上一页</button><button disabled>下一页</button></div>
+    <section className="reg-panel"><div className="reg-table-wrap"><table><thead><tr>{['研究题目','注册号','研究类型','主要疾病','干预方式','牵头机构','城市','研究状态','注册日期 / 来源更新','来源','操作'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{filtered.map(item=><ClinicalRegistryRow key={item.documentId} item={item} onDetail={remember}/>)}</tbody></table></div>
       {state.status==='ready'&&(state.items.length === 0 ? <section className="real-registry__state"><h3>暂无已审核注册来源</h3><p>来源入库不等于获准公开。待管理员完成权利核验和展示审核后，记录会出现在这里。</p></section>
         : filtered.length === 0 ? <section className="real-registry__state"><h3>没有符合条件的来源</h3><p>请调整筛选条件或搜索词，或点击重置。</p></section>
         : null)}</section>

@@ -82,6 +82,7 @@
 }
 
 .own-profile-fields dd {
+  overflow-wrap: anywhere;
   padding: 9px 0;
   color: var(--text-secondary);
 }

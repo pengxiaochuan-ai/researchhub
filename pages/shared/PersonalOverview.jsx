@@ -1,13 +1,12 @@
 import {projectDirectoryStatus} from '../../src/research-directory-session.js';
 import React,{useEffect,useRef} from 'react';
-import {Landmark,Folder,ClipboardCheck,BrainCircuit,AlertTriangle,FileText,CalendarDays,ArrowRight,Clock} from 'lucide-react';
+import {Landmark,Folder,ClipboardCheck,BrainCircuit,AlertTriangle,CalendarDays,ArrowRight} from 'lucide-react';
 import {researchProjectUrl,researchProjectsUrl} from '../../src/research-projects-session.js';
 import PersonalRecordList from './PersonalRecordList.jsx';
 import PersonalEnrollment from './PersonalEnrollment.jsx';
 import {Button} from './Components.jsx';
 const taskAnchor='p01-my-tasks';
 const day=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'}).format(new Date());
-const date=value=>new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(value));
 function Stat({Icon,title,value,detail}){return <div className={'stat '+(title==='岐研 AI'?'aiStat':'')}><div className="statTop"><Icon/>{title}</div><div className="statNum">{value}</div><small>{detail}</small></div>;}
 const pendingProjectDirectory={kind:'loading',items:[],total:null,nextCursor:null,capabilities:{canCreateProject:false},message:''};
 function ProjectDirectoryPreview({directory,unverified,onRetry}){
@@ -77,10 +76,9 @@ export default function PersonalOverview({data,unverified=false,notice,onAccessL
         <PersonalEnrollment enrollment={data.enrollment} unverified={unverified}/>
         <details className="personal-task-details" id={taskAnchor} ref={tasks}><summary>待我处理 · {data.summary.myOpenTaskCount} 项任务</summary><PersonalRecordList kind="tasks" data={data} unverified={unverified} onAccessLost={onAccessLost}/></details>
       </div></section>
-      <div className="briefTitle"><h2>与你相关的研究简报</h2><span>个性化简报暂不可用</span><button disabled>查看全部 →</button></div><div className="briefs">{['最新研究证据','研究方法进展','潜在研究机会'].map(label=><article key={label}><b><FileText/>{label}</b><p>暂无已核验的个性化简报。</p></article>)}</div>
     </div><div className="rail"><section className="railCard"><h2><a href="/pages/k01/">个人知识库 →</a></h2><p>管理本人文献与知识资料</p></section><section className="railCard"><div className="railTitle personal-project-title"><h2>我的课题</h2><div className="personal-project-title-actions"><span>{projectCount} 项</span>{canCreateProject&&<Button primary className="personal-project-create" onClick={()=>location.assign(researchProjectUrl())}>新建课题</Button>}</div></div><ProjectDirectoryPreview directory={directory} unverified={unverified} onRetry={onRetryProjectDirectory}/>
       <details className="personal-draft-details"><summary>本人研究草稿 · {data.summary.ownDraftCount} 份</summary><PersonalRecordList kind="drafts" data={data} unverified={unverified} onAccessLost={onAccessLost}/></details>
-    </section><section className="railCard recent"><div className="railTitle"><h2>近期重要动态</h2></div><p className="empty-state">研究事件与领域动态暂不可用。</p><details><summary>本人草稿更新时间（不是研究动态）</summary><ul className="activity-list">{data.activity.map(item=><li key={item.id}><Clock/><div><b>{item.title}</b><small>{date(item.updatedAt)}</small></div></li>)}</ul></details></section></div></div>
+    </section></div></div>
   </>;
 }
 

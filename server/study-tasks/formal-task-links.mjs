@@ -1,5 +1,5 @@
 const names={
- enrollment_check:'入组核对',scale_entry:'量表录入',data_capture:'数据采集',file_upload:'文件上传',
+ enrollment_check:'入组核对',scale_entry:'量表录入',data_capture:'访视数据采集',file_upload:'文件上传',
  quality_review:'质量审阅',data_query:'数据质疑',deviation_handling:'偏离处理',custom:'研究任务'
 };
 export function taskTitle({name,taskType}){

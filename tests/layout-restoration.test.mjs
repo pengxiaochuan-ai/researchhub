@@ -55,10 +55,10 @@ test('real registry list retains its original list region, filter bar and column
   assert.doesNotMatch(html,/NCT04567890|64 项|68 项/);
 });
 
-test('personal overview uses the four confirmed metric roles and judgement/brief layout with real profile', async () => {
+test('personal overview uses the four confirmed metric roles and judgement layout with real profile', async () => {
   const {default:Overview}=await server.ssrLoadModule('/pages/shared/PersonalOverview.jsx');
   const html=renderToStaticMarkup(React.createElement(Overview,{data:{profile:{displayName:'合成审核员',tenantName:'合成租户'},summary:{projectCount:0,ownDraftCount:0,myOpenTaskCount:0},studyGroups:[],drafts:[],tasks:[],activity:[]}}));
-  for(const region of ['hubMain','hubResearchLink','attention','attBody','pending-decisions','briefs'])assert.ok(html.includes(region),region);
+  for(const region of ['hubMain','hubResearchLink','attention','attBody','pending-decisions'])assert.ok(html.includes(region),region);
   for(const label of ['我的课题','需要判断','待我处理','岐研 AI'])assert.ok(html.includes(label));
   assert.match(html,/class="statCountLink" href="\/pages\/q02\/\?researchProjects=1"/);
   assert.match(html,/class="statCountLink" href="#p01-decisions"/);
@@ -72,10 +72,10 @@ test('personal overview uses the four confirmed metric roles and judgement/brief
 
 test('P01 tasks link to their exact Study and task, and drafts expose bounded browsing in place',async()=>{
  const {default:Overview}=await server.ssrLoadModule('/pages/shared/PersonalOverview.jsx');
- const data={profile:{displayName:'本人',tenantName:'租户'},summary:{projectCount:0,ownDraftCount:8,myOpenTaskCount:1},studyGroups:[],drafts:[],tasks:[{id:'task-one',studyGroupId:'g1',researchProjectId:'p1',title:'核对资料',status:'open',dueAt:null}],activity:[],pagination:{drafts:{page:1,pageSize:5,hasNext:true},tasks:{page:1,pageSize:5,hasNext:false}}};
+ const data={profile:{displayName:'本人',tenantName:'租户'},summary:{projectCount:0,ownDraftCount:8,myOpenTaskCount:1},studyGroups:[{id:'g1',projects:[{id:'p1',name:'原课题甲'}]}],drafts:[],tasks:[{id:'task-one',studyGroupId:'g1',researchProjectId:'p1',title:'核对资料',status:'open',dueAt:null}],activity:[],pagination:{drafts:{page:1,pageSize:5,hasNext:true},tasks:{page:1,pageSize:5,hasNext:false}}};
  const html=renderToStaticMarkup(React.createElement(Overview,{data}));
  assert.match(html,/\/pages\/s08\/\?studyGroupId=g1&amp;researchProjectId=p1&amp;taskId=task-one/);
- assert.match(html,/待处理/);assert.match(html,/查看全部草稿/);assert.doesNotMatch(html,/>open</);
+ assert.match(html,/核对资料<\/b><small>原课题甲<\/small>/);assert.match(html,/待处理/);assert.match(html,/查看全部草稿/);assert.doesNotMatch(html,/>open</);
 });
 
 test('P01 current projects expose one list footer and exact same-directory destinations',async()=>{
@@ -156,7 +156,7 @@ test('unverified detail and personal states retain their page regions without ze
   for(const region of ['trial-head','trial-tabs','trial-split','trial-ai-panel'])assert.ok(registry.includes(region),region);
   const {PersonalOverviewSkeleton}=await server.ssrLoadModule('/pages/shared/PersonalOverview.jsx');
   const personal=render(PersonalOverviewSkeleton);
-  for(const region of ['hubMain','stats','attention','briefs','railCard'])assert.ok(personal.includes(region),region);
+  for(const region of ['hubMain','stats','attention','railCard'])assert.ok(personal.includes(region),region);
   assert.doesNotMatch(personal,/已授权课题 0|待我处理.*0 项|暂无已授权的私有课题/);
 });
 

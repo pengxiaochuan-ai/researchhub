@@ -1,3 +1,9 @@
+## 2026-12-29 · 公开文献检索阶段结果
+
+公开综述任务完成筛选后，生成前将有限字段的 hubReviewPapers 和 hubReviewStage 在同一事务写入任务 JSON，绑定检索上下文、用户消息、任务、策略和内容摘要。阶段审计仅保存数量、状态和校验值。无数据库结构变更。
+
+轻量 commands 轮询不包含论文正文。knowledge-state 在本人范围、当前技能、联网意图和上下文复核后，对处理中和失败的任务提供 jobs[].literature。已完成回答从原有通过校验的公开证据投影到助手消息 meta.literature。两者包含 items、partial，条目提供 id、title、source、url、abstract、truncated、registry、comparison。只支持已验证的 Europe PMC、PubMed 和 ClinicalTrials.gov 记录，注册信息和仅题录记录不冒充摘要。候选不能替代完整的问答凭据。
+
 ### 2026-12-24 · 保留论文中的未定义缩写
 
 论文定性综合的写作阶段仅使用独立的临时代号。由服务端按逐篇已核原句确定缩写与代号的对应关系，写作模型不可见这些缩写原词。按所属文章核对代号、原句及可见内容后只还原原始缩写。拒绝跨篇借用、伪造和漏还原，保留原始引用和用量核验。

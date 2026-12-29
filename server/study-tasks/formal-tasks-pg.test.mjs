@@ -100,7 +100,7 @@ test('formal task source and core on guarded PG in a rolled back synthetic scope
   const preview=async()=>readMyStudyTasks(tx,scope,id.account,{taskPreview:taskService.preview,user,studyId:'study'});
   const [mine]=await preview(),[listed]=(await taskService.list(user,'study',{limit:'20'})).items;
   const detail=(await taskService.detail(user,'study',native.id)).item;
-  assert.equal(mine.title,'数据采集');assert.equal(mine.title,listed.name);assert.equal(detail.name,mine.title);
+  assert.equal(mine.title,'访视数据采集');assert.equal(mine.title,listed.name);assert.equal(detail.name,mine.title);
   assert.deepEqual(mine.context,listed.context);assert.deepEqual(mine.context,detail.context);
   assert.equal(mine.context.subjectCode,'SYNTHETIC');assert.equal(mine.context.visitName,'Synthetic');
   assert.equal(mine.context.origin,'enrollment');assert.equal(mine.context.canCapture,true);

@@ -113,7 +113,7 @@ function TaskDetails({task,detailHeading,source,actorId,participants,relations,b
 export default function StudyTaskRow({task:row,selected,outsidePage,...props}){
  const formal=useFormalTaskMode();
  const task=formal&&selected?.id===row.id?selected:row;
- const title=formal&&task.name==='data_capture'&&(!task.taskType||task.taskType==='data_capture')?'数据采集':task.name;
+ const title=formal&&task.name==='data_capture'&&(!task.taskType||task.taskType==='data_capture')?'访视数据采集':task.name;
  return <li className="s08-task-item"><div>{outsidePage&&<small>此任务不在当前列表页内</small>}<strong>{title}</strong><small>{task.assignee?.displayName??'未分派'} · {date(task.dueAt)} · v{task.version}{task.overdue?' · 已逾期':''}</small></div>
   <span>{taskLabels[task.status]} · {taskLabels[task.reviewStatus]}</span><Button disabled={props.busy} aria-expanded={selected?.id===task.id} onClick={()=>props.onSelect(task.id)}>查看详情</Button>
   {selected?.id===task.id&&<TaskDetails key={selected.id+':'+selected.version} task={selected} {...props}/>}

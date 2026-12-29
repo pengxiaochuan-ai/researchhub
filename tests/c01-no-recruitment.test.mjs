@@ -15,10 +15,10 @@ test('phase-one real list has eleven aligned columns and no recruitment control 
  const row=render(ClinicalRegistryRow,{item:{documentId:'rhed-'+'a'.repeat(40),title:'具名合成来源',sourceUpdatedOn:'2023-09-10',studySummaryStatus:'approved',studySummary:{registeredOn:{value:'2023-07-12'}}}});
  assert.equal((row.match(/<td(?:\s|>)/g)||[]).length,11);assert(row.includes('注册：2023-07-12'));assert(row.includes('来源更新：2023-09-10'));assert(row.includes('查看方案'));
 });
-test('phase-one real filters keep three available fields and the original unavailable research state',()=>{
+test('phase-one real filters keep three available fields and omit the unavailable research state',()=>{
  const html=render(ClinicalRegistryFilters,{query:'',filters:{studyType:'',disease:'',intervention:''},options:{studyType:[],disease:[],intervention:[]},disabled:false});
- assert(!html.includes('招募'));assert.equal((html.match(/<select/g)||[]).length,4);
- assert.equal((html.match(/<select[^>]*disabled=""/g)||[]).length,1);assert(html.includes('研究状态（暂不可用）'));
+ assert(!html.includes('招募'));assert.equal((html.match(/<select/g)||[]).length,3);
+ assert.equal((html.match(/<select[^>]*disabled=""/g)||[]).length,0);assert(!html.includes('研究状态（暂不可用）'));
 });
 test('explicit demo filter and field settings cannot re-enable the deferred recruitment field',()=>{
  assert(!FILTERS.some(x=>x[0]==='recruit'));assert(!COLUMNS.some(x=>x[0]==='recruit'));

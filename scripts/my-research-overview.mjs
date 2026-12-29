@@ -1,4 +1,6 @@
 // Read-only, local ResearchHub P01 projection over the existing shared schema.
+import {taskTitle} from '../server/study-tasks/formal-task-links.mjs';
+import {withoutLegacyTaskFixtures} from './my-research-task-fixtures.mjs';
 import {setContext} from '../server/research-studies/repository.mjs';
 import {readMyResearchEnrollment} from './my-research-enrollment.mjs';
 import {draftWorkspace} from './my-research-draft-workspace.mjs';
@@ -48,7 +50,7 @@ export function createMyResearchOverview({prisma,lockAuthorization,tenantId,ids,
    const taskProjects=projects.filter(p=>projectPermits(p,'workbench'));
    // A01 registrations are not research-workflow drafts; the shared request key is non-nullable.
    const draftWhere=draftProjects.length?{...scoped(draftProjects),id:{not:{startsWith:FORMAL_REPORT_PREFIX}},idempotencyKey:{not:{startsWith:RESEARCH_ASSET_PREFIX}},ownerAccountId:user.accountId,status:'draft',deletedAt:null}:null;
-   const taskWhere=taskProjects.length?{...scoped(taskProjects),assigneeAccountId:user.accountId,acceptanceFixture:false,status:{in:openTaskStatuses}}:null;
+   const taskWhere=taskProjects.length?{...scoped(taskProjects),...withoutLegacyTaskFixtures(taskProjects),assigneeAccountId:user.accountId,acceptanceFixture:false,status:{in:openTaskStatuses}}:null;
    const [ownDraftCount,drafts,myOpenTaskCount,tasks,enrollment]=await Promise.all([
     draftWhere?tx.researchArtifact.count({where:draftWhere}):0,
     draftWhere?tx.researchArtifact.findMany({where:draftWhere,select:{id:true,studyGroupId:true,researchProjectId:true,typeKey:true,title:true,updatedAt:true,currentVersionNo:true,ownerAccountId:true,createdBy:true,idempotencyKey:true},orderBy:[{updatedAt:'desc'},{id:'desc'}],take:pageSize,skip:(draftPage-1)*pageSize}):[],
@@ -81,7 +83,7 @@ export function createMyResearchOverview({prisma,lockAuthorization,tenantId,ids,
     summary:{projectCount:projects.length,ownDraftCount,myOpenTaskCount},
     pagination:{drafts:{page:draftPage,pageSize,hasNext:draftPage*pageSize<ownDraftCount},tasks:{page:taskPage,pageSize,hasNext:taskPage*pageSize<myOpenTaskCount}},
     drafts:projectedDrafts,
-    tasks:tasks.map(t=>({id:t.id,...(runtime?{studyId:bindings.find(b=>b.study_group_id===t.studyGroupId&&b.execution_project_id===t.researchProjectId)?.id??null}:{}),studyGroupId:t.studyGroupId,researchProjectId:t.researchProjectId,title:t.name||t.taskType,status:t.status,dueAt:t.dueAt?.toISOString()??null})),
+    tasks:tasks.map(t=>({id:t.id,...(runtime?{studyId:bindings.find(b=>b.study_group_id===t.studyGroupId&&b.execution_project_id===t.researchProjectId)?.id??null}:{}),studyGroupId:t.studyGroupId,researchProjectId:t.researchProjectId,title:taskTitle(t),status:t.status,dueAt:t.dueAt?.toISOString()??null})),
     activity:drafts.map(d=>({id:d.id,title:d.title,updatedAt:d.updatedAt.toISOString(),researchProjectId:d.researchProjectId}))
    };
   },{maxWait:5000,timeout:10000});

@@ -12,11 +12,11 @@ function AccountProfileContent(){
  const [user,setUser]=useState(getPlatformUser),[checking,setChecking]=useState(getPlatformUser().status==='checking');
  useEffect(()=>{const changed=e=>{const next=e.detail;setChecking(next.status==='checking');if(next.status!=='checking')setUser(next);};window.addEventListener('qiyan:user-change',changed);return()=>window.removeEventListener('qiyan:user-change',changed);},[]);
  if(!user.authenticated||!user.id)return <section className="ls-profile-card wp02-access"><h1>我的账号资料</h1><p>{checking?'正在核对身份…':'请先登录，个人科研资料仅本人可见。'}</p><a href="/pages/p003/?returnTo=%2Fpages%2Fp006%2F%3Fsection%3Dresearch-identity">登录并完善科研资料</a></section>;
- return <>{checking&&<p role="status">正在重新核对服务端身份…</p>}<div hidden={checking}><OwnAccountProfile key={user.id}/></div></>;
+ return <>{checking&&<p role="status">正在重新核对服务端身份…</p>}<div hidden={checking}><OwnAccountProfile key={user.id} accountId={user.id}/></div></>;
 }
-function OwnAccountProfile(){
+function OwnAccountProfile({accountId}){
  const [confirmReload,setConfirmReload]=useState(false);
- const client=useMemo(()=>createAccountAccessClient({enabled:Boolean(import.meta.env.VITE_AUTH_TENANT_SLUG)}),[]),[profile,setProfile]=useState(null),[name,setName]=useState(''),[notice,setNotice]=useState(null),[busy,setBusy]=useState(false),alive=useRef(true),pending=useRef(false),errorRef=useRef(null),inputRef=useRef(null),key=useRef(crypto.randomUUID()),sequence=useRef(0);
+ const client=useMemo(()=>createAccountAccessClient({enabled:Boolean(import.meta.env.VITE_AUTH_TENANT_SLUG),accountId}),[accountId]),[profile,setProfile]=useState(null),[name,setName]=useState(''),[notice,setNotice]=useState(null),[busy,setBusy]=useState(false),alive=useRef(true),pending=useRef(false),errorRef=useRef(null),inputRef=useRef(null),key=useRef(crypto.randomUUID()),sequence=useRef(0);
  async function load(){if(pending.current)return;const seq=++sequence.current;pending.current=true;setBusy(true);try{const p=await client.readProfile();if(alive.current&&seq===sequence.current){setProfile(p);setName(p.displayName);setNotice(null);}}catch(e){if(alive.current){setNotice({error:true,text:e.message});if(e.status===401||e.status===403)setProfile(null);}}finally{pending.current=false;if(alive.current)setBusy(false);}}
  useEffect(()=>{alive.current=true;load();return()=>{alive.current=false;sequence.current++;};},[]);
  useEffect(()=>{if(!profile||name===profile.displayName)return;const stop=e=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',stop);return()=>window.removeEventListener('beforeunload',stop);},[name,profile]);
@@ -35,10 +35,12 @@ function OwnAccountProfile(){
    <h2 id="account-profile-heading">账号资料</h2>
    {profile?<form noValidate onSubmit={submit}>
     <div className="own-profile-fields">
+     <dl><dt>登录账号</dt><dd>{profile.username}</dd></dl>
+     <dl><dt>账号角色</dt><dd>{profile.isTenantAdmin?'租户管理员':'非管理员'}</dd></dl>
      <label htmlFor="wp02-profile-name">展示名称
       <input id="wp02-profile-name" ref={inputRef} value={name} onChange={e=>{setName(e.target.value);setNotice(null);}} maxLength={40} autoComplete="name" disabled={busy}/>
      </label>
-     <dl><dt>验证邮箱</dt><dd>{profile.email??'尚未绑定验证邮箱'}</dd></dl>
+     <dl><dt>找回密码邮箱</dt><dd>{profile.emailVerified?<>{profile.email}（已验证）</>:'暂无已验证邮箱。需要找回密码时，请联系管理员。'}</dd></dl>
     </div>
     <div className="own-profile-actions">
      <Button type="submit" className="ls-primary" loading={busy} disabled={!dirty}>保存展示名称</Button>

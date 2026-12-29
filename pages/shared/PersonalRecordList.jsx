@@ -12,6 +12,7 @@ const date=value=>new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric'
 
 // Pagination lives inside the confirmed disclosure; no new page or workspace shell.
 export default function PersonalRecordList({kind,data,unverified=false,onAccessLost}){
+ const projectNames=new Map(data.studyGroups?.flatMap(g=>g.projects.map(p=>[p.id,p.name])));
  const initial=()=>({items:data[kind],page:data.pagination?.[kind]?.page??1,hasNext:data.pagination?.[kind]?.hasNext??false});
  const [state,setState]=useState(initial),[all,setAll]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const controller=useRef(null),sequence=useRef(0),retryPage=useRef(1),heading=useRef(null);
@@ -26,7 +27,7 @@ export default function PersonalRecordList({kind,data,unverified=false,onAccessL
   <span className="personal-record-position" ref={heading} tabIndex={-1}>{all?`第 ${state.page} 页${kind==='tasks'?' · 最近创建优先':''}`:kind==='tasks'?'按截止时间排序':'最近更新'}</span>
   {error?<p role="alert">{error} <Button onClick={()=>void read(retryPage.current)}>重新读取</Button></p>:<>
    <ul className="record-list">{state.items.map(item=><li key={item.id}><div><b>{item.title}</b>
-    {kind==='tasks'?<><small>{statuses[item.status]??'状态待核对'}{item.dueAt?' · '+date(item.dueAt):' · 未设置截止时间'}</small>{item.studyId===null?<span>未关联执行研究，请联系负责人</span>:<a className="text-link" href={item.studyId?formalTasksUrl(item,item.id):studyTasksUrl({studyGroupId:item.studyGroupId,researchProjectId:item.researchProjectId},item.id)}>处理任务 →</a>}</>:<><small>v{item.version} · {date(item.updatedAt)}</small>{myResearchDraftLink(item)?<a className="text-link" href={myResearchDraftLink(item).href}>{myResearchDraftLink(item).label}</a>:<span>{item.workspace?.kind==='applicability'?'当前核对授权不可用':'此类草稿暂不支持打开'}</span>}{item.canOpenWorkspace!==false&&myResearchReportPath(item)&&<PersonalReportPreview key={item.id+':'+item.version} draft={item} onAccessLost={onAccessLost}/>}</>}
+    {kind==='tasks'?<>{projectNames.get(item.researchProjectId)&&<small>{projectNames.get(item.researchProjectId)}</small>}<small>{statuses[item.status]??'状态待核对'}{item.dueAt?' · '+date(item.dueAt):' · 未设置截止时间'}</small>{item.studyId===null?<span>未关联执行研究，请联系负责人</span>:<a className="text-link" href={item.studyId?formalTasksUrl(item,item.id):studyTasksUrl({studyGroupId:item.studyGroupId,researchProjectId:item.researchProjectId},item.id)}>处理任务 →</a>}</>:<><small>v{item.version} · {date(item.updatedAt)}</small>{myResearchDraftLink(item)?<a className="text-link" href={myResearchDraftLink(item).href}>{myResearchDraftLink(item).label}</a>:<span>{item.workspace?.kind==='applicability'?'当前核对授权不可用':'此类草稿暂不支持打开'}</span>}{item.canOpenWorkspace!==false&&myResearchReportPath(item)&&<PersonalReportPreview key={item.id+':'+item.version} draft={item} onAccessLost={onAccessLost}/>}</>}
    </div></li>)}</ul>
    {!state.items.length&&<p>{unverified?'身份与记录尚未核验。':all?'本页暂无记录，请返回上一页或重新读取。':kind==='tasks'?'当前没有分配给你的未关闭任务。':'暂无本人研究草稿。'}</p>}
   </>}

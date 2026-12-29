@@ -16,7 +16,7 @@ test('real C01 always opens the original eleven-column list, including old map a
   assert(!html.includes('研究分布地图'));assert(!html.includes('趋势分析'));
   assert(html.includes('研究列表'));assert(html.includes('搜索当前获准来源'));assert(html.includes('重置'));
   assert.equal((html.match(/<th(?:\s|>)/g)||[]).length,11);
-  assert.equal((html.match(/<select/g)||[]).length,4);
+  assert.equal((html.match(/<select/g)||[]).length,3);
  }}finally{if(old===undefined)delete globalThis.location;else globalThis.location=old;}
 });
 test('explicit demo has only the original list tab even if passed a historical view',()=>{

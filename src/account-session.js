@@ -20,7 +20,7 @@ function invitationDelivery(value){
 }
 const invitationRoleName=value=>{if(['科研资产成员','该Study最小只读成员','研究成员（含知识库入口）','仅研究成员身份'].includes(value))return value;if(value===undefined)return '该Study最小只读成员';throw failure('WP02_INVALID_RESPONSE');};
 const exact=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
-export function createAccountAccessClient({enabled=false,fetchImpl=globalThis.fetch}={}){
+export function createAccountAccessClient({enabled=false,fetchImpl=globalThis.fetch,accountId}={}){
  const scopeHeaders=scope=>{if(!exact(scope,['groupId','projectId'])||![scope.groupId,scope.projectId].every(v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v)))throw failure('WP02_INVALID_RESPONSE');return{'X-Study-Group-Id':scope.groupId,'X-Research-Project-Id':scope.projectId};};
  async function request(path,method,body,scope,signal){if(!enabled)throw failure('WP02_NOT_CONFIGURED');const headers={Accept:'application/json',...(body?{'Content-Type':'application/json','X-ResearchHub-Request':'session-v1'}:{}),...(scope?scopeHeaders(scope):{})};let res;try{res=await fetchImpl('/api/'+path,{method,credentials:'same-origin',cache:'no-store',redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000),headers,...(body?{body:JSON.stringify(body)}:{})});}catch{if(signal?.aborted)throw new DOMException('读取已取消','AbortError');throw failure('WP02_NETWORK');}
   let data;try{data=await res.json();}catch{throw failure('WP02_INVALID_RESPONSE');}
@@ -29,7 +29,14 @@ export function createAccountAccessClient({enabled=false,fetchImpl=globalThis.fe
  }
  const input=(value,keys)=>{if(!exact(value,keys))throw failure('WP02_INVALID_RESPONSE');return value;};
  const done=(value,key)=>{if(value?.[key]!==true)throw failure('WP02_INVALID_RESPONSE');return{[key]:true};};
- const profile=v=>{if(typeof v?.displayName!=='string'||typeof v.emailVerified!=='boolean'||(v.email!==null&&typeof v.email!=='string')||!Number.isFinite(Date.parse(v.baseVersion)))throw failure('WP02_INVALID_RESPONSE');return{displayName:v.displayName,email:v.email,emailVerified:v.emailVerified,baseVersion:v.baseVersion};};
+ const profile=v=>{
+  if(accountId&&accountId!==v?.accountId)throw failure('WP02_INVALID_RESPONSE',401);
+  if(typeof v?.accountId!=='string'||!v.accountId||typeof v.username!=='string'||!v.username||typeof v.isTenantAdmin!=='boolean'||
+   typeof v.displayName!=='string'||typeof v.emailVerified!=='boolean'||(v.emailVerified?typeof v.email!=='string'||!v.email:v.email!==null)||
+   !Number.isFinite(Date.parse(v.baseVersion)))throw failure('WP02_INVALID_RESPONSE');
+  const {username,isTenantAdmin,displayName,email,emailVerified,baseVersion}=v;
+  return{username,isTenantAdmin,displayName,email,emailVerified,baseVersion};
+ };
  const publicRequest=async(value,path)=>{input(value,['email','requestKey']);return done(await request(path,'POST',{...value,email:value.email.trim().toLowerCase()}),'accepted');};
  const id=v=>{if(typeof v!=='string'||!/^[A-Za-z0-9-]{8,100}$/.test(v))throw failure('WP02_INVALID_RESPONSE');return v;};
  const invitation=v=>{if(!v||typeof v.email!=='string'||!Number.isInteger(v.version)||v.version<1||!['pending','captured','failed','unknown'].includes(v.deliveryStatus)||!['pending','captured','failed','unknown','accepted','revoked','expired'].includes(v.status)||!Number.isFinite(Date.parse(v.expiresAt))||!Number.isFinite(Date.parse(v.createdAt)))throw failure('WP02_INVALID_RESPONSE');return{id:id(v.id),email:v.email,version:v.version,deliveryStatus:v.deliveryStatus,status:v.status,expiresAt:v.expiresAt,createdAt:v.createdAt,resendAfter:v.resendAfter??new Date(Date.parse(v.createdAt)+60000).toISOString()};};

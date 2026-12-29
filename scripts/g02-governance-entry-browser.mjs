@@ -44,8 +44,7 @@ try {
     assert.equal(await page.locator('.g02-stat').count(), 6);
     assert.deepEqual(await page.locator('.g02-stat strong').allTextContents(), Array(6).fill('—'));
     assert.equal(await page.getByText('2024-09-15', { exact: false }).count(), 0);
-    assert.equal(await page.getByRole('button', { name: '下载治理报告（未接通）' }).isDisabled(), true);
-    assert.equal(await page.getByRole('button', { name: '日期范围（未接通）' }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', { name: /下载治理报告|日期范围/ }).count(), 0);
     const geometry = await page.evaluate(() => {
       const box = selector => {
         const rect = document.querySelector(selector)?.getBoundingClientRect();
@@ -71,6 +70,7 @@ try {
     await page.getByRole('navigation', { name: '管理与治理上下文导航' }).getByRole('button', { name: '数据治理' }).click();
     await page.getByRole('heading', { name: '来源审核', exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('view'), 'source-review');
+    assert.equal(await page.getByRole('button', { name: /下载治理报告|日期范围/ }).count(), 0);
     await page.getByRole('navigation', { name: '管理与治理上下文导航' }).getByRole('button', { name: '总览' }).click();
     await page.locator('.g02-stat').first().waitFor();
     assert.equal(new URL(page.url()).searchParams.get('view'), null);

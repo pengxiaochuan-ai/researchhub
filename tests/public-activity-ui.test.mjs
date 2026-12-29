@@ -30,6 +30,6 @@ test('P01 workspace card has one direct H01 link and H01 preserves the paper cat
  assert.ok(region);
  assert.match(region,/href="\/pages\/h01\/">进入领域研究/);
  assert.equal((region.match(/<a\b/g)||[]).length,1);
- assert.doesNotMatch(html,/hubNews|public-activity/);
+ assert.doesNotMatch(html,/hubNews|public-activity|个性化简报|与你相关的研究简报|领域动态暂不可用|近期重要动态/);
  const hub=renderToStaticMarkup(React.createElement(HubSourceCatalog,{hubKey:'lingshu-xinyu'}));assert.match(hub,/href="\/pages\/e01\/">研究论文/);assert.match(hub,/领域动态/);assert(!hub.includes('section=updates'));
 });

@@ -530,8 +530,7 @@ function mountContextHeader(pageId) {
         active: billing?'系统配置':reviewing||teamMaintenance ? '数据治理' : '总览',
         nav: GOVERNANCE_NAV.map(([label, target]) => label === '数据治理'
           ? [label, 'g02', { view: 'source-review' }] : label==='系统配置'?[label,'g02',{view:'token-reconciliation'}]:[label, target, { view: null }]),
-        actions: teamMaintenance||billing||!reviewing?[]:[['知识库治理', 'k01', false, false, { view: null }], ["下载治理报告（暂不可用）", null, false, true],
-          ["日期范围（暂不可用）", null, false, true]],
+        actions: reviewing ? [['知识库治理', 'k01', false, false, { view: null }]] : [],
       };
     }
     if (pageId === 'e01') config = { workspace: '领域研究',

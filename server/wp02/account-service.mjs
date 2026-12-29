@@ -85,8 +85,11 @@ export function createAccountAccess({config,db,mailer,bcrypt,secret,registerAdmi
   });if(result?.error)throw result.error;return result;
  }
  async function bad(tx,ctx){await consumeRate(tx,{tenantId,purpose:'invalid-redemption',keyHash:digest(secret,'ip',ctx.ip),limit:5,windowMs:900000,now:now()});return{error:invalid()};}
- async function currentAccount(tx,user){if(!user||user.tenantId!==tenantId)throw fault('WP02_UNAUTHENTICATED','请先登录。',401);const rows=await tx.$queryRawUnsafe('SELECT id,"displayName","emailNormalized","emailVerifiedAt","updatedAt","authVersion" FROM account WHERE id=$1 AND "tenantId"=$2 AND status=\'active\'',user.accountId,tenantId);const a=rows[0];if(!a||a.authVersion!==user.authVersion)throw fault('WP02_UNAUTHENTICATED','会话已失效，请重新登录。',401);return a;}
- const profile=a=>({displayName:a.displayName,email:a.emailVerifiedAt?a.emailNormalized:null,emailVerified:Boolean(a.emailVerifiedAt),baseVersion:a.updatedAt.toISOString()});
+ async function currentAccount(tx,user){if(!user||user.tenantId!==tenantId)throw fault('WP02_UNAUTHENTICATED','请先登录。',401);const rows=await tx.$queryRawUnsafe('SELECT id,username,"isTenantAdmin",role,"displayName","emailNormalized","emailVerifiedAt","updatedAt","authVersion" FROM account WHERE id=$1 AND "tenantId"=$2 AND status=\'active\'',user.accountId,tenantId);const a=rows[0];if(!a||a.authVersion!==user.authVersion)throw fault('WP02_UNAUTHENTICATED','会话已失效，请重新登录。',401);return a;}
+ const profile=a=>{
+  const email=a.emailVerifiedAt&&a.emailNormalized?a.emailNormalized:null;
+  return{accountId:a.id,username:a.username,isTenantAdmin:a.role==='tenant_admin'&&a.isTenantAdmin===true,displayName:a.displayName,email,emailVerified:email!==null,baseVersion:a.updatedAt.toISOString()};
+ };
  async function updateProfile(ctx,input){
   strictInput(input,['displayName','baseVersion','requestKey']);const name=displayName(input.displayName),key=requestKey(input.requestKey),requestHash=digest(secret,'profile',name,input.baseVersion);
   return db.transaction(async tx=>{

@@ -79,7 +79,7 @@ test('formal selected task places native visit in its details, including when ab
   const html=await formalTaskMarkup(enrolled,{outside});
   assert.equal((html.match(/任务详情/g)??[]).length,1);
   assert.equal(html.includes('此任务不在当前列表页内'),outside);
-  for(const value of ['数据采集','SYN-002','第 2 周','入组时关联','访视已完成，任务待核对','核对关联访视','操作记录'])assert(html.includes(value),value);
+  for(const value of ['访视数据采集','SYN-002','第 2 周','入组时关联','访视已完成，任务待核对','核对关联访视','操作记录'])assert(html.includes(value),value);
   assert(html.indexOf('任务详情')<html.indexOf('受试者与访视')&&html.indexOf('受试者与访视')<html.indexOf('操作记录'));
   assert.doesNotMatch(html,/data_capture|调整关联|解除当前关联|尚未关联|stale-subject|当前范围暂无任务/);
  }

@@ -35,7 +35,7 @@ test('explicit removal or a rejected fixed source never invokes the native assoc
 
 test('user task titles win over translated system types',()=>{
  assert.equal(taskTitle({name:'复核采集',taskType:'data_capture'}),'复核采集');
- assert.equal(taskTitle({name:'data_capture',taskType:'data_capture'}),'数据采集');
+ assert.equal(taskTitle({name:'data_capture',taskType:'data_capture'}),'访视数据采集');
  assert.equal(taskTitle({taskType:'enrollment_check'}),'入组核对');
  assert.equal(taskTitle({taskType:'复核'}),'复核');
  assert.equal(taskTitle({taskType:'unrecognized'}),'研究任务');
