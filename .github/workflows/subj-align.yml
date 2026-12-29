@@ -1,4 +1,4 @@
-name: Hub SUBJ subject safety apply
+name: Hub SUBJ subject safety verify
 on:
   push:
     branches: [ops/subjects-1229]
@@ -25,8 +25,8 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "ee4025a83ff2c66455ee07fe6ce3d270feb3303b"
           test "$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" --jq '[.permission,.user.id]|join(":")')" = "admin:6166281"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git hash-object ops/subj-alignment.py)" = "29064d7dc14399dbca7e1912eda1f540eb3f99ad"
-      - name: SUBJ approved subject safety apply
+          test "$(git hash-object ops/subj-alignment.py)" = "9e1ecaaf74e208743f45236c94536016fd6ca665"
+      - name: SUBJ approved subject safety verify
         env:
           ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
           ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
@@ -47,7 +47,7 @@ jobs:
           value=base64.b64encode(script.encode()).decode();assert len(value)<24000
           pathlib.Path(sys.argv[1]).write_text(value)
           PY
-          "$d/aliyun" ecs RunCommand --RegionId cn-hangzhou --Type RunShellScript --ContentEncoding Base64 --CommandContent "$(cat "$d/payload")" --InstanceId.1 "$ALIYUN_ECS_INSTANCE_ID" --Username root --Timeout 180 --TerminationMode ProcessTree --RepeatMode Once --KeepCommand false --ClientToken "hub-subj-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --Name hub-subj-schema-apply > "$d/invocation.json"
+          "$d/aliyun" ecs RunCommand --RegionId cn-hangzhou --Type RunShellScript --ContentEncoding Base64 --CommandContent "$(cat "$d/payload")" --InstanceId.1 "$ALIYUN_ECS_INSTANCE_ID" --Username root --Timeout 180 --TerminationMode ProcessTree --RepeatMode Once --KeepCommand false --ClientToken "hub-subj-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --Name hub-subj-schema-verify > "$d/invocation.json"
           id="$(jq -er .InvokeId "$d/invocation.json")"
           for attempt in $(seq 1 48); do
             "$d/aliyun" ecs DescribeInvocationResults --RegionId cn-hangzhou --InvokeId "$id" --InstanceId "$ALIYUN_ECS_INSTANCE_ID" --ContentEncoding Base64 > "$d/result.json"
