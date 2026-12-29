@@ -15,3 +15,10 @@ test('F03 port-stripped local PATCH requires the exact save route and complete o
  assert.throws(()=>assertAcademicContentOrigin({...req,query:{extra:'1'}},'http://127.0.0.1:19501'),{status:403});assert.throws(()=>assertAcademicContentOrigin({...req,method:'PUT'},'http://127.0.0.1:19501'),{status:403});
  assert.doesNotThrow(()=>assertAcademicContentOrigin({...req,headers:{origin:'https://hub.example','content-type':'application/json'}},'https://hub.example'));
 });
+test('deletions accept JSON only on the fixed management POST route',()=>{
+ const path='/api/hubs/lingshu-xinyu/content-management/content-1/deletions';
+ assert(academicContentBodyRoute(path,'POST'));
+ for(const method of ['PATCH','GET','DELETE'])assert(!academicContentBodyRoute(path,method));
+ for(const other of [path+'?id=two',path+'/more',path.replace('lingshu-xinyu','other'),path.replace('content-management','academic-content'),path.replace('content-1','..')])
+  assert(!academicContentBodyRoute(other,'POST'));
+});

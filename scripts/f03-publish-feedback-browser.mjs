@@ -42,7 +42,7 @@ export async function verifyPublishFeedback({base,tenantSlug,password}){
   await page.getByRole('button',{name:'新建内容',exact:true}).click();
   await page.getByLabel('标题（必填）',{exact:true}).fill('F03合成发布反馈验收（虚构，不是学术资讯）');
   await page.getByLabel('正文（发布必填）',{exact:true}).fill('仅验证软件发布反馈，不含真实学术事实或活动安排。');
-  await page.getByLabel('来源说明（发布必填）',{exact:true}).fill('软件验收自建合成文本');
+  await page.getByRole('radio',{name:'转载或其他来源'}).check();await page.getByLabel('来源说明（发布必填）',{exact:true}).fill('软件验收自建合成文本');
   await page.getByLabel('内容使用依据（发布必填）',{exact:true}).fill('仅限本次软件验收，数据库事务结束后回滚。');
   stage='draft-and-cancel';await page.getByRole('button',{name:'保存草稿',exact:true}).click();await page.getByText('草稿已保存。',{exact:true}).waitFor();
   itemId=new URL(page.url()).searchParams.get('contentId');assert(itemId);

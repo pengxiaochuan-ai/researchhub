@@ -33,11 +33,12 @@ export function createAcademicContentControllers({require,service,origin}){
   save(req,res,hub,id,b){return invoke(req,res,hub,b,()=>service.save(req.user,id,b),{write:true,member:true});}
   publish(req,res,hub,id,b){return invoke(req,res,hub,b,()=>service.publish(req.user,id,b),{write:true,member:true});}
   withdraw(req,res,hub,id,b){return invoke(req,res,hub,b,()=>service.withdraw(req.user,id,b),{write:true,member:true});}
+  remove(req,res,hub,id,b){return invoke(req,res,hub,b,()=>service.remove(req.user,id,b),{write:true,member:true});}
   operation(req,res,hub,id,key,q){return invoke(req,res,hub,q,()=>service.operation(req.user,id,key,q),{member:true});}
   history(req,res,hub,id,q){return invoke(req,res,hub,q,()=>{only(q??{},[]);return service.history(req.user,id);},{member:true});}
  }
  Controller('hubs/:hubKey/content-management')(ManagementController);
- for(const [name,verb,path,body,params]of [['list',Get,'',false,[]],['create',Post,'',true,[]],['createOperation',Get,'operations/:requestKey',false,['requestKey']],['detail',Get,':id',false,['id']],['save',Patch,':id',true,['id']],['publish',Post,':id/publications',true,['id']],['withdraw',Post,':id/withdrawals',true,['id']],['operation',Get,':id/operations/:requestKey',false,['id','requestKey']],['history',Get,':id/history',false,['id']]]){
+ for(const [name,verb,path,body,params]of [['list',Get,'',false,[]],['create',Post,'',true,[]],['createOperation',Get,'operations/:requestKey',false,['requestKey']],['detail',Get,':id',false,['id']],['save',Patch,':id',true,['id']],['publish',Post,':id/publications',true,['id']],['withdraw',Post,':id/withdrawals',true,['id']],['remove',Post,':id/deletions',true,['id']],['operation',Get,':id/operations/:requestKey',false,['id','requestKey']],['history',Get,':id/history',false,['id']]]){
   const p=ManagementController.prototype,d=Object.getOwnPropertyDescriptor(p,name);verb(path)(p,name,d);HttpCode(200)(p,name,d);Req()(p,name,0);Res({passthrough:true})(p,name,1);Param('hubKey')(p,name,2);params.forEach((key,i)=>Param(key)(p,name,3+i));(body?Body():Query())(p,name,3+params.length);
  }
  return[readController('public/hubs/:hubKey/academic-content',true),readController('hubs/:hubKey/academic-content',false),ManagementController];

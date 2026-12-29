@@ -35,3 +35,52 @@ test('unknown read never retries a write and cannot mix another actor receipt or
  await assert.rejects(client.operation(op));assert.deepEqual(calls,['GET']);
  const leaked=createAcademicContentClient({fetchImpl:async()=>({ok:true,json:async()=>({items:[{id:'one',title:'私有',body:'正文',summary:'摘要',audience:'members',resources:[]}],nextCursor:null})})});await assert.rejects(leaked.list('public',{}));
 });
+test('delete uses one protected POST and reconciles lost responses by GET against the exact deleted revision',async()=>{
+ const op={action:'delete',id:'one',body:{requestKey:'delete-123',baseRevision:4}},calls=[];
+ const receipt={contentId:op.id,action:op.action,...op.body,requestHash:mutationHash(op.action,op.id,op.body)};
+ const content={id:op.id,draft:draftInput({title:'合成草稿'}),revision:5,status:'deleted',publishedVersionId:null};
+ const result={receipt,content};
+ const client=createAcademicContentClient({fetchImpl:async(url,init)=>{
+  calls.push({url,init});
+  if(init.method==='POST')throw Error('connection lost');
+  return Response.json({state:'committed',...receipt,result});
+ }});
+ await assert.rejects(client.mutate(op),{unknown:true});
+ assert.deepEqual((await client.operation(op)).result,result);
+ assert.deepEqual(calls.map(c=>c.init.method),['POST','GET']);
+ const path='/api/hubs/lingshu-xinyu/content-management/one';
+ assert.equal(calls[0].url,path+'/deletions');
+ assert.equal(calls[0].init.headers['X-ResearchHub-Request'],'session-v1');
+ assert.deepEqual(JSON.parse(calls[0].init.body),op.body);
+ const url=new URL(calls[1].url,'https://hub.example');
+ assert.equal(url.pathname,path+'/operations/delete-123');
+ assert.deepEqual(Object.fromEntries(url.searchParams),{action:'delete',baseRevision:'4',requestHash:receipt.requestHash});
+});
+test('delete rejects a withdrawal, wrong target or retained publication and never admits tombstones into current admin views',async()=>{
+ const op={action:'delete',id:'one',body:{requestKey:'delete-123',baseRevision:2}};
+ const receipt={contentId:op.id,action:op.action,...op.body,requestHash:mutationHash(op.action,op.id,op.body)};
+ const content={id:op.id,draft:draftInput({title:'合成草稿'}),revision:3,status:'deleted',publishedVersionId:null};
+ const stub=result=>createAcademicContentClient({fetchImpl:async()=>Response.json(result)});
+ assert.deepEqual((await stub({content,receipt}).mutate(op)).content,content);
+ for(const patch of [{status:'withdrawn'},{id:'other'},{publishedVersionId:'still-live'},{revision:4}]){
+  const result={content:{...content,...patch},receipt};
+  await assert.rejects(stub(result).mutate(op),{unknown:true});
+  await assert.rejects(stub({state:'committed',...receipt,result}).operation(op),{code:'CONTENT_RESPONSE_INVALID'});
+ }
+ await assert.rejects(stub(content).adminDetail(op.id));
+ await assert.rejects(stub({items:[content],page:1,total:1}).adminList());
+});
+test('management list offers delete only for an explicit boolean grant',async()=>{
+ for(const canDelete of [undefined,false,'true',1,true]){
+  const client=createAcademicContentClient({fetchImpl:async()=>Response.json({items:[],page:1,total:0,canDelete})});
+  assert.equal((await client.adminList()).canDelete,canDelete===true);
+ }
+});
+test('a later deletion supersedes an interrupted write and cannot make it retryable',async()=>{
+ const op={action:'publish',id:'one',body:{requestKey:'publish-123',baseRevision:2}};
+ const proof={contentId:op.id,action:op.action,...op.body,requestHash:mutationHash(op.action,op.id,op.body),status:'deleted'};
+ const stub=state=>createAcademicContentClient({fetchImpl:async()=>Response.json({...proof,...state})});
+ const result=await stub({state:'superseded',revision:3}).operation(op);
+ assert.equal(result.status,'deleted');
+ await assert.rejects(stub({state:'unsubmitted',revision:2}).operation(op),{code:'CONTENT_RESPONSE_INVALID'});
+});

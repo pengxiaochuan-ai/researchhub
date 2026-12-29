@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import {fileURLToPath} from 'node:url';import {createRequire} from 'node:module';
 import {target} from './f01-admission-migration.mjs';import {assertFixtureTarget,withFixtureTransaction} from '../../app/server/scripts/wp01/fixture-guard.mjs';import {requestHash} from '../server/admission/policy.mjs';import {assertApprovedInTransaction} from '../server/admission/service.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url)),dir=root+'researchhub/.tmp/f03/';
-export const academicStatements=()=>readFileSync(new URL('../server/academic-content/schema.sql',import.meta.url),'utf8').split(/^-- statement\s*$/m).map(x=>x.trim()).filter(Boolean);
+import {checkAcademicVersion} from './f03-academic-delete-migration.mjs';
+import {academicDefinitionHash,academicStatements} from './f03-academic-schema.mjs';
+export {academicDefinitionHash,academicStatements};
 const quote=x=>'"'+x.replaceAll('"','""')+'"';
 export async function protectedAcademicSnapshot(tx,{contentIds=[],allowedAuditIds=[]}={}){
  const tables=await tx.$queryRawUnsafe("SELECT schemaname,tablename FROM pg_tables WHERE schemaname='public' OR schemaname LIKE 'rh\\_%' ESCAPE '\\' ORDER BY schemaname,tablename"),result=[];
@@ -16,7 +18,7 @@ export async function academicMigration(mode){
   await lockAuthorizationMutation(tx,ids.tenant);
   const account=await tx.account.findUnique({where:{id:ids.admin},select:{id:true,role:true,isTenantAdmin:true,authVersion:true}});assert(account?.role==='tenant_admin'&&account.isTenantAdmin===true);await assertApprovedInTransaction(tx,{tenantId:ids.tenant,accountId:account.id,authVersion:account.authVersion});
   const exists=(await tx.$queryRawUnsafe("SELECT to_regnamespace('rh_academic')::text AS name"))[0].name,sourceHash=requestHash(academicStatements());
-  if(exists){const receipt=await tx.auditLog.findFirst({where:{tenantId:ids.tenant,action:'hub.academic.schema.v1',target:'rh_academic'},select:{meta:true},orderBy:{createdAt:'desc'}});assert.equal(receipt?.meta?.sourceHash,sourceHash,'CONTENT_SCHEMA_SOURCE_DRIFT');assert.equal(receipt.meta.definitionHash,await academicDefinitionHash(tx),'CONTENT_SCHEMA_DRIFT');result={verified:true,definitionHash:receipt.meta.definitionHash};return;}
+  if(exists){result={verified:true,...await checkAcademicVersion(tx,ids.tenant)};return;}
   if(mode==='check'){result={configured:false};return;}
   const before=await protectedAcademicSnapshot(tx);
   if(mode==='prepare'){const manifest={tenantId:ids.tenant,hubKey:'lingshu-xinyu',sourceHash,protected:before,at:new Date().toISOString(),approval:'F03 V0.2 serial implementation approved 2026-11-18'};writeFileSync(dir+'migration-manifest.json',JSON.stringify(manifest,null,2),{mode:0o600});result={prepared:true,protectedTables:before.length,sourceHash};return;}
@@ -27,5 +29,3 @@ export async function academicMigration(mode){
  writeFileSync(dir+'migration-'+mode+'.json',JSON.stringify(result,null,2),{mode:0o600});return result;
 }
 if(process.argv[1]===fileURLToPath(import.meta.url))academicMigration(process.argv[2]?.replace(/^--/,'')).then(r=>console.log(JSON.stringify(r))).catch(e=>{console.error(e.code??e.message);process.exitCode=1;});
-
-export async function academicDefinitionHash(tx){return requestHash(await tx.$queryRawUnsafe("SELECT 'table' AS kind,c.relname::text AS name,concat(c.relrowsecurity,c.relforcerowsecurity,c.relacl::text) AS definition FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='rh_academic' AND c.relkind='r' UNION ALL SELECT 'function',p.proname::text,pg_get_functiondef(p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='rh_academic' UNION ALL SELECT 'constraint',x.conname::text,pg_get_constraintdef(x.oid) FROM pg_constraint x JOIN pg_class c ON c.oid=x.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='rh_academic' UNION ALL SELECT 'policy',policyname::text,concat(qual,with_check) FROM pg_policies WHERE schemaname='rh_academic' UNION ALL SELECT 'trigger',c.relname::text||'.'||t.tgname::text,concat(pg_get_triggerdef(t.oid),t.tgenabled,t.tgdeferrable,t.tginitdeferred,t.tgfoid::regprocedure::text) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='rh_academic' AND NOT t.tgisinternal UNION ALL SELECT 'column',c.relname::text||'.'||a.attname::text,concat(format_type(a.atttypid,a.atttypmod),a.attnotnull,pg_get_expr(d.adbin,d.adrelid)) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum WHERE n.nspname='rh_academic' AND a.attnum>0 AND NOT a.attisdropped ORDER BY kind,name,definition"));}

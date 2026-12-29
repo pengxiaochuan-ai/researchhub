@@ -20,7 +20,21 @@ export function createAcademicContentService({transact,lockAuthorization,tenantI
   await assertApprovedInTransaction(tx,p,hubKey);
  }
  const run=(p,fn,{admin=false}={})=>transact(async tx=>{await lockAuthorization(tx,tenantId);await activeDeployment(tx);if(p)await identity(tx,p,admin);else{if(admin)fail(401,'AUTH_SESSION_EXPIRED','请先登录。');await bindAdmissionContext(tx,{tenantId,accountId:'',authVersion:-1},hubKey);}return fn(tx);});
- async function find(tx,id,lock=false){if(!validId(id))notFound();const rows=await tx.$queryRawUnsafe('SELECT * FROM rh_academic.content WHERE tenant_id=$1 AND hub_key=$2 AND id=$3'+(lock?' FOR UPDATE':''),tenantId,hubKey,id);if(!rows[0])notFound();return rows[0];}
+ async function canDelete(tx){
+  const [row]=await tx.$queryRawUnsafe(`SELECT EXISTS(
+    SELECT 1 FROM pg_catalog.pg_constraint
+    WHERE conrelid='rh_academic.content'::regclass AND conname='academic_content_status_v2' AND convalidated
+   ) AND EXISTS(
+    SELECT 1 FROM pg_catalog.pg_constraint
+    WHERE conrelid='rh_academic.event'::regclass AND conname='academic_event_action_v2' AND convalidated
+   ) AND EXISTS(
+    SELECT 1 FROM pg_catalog.pg_trigger
+    WHERE tgrelid='rh_academic.content'::regclass AND tgname='academic_content_event' AND tgenabled IN ('O','A')
+     AND tgfoid='rh_academic.require_event()'::regprocedure AND tgdeferrable
+   ) AS enabled`);
+  return row?.enabled===true;
+ }
+ async function find(tx,id,lock=false,{includeDeleted=false}={}){if(!validId(id))notFound();const rows=await tx.$queryRawUnsafe('SELECT * FROM rh_academic.content WHERE tenant_id=$1 AND hub_key=$2 AND id=$3'+(lock?' FOR UPDATE':''),tenantId,hubKey,id);if(!rows[0]||!includeDeleted&&rows[0].status==='deleted')notFound();return rows[0];}
  const present=r=>({id:r.id,revision:r.revision,status:r.status,draft:r.draft,publishedVersionId:r.published_version_id,publishedAt:r.first_published_at?new Date(r.first_published_at).toISOString():null,updatedAt:new Date(r.updated_at).toISOString(),hasUnpublishedChanges:r.status==='published'&&contentHash(r.draft)!==r.published_hash});
  async function prior(tx,p,key){return(await tx.$queryRawUnsafe('SELECT * FROM rh_academic.event WHERE tenant_id=$1 AND actor_id=$2 AND request_key=$3',tenantId,p.accountId,key))[0];}
  function input(body,keys,revision=true){only(body,keys);if(typeof body.requestKey!=='string'||!/^[A-Za-z0-9_-]{8,128}$/.test(body.requestKey)||revision&&(!Number.isSafeInteger(body.baseRevision)||body.baseRevision<1))fail(400,'CONTENT_INPUT_INVALID','操作信息无效，请重新核对。');}
@@ -55,17 +69,31 @@ export function createAcademicContentService({transact,lockAuthorization,tenantI
   save:(p,id,body)=>{input(body,['requestKey','baseRevision','draft']);const draft=normalizeDraft(body.draft),hash=mutationHash('save',id,body);return run(p,async tx=>{const row=await find(tx,id,true),old=await replay(tx,p,body.requestKey,hash);if(old)return old;if(row.revision!==body.baseRevision)conflict();return record(tx,p,await update(tx,row,{draft},now()),'save',body,hash,body.baseRevision);},{admin:true});},
   publish:(p,id,body)=>{input(body,['requestKey','baseRevision']);const hash=mutationHash('publish',id,body);return run(p,async tx=>{const row=await find(tx,id,true),old=await replay(tx,p,body.requestKey,hash);if(old)return old;if(row.revision!==body.baseRevision)conflict();const draft=normalizeDraft(row.draft);validatePublication(draft);const date=now(),versionId=randomUUID();await tx.$queryRawUnsafe('INSERT INTO rh_academic.version(id,content_id,tenant_id,hub_key,payload,published_at,revision) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7)',versionId,id,tenantId,hubKey,JSON.stringify(draft),date,row.revision+1);const changed=await update(tx,row,{status:'published',versionId,audience:draft.audience,firstPublishedAt:row.first_published_at??date,publishedHash:contentHash(draft)},date);const receipt=await record(tx,p,changed,'publish',body,hash,body.baseRevision);if(draft.audience==='public'&&recordPublicVersion)await recordPublicVersion(tx,{tenantId,hubKey},id);return receipt;},{admin:true});},
   withdraw:(p,id,body)=>{input(body,['requestKey','baseRevision','reason']);if(typeof body.reason!=='string'||!body.reason.trim()||[...body.reason].length>1000)fail(400,'CONTENT_REASON_REQUIRED','请填写撤下原因（最多1000字）。');const hash=mutationHash('withdraw',id,body);return run(p,async tx=>{const row=await find(tx,id,true),old=await replay(tx,p,body.requestKey,hash);if(old)return old;if(row.revision!==body.baseRevision)conflict();if(row.status!=='published')fail(409,'CONTENT_STATE_CONFLICT','当前内容未发布。');return record(tx,p,await update(tx,row,{status:'withdrawn',versionId:null,audience:null},now()),'withdraw',body,hash,body.baseRevision);},{admin:true});},
+  remove:(p,id,body)=>{
+   input(body,['requestKey','baseRevision']);
+   const hash=mutationHash('delete',id,body);
+   return run(p,async tx=>{
+    const row=await find(tx,id,true,{includeDeleted:true});
+    const old=await replay(tx,p,body.requestKey,hash);
+    if(old)return old;
+    if(row.status==='deleted')notFound();
+    if(row.revision!==body.baseRevision)conflict();
+    if(!await canDelete(tx))fail(503,'CONTENT_DELETE_UNAVAILABLE','暂时无法删除，请稍后重试。');
+    const changed=await update(tx,row,{status:'deleted',versionId:null,audience:null,publishedHash:null},now());
+    return record(tx,p,changed,'delete',body,hash,body.baseRevision);
+   },{admin:true});
+  },
   adminDetail:(p,id)=>run(p,async tx=>present(await find(tx,id)),{admin:true}),
   adminList:(p,q={})=>run(p,async tx=>{
    only(q,['status','type','q','page']);const status=q.status??'all',type=q.type??'all',search=q.q??'',page=Number(q.page??1);if(!['all','draft','published','withdrawn'].includes(status)||!['all','news','progress','notice','event'].includes(type)||typeof search!=='string'||search.length>200||!Number.isSafeInteger(page)||page<1||page>100000)fail(400,'CONTENT_INPUT_INVALID','列表筛选无效。');
-   const filter="tenant_id=$1 AND hub_key=$2 AND ($3='all' OR status=$3) AND ($4='all' OR draft->>'type'=$4) AND (draft->>'title' ILIKE $5 OR draft->>'summary' ILIKE $5)",args=[tenantId,hubKey,status,type,'%'+search+'%'];const total=Number((await tx.$queryRawUnsafe('SELECT count(*) AS total FROM rh_academic.content WHERE '+filter,...args))[0].total),actualPage=Math.min(page,Math.max(1,Math.ceil(total/20)));const rows=await tx.$queryRawUnsafe('SELECT * FROM rh_academic.content WHERE '+filter+' ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET $6',...args,(actualPage-1)*20);return{items:rows.map(present),page:actualPage,total};
+   const filter="tenant_id=$1 AND hub_key=$2 AND status<>'deleted' AND ($3='all' OR status=$3) AND ($4='all' OR draft->>'type'=$4) AND (draft->>'title' ILIKE $5 OR draft->>'summary' ILIKE $5)",args=[tenantId,hubKey,status,type,'%'+search+'%'];const total=Number((await tx.$queryRawUnsafe('SELECT count(*) AS total FROM rh_academic.content WHERE '+filter,...args))[0].total),actualPage=Math.min(page,Math.max(1,Math.ceil(total/20)));const rows=await tx.$queryRawUnsafe('SELECT * FROM rh_academic.content WHERE '+filter+' ORDER BY updated_at DESC,id DESC LIMIT 20 OFFSET $6',...args,(actualPage-1)*20);return{items:rows.map(present),page:actualPage,total,canDelete:await canDelete(tx)};
   },{admin:true}),
-  history:(p,id)=>run(p,async tx=>{await find(tx,id);const rows=await tx.$queryRawUnsafe('SELECT action,base_revision AS "baseRevision",revision,actor_id AS "actorId",created_at AS "createdAt",reason,result FROM rh_academic.event WHERE tenant_id=$1 AND hub_key=$2 AND content_id=$3 ORDER BY revision DESC',tenantId,hubKey,id);return{items:rows};},{admin:true}),
+  history:(p,id)=>run(p,async tx=>{await find(tx,id,false,{includeDeleted:true});const rows=await tx.$queryRawUnsafe('SELECT action,base_revision AS "baseRevision",revision,actor_id AS "actorId",created_at AS "createdAt",reason,result FROM rh_academic.event WHERE tenant_id=$1 AND hub_key=$2 AND content_id=$3 ORDER BY revision DESC',tenantId,hubKey,id);return{items:rows};},{admin:true}),
   operation:(p,id,key,proof={})=>run(p,async tx=>{
-   if(typeof key!=='string'||!/^[A-Za-z0-9_-]{8,128}$/.test(key))fail(400,'CONTENT_INPUT_INVALID','原操作信息无效。');only(proof,['action','baseRevision','requestHash']);const revision=Number(proof.baseRevision),hasProof=Object.keys(proof).length>0;if(hasProof&&(!['create','save','publish','withdraw'].includes(proof.action)||!Number.isSafeInteger(revision)||revision<0||!/^[a-f0-9]{64}$/.test(proof.requestHash??'')))fail(400,'CONTENT_INPUT_INVALID','原操作证明不完整。');
+   if(typeof key!=='string'||!/^[A-Za-z0-9_-]{8,128}$/.test(key))fail(400,'CONTENT_INPUT_INVALID','原操作信息无效。');only(proof,['action','baseRevision','requestHash']);const revision=Number(proof.baseRevision),hasProof=Object.keys(proof).length>0;if(hasProof&&(!['create','save','publish','withdraw','delete'].includes(proof.action)||!Number.isSafeInteger(revision)||revision<0||!/^[a-f0-9]{64}$/.test(proof.requestHash??'')))fail(400,'CONTENT_INPUT_INVALID','原操作证明不完整。');
    const saved=await prior(tx,p,key);if(saved){if(saved.content_id!==id&&!(id===null&&saved.action==='create')||hasProof&&(saved.action!==proof.action||saved.base_revision!==revision||saved.request_hash!==proof.requestHash))fail(409,'CONTENT_REQUEST_CONFLICT','原回执与本次操作不一致。');const result=saved.result;return{state:'committed',...result.receipt,result};}
    if(!hasProof)fail(404,'CONTENT_OPERATION_UNKNOWN','尚无可确认回执，请保留原输入。');if(id===null){if(proof.action!=='create'||revision!==0)fail(400,'CONTENT_INPUT_INVALID','原创建信息无效。');return{state:'unsubmitted',contentId:null,action:proof.action,baseRevision:0,requestKey:key,requestHash:proof.requestHash,revision:0};}
-   const row=await find(tx,id,true),binding={contentId:id,action:proof.action,baseRevision:revision,requestKey:key,requestHash:proof.requestHash};if(proof.action==='create')fail(400,'CONTENT_INPUT_INVALID','请从原创建操作核对。');if(row.revision!==revision)return{...binding,state:'superseded',revision:row.revision,status:row.status};if(proof.action==='withdraw'&&row.status!=='published')fail(409,'CONTENT_STATE_CONFLICT','当前内容不可撤下。');if(proof.action==='publish')validatePublication(normalizeDraft(row.draft));return{...binding,state:'unsubmitted',revision:row.revision};
+   const row=await find(tx,id,true,{includeDeleted:true}),binding={contentId:id,action:proof.action,baseRevision:revision,requestKey:key,requestHash:proof.requestHash};if(proof.action==='create')fail(400,'CONTENT_INPUT_INVALID','请从原创建操作核对。');if(row.status==='deleted'||row.revision!==revision)return{...binding,state:'superseded',revision:row.revision,status:row.status};if(proof.action==='withdraw'&&row.status!=='published')fail(409,'CONTENT_STATE_CONFLICT','当前内容不可撤下。');if(proof.action==='publish')validatePublication(normalizeDraft(row.draft));return{...binding,state:'unsubmitted',revision:row.revision};
   },{admin:true}),
   detail:(p,id)=>run(p,async tx=>view(await published(tx,p,id),p,now())),
   resource:(p,id,key)=>run(p,async tx=>{const v=await published(tx,p,id),item=v.payload.resources.find(r=>v.id+'_'+r.key===key&&(p||r.audience==='public'));if(!item||!item.rights)notFound();return{url:safeUrl(item.url)};}),

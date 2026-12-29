@@ -4,3 +4,7 @@
 .academic-content .academic-filters{align-items:flex-end}
 .academic-content .academic-filters input,.academic-content .academic-filters select{min-height:44px}
 .academic-content .academic-filters>.ui-button{min-height:44px}
+.academic-content .academic-source{display:grid;gap:8px;align-content:start}
+.academic-content .academic-source .academic-toolbar{min-height:40px}
+.academic-content .academic-source input{margin:0}
+.academic-content .academic-source .academic-check{cursor:pointer}

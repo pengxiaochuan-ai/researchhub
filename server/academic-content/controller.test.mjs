@@ -19,3 +19,26 @@ test('management mutation keeps same-origin JSON and refuses query/body ambiguit
  await assert.rejects(new Admin().create(req,res,'lingshu-xinyu',{}),e=>e.status===403);assert.equal(calls,0);
  await assert.rejects(new Admin().create({...req,headers:{origin:'https://hub.example','content-type':'application/json'},query:{draft:'true'}},res,'lingshu-xinyu',{}),e=>e.status===400);assert.equal(calls,0);
 });
+test('only authenticated same-origin management POST may invoke the administrator deletion service',async()=>{
+ const n=nest(),calls=[],service={hubKey:'lingshu-xinyu',remove:async(...args)=>{
+  calls.push(args);
+  if(args[0].accountId!=='admin')throw Object.assign(Error('没有内容管理权限。'),{status:403,code:'CONTENT_ADMIN_REQUIRED'});
+  return {content:{id:args[1],status:'deleted'}};
+ }};
+ const [,,Admin]=createAcademicContentControllers({...n,service,origin:'https://hub.example'});
+ const routes=n.routes.filter(r=>r.path.includes('deletions'));
+ assert.equal(routes.length,1);
+ assert.deepEqual(routes[0],{proto:Admin.prototype,name:'remove',verb:'POST',path:':id/deletions'});
+ assert(!n.metadata.some(r=>r.proto===Admin.prototype&&r.key==='isPublic'));
+ const user={accountId:'admin'},headers={origin:'https://hub.example','content-type':'application/json'},req={user,headers,method:'POST'};
+ const body={requestKey:'delete-123',baseRevision:2},res={setHeader(){}};
+ const call=(patch={},hub=service.hubKey)=>new Admin().remove({...req,...patch},res,hub,'one',body);
+ await assert.rejects(call({user:null}),{status:401});
+ await assert.rejects(call({},'other'),{status:404});
+ await assert.rejects(call({headers:{...headers,origin:'https://other.example'}}),{status:403});
+ await assert.rejects(call({query:{baseRevision:1}}),{status:400});
+ assert.equal(calls.length,0);
+ await assert.rejects(call({user:{accountId:'member'}}),{status:403});
+ assert.equal((await call()).content.status,'deleted');
+ assert.deepEqual(calls.at(-1),[user,'one',body]);
+});

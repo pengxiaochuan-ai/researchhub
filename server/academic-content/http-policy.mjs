@@ -1,4 +1,7 @@
-export function academicContentBodyRoute(path,method){return ['POST','PATCH'].includes(method)&&/^\/api\/hubs\/lingshu-xinyu\/content-management(?:\/[^/?]+(?:\/(?:publications|withdrawals))?)?$/.test(path);}
+export function academicContentBodyRoute(path,method){
+ if(method==='POST')return /^\/api\/hubs\/lingshu-xinyu\/content-management(?:\/[A-Za-z0-9_-]{1,160}\/(?:publications|withdrawals|deletions))?$/.test(path);
+ return method==='PATCH'&&/^\/api\/hubs\/lingshu-xinyu\/content-management\/[A-Za-z0-9_-]{1,160}$/.test(path);
+}
 export function installAcademicContentBodyPolicy(app,{require}){
  const express=require(require.resolve('express',{paths:[require.resolve('@nestjs/platform-express/package.json')]})),parse=express.json({limit:256*1024,strict:true});
  app.use((req,res,next)=>academicContentBodyRoute(req.path,req.method)?parse(req,res,next):next(),(error,_req,res,next)=>{

@@ -8,6 +8,7 @@ function fixture(recordPublicVersion){
  const tx={account:{findFirst:async({where})=>{const a=accounts.get(where.id);return a&&a.tenantId===where.tenantId&&a.status==='active'&&a.tenant.status==='active'&&a.authVersion===where.authVersion?a:null;}},auditLog:{create:async x=>{if(controls.auditFailure)throw Error('AUDIT_FAILURE');state.audits.push(x.data);}},
  async $queryRawUnsafe(sql,...v){
   if(sql.startsWith('SELECT set_config'))return[];
+  if(sql.startsWith('SELECT EXISTS(')&&sql.includes('academic_event_action_v2'))return[{enabled:!controls.v1}];
   if(sql.includes('FROM public.tenant'))return controls.deploymentActive?[{id:'tenant'}]:[];
   if(sql.includes('FROM rh_admission.application'))return controls.admission?[{status:'approved'}]:[];
   if(sql.startsWith('INSERT INTO rh_academic.content')){const r={id:v[0],tenant_id:v[1],hub_key:v[2],draft:JSON.parse(v[3]),revision:1,status:'draft',published_version_id:null,published_audience:null,first_published_at:null,updated_at:v[4],created_at:v[4]};state.contents.push(r);return[{...r}];}
@@ -91,4 +92,59 @@ test('public activity uses first public version rather than first internal publi
  await s.save(admin,id,{requestKey:'activity-new-draft',baseRevision:4,draft:{...full,title:'未公开的新标题'}});
  assert.equal((await s.publicActivitySources())[0].title,full.title);
  await s.withdraw(admin,id,{requestKey:'activity-withdraw',baseRevision:5,reason:'合成撤下'});assert.deepEqual(await s.publicActivitySources(),[]);
+});
+
+test('only current approved tenant administrators can delete; V1 and failed audits leave the draft intact',async()=>{
+ const {service:s,admin,member,accounts,controls,state}=fixture();
+ const {content:{id}}=await s.create(admin,{requestKey:'create-delete',draft:{title:'待清理草稿'}});
+ const body={baseRevision:1,requestKey:'delete-draft'};
+ const remove=p=>s.remove(p,id,body);
+ await assert.rejects(remove(null),e=>e.status===401);
+ await assert.rejects(remove(member),e=>e.status===403);
+ await assert.rejects(remove({...admin,tenantId:'wrong'}),e=>e.status===401);
+ await assert.rejects(remove({...admin,authVersion:99}),e=>e.status===401);
+ controls.admission=false;await assert.rejects(remove(admin),e=>e.status===403);controls.admission=true;
+ controls.v1=true;await assert.rejects(remove(admin),e=>e.code==='CONTENT_DELETE_UNAVAILABLE');controls.v1=false;
+ controls.auditFailure=true;await assert.rejects(remove(admin),/AUDIT_FAILURE/);controls.auditFailure=false;
+ assert.equal(state.contents[0].status,'draft');assert.equal(state.events.length,1);
+ const result=await remove(admin);
+ assert.equal(result.content.status,'deleted');
+ assert.deepEqual(await remove(admin),result);
+ assert.equal(state.events.length,2);assert.equal(state.audits.at(-1).action,'hub.academic.delete');
+ accounts.get('admin').isTenantAdmin=false;
+ await assert.rejects(remove(admin),e=>e.status===403);
+ await assert.rejects(s.operation(admin,id,body.requestKey),e=>e.status===403);
+});
+test('published deletion invalidates delivery and resource URLs, preserves receipts and is terminal',async()=>{
+ const {service:s,admin,member,state}=fixture();
+ const {mutationHash}=await import('./service.mjs');
+ const {content:{id}}=await s.create(admin,{requestKey:'create-news',draft:full});
+ const published=await s.publish(admin,id,{baseRevision:1,requestKey:'publish-news'});
+ const key=(await s.detail(null,id)).resources[0].key;
+ const body={baseRevision:2,requestKey:'delete-news'};
+ const proof={action:'delete',baseRevision:'2',requestHash:mutationHash('delete',id,body)};
+ await assert.rejects(s.remove(admin,id,{...body,baseRevision:1}),e=>e.status===409);
+ assert.equal((await s.operation(admin,id,body.requestKey,proof)).state,'unsubmitted');
+ const result=await s.remove(admin,id,body);
+ assert.equal(result.content.status,'deleted');assert.equal(result.content.publishedVersionId,null);
+ assert.equal(result.content.publishedAt,published.content.publishedAt);
+ assert.equal(state.contents[0].published_hash,null);assert.equal(state.contents[0].published_audience,null);
+ assert.deepEqual(await s.publicActivitySources(),[]);
+ for(const p of [null,member]){
+  await assert.rejects(s.detail(p,id),e=>e.status===404);
+  await assert.rejects(s.resource(p,id,key),e=>e.status===404);
+ }
+ assert.deepEqual((await s.operation(admin,id,body.requestKey,proof)).result,result);
+ assert.equal((await s.operation(admin,id,'publish-news')).result.content.status,'published');
+ assert.equal((await s.operation(admin,id,'never-sent',proof)).state,'superseded');
+ assert.deepEqual(await s.remove(admin,id,body),result);
+ await assert.rejects(s.remove(admin,id,{...body,baseRevision:3}),e=>e.code==='CONTENT_REQUEST_CONFLICT');
+ const next={baseRevision:3,requestKey:'after-deletion'};
+ await assert.rejects(s.adminDetail(admin,id),e=>e.status===404);
+ await assert.rejects(s.save(admin,id,{...next,draft:full}),e=>e.status===404);
+ await assert.rejects(s.publish(admin,id,next),e=>e.status===404);
+ await assert.rejects(s.withdraw(admin,id,{...next,reason:'撤下'}),e=>e.status===404);
+ await assert.rejects(s.remove(admin,id,next),e=>e.status===404);
+ assert.equal(state.versions.length,1);assert.equal(state.events.length,3);
+ assert.equal(state.audits.length,3);
 });

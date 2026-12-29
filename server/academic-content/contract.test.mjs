@@ -10,3 +10,12 @@ test('shared operation payload is deterministic on normalized draft round trips 
  assert.equal(operationPayload('withdraw','content',{requestKey:'same-key',baseRevision:1,reason:' 核对 '}).body.reason,'核对');
  assert.equal(canonicalContent({b:2,a:{d:4,c:3}}),'{"a":{"c":3,"d":4},"b":2}');
 });
+test('delete proof binds the target, current revision and original key without a draft or withdrawal reason',()=>{
+ const body={requestKey:'delete-123',baseRevision:2};
+ assert.deepEqual(operationPayload('delete','content',body),{action:'delete',contentId:'content',body});
+ assert.notEqual(mutationHash('delete','content',body),mutationHash('publish','content',body));
+ assert.notEqual(mutationHash('delete','content',body),mutationHash('delete','other',body));
+ for(const patch of [{reason:'withdraw'},{draft:{}},{baseRevision:0},{baseRevision:'2'},{requestKey:''}])
+  assert.throws(()=>operationPayload('delete','content',{...body,...patch}),{status:400});
+ for(const id of [null,'','../path'])assert.throws(()=>operationPayload('delete',id,body),{status:400});
+});
