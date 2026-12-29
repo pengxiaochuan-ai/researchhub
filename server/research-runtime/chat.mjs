@@ -1,3 +1,5 @@
+import {findPlatformGuide} from './platform-guide.mjs';
+import {asksForIntroduction} from './assistant-introduction.mjs';
 import {createDiscoveryService} from './review-discovery.mjs';
 import {createLiteratureMonitor,createDueReader} from './monitor.mjs';
 import {createAgentPaired} from './agent-paired.mjs';
@@ -128,7 +130,10 @@ export async function createRuntimeChat({getAgentAnalysis,drafts,config,env,tran
   if(!result?.id)invalid();
   await load('common/worker-authorization','assertWorkerAuthorized')(tx,config.scope,{kind:'knowledge-chat',taskId:result.id,tenantId:user.tenantId});
   await sealHubModelBudget(tx,user,result,input);
+  if(studyLookup&&asksForIntroduction(input.text)&&await stageLocalConditions(tx,user,result,input,agentId))return;
   if(paired&&requestsPaired(input.text)&&await stageLocalConditions(tx,user,result,input,agentId))return;
+  const guide=studyLookup&&!input.kbIds?.length&&findPlatformGuide(input.text,user);
+  if(guide&&await stageLocalConditions(tx,user,result,input,agentId,guide))return;
   const local=studyLookup&&asksForConditions(input.text);
   // Explicitly scoped conditions never generate a new public query.
   if(local&&(input.networkIntent?.enabled||result.payload?.studyLookup||prefersLocalConditions(input.text))&&await stageLocalConditions(tx,user,result,input,agentId))return;
@@ -179,7 +184,7 @@ export async function createRuntimeChat({getAgentAnalysis,drafts,config,env,tran
   transaction:(fn,user)=>load('common/worker-publication','withAuthorizationMutation')(prisma,user.tenantId,fn,{studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId}),
   authorize:async(tx,user)=>{await lock(tx,user.tenantId,{includeOfficial:true});await bindHubTransactionScope(tx,user);await assertHubAgent(scope(tx,user));},
  });
- const projectHub=async(u,session,messages,jobs=[],includePapers=false)=>{const ordinary=messages.filter(m=>!m.meta?.provenance?.webEvidence&&!m.meta?.provenance?.privateMaterials&&!m.meta?.provenance?.hubResearchDesign),projected=await projectHubMessages(ordinary,s=>current(u,s)),byId=new Map(projected.map(m=>[m.id,m]));const designed=await researchDesign.project(u,session,messages.map(m=>byId.get(m.id)??m));return reviewActions(u,session,await smartSearch.project(u,session,privateMaterials?await privateMaterials.analysis.project(u,session,designed):designed,includePapers),jobs);};
+ const projectHub=async(u,session,messages,jobs=[],includePapers=false)=>{const ordinary=messages.filter(m=>!m.meta?.provenance?.webEvidence&&!m.meta?.provenance?.privateMaterials&&!m.meta?.provenance?.hubResearchDesign),projected=await projectHubMessages(ordinary,s=>current(u,s),u),byId=new Map(projected.map(m=>[m.id,m]));const designed=await researchDesign.project(u,session,messages.map(m=>byId.get(m.id)??m));return reviewActions(u,session,await smartSearch.project(u,session,privateMaterials?await privateMaterials.analysis.project(u,session,designed):designed,includePapers),jobs);};
  const readResearchResult=async(user,ref,tx)=>{
   const verify=async db=>{
    if(!ref?.sessionId||!ref.messageId||!user.studyGroupId||!user.researchProjectId)invalid();
@@ -346,24 +351,28 @@ export function createRuntimeChatController({require,load,getChat,getQueue}){
    return{items,recent:items.filter(j=>['completed','failed'].includes(j.status)),paused:false};
   }
   async command(req,id,bodyInput){
-   const {studyConditionsOnly,...input}=body(bodyInput,['text','requestKey','kbIds','networkIntent','maxCostMicroCny','studyConditionsOnly']);
+   const {studyConditionsOnly,platformGuideOnly,...input}=body(bodyInput,['text','requestKey','kbIds','networkIntent','maxCostMicroCny','studyConditionsOnly','platformGuideOnly']);
    normalizeHubCostCap(input.maxCostMicroCny);
    const chat=getChat();
    // This marker can only narrow admission. Recheck readiness and scope on
    // the server; never route a restricted submission to private or paid work.
-   if(studyConditionsOnly!==undefined){
-    if(studyConditionsOnly!==true||!chat.studyLookup||chat.chatBudget||!req.user.studyGroupId||!req.user.researchProjectId||
-     input.networkIntent?.enabled!==false||!Array.isArray(input.kbIds)||input.kbIds.length||Object.hasOwn(input,'maxCostMicroCny')||
-     !isConditionLookupOnly(input.text))invalid();
+   const localOnly=studyConditionsOnly!==undefined||platformGuideOnly!==undefined;
+   if(localOnly){
+    if(!chat.studyLookup||chat.chatBudget||input.networkIntent?.enabled!==false||
+     !Array.isArray(input.kbIds)||input.kbIds.length||Object.hasOwn(input,'maxCostMicroCny'))invalid();
+    if(platformGuideOnly!==undefined){
+     if(platformGuideOnly!==true||studyConditionsOnly!==undefined||requestsPaired(input.text)||
+        (!asksForIntroduction(input.text)&&!findPlatformGuide(input.text,req.user)))invalid();
+    }else if(studyConditionsOnly!==true||!req.user.studyGroupId||!req.user.researchProjectId||!isConditionLookupOnly(input.text))invalid();
     const status=await chat.status(req.user);
     if(!status.enabled||!status.quota?.studyConditionsOnly||!belowGenerationReserve(status.quota))unavailable();
    }else await chat.requireReady(req.user);
    if(chat.privateMaterials&&await chat.privateMaterials.belongs(req.user,id)){
-    if(studyConditionsOnly||Object.hasOwn(input,'maxCostMicroCny'))invalid();
+    if(localOnly||Object.hasOwn(input,'maxCostMicroCny'))invalid();
     return chat.privateMaterials.submit(req.user,id,input);
    }
    const intent=normalizeNetworkIntent(input.networkIntent);
-   const result=await this.send(req,id,{...input,networkIntent:intent.enabled?intent:{enabled:false}},studyConditionsOnly);
+   const result=await this.send(req,id,{...input,networkIntent:intent.enabled?intent:{enabled:false}},localOnly);
    return{id:result.id,sessionId:id,status:result.status,version:1,requestKey:input.requestKey};
   }
   async source(req,id,messageId,index){const chat=getChat();await chat.requireReady(req.user);const session=await own(chat,req.user,id);const n=Number(index);const privateMessage=await chat.read(req.user,db=>db.message.findFirst({where:{id:messageId,sessionId:id,tenantId:req.user.tenantId,role:'assistant'}}));if(privateMessage?.meta?.provenance?.privateMaterials){if(!chat.privateMaterials)unavailable();return chat.privateMaterials.analysis.source(req.user,session,privateMessage,n);}if(parseArticleContext(session.contextKey)){if(n!==1)invalid();const message=await chat.read(req.user,db=>db.message.findFirst({where:{id:messageId,sessionId:id,tenantId:req.user.tenantId,role:'assistant'}}));if(!message)invalid();return chat.article.source(req.user,session,message);}const hub=isHubConversation(session.contextKey);if(!Number.isSafeInteger(n)||n<1)invalid();const source=await chat.read(req.user,async db=>{const message=await db.message.findFirst({where:{id:messageId,sessionId:id,tenantId:req.user.tenantId,role:'assistant'}}),sources=message?.meta?.provenance?.[hub?'hubSources':'knowledgeSources'];if(!Array.isArray(sources)||!sources[n-1])invalid();if(hub)await assertCurrentAiSources({db,principal:req.user,tenantId:req.user.tenantId,hubKey:'lingshu-xinyu',sources:[sources[n-1]]});return sources[n-1];});const status=hub?'current':await chat.knowledge.evidence.status(req.user,knowledgeContextId(session.contextKey),source);if(status==='restricted')throw Object.assign(Error('当前来源不可查看，请刷新核对。'),{status:403,code:'KNOWLEDGE_SOURCE_RESTRICTED'});return{...source,index:n,status};}

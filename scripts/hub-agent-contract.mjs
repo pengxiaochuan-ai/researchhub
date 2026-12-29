@@ -1,3 +1,5 @@
+import {readPlatformGuide} from '../server/research-runtime/platform-guide.mjs';
+import {guideMarker,guideText} from '../server/research-runtime/assistant-introduction.mjs';
 import {isPrivateMaterialSession} from '../server/ai-agent/private-material-context.mjs';
 // Hub evidence has a distinct persisted provenance even though the unchanged
 // old Orchestrator exposes only its fixed kb_search tool slot.
@@ -47,10 +49,20 @@ export const hubAnswerProvenance=(sources,tools,articleEvidence)=>{
   ...(articleEvidence?{articleEvidence}:{}),
 };};
 
-export async function projectHubMessages(messages,checkSources){
+export async function projectHubMessages(messages,checkSources,user){
   const projected=[];
   for(const message of messages){
     if(message.role!=='assistant'){projected.push(message);continue;}
+    const guide=readPlatformGuide(message,user);
+    if(guide){
+      projected.push({...message,content:guide.text,meta:{sourceStatus:'current',platformGuide:guide.links}});
+      continue;
+    }
+    // Only this exact authored guide is independent of research sources, including in history search.
+    if(message.meta?.provenance?.studyLookup===guideMarker&&message.content===guideText){
+      projected.push({...message,content:guideText,meta:{sourceStatus:'current',assistantGuide:true}});
+      continue;
+    }
     const sources=message.meta?.provenance?.hubSources??[];
     let current=sources.length>0;
     if(current)try{await checkSources(sources);}catch{current=false;}

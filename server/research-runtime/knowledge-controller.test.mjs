@@ -45,10 +45,21 @@ test('restricted local inventory commands never enter another conversation, priv
  assert.equal((await send({})).status,'completed');
  assert.equal(calls[0].studyConditionsOnly,undefined);
  assert.equal(calls[0].networkIntent.enabled,false);
+ const guide={...input,platformGuideOnly:true,text:'哪里能新建课题？'};
+ delete guide.studyConditionsOnly;
+ const help=patch=>controller.command(req,'sid',{...guide,...patch});
+ assert.equal((await help({})).status,'completed');
+ assert.equal(calls.pop().platformGuideOnly,undefined);
+ assert.equal((await help({text:'介绍下你自己'})).status,'completed');
+ assert.equal(calls.pop().platformGuideOnly,undefined);
+ await assert.rejects(help({text:'介绍下你自己，然后帮我生成研究方案'}),{status:400});
+ for(const patch of [{text:'计算本研究基线与复查的配对统计'},{text:'请搜索论文'},{text:'结合课题组已有脑电设备能做什么研究？'},
+  {platformGuideOnly:false},{studyConditionsOnly:true},{maxCostMicroCny:10},{kbIds:['kb']},{networkIntent:{...input.networkIntent,enabled:true}}])
+  await assert.rejects(help(patch),{status:400});
  for(const patch of [{text:'本组设备情况，再查文献'},{text:'请检索指南'},{text:'本课题基线复查配对分析'},{kbIds:['private']},
   {studyConditionsOnly:false},{maxCostMicroCny:10},{networkIntent:{...input.networkIntent,enabled:true}}])await assert.rejects(send(patch),{status:400});
- session.contextKey='kb:private';await assert.rejects(send({}),{status:400});
- session.contextKey=HUB_CONTEXT_KEY;chat.privateMaterials.belongs=async()=>true;
+ session.contextKey='kb:private';await assert.rejects(send({}),{status:400});await assert.rejects(help({}),{status:400});
+ session.contextKey=HUB_CONTEXT_KEY;chat.privateMaterials.belongs=async()=>true;await assert.rejects(help({}),{status:400});
  await assert.rejects(send({}),{status:400});
  chat.privateMaterials.belongs=async()=>false;chat.chatBudget={};
  await assert.rejects(send({}),{status:400});chat.chatBudget=null;

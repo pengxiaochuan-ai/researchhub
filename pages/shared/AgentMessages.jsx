@@ -1,3 +1,4 @@
+import {guideLinks} from './help-content.js';
 import ReviewPapers from './ReviewPapers.jsx';
 import {AgentProgress} from './AgentProgress.jsx';
 import {AgentPaired} from './AgentPaired.jsx';
@@ -23,7 +24,8 @@ export function useLatestAgentMessage(messages=[],paused=false){
  return ref;
 }
 function completionLabel(job,messages){
- const answer=messages.find(m=>m.id===job.assistantMessageId);if(articleDeliveryStatus(answer)==='partial')return'本次仅交付部分解读，未交付内容及原因请核对下方说明。';
+ const answer=messages.find(m=>m.id===job.assistantMessageId);if(answer?.meta?.platformGuide)return '已查阅平台指引，未调用模型。';
+ if(articleDeliveryStatus(answer)==='partial')return'本次仅交付部分解读，未交付内容及原因请核对下方说明。';
  const output=answer?.meta?.provenance?.webOutput;
  if(answer?.meta?.sourceStatus==='snapshot'&&output?.review?.frozen&&output.review.narrative?.items?.length)
   return output.review.narrative.items.some(item=>item.withheld)?'部分概括待核对，已保留原句。':'综述已生成，可逐篇核对原句。';
@@ -33,6 +35,9 @@ function completionLabel(job,messages){
 export default function AgentMessages({reviewContext,messages=[],jobs=[],onEvidence,media}){
  return messages.filter(m=>['user','assistant'].includes(m.role)).map(m=><article key={m.id} tabIndex={m.role==='assistant'?-1:undefined} className={'agent-message '+(m.role==='assistant'?'hub-agent-answer':'agent-user-message')} aria-label={m.role==='user'?'我的问题':'科研 Agent 回答'}>
   <b>{m.role==='user'?'我的问题':'科研 Agent'}</b>{m.role==='user'&&m.meta?.hubCommand?.networkIntent?.enabled&&<small className="agent-network-label">智能搜索</small>}{m.role==='assistant'&&m.meta?.studyContext&&<StudyConditions value={m.meta.studyContext} researchTopic={m.meta.provenance?.webOutput?.review?.topic}/>}{m.meta?.sourceStatus==='current'&&m.meta.provenance?.videoEvidence?<VideoChatAnswer message={m} media={media}/>:<AnswerBody m={m}/>}
+  {m.role==='assistant'&&m.meta?.sourceStatus==='current'&&m.meta.platformGuide&&
+   <p className="agent-guide-links">{guideLinks(m.meta.platformGuide).map(({label,href})=>
+    <a key={href} href={href} target="_blank" rel="noopener noreferrer">{label}</a>)}</p>}
   {m.role==='assistant'&&m.meta?.pairedLookup&&reviewContext?.sessionId&&<AgentPaired key={reviewContext.sessionId+m.id} context={reviewContext} messageId={m.id}/>}
   {m.role==='user'&&jobs.filter(j=>j.userMessageId===m.id).map(j=>
    ['queued','processing'].includes(j.status)?<AgentProgress key={j.id} job={j}/>:<p role="status" key={j.id}>{j.status==='failed'?(j.errorMessage==='HUB_TOPIC_EMPTY'&&m.meta?.reviewOffer?'领域资料不足，未调用模型。':agentFailureMessage(j)):j.status==='completed'?completionLabel(j,messages):'正在处理，完成后自动显示回答；可继续输入下一条指令。'}</p>)}

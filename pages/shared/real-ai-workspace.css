@@ -103,3 +103,6 @@
 .real-ai-workspace .review-papers .paper-meta{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 16px;color:var(--text-secondary)}
 .real-ai-workspace .review-papers .paper-meta details[open]{flex-basis:100%}
 .real-ai-workspace .review-papers .paper-meta p{color:var(--text-primary);font-size:16px;line-height:28px;margin:4px 0 12px}
+
+.agent-guide-links { display:flex; flex-wrap:wrap; gap:.5rem 1rem; }
+.agent-guide-links a { overflow-wrap:anywhere; text-decoration:underline; text-underline-offset:.2em; }

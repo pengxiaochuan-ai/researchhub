@@ -1,3 +1,5 @@
+import {platformMarker} from './platform-guide.mjs';
+import {asksForIntroduction,guideMarker,guideText} from './assistant-introduction.mjs';
 import {asksForConditions,prefersLocalConditions,prioritizesDirections} from '../../src/agent-condition-intent.js';
 export {asksForConditions,prefersLocalConditions};
 import {proximityLevel} from '../ai-agent/syndrome-evidence.mjs';
@@ -20,10 +22,10 @@ export function requestsPaired(text){
 // A new conversation may have no previous literature snapshot. Complete this
 // strictly local lookup inside the native enqueue transaction. Store only a
 // receipt; conditions are resolved anew for the reader, never into model history.
-export async function stageLocalConditions(tx,user,result,input,agentId){
- const isPaired=requestsPaired(input.text);
- if(input.kbIds?.length||(!isPaired&&!asksForConditions(input.text)))return false;
- const kind=isPaired?paired:marker;
+export async function stageLocalConditions(tx,user,result,input,agentId,guide){
+ const intro=asksForIntroduction(input.text),isPaired=requestsPaired(input.text);
+ if(input.kbIds?.length||(!guide&&!intro&&!isPaired&&!asksForConditions(input.text)))return false;
+ const kind=guide?platformMarker:intro?guideMarker:isPaired?paired:marker;
  const requestedNetworkEnabled=input.networkIntent?.enabled===true;
  if(result.idempotent){
   if(result.payload?.studyLookup!==kind)return false;
@@ -32,13 +34,14 @@ export async function stageLocalConditions(tx,user,result,input,agentId){
  }
  const where={...owned(user),sessionId:result.sessionId};
  const session=await tx.session.findFirst({where:{...owned(user),id:result.sessionId,agentId,channel:'knowledge',deletedAt:null,status:'active'}});
+ if(guide&&session&&!isHubConversation(session.contextKey))return false;
  if(!session||!isHubConversation(session.contextKey))denied();
  const pending={...where,id:result.id,status:'queued',attempts:0};
  const job=await tx.knowledgeChatJob.findFirst({where:pending});
  if(!job||job.text!==input.text.trim()||job.requestKey!==input.requestKey||job.payload?.hubSkillRoute||input.kbIds?.length)denied();
  const at=new Date();
- const intent=isPaired?{}:prioritizesDirections(input.text)?{rank:true}:prefersLocalConditions(input.text)&&/设备|量表|表单/.test(input.text)?{inventory:true}:{};
- const answer=await tx.message.create({data:{tenantId:user.tenantId,sessionId:where.sessionId,role:'assistant',content:isPaired?pairedText:localText,
+ const intent=guide?{platformTopic:guide.id}:intro||isPaired?{}:prioritizesDirections(input.text)?{rank:true}:prefersLocalConditions(input.text)&&/设备|量表|表单/.test(input.text)?{inventory:true}:{};
+ const answer=await tx.message.create({data:{tenantId:user.tenantId,sessionId:where.sessionId,role:'assistant',content:guide?guide.text:intro?guideText:isPaired?pairedText:localText,
   meta:{provenance:{studyLookup:kind,...intent},requestKey:input.requestKey}}});
  const changed=await tx.knowledgeChatJob.updateMany({where:{...pending,payload:{equals:job.payload}},data:{
   status:'completed',startedAt:at,completedAt:at,assistantMessageId:answer.id,
