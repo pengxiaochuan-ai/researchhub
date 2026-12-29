@@ -25,7 +25,7 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "45807c33a151e83e6e9eeadfe4226a677d01b8c4"
           test "$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" --jq '[.permission,.user.id]|join(":")')" = "admin:6166281"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git hash-object ops/subj-alignment.py)" = "d3f73edb4b72dba0d4dee7f79e6ec3961f84412c"
+          test "$(git hash-object ops/subj-alignment.py)" = "ede7e43bdab25c0655ac14119ebc17e34bd736c8"
       - name: SUBJ approved one disabled synthetic account predict
         env:
           ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
