@@ -1,0 +1,19 @@
+name: Hub G03 public page checks
+on:
+  push:
+    branches: [ops/subjects-public-1229]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify anonymous TLS and HTTP status
+        shell: bash
+        run: |
+          set -eu
+          for page in /pages/p003/ /pages/g03/ /pages/s03/ /api/auth/me; do
+            result="$(curl -sS --max-time 12 -o /dev/null -w '%{http_code} %{ssl_verify_result}' "https://hub.pengxc.com$page")"
+            echo "PublicCheck $page $result"
+            if [ "$page" = /api/auth/me ]; then test "$result" = '401 0'; else test "$result" = '200 0'; fi
+          done
