@@ -2,7 +2,7 @@ import useReleaseGuard,{rememberRelease,clearRelease} from './useReleaseGuard.js
 import {useEffect,useRef,useState} from 'react';
 import {getPlatformUser} from '../../src/platform-user.js';
 import {createCaptureClient,sameValue} from '../../src/formal-capture-session.js';
-import {analysisBase,analysisUrl,validAnalysisMarker,analysisCommandPath,analysisReceiptPath,validAnalysisResult,validAnalysisPage,validAnalysisPlan,validAnalysisPreview,validAnalysisSnapshot} from '../../src/formal-analysis-session.js';
+import {analysisReleaseChoice,analysisBase,analysisUrl,validAnalysisMarker,analysisCommandPath,analysisReceiptPath,validAnalysisResult,validAnalysisPage,validAnalysisPlan,validAnalysisPreview,validAnalysisSnapshot} from '../../src/formal-analysis-session.js';
 const sensitive=e=>[401,403].includes(e.status)||['PARTICIPATION_CAPTURE_BLOCKED','PROTOCOL_BINDING_CHANGED','FORM_ASSIGNMENT_CHANGED','ANALYSIS_USE_POLICY_UNAVAILABLE','ANALYSIS_SUBJECT_UNAVAILABLE','ANALYSIS_ENROLLMENT_UNAVAILABLE'].includes(e.code);
 export default function useFormalAnalysis(route,analysisStartLock){
  const [view,setView]=useState(null),[busy,setBusy]=useState(false),[verified,setVerified]=useState(false),[pending,setPending]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[revision,setRevision]=useState(0);
@@ -31,7 +31,7 @@ export default function useFormalAnalysis(route,analysisStartLock){
   const ids=planId?{planId}:selection.current,value={configuration:config,...(quiet&&current.current?.sourceError?{sourceError:current.current.sourceError}:{})};
   if(!ids.planId){
    const page=await readPlans(quiet?1:20);
-   value.plans=quiet&&current.current?.plans?{...current.current.plans,capabilities:page.capabilities}:page;
+   value.plans=quiet&&current.current?.plans?{...current.current.plans,capabilities:page.capabilities,subjectAccess:page.subjectAccess}:page;
    if(!choose||!canOpenOnlyPlan(page,config))return value;
    planId=page.items[0].planId;
   }else if(current.current?.plans&&!marker.current){
@@ -116,6 +116,15 @@ export default function useFormalAnalysis(route,analysisStartLock){
  async function preview(){
   if(!verified||pending||writer.current)return false;
   if(reader.current){setNotice('正在核对当前计划，请稍后重试。');return false;}
+  const choice=analysisReleaseChoice(current.current?.plan);
+  if(choice){
+   if(choice.message)return false;
+   selection.current={planId:current.current.plan.planId,snapshotId:selection.current.snapshotId??choice.snapshotId};
+   wantPreview.current=false;
+   setNotice('');
+   history.replaceState(null,'',analysisUrl(route.studyId,selection.current));
+   return load();
+  }
   setNotice('');wantPreview.current=true;selection.current.snapshotId=null;history.replaceState(null,'',analysisUrl(route.studyId,{planId:selection.current.planId}));return load();}
  async function more(kind){if(!verified||pending||reader.current||writer.current)return;const previous=current.current,detail=kind==='snapshots',cursor=detail?previous.plan.nextSnapshotsCursor:previous.plans.nextCursor;if(!cursor)return;const token=++epoch.current,r=Symbol();reader.current=r;setBusy(true);setError('');try{const value=await client.current.request(base+'/plans'+(detail?'/'+previous.plan.planId:'')+'?'+new URLSearchParams({limit:'20',cursor}));if(token!==epoch.current)return;const prior=detail?previous.plan.snapshots:previous.plans.items,rows=detail?value.snapshots:value.items,next=detail?value.nextSnapshotsCursor:value.nextCursor;if(!(detail?validAnalysisPlan(value,route.studyId,previous.plan.planId)&&value.contentHash===previous.plan.contentHash:validAnalysisPage(value,route.studyId))||!rows.length||next===cursor||rows.some(p=>prior.some(q=>(detail?q.snapshotId:q.planId)===(detail?p.snapshotId:p.planId))))throw Error('列表已有变化，请重新读取当前计划。');const v=detail?{...previous,plan:{...value,snapshots:[...prior,...rows]}}:{...previous,plans:{...value,items:[...prior,...rows]}};current.current=v;setView(v);}catch(e){if(token===epoch.current&&!e.stale)setError(e.message);}finally{if(reader.current===r){reader.current=null;setBusy(false);}}}
  const releaseSync=useReleaseGuard({

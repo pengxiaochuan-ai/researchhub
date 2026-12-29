@@ -1,3 +1,4 @@
+import {analysisSubjectAccess} from './subject-access.mjs';
 import {auditChanges} from '../audit-changes.mjs';
 import {randomUUID} from 'node:crypto';
 import {cursorCodec,cursorBinding,pageLimit} from '../research-capture/capture-cursor.mjs';
@@ -54,13 +55,13 @@ export function createT15AnalysisService({studies,core,receipts=repository,curso
   list:(user,studyId,query={})=>run(user,studyId,async(tx,s)=>{
    const pagination=page(user,studyId,'analysis-plans',null,query),current=await core.authorize(tx,user,s,studyId);
    const items=await tx.$queryRaw`SELECT p.id AS "planId",p.definition,p.content_hash AS "contentHash",p.created_at AS "createdAt",r.id AS "reviewId",r.sequence AS "reviewSequence",r.decision FROM rh_analysis.plan p LEFT JOIN LATERAL(SELECT id,sequence,decision FROM rh_analysis.plan_review WHERE tenant_id=p.tenant_id AND plan_id=p.id ORDER BY sequence DESC LIMIT 1) r ON true WHERE p.tenant_id=${s.tenantId} AND p.study_group_id=${s.studyGroupId} AND p.research_project_id=${s.researchProjectId} AND p.study_id=${studyId} AND p.id>${pagination.after} ORDER BY p.id LIMIT ${pagination.limit+1}`;
-   const selected=items.slice(0,pagination.limit);return {studyId,items:selected,capabilities:capabilities(current),nextCursor:items.length>pagination.limit?cursors.encode(pagination.binding,selected.at(-1).planId):null};
+   const selected=items.slice(0,pagination.limit);return {studyId,items:selected,capabilities:capabilities(current),subjectAccess:await analysisSubjectAccess(tx,user,s),nextCursor:items.length>pagination.limit?cursors.encode(pagination.binding,selected.at(-1).planId):null};
   }),
   readPlan:(user,studyId,planId,query={})=>run(user,studyId,async(tx,s)=>{
    const pagination=page(user,studyId,'analysis-plan-snapshots',planId,query),current=await core.authorize(tx,user,s,studyId),p=await plan(tx,s,studyId,planId),review=await latest(tx,s,planId);
    const snapshots=await tx.$queryRaw`SELECT id AS "snapshotId",manifest_hash AS "manifestHash",quality_gate_id AS "qualityGateId",created_at AS "createdAt" FROM rh_analysis.snapshot WHERE tenant_id=${s.tenantId} AND study_group_id=${s.studyGroupId} AND research_project_id=${s.researchProjectId} AND study_id=${studyId} AND plan_id=${planId} AND id>${pagination.after} ORDER BY id LIMIT ${pagination.limit+1}`;
    const selected=snapshots.slice(0,pagination.limit),nextSnapshotsCursor=snapshots.length>pagination.limit?cursors.encode(pagination.binding,selected.at(-1).snapshotId):null;
-   return {studyId,planId:p.id,definition:p.definition,contentHash:p.content_hash,capabilities:capabilities(current),review:review?{reviewId:review.id,sequence:review.sequence,decision:review.decision,reason:review.reason}:null,snapshots:selected,nextSnapshotsCursor};
+   return {studyId,planId:p.id,definition:p.definition,contentHash:p.content_hash,capabilities:capabilities(current),subjectAccess:await analysisSubjectAccess(tx,user,s),review:review?{reviewId:review.id,sequence:review.sequence,decision:review.decision,reason:review.reason}:null,snapshots:selected,nextSnapshotsCursor};
   }),
   submitPlan(user,studyId,body){only(body,['requestKey','definition']);const definition=validateT15Plan(body.definition,{submitting:true});return mutate(user,studyId,body,'analysis.plan.submit',studyId,async(tx,s)=>{
    const sources=await core.validateSources(tx,user,s,studyId,definition,{submitting:true});

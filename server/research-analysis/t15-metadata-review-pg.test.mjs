@@ -2,19 +2,20 @@ import {approveNewAnalysisFixtureAccount} from './analysis-admission-fixture.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {runtimeDependencies} from '../research-runtime/dependencies.mjs';
 import {createT15AnalysisCore} from './t15-analysis-core.mjs';
 import {createT15AnalysisService} from './t15-analysis-service.mjs';
 import {createT15AnalysisFixture} from './t15-analysis-fixture.mjs';
 import {createResearchStudiesService} from '../research-studies/commands.mjs';
 import {setContext} from '../research-studies/repository.mjs';
-import {loadFixtureInput} from '../../../app/server/scripts/wp01/local-config.mjs';
-import {assertFixtureTarget,withFixtureTransaction,validateFixtureConfig} from '../../../app/server/scripts/wp01/fixture-guard.mjs';
-const require=createRequire(new URL('../../../app/server/package.json',import.meta.url));
-require('ts-node').register({project:new URL('../../../app/server/tsconfig.json',import.meta.url).pathname,transpileOnly:true});
-const load=(path,name)=>require('./src/'+path+'.ts')[name],lockAuthorization=load('common/worker-publication','lockAuthorizationMutation');
+const root=process.env.RH_TEST_WORKSPACE_ROOT||fileURLToPath(new URL('../../../',import.meta.url));
+const {loadFixtureInput}=await import(resolve(root,'app/server/scripts/wp01/local-config.mjs'));
+const {assertFixtureTarget,withFixtureTransaction,validateFixtureConfig}=await import(resolve(root,'app/server/scripts/wp01/fixture-guard.mjs'));
+const {load}=runtimeDependencies(),lockAuthorization=load('common/worker-publication','lockAuthorizationMutation');
 const assign=load('study-operations/formal-response-assignment','assignVisitFormInTransaction'),write=load('study-operations/formal-response-commands','writeAnswersInTransaction'),reviewResponse=load('study-operations/formal-response-review','reviewFormalResponseInTransaction');
-const {env}=loadFixtureInput('../.superpowers/sdd/implementation-plan/wp01-full-baseline-target.json');
+const {env}=loadFixtureInput(resolve(root,'.superpowers/sdd/implementation-plan/wp01-full-baseline-target.json'));
 const code=e=>e.code??e.getResponse?.()?.code;
 const allCaps=allowed=>({canSubmitPlan:allowed,canReviewPlan:allowed,canReleaseSnapshot:allowed});
 const noData=value=>{if(Array.isArray(value))return value.forEach(noData);if(value&&typeof value==='object')for(const[key,child]of Object.entries(value)){assert(!['answers','rows','cells','manifest','value'].includes(key),'metadata exposes '+key);noData(child);}};
@@ -61,7 +62,7 @@ test('metadata plan/snapshot pagination is complete and parent/actor bound witho
   await f.api.reviewPlan(f.user,f.studyId,p1.planId,{requestKey:prefix+'-approve',expectedSequence:0,decision:'approved',reason:'Actual synthetic approval'});
   await sources(tx,f,prefix);const preview=await f.api.preview(f.user,f.studyId,p1.planId);assert.equal(preview.manifest.rows.length,3);
   const snapshots=[];for(let n=0;n<2;n++)snapshots.push(await f.api.release(f.user,f.studyId,p1.planId,{requestKey:prefix+'-release-'+n,previewHash:preview.manifestHash,reason:'Synthetic metadata snapshot '+n}));
-  const detail=await f.api.readPlan(f.user,f.studyId,p1.planId,{limit:1});noData(detail);assert.deepEqual(detail.capabilities,allCaps(true));assert.equal(detail.review.decision,'approved');assert(detail.nextSnapshotsCursor);
+  const detail=await f.api.readPlan(f.user,f.studyId,p1.planId,{limit:1});noData(detail);assert.deepEqual(detail.capabilities,allCaps(true));assert.equal(detail.subjectAccess.canRead,true);assert.equal(detail.review.decision,'approved');assert(detail.nextSnapshotsCursor);
   const rest=await f.api.readPlan(f.user,f.studyId,p1.planId,{limit:1,cursor:detail.nextSnapshotsCursor});noData(rest);assert.equal(rest.nextSnapshotsCursor,null);assert.deepEqual([detail.snapshots[0].snapshotId,rest.snapshots[0].snapshotId],snapshots.map(x=>x.snapshotId).sort());
   await assert.rejects(f.api.readPlan(f.user,f.studyId,p2.planId,{cursor:detail.nextSnapshotsCursor}),e=>e.status===400);
   await assert.rejects(f.api.readPlan(f.admin2,f.studyId,p1.planId,{cursor:detail.nextSnapshotsCursor}),e=>e.status===400);
@@ -84,6 +85,7 @@ test('metadata capabilities equal actual current write authority, not caller cla
   assert.deepEqual((await f.api.list(claimedOrdinaryAdmin,f.studyId)).capabilities,allCaps(true));
   for(const user of [f.reader,spoofedReader]){
    const list=await f.api.list(user,f.studyId),detail=await f.api.readPlan(user,f.studyId,p.planId);noData(list);noData(detail);assert.deepEqual(list.capabilities,allCaps(false));assert.deepEqual(detail.capabilities,allCaps(false));
+   assert.deepEqual(list.subjectAccess,{canRead:false});assert.deepEqual(detail.subjectAccess,list.subjectAccess);
    await assert.rejects(f.api.submitPlan(user,f.studyId,{requestKey:prefix+'-denied-create-'+user.isTenantAdmin,definition:f.definition}),e=>code(e)==='ANALYSIS_ADMIN_REQUIRED');
    await assert.rejects(f.api.reviewPlan(user,f.studyId,p.planId,{requestKey:prefix+'-denied-review-'+user.isTenantAdmin,expectedSequence:0,decision:'approved',reason:'Denied'}),e=>code(e)==='ANALYSIS_ADMIN_REQUIRED');
    await assert.rejects(f.api.release(user,f.studyId,p.planId,{requestKey:prefix+'-denied-release-'+user.isTenantAdmin,previewHash:'0'.repeat(64),reason:'Denied'}),e=>code(e)==='ANALYSIS_ADMIN_REQUIRED');

@@ -12,7 +12,7 @@ import {createCaptureClient as createReadClient,captureUrl} from '../src/formal-
 
 const Button=()=>{},Card=()=>{},ConfirmDialog=()=>{};
 const compile=async p=>(await transformWithEsbuild(readFileSync(new URL('../'+p,import.meta.url),'utf8').replace(/^import .*;\n/gm,''),p,{loader:'jsx',jsx:'transform'})).code;
-const plan=(id='plan')=>({studyId:'study',planId:id,contentHash:'a'.repeat(64),definition:{protocolVersionId:'protocol',subjectIds:['subject-old'],variables:[],reason:'synthetic'},review:{reviewId:'review',decision:'approved',sequence:1},capabilities:{canReviewPlan:true,canReleaseSnapshot:true},snapshots:[]});
+const plan=(id='plan')=>({studyId:'study',planId:id,subjectAccess:{canRead:true},contentHash:'a'.repeat(64),definition:{protocolVersionId:'protocol',subjectIds:['subject-old'],variables:[],reason:'synthetic'},review:{reviewId:'review',decision:'approved',sequence:1},capabilities:{canReviewPlan:true,canReleaseSnapshot:true},snapshots:[]});
 const view=p=>({plan:p,configuration:{forms:[],protocols:[]},preview:{manifestHash:'b'.repeat(64),manifest:{subjectCount:1,rowCount:0,variables:[],rows:[]},evaluation:{status:'review_required',blockingCount:0,warningCount:0}},runs:{items:[]}});
 const all=(tree,predicate)=>!tree||typeof tree!=='object'?[]:[...(predicate(tree)?[tree]:[]),...React.Children.toArray(tree.props?.children).flatMap(c=>all(c,predicate))];
 async function mount(branch){
@@ -50,3 +50,18 @@ for(const change of ['plan','revision'])test('V4 ordinary '+change+' first rende
 });
 
 test('optional subject-label denial preserves the authorized plan and never invokes its required reader',async()=>{const h=await mount('ordinary');h.unlock();const approved=view(plan());h.session.view=approved;h.setLabelStatus(403);h.session.request=async()=>{h.session.view=null;throw Object.assign(Error('required read denied'),{status:403});};h.render();await h.flushPlanEffects();const r=h.render();assert.equal(h.labelRequests(),1);assert.equal(h.session.view,approved);assert(h.text(r).includes('受试者编号暂不可核对'));assert(h.text(r).includes('合成分析计划'));});
+
+test('statistics-only access clears old labels and never reads files or projects unreleased rows',async()=>{
+ const h=await mount('ordinary');h.unlock();
+ h.session.view=view(plan());h.render();await h.flushPlanEffects();
+ assert(h.text(h.render()).includes('OLD-ALIAS'));
+ const restricted=plan();
+ restricted.subjectAccess={canRead:false};
+ restricted.capabilities={canReviewPlan:false,canReleaseSnapshot:false};
+ h.session.view=view(restricted);
+ const first=h.render();
+ assert(!h.text(first).includes('OLD-ALIAS'));
+ await h.flushPlanEffects();
+ assert.equal(h.labelRequests(),1);
+ assert(h.text(h.render()).includes('逐人原值仅在数据放行后显示'));
+});

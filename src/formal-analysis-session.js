@@ -105,3 +105,19 @@ export const validAnalysisPreview=(v,p)=>v?.studyId===p?.studyId&&v.planId===p.p
 export const canReleaseAnalysis=(p,v)=>p?.capabilities?.canReleaseSnapshot===true&&p.review?.decision==='approved'&&validAnalysisPreview(v,p)&&v.evaluation.status==='review_required'&&v.evaluation.blockingCount===0&&v.evaluation.blockingFingerprints.length===0;
 export function validAnalysisSnapshot(v,p,snapshotId){const b=v?.basis,g=v?.qualityGate,m=v?.manifest;return b?.type==='study-analysis-snapshot'&&b.studyId===p.studyId&&b.planId===p.planId&&b.planReviewId===p.review?.reviewId&&b.snapshotId===snapshotId&&hash(b.manifestHash)&&id(b.qualityGateId)&&b.qualityGateVersion===1&&g?.id===b.qualityGateId&&g.version===1&&g.manifestHash===b.manifestHash&&g.status==='released'&&g.blockingCount===0&&Array.isArray(g.blockingFingerprints)&&g.blockingFingerprints.length===0&&validAnalysisManifest(m,p)&&['purposeKey','protocolVersionId','sapVersion','variableMapVersion','executionPolicyVersionId','consentViewHash','blindingViewHash'].every(k=>b[k]===m[k]);}
 export const displayAnalysisCell=c=>c.missing==='not_recorded'?'未填写':c.missing==='null'?(c.source?.kind==='score_total'?'缺失（计分不完整）':'缺失（原值为空）'):c.missing==='blank'?'空文本':c.value===false?'否':c.value===true?'是':String(c.value);
+
+// Plan-local display order must survive reordering of the projection rows.
+// Never derive a label from a database identifier or an unreleased preview.
+export function releasedSubjectLabels(plan,snapshot){
+ const id=snapshot?.basis?.snapshotId;
+ if(!plan||!id||!validAnalysisSnapshot(snapshot,plan,id))return null;
+ return plan.definition.subjectIds.map((key,index)=>({id:key,subjectId:'受试者 '+(index+1)}));
+}
+
+// A statistics-only reader may open an unambiguous release, never a live preview.
+export function analysisReleaseChoice(plan){
+ if(plan?.subjectAccess?.canRead!==false||plan.capabilities?.canReleaseSnapshot!==false)return null;
+ if(plan.review?.decision!=='approved'||!plan.snapshots?.length)return {message:'尚无已放行数据。'};
+ if(plan.snapshots.length!==1||plan.nextSnapshotsCursor)return {message:'请选择下方要核对的放行数据。'};
+ return {snapshotId:plan.snapshots[0].snapshotId};
+}

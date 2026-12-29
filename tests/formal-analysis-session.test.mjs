@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {analysisBaseline,readAnalysisRoute,analysisUrl,validAnalysisMarker,analysisReceiptPath,validAnalysisResult,validAnalysisPreview,validAnalysisSnapshot,canReleaseAnalysis,displayAnalysisCell,syntheticPlanVersions} from '../src/formal-analysis-session.js';
+import {analysisReleaseChoice,releasedSubjectLabels,analysisBaseline,readAnalysisRoute,analysisUrl,validAnalysisMarker,analysisReceiptPath,validAnalysisResult,validAnalysisPreview,validAnalysisSnapshot,canReleaseAnalysis,displayAnalysisCell,syntheticPlanVersions} from '../src/formal-analysis-session.js';
 const hash='a'.repeat(64),scope={actor:'actor',authVersion:2,studyId:'study'},marker={...scope,action:'submit',planId:null,requestKey:'original-key'};
 const definition={schemaVersion:'t15-synthetic-plan-v1',dataClassification:'synthetic',purposeKey:'synthetic-research-only',method:'descriptive',statisticalUnit:'subject',protocolVersionId:'protocol',visitCode:'BASELINE',subjectIds:['s1','s2','s3'],variables:[{key:'v1',formVersionId:'form',fieldKey:'value',valueType:'number',unit:null}],...{sapVersion:'synthetic-sap-v1',variableMapVersion:'synthetic-map-v1'},reason:'合成来源已核对'};
 const plan={studyId:'study',planId:'plan',definition,contentHash:hash,capabilities:{canSubmitPlan:true,canReviewPlan:true,canReleaseSnapshot:true},review:{reviewId:'review',sequence:1,decision:'approved',reason:'已核对'},snapshots:[],nextSnapshotsCursor:null};
@@ -19,4 +19,25 @@ test('only an explicit single non-repeatable baseline is selectable, independent
  assert.equal(analysisBaseline([v1,baseline]),baseline);
  for(const visits of [undefined,[],[v1],[{...baseline,allowRepeat:true}],[baseline,{...baseline,id:'another'}]])
   assert.equal(analysisBaseline(visits),null);
+});
+
+test('released subject labels are scoped to plan order and require a current released snapshot',()=>{
+ const p=preview(),value={basis:{type:'study-analysis-snapshot',studyId:'study',planId:'plan',planReviewId:'review',snapshotId:'snap',manifestHash:hash,qualityGateId:'gate',qualityGateVersion:1,protocolVersionId:'protocol',sapVersion:definition.sapVersion,variableMapVersion:definition.variableMapVersion,executionPolicyVersionId:'policy',consentViewHash:hash,blindingViewHash:hash,purposeKey:definition.purposeKey},manifest:p.manifest,qualityGate:{...p.evaluation,status:'released',id:'gate',version:1,manifestHash:hash}};
+ value.manifest.rows.reverse();
+ const labels=releasedSubjectLabels(plan,value);
+ assert.deepEqual(labels,definition.subjectIds.map((id,i)=>({id,subjectId:'受试者 '+(i+1)})));
+ assert.equal(releasedSubjectLabels(plan,p),null);
+ assert.equal(releasedSubjectLabels(plan,{...value,qualityGate:{...value.qualityGate,status:'blocked'}}),null);
+ assert.equal(releasedSubjectLabels({...plan,planId:'other'},value),null);
+ value.manifest.rows[0].subjectId=value.manifest.rows[1].subjectId;
+ assert.equal(releasedSubjectLabels(plan,value),null);
+});
+
+test('a statistics-only plan resolves just one release, never a preview or an arbitrary version',()=>{
+ const a={subjectAccess:{canRead:false},capabilities:{canReleaseSnapshot:false},review:{decision:'approved'},snapshots:[{snapshotId:'s1'}]};
+ assert.deepEqual(analysisReleaseChoice(a),{snapshotId:'s1'});
+ for(const change of [{review:null},{snapshots:[]},{snapshots:[...a.snapshots,{snapshotId:'s2'}]},{nextSnapshotsCursor:'more'}]){
+  assert(analysisReleaseChoice({...a,...change}).message);
+ }
+ assert.equal(analysisReleaseChoice({...a,subjectAccess:{canRead:true}}),null);
 });

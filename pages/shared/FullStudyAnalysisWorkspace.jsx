@@ -25,7 +25,7 @@ export default function FullStudyAnalysisWorkspace({route,configuration,identity
  function selectAnalysis(fn){if(start.checkpoint?.stage==='completed'&&!start.core.endCompleted())return;fn();}
  function command(path,body,options){if(startLock.current)return;setConfirm({path,body,options,trigger:document.activeElement});}
  function submit(){try{const definition=fullStudyDefinition(configuration,{sapVersion:configuration.caseMetadata?.sapVersion||'full-study-sap-v2',variableMapVersion:configuration.caseMetadata?.variableMapVersion||'full-study-map-v2',reason});command('/plans',{definition});}catch(e){setIssue(e.message);}}
- const navigation=identity&&<SubjectNavigation studyId={route.studyId} active="analysis" identity={identity}/>;
+ const navigation=identity&&<SubjectNavigation studyId={route.studyId} active="analysis" capabilities={configuration.subjectAccess??{canRead:false}} identity={identity}/>;
  const manifest=view?.snapshot?.manifest??view?.preview?.manifest,slices=group?.slices??manifest?.slices??[];
  if(configuration.archiveOnly){
   const verified=session.verified&&!session.error&&!view?.sourceError&&!busy;
