@@ -1,4 +1,4 @@
-name: Hub SUBJ one disabled synthetic account apply
+name: Hub SUBJ one disabled synthetic account deleted
 on:
   push:
     branches: [ops/subject-fixture-1229]
@@ -25,8 +25,8 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "45807c33a151e83e6e9eeadfe4226a677d01b8c4"
           test "$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" --jq '[.permission,.user.id]|join(":")')" = "admin:6166281"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git hash-object ops/subj-alignment.py)" = "cfa4954ca0120e7be25009922ed5401be774ef5f"
-      - name: SUBJ approved one disabled synthetic account apply
+          test "$(git hash-object ops/subj-alignment.py)" = "2a9871773cea8edfb944016c8d2a5635678c0199"
+      - name: SUBJ approved one disabled synthetic account deleted
         env:
           ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
           ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
@@ -47,7 +47,7 @@ jobs:
           value=base64.b64encode(script.encode()).decode();assert len(value)<24000
           pathlib.Path(sys.argv[1]).write_text(value)
           PY
-          "$d/aliyun" ecs RunCommand --RegionId cn-hangzhou --Type RunShellScript --ContentEncoding Base64 --CommandContent "$(cat "$d/payload")" --InstanceId.1 "$ALIYUN_ECS_INSTANCE_ID" --Username root --Timeout 180 --TerminationMode ProcessTree --RepeatMode Once --KeepCommand false --ClientToken "hub-subj-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --Name hub-subj-schema-apply > "$d/invocation.json"
+          "$d/aliyun" ecs RunCommand --RegionId cn-hangzhou --Type RunShellScript --ContentEncoding Base64 --CommandContent "$(cat "$d/payload")" --InstanceId.1 "$ALIYUN_ECS_INSTANCE_ID" --Username root --Timeout 180 --TerminationMode ProcessTree --RepeatMode Once --KeepCommand false --ClientToken "hub-subj-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --Name hub-subj-schema-deleted > "$d/invocation.json"
           id="$(jq -er .InvokeId "$d/invocation.json")"
           for attempt in $(seq 1 48); do
             "$d/aliyun" ecs DescribeInvocationResults --RegionId cn-hangzhou --InvokeId "$id" --InstanceId "$ALIYUN_ECS_INSTANCE_ID" --ContentEncoding Base64 > "$d/result.json"
