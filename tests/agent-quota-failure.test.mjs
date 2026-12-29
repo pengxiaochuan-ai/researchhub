@@ -104,3 +104,16 @@ test('missing usage does not imply a free call, no evidence, or an automatic ret
  assert.match(html,/不会自动重试/);
  assert.doesNotMatch(html,/未调用模型|missing_usage|已扣费|未计费/);
 });
+
+test('temporary provider failures distinguish an interruption from absent evidence without exposing internals',async()=>{
+ const job={status:'failed',errorCode:'KNOWLEDGE_CHAT_FAILED',errorMessage:'MODEL_ROUTE_UNAVAILABLE: deepseek-v4-pro:http_500'};
+ for(const status of [500,502,503,504]){
+  const html=await render({...job,errorMessage:job.errorMessage.replace('500',String(status))});
+  assert.match(html,/模型服务暂时不可用/);
+  assert.match(html,/核对本次用量/);
+  assert.match(html,/不会自动重试/);
+  assert.doesNotMatch(html,/http_|deepseek|未调用模型|未计费|已扣费/);
+ }
+ assert.match(await render({...job,synthesisFailure:{actualTokens:123}}),/123 Token/);
+ assert.doesNotMatch(await render({...job,errorMessage:job.errorMessage+' unexpected'}),/unexpected|模型服务暂时不可用/);
+});

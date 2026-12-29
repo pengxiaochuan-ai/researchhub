@@ -23,6 +23,7 @@ export function agentFailureMessage(job){
    const usage=Number.isSafeInteger(tokens)&&tokens>=0?'本次已用 '+tokens.toLocaleString('zh-CN')+' Token。':'用量尚未核实。';
    return '未能生成可核对的完整回答。'+usage+'原问题已保留，不会自动重试。';
   }
+  if(job.status==='failed'&&/^MODEL_ROUTE_UNAVAILABLE: deepseek-v4-pro:http_50[0234]$/.test(job.errorMessage))return '模型服务暂时不可用，回答未生成。问题已保留，不会自动重试。请先联系管理员核对本次用量，避免重复发送。';
   if(job.errorMessage==='SMART_INPUT_LIMIT')return '本批选段超过本次可用额度，未调用模型。可缩小范围后再试。';
   if(job.errorMessage==='HUB_TOPIC_EMPTY')return '在已授权的领域资料中未找到匹配项。问题已保留，本次未调用模型。';
   if(job.errorMessage==='RESEARCH_INDEX_UNAVAILABLE')return '本次论文索引读取失败，未核实检索结果。问题已保留，可稍后重新检索。';
