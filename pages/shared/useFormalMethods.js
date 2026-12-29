@@ -27,12 +27,14 @@ export default function useFormalMethods(route,{createTransport='native',deferRe
   if(!validAnalysisPlan(plan,route.studyId,planId)||!validAnalysisSnapshot(snapshot,plan,snapshotId)||configuration?.study?.id!==route.studyId||!Array.isArray(configuration.forms))throw Error('固定快照与当前研究来源暂不可核对，请从计划重新进入。');return {...snapshot,plan,configuration};
  }
  const readView=({quiet=false}={})=>readMethodsCurrent({includeSnapshot:true,studyId:route.studyId,ids:selection.current,request:(...args)=>client.current.request(...args),readSource,quiet,current:current.current});
- async function loadRecent({force=false}={}){
+ async function loadRecent({force=false,all=false}={}){
   if(!route||!actor.current||writer.current||marker.current)return false;if(recentActive.current)return recentActive.current.promise;if(recentStarted.current&&!force)return recentReady.current;
+  const snapshotId=selection.current.snapshotId,latest=!!snapshotId&&!all;
+  if(all)setRecent({status:'loading',items:[]});
   const token=recentEpoch.current,expected={actor:actor.current,authVersion:authVersion.current},id=Symbol();recentStarted.current=true;recentReady.current=false;setRecent({status:'loading',items:[]});
   const valid=()=>token===recentEpoch.current&&expected.actor===actor.current&&expected.authVersion===authVersion.current;
   const checkIdentity=async()=>{const me=await recentReader.current.identity();if(!valid())return false;if(me.accountId!==expected.actor||me.authVersion!==expected.authVersion){reset('登录状态已变化，请重新核对。',true);window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));return false;}return true;};
-  const promise=(async()=>{try{if(!await checkIdentity())return false;const list=await recentReader.current.read(route.studyId);if(!valid()||!await checkIdentity())return false;recentReady.current=true;setRecent({status:'ready',items:list.items});return true;}
+  const promise=(async()=>{try{if(!await checkIdentity())return false;const list=await recentReader.current.read(route.studyId,snapshotId,latest);if(!valid()||!await checkIdentity())return false;recentReady.current=true;setRecent({status:'ready',items:list.items,latest});return true;}
    catch(e){if(valid()&&!e.stale){if(sensitive(e)){reset(e.message,e.status===401);if(e.status===401)window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));}else setRecent({status:'error',items:[]});}return false;}
    finally{if(recentActive.current?.id===id)recentActive.current=null;}})();recentActive.current={id,promise};return promise;
  }
@@ -68,5 +70,5 @@ export default function useFormalMethods(route,{createTransport='native',deferRe
   recentRequested.current=true;
   if(verified&&actor.current&&!marker.current)void loadRecent();
  }
- return {view,recent,showRecent,busy,verified,pending,error,notice,revision,checkCreate,createBlocker:readAnalysisStartBlocker(sessionStorage,scope())??readLegacyMethodsBlocker(sessionStorage,scope(),{foreignOnly:true}),actor:actor.current,blocked:busy||!verified||!!pending,load,send,recover,request:(...args)=>client.current.request(...args)};
+ return {view,recent,showRecent,showAllRecent:()=>loadRecent({force:true,all:true}),busy,verified,pending,error,notice,revision,checkCreate,createBlocker:readAnalysisStartBlocker(sessionStorage,scope())??readLegacyMethodsBlocker(sessionStorage,scope(),{foreignOnly:true}),actor:actor.current,blocked:busy||!verified||!!pending,load,send,recover,request:(...args)=>client.current.request(...args)};
 }

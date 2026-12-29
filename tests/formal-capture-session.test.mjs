@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readCaptureRoute,captureUrl,validCaptureMarker,captureReceiptPath,validCaptureResult,createCaptureClient,answerInput,fieldErrors,schemaFields,displayAnswer,displayScore,sameValue} from '../src/formal-capture-session.js';
 const scope={actor:'a',authVersion:2,studyId:'s'},marker={...scope,visitId:'v',assignmentId:'f',queryId:null,domain:'assignment',action:'submit',requestKey:'original-key'};
-test('formal capture routes reject mixed scopes, duplicates and unrelated query while retaining safe object navigation',()=>{assert.equal(readCaptureRoute('s09','?formalCapture=1&studyId=s&visitId=v&assignmentId=f').assignmentId,'f');for(const query of ['formalCapture=1&studyId=s&projectId=x','formalCapture=1&studyId=s&studyId=t','formalCapture=1&studyId=s&queryId=q','formalCapture=0&studyId=s','formalCapture=1&studyId=https://x'])assert.throws(()=>readCaptureRoute('s09','?'+query));assert.throws(()=>captureUrl('s05','s',{visitId:'v'}));});
+test('formal capture routes reject mixed scopes, duplicates and unrelated query while retaining safe object navigation',()=>{assert.equal(readCaptureRoute('s09','?formalCapture=1&studyId=s&visitId=v&assignmentId=f').assignmentId,'f');for(const query of ['formalCapture=1&studyId=s&projectId=x','formalCapture=1&studyId=s&studyId=t','formalCapture=1&studyId=s&queryId=q','formalCapture=0&studyId=s','formalCapture=1&studyId=https://x'])assert.throws(()=>readCaptureRoute('s09','?'+query));assert.equal(captureUrl('s05','s',{visitId:'v'}),'/pages/s05/?formalCapture=1&studyId=s&visitId=v');});
 test('only minimal unknown markers survive reload; no answer, reason, hash or stale identity accepted',()=>{assert(validCaptureMarker(marker,scope));for(const extra of ['answers','body','reason','contentHash','token'])assert(!validCaptureMarker({...marker,[extra]:'secret'},scope));assert(!validCaptureMarker(marker,{...scope,authVersion:3}));assert(!validCaptureMarker({...marker,assignmentId:null},scope));assert.match(captureReceiptPath(marker),/\/assignments\/f\/receipts\/original-key\?operation=submit$/);assert.match(captureReceiptPath({...marker,domain:'query',action:'reply',queryId:'q'}),/action=reply&assignmentId=f&queryId=q$/);});
 test('receipt identity must match scope, operation and exact target',()=>{const result={studyId:'s',receipt:{requestKey:'original-key',action:'form.submit',targetId:'f'}};assert(validCaptureResult(result,marker));assert(!validCaptureResult({...result,studyId:'t'},marker));assert(!validCaptureResult({...result,receipt:{...result.receipt,action:'form.correct'}},marker));assert(!validCaptureResult({...result,receipt:{...result.receipt,targetId:'g'}},marker));});
 test('zero false and missing remain distinct; schemas unsupported by shared core do not become writable',()=>{const fields=[{key:'n',label:'数值',type:'number',required:true},{key:'b',label:'完成',type:'boolean',required:true}];assert(schemaFields({fields}));assert.deepEqual(answerInput({n:4},fields[0],'0'),{n:0});assert.deepEqual(answerInput({n:0},fields[1],'false'),{n:0,b:false});assert.deepEqual(fieldErrors(fields,{n:0,b:false}),[]);assert.equal(fieldErrors(fields,{n:0}).length,1);assert.deepEqual(answerInput({n:0,b:false},fields[0],''),{b:false});assert.equal(displayAnswer(0),'0');assert.equal(displayAnswer(false),'否');assert.equal(displayAnswer(undefined),'未填写');assert.equal(displayAnswer(null),'缺失');assert.equal(schemaFields({fields:[{key:'unsupported',label:'复合',type:'matrix'}]}),null);});
@@ -37,4 +37,25 @@ test('visit start presents a recoverable preflight rejection, never an ambiguous
   await assert.rejects(client.request('/research-studies/s/visits/v/start',{method:'POST',body:{}}),
    e=>e.code===code&&e.status===409&&e.unknown===false&&e.message.includes(text));
  }
+});
+
+test('S05 quality accepts safe visit and assignment links only',async()=>{
+ const {safeSessionReturn}=await import('../src/session-lifecycle.js');
+ const url=captureUrl('s05','study',{visitId:'current',assignmentId:'form'});
+ assert.equal(safeSessionReturn(url),url);
+ for(const suffix of ['&visitId=other','&revisionNo=1','&formalAnalysis=1','&subjectId=u'])assert.throws(()=>readCaptureRoute('s05',url.split('?')[1]+suffix));
+ assert.throws(()=>captureUrl('s05','study',{visitId:'../bad'}));
+});
+test('quality totals distinguish submitted, excused forms, unsatisfied originals and non-required items',async()=>{
+ const {visitQuality}=await import('../src/formal-capture-session.js');
+ const form=id=>({id,kind:'form_response',required:true,config:{formVersionId:id}});
+ const raw=id=>({id,kind:'modality_file',required:true,config:{sourceKind:'raw'}});
+ const visit={visitPlan:{requirements:[form('done'),form('draft'),form('excused'),form('missing'),{...form('optional'),required:false},raw('tongue'),raw('eeg'),raw('audio')]},
+ assignments:[{id:'a1',formVersionId:'done',response:{status:'submitted'}},{id:'a2',formVersionId:'draft',response:{status:'draft'}}],
+ fulfillments:[{visitRequirementId:'excused',status:'waived'}],originals:{tongue:'verified',eeg:'registered'}};
+ const {pending,...counts}=visitQuality(visit);
+ assert.deepEqual(counts,{forms:3,submitted:1,exempt:1,originals:3,verified:1});
+ assert.deepEqual(pending.map(x=>x.requirement.id),['draft','missing','eeg','audio']);
+ assert.equal(pending[0].assignmentId,'a2');
+ assert.equal(visitQuality({...visit,fulfillments:null}),null);
 });

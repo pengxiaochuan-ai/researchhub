@@ -334,8 +334,14 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
      if(name==='analysisReceipt'){only(query,['action','targetId']);return await analysis.receipt(req.user,params.id,params.requestKey,query);}
      if(!analysisRuns)throw Object.assign(Error('分析计算尚不可用，请联系管理员。'),{status:503,code:'ANALYSIS_WORKER_UNAVAILABLE'});
      if(name==='analysisRuns'){
-      const overview=overviewRequested(query);
-      const result=await withAnalysisListLifetime(res,signal=>analysisRuns.list(req.user,params.id,overview?{signal,overview}:{signal}));
+      const scoped=Object.hasOwn(query,'snapshotId');
+      if(scoped){
+       only(query,['snapshotId','view']);
+       if(typeof query.snapshotId!=='string'||!query.snapshotId||(Object.hasOwn(query,'view')&&query.view!=='latest'))invalid();
+      }
+      const overview=!scoped&&overviewRequested(query);
+      const options=scoped?{snapshotId:query.snapshotId,latest:query.view==='latest'}:overview?{overview}:{};
+      const result=await withAnalysisListLifetime(res,signal=>analysisRuns.list(req.user,params.id,{signal,...options}));
       return overview?presentOverviewResults(result,params.id,'runs'):result;
      }
      if(name==='analysisRunCreate')return await analysisRuns.create(req.user,params.id,body);

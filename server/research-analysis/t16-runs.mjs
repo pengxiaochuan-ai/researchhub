@@ -13,23 +13,27 @@ export function createT16Runs({studies,methods}){
  const presented=(studyId,result,requestKey)=>({studyId,...result,receipt:{requestKey,action:'analysis.run.create',targetId:studyId,runId:result.id}});
  return {
   async create(user,studyId,body){only(body,['requestKey','snapshotId']);validateMutation(body);if(!id(body.snapshotId))invalid();const ctx=await resolve(user,studyId);return presented(studyId,await methods.createFromWorkbench(ctx.user,{skillKey:'descriptive-statistics',idempotencyKey:body.requestKey,input:{studyId,snapshotId:body.snapshotId}}),body.requestKey);},
-  async list(user,studyId,{signal,overview=false}={}){
+  async list(user,studyId,{signal,overview=false,snapshotId,latest=false}={}){
+   if(typeof latest!=='boolean'||(latest&&!snapshotId))invalid();
+   if(snapshotId!==undefined&&(overview||!id(snapshotId)))invalid();
    assertAnalysisListLive(signal);
-   const limit=overview?overviewLimit:50;
+   const limit=overview?overviewLimit:latest?1:50;
    const ctx=await resolve(user,studyId,async(tx,s)=>{
     if(overview&&s.workflowCapabilities?.canReadAnalysis!==true)throw researchError(403,'ANALYSIS_FORBIDDEN','当前账号无权查看此研究的分析。');
-    return {ids:await tx.researchMethodRun.findMany({where:where(s,studyId),select:{id:true},orderBy:[{createdAt:'desc'},{id:'desc'}],take:limit})};
+    const scope=where(s,studyId);
+    if(snapshotId)scope.AND=[{inputSummary:{path:['snapshotId'],equals:snapshotId}}];
+    return {ids:await tx.researchMethodRun.findMany({where:scope,select:{id:true},orderBy:[{createdAt:'desc'},{id:'desc'}],take:limit})};
    });
    assertAnalysisListLive(signal);
    const items=[];
    for(const row of ctx.ids){
     assertAnalysisListLive(signal);
     const item=await methods.getDescriptiveListItem(ctx.user,row.id);
-    if(overview&&item?.id!==row.id)missing();
+    if((overview||snapshotId)&&item?.id!==row.id)missing();
     items.push(item);
    }
    assertAnalysisListLive(signal);
-   return {studyId,items,limit};
+   return {studyId,items,limit,...(snapshotId?{snapshotId}:{})};
   },
   async read(user,studyId,runId){const ctx=await find(user,studyId,runId);return {studyId,...await methods.get(ctx.user,ctx.runId)};},
   async capabilities(user,studyId,runId){const ctx=await find(user,studyId,runId),value=await methods.getDescriptiveCapabilities(ctx.user,ctx.runId);if(value?.runId!==ctx.runId||typeof value.status!=='string'||typeof value.reviewStatus!=='string'||typeof value.capabilities?.canReview!=='boolean'||typeof value.capabilities?.canCancel!=='boolean')throw researchError(503,'METHOD_CAPABILITIES_UNAVAILABLE','当前分析操作权限暂不可核对，请重新读取。');return {studyId,runId:ctx.runId,status:value.status,reviewStatus:value.reviewStatus,capabilities:{canReview:value.capabilities.canReview,canCancel:value.capabilities.canCancel}};},

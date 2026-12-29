@@ -73,3 +73,26 @@ test('subject navigation admits analysis independently of creation and execution
   assert.equal((await service.list(user,'study')).capabilities.canAnalyze,canAnalyze);
  }
 });
+test('analysis candidates filter by current scoped enrollment before paging and bind the cursor to the selected version',async()=>{
+ const {tx,service}=fixture(['subjects','workbench'],['data.analyze']);
+ let search;
+ tx.subject={findMany:async args=>{search=args;return [{id:'a',subjectId:'S1'},{id:'b',subjectId:'S2'}];}};
+ const input={query:'S',limit:'1',analysisProtocolId:'v3'};
+ const first=await service.list(user,'study',input);
+ assert.deepEqual(search.where.enrollments.some,{tenantId:'t',studyGroupId:'g',researchProjectId:'p',acceptanceFixture:false,protocolVersionId:'v3',status:{in:['enrolled','grouped','in_progress']},enrolledAt:{not:null},withdrawnAt:null});
+ assert.deepEqual(search.select.enrollments.where,search.where.enrollments.some);
+ assert.equal(search.where.deletedAt,null);
+ assert.equal(first.items.length,1);
+ await service.list(user,'study',{...input,cursor:first.nextCursor});
+ assert.equal(search.where.subjectId.gt,'S1');
+ for(const analysisProtocolId of [undefined,'v1','','v1/v3',['v3']]){
+  await assert.rejects(async()=>service.list(user,'study',{...input,analysisProtocolId,cursor:first.nextCursor}),e=>e.code==='RESEARCH_INPUT_INVALID');
+ }
+ await service.list(user,'study');
+ assert.equal(search.where.enrollments,undefined);
+});
+test('subject-only and limited media readers cannot enumerate analysis enrollment',async()=>{
+ for(const {service} of [fixture(),fixture(['workbench'],['data.analyze'],{limitedMediaRead:async()=>({subjectIds:['a'],visitIds:[]})})]){
+  await assert.rejects(service.list(user,'study',{analysisProtocolId:'v3'}),e=>e.code==='RESEARCH_FORBIDDEN');
+ }
+});

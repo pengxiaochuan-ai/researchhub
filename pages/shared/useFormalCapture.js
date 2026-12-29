@@ -21,10 +21,10 @@ export default function useFormalCapture(route){
  if(!client.current)client.current=createCaptureClient({onAccessLost:e=>{clear(e.message);if(e.status===401)window.dispatchEvent(new CustomEvent('qiyan:auth-refresh'));}});
  async function readView({fileSnapshot=false}={}){
   const value={};
-  if(route.page==='s05'){
-   value.queries=await client.current.request(base+'/data-queries?'+new URLSearchParams({limit:'20',...(route.assignmentId?{assignmentId:route.assignmentId}:{})}));
-   if(route.queryId)value.query=await client.current.request(base+'/data-queries/'+route.queryId);
-  }else if(!route.visitId&&!route.assignmentId){value.visits=await client.current.request(base+'/visits?limit=20');return value;}
+  if(route.page==='s05'&&route.queryId){
+   value.query=await client.current.request(base+'/data-queries/'+route.queryId);
+   if(value.query.studyId!==route.studyId||value.query.query?.id!==route.queryId||!value.query.query.target?.ref?.assignmentId)throw Object.assign(Error('疑问与研究不匹配，请重新进入。'),{clear:true});
+  }else if(route.page==='s09'&&!route.visitId&&!route.assignmentId){value.visits=await client.current.request(base+'/visits?limit=20');return value;}
   if(value.query&&route.assignmentId&&value.query.query.target.ref.assignmentId!==route.assignmentId)throw Object.assign(Error('疑问与表单不匹配。'),{clear:true});
   const assignmentId=route.assignmentId??(route.page==='s05'?value.query?.query.target.ref.assignmentId:null);
   const readCapture=async()=>{
@@ -45,17 +45,23 @@ export default function useFormalCapture(route){
    }catch(e){if(e.stale||[401,403,404].includes(e.status))throw e;value.fileAccessError=e.message;}
   };
   const readQueries=async()=>{
-   if(route.page==='s09'&&assignmentId)value.queries=await client.current.request(base+'/data-queries?'+new URLSearchParams({limit:'20',assignmentId}));
+   if(route.page==='s05'||assignmentId){
+    value.queries=await client.current.request(base+'/data-queries?'+new URLSearchParams({limit:'20',...(assignmentId?{assignmentId}:{})}));
+    if(route.page==='s05'&&(value.queries.studyId!==route.studyId||!Array.isArray(value.queries.items)||assignmentId&&value.queries.items.some(q=>q.target?.ref?.assignmentId!==assignmentId)))
+     throw Object.assign(Error('疑问列表与当前研究或表单不匹配，请重新进入。'),{clear:true});
+   }
    if(route.page==='s09'&&route.queryId){value.query=await client.current.request(base+'/data-queries/'+route.queryId);if(value.query.query.target.ref.assignmentId!==assignmentId)throw Object.assign(Error('疑问与表单不匹配。'),{clear:true});}
   };
   // A visit link already supplies both identifiers. Read independent branches
   // together and publish nothing until the study, visit and subject all match.
-  if(route.page==='s09'&&route.visitId)await Promise.all([readVisit(route.visitId),readCapture(),readQueries()]);
+  if(route.visitId)await Promise.all([readVisit(route.visitId),readCapture(),readQueries()]);
   else{
-   await readCapture();
+   await Promise.all([readCapture(),readQueries()]);
    if(value.capture)await readVisit(value.capture.assignment.subjectVisitId);
-   await readQueries();
   }
+  const source=value.query?.query.source;
+  if(route.page==='s05'&&source&&(source.visitId!==value.visit?.id||source.subjectId!==value.visit?.subject.id||source.assignmentId!==assignmentId))
+   throw Object.assign(Error('疑问来源与访视不匹配，请重新进入。'),{clear:true});
   if(value.capture&&value.capture.assignment.subjectId!==value.visit?.subject.id)throw Object.assign(Error('表单与访视不匹配，请从受试者重新进入。'),{clear:true});
   return value;
  }

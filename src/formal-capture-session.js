@@ -9,13 +9,39 @@ function taskProblemMessage(path,data){
 }
 export const isCaptureRoute=(page,search='')=>['s05','s09'].includes(page)&&new URLSearchParams(search).has('formalCapture');
 export function readCaptureRoute(page,search=''){
- const p=new URLSearchParams(search),allowed=['formalCapture','studyId','assignmentId','queryId',...(page==='s09'?['visitId','revisionNo','responseId','contentHash']:[])];
+ const p=new URLSearchParams(search),allowed=['formalCapture','studyId','visitId','assignmentId','queryId',...(page==='s09'?['revisionNo','responseId','contentHash']:[])];
  if(!isCaptureRoute(page,search)||p.get('formalCapture')!=='1'||[...p.keys()].some(k=>!allowed.includes(k)||p.getAll(k).length!==1)||!id(p.get('studyId'))||['visitId','assignmentId','queryId'].some(k=>p.has(k)&&!id(p.get(k)))||page==='s09'&&p.has('queryId')&&!p.has('assignmentId'))throw Error('采集链接无效，请从研究或受试者重新进入。');
  const fixed=['revisionNo','responseId','contentHash'],hasFixed=fixed.some(k=>p.has(k));if(hasFixed&&(page!=='s09'||!p.has('assignmentId')||p.has('queryId')||!fixed.every(k=>p.has(k))||!id(p.get('responseId'))||!/^([1-9][0-9]*)$/.test(p.get('revisionNo'))||!Number.isSafeInteger(Number(p.get('revisionNo')))||!/^[a-f0-9]{64}$/.test(p.get('contentHash'))))throw Error('修订链接无效，请从原记录重新进入。');
  return {page,studyId:p.get('studyId'),visitId:p.get('visitId'),assignmentId:p.get('assignmentId'),queryId:p.get('queryId'),fixedRef:hasFixed?{assignmentId:p.get('assignmentId'),responseId:p.get('responseId'),revisionNo:Number(p.get('revisionNo')),contentHash:p.get('contentHash')}:null};
 }
 export function captureUrl(page,studyId,context={}){
  const p=new URLSearchParams({formalCapture:'1',studyId,...Object.fromEntries(Object.entries(context).filter(([,v])=>v!=null))});readCaptureRoute(page,p.toString());return '/pages/'+page+'/?'+p;
+}
+// Readiness is deliberately separate from query counts and the server's completion decision.
+export function visitQuality(visit){
+ const rows=visit?.visitPlan?.requirements;
+ if(!Array.isArray(rows)||!Array.isArray(visit.fulfillments)||!Array.isArray(visit.assignments))return null;
+ const result={forms:0,submitted:0,originals:0,verified:0,exempt:0,pending:[]};
+ for(const r of rows){
+  if(r.required!==true)continue;
+  if(r.kind==='modality_file'&&r.config?.sourceKind==='raw'){
+   result.originals++;
+   if(visit.originals?.[r.id]==='verified')result.verified++;
+   else result.pending.push({requirement:r});
+  }else if(r.kind==='form_response'){
+   const state=visit.fulfillments.find(f=>f.visitRequirementId===r.id)?.status;
+   if(['not_applicable','waived'].includes(state)){result.exempt++;continue;}
+   result.forms++;
+   const form=r.config?.formVersionId;
+   const assignments=id(form)?visit.assignments.filter(a=>a.formVersionId===form):[];
+   const selected=assignments.length===1?assignments[0]:null;
+   if(selected?.response?.status==='submitted')result.submitted++;
+   else result.pending.push({requirement:r,assignmentId:id(selected?.id)?selected.id:null,
+    status:assignments.length>1||!id(form)?'分配待核对':!selected?'尚未分配':
+     selected.response?.status==='draft'?'草稿待提交':selected.mode==='patient_h5'?'等待自填回收':'待提交'});
+  }else if(!visit.fulfillments.some(f=>f.visitRequirementId===r.id&&['satisfied','not_applicable','waived'].includes(f.status)))result.pending.push({requirement:r,status:'待核对'});
+ }
+ return result;
 }
 export function captureHeader(config,page,search){
  if(!isCaptureRoute(page,search))return config;let route;try{route=readCaptureRoute(page,search);}catch{}

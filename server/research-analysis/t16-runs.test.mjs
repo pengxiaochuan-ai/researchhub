@@ -27,3 +27,30 @@ test('capabilities adapter refuses missing or non-string current state instead o
   await assert.rejects(api.capabilities({},'study','run'),error=>error.status===503);
  }
 });
+
+test('S06 filters by a single snapshot inside Study scope before checking each result',async()=>{
+ let query;
+ const checked=[];
+ const scope={tenantId:'tenant',studyGroupId:'group',executionProjectId:'project'};
+ const studies={withResearchStudyTransaction:async(_u,_s,_p,fn)=>fn({researchMethodRun:{findMany:async args=>{query=args;return [{id:'run'}];}}},scope)};
+ const methods={getDescriptiveListItem:async(u,id)=>{checked.push(id);return{id,analysisState:'blocked'};}};
+ const api=createT16Runs({studies,methods});
+ for(const snapshotId of [null,'','   ',['x'],'x/y',17])await assert.rejects(api.list({},'study',{snapshotId}));
+ await assert.rejects(api.list({},'study',{snapshotId:'s',overview:true}));
+ assert.equal(query,undefined);
+ const rows=await api.list({},'study',{snapshotId:'s'});
+ assert.deepEqual(query.where,{tenantId:'tenant',studyGroupId:'group',researchProjectId:'project',skillKey:'descriptive-statistics',inputSummary:{path:['studyId'],equals:'study'},AND:[{inputSummary:{path:['snapshotId'],equals:'s'}}]});
+ assert.deepEqual(checked,['run']);
+ assert.deepEqual(rows,{studyId:'study',snapshotId:'s',limit:50,items:[{id:'run',analysisState:'blocked'}]});
+ assert.equal(Object.hasOwn(await api.list({},'study'),'snapshotId'),false);
+ assert.equal(query.where.AND,undefined);
+ await assert.rejects(api.list({},'study',{latest:true}));
+ const latest=await api.list({},'study',{snapshotId:'s',latest:true});
+ assert.equal(latest.limit,1);
+ assert.equal(query.take,1);
+ assert.deepEqual(query.orderBy,[{createdAt:'desc'},{id:'desc'}]);
+ methods.getDescriptiveListItem=async()=>({id:'another'});
+ await assert.rejects(api.list({},'study',{snapshotId:'s'}),e=>e.status===404);
+ methods.getDescriptiveListItem=async()=>{throw Object.assign(Error('denied'),{status:403});};
+ await assert.rejects(api.list({},'study',{snapshotId:'s'}),e=>e.status===403);
+});

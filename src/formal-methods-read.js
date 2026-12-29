@@ -32,13 +32,14 @@ export function createMethodsListReader({fetchImpl=globalThis.fetch,timeoutSigna
  return {
   invalidate(){epoch++;controller.abort();controller=new AbortController();identityClient.invalidate();},
   identity(){return identityClient.request('/auth/me');},
-  async read(studyId){
+  async read(studyId,snapshotId=null,latest=false){
+   const search=snapshotId===null?'':'?'+new URLSearchParams({snapshotId,...(latest?{view:'latest'}:{})});
    const token=epoch;let response;
-   try{response=await fetchImpl('/api'+methodsBase(studyId)+'/runs',{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'},signal:AbortSignal.any([controller.signal,timeoutSignal(60000)])});}
+   try{response=await fetchImpl('/api'+methodsBase(studyId)+'/runs'+search,{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'},signal:AbortSignal.any([controller.signal,timeoutSignal(60000)])});}
    catch{if(token!==epoch)throw Object.assign(Error('读取已作废。'),{stale:true});throw Error('近期分析运行暂不可读取。');}
    const data=await response.json().catch(()=>null);if(token!==epoch)throw Object.assign(Error('读取已作废。'),{stale:true});
    if(!response.ok)throw Object.assign(Error(data?.message||'近期分析运行暂不可读取。'),{status:response.status,code:data?.code});
-   if(!validMethodsList(data,studyId))throw Error('运行列表暂不可核对，请重新读取。');return {...data,items:data.items.map(metadata)};
+   if(!validMethodsList(data,studyId,latest)||(data.snapshotId??null)!==snapshotId)throw Error('运行列表暂不可核对，请重新读取。');return {...data,items:data.items.map(metadata)};
   }
  };
 }

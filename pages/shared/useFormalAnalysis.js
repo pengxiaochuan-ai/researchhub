@@ -17,8 +17,10 @@ export default function useFormalAnalysis(route,analysisStartLock){
   if(!validAnalysisPage(page,route.studyId))throw Error('分析计划列表暂不可核对，请重新读取。');
   return page;
  }
- function canOpenOnlyPlan(page){
+ function canOpenOnlyPlan(page,config){
   if(location.hash==='#feature-pairs'||page.items.length!==1||page.nextCursor||route.rawSubjectId||route.jobId||route.snapshotId||route.runGroupId||marker.current||analysisStartLock?.inFlight)return false;
+  const current=config.protocols.filter(p=>p.status==='executing');
+  if(current.length!==1||current[0].id!==page.items[0].definition.protocolVersionId)return false;
   // Recovery owns its original URL. Never choose a new target under an outstanding operation.
   try{return !sessionStorage.getItem(key(actor.current))&&!sessionStorage.getItem('rh-analysis-job:v2:'+actor.current+':'+authVersion.current+':'+route.studyId);}
   catch{return false;}
@@ -30,7 +32,7 @@ export default function useFormalAnalysis(route,analysisStartLock){
   if(!ids.planId){
    const page=await readPlans(quiet?1:20);
    value.plans=quiet&&current.current?.plans?{...current.current.plans,capabilities:page.capabilities}:page;
-   if(!choose||!canOpenOnlyPlan(page))return value;
+   if(!choose||!canOpenOnlyPlan(page,config))return value;
    planId=page.items[0].planId;
   }else if(current.current?.plans&&!marker.current){
    value.plans=current.current.plans;

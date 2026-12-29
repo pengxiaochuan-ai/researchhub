@@ -1,3 +1,4 @@
+import {activeEnrollments} from './visit-summary.mjs';
 import {randomUUID} from 'node:crypto';
 import {invalid,only,researchError,requestHash,validateMutation} from '../research-studies/contract.mjs';
 import * as repository from '../research-studies/repository.mjs';
@@ -47,12 +48,21 @@ export function createSubjectsService({studies,core,receipts=repository,limitedI
    });
   },
   list:(user,studyId,input={})=>{
-   only(input,['query','limit','cursor']);const query=input.query??'',raw=input.limit??'20';
+   only(input,['query','limit','cursor','analysisProtocolId']);
+   const {analysisProtocolId}=input;
+   if(analysisProtocolId!==undefined&&(typeof analysisProtocolId!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(analysisProtocolId)))invalid();
+   const query=input.query??'',raw=input.limit??'20';
    if(typeof query!=='string'||query.length>64||!/^[-A-Za-z0-9_]*$/.test(query)||typeof raw!=='string'||!/^[1-9]\d{0,2}$/.test(raw)||Number(raw)>100)invalid();
-   let after='';if(input.cursor!==undefined){try{const x=JSON.parse(Buffer.from(input.cursor,'base64url').toString());if(typeof input.cursor!=='string'||input.cursor.length>2048||x.tenant!==user.tenantId||x.actor!==user.accountId||x.studyId!==studyId||x.query!==query||!code(x.after))invalid();after=x.after;}catch{invalid();}}
+   let after='';if(input.cursor!==undefined){try{const x=JSON.parse(Buffer.from(input.cursor,'base64url').toString());if(typeof input.cursor!=='string'||input.cursor.length>2048||x.tenant!==user.tenantId||x.actor!==user.accountId||x.studyId!==studyId||x.query!==query||x.analysisProtocolId!==analysisProtocolId||!code(x.after))invalid();after=x.after;}catch{invalid();}}
    return run(user,studyId,async(tx,ctx,p)=>{const limited=await readLimit(tx,user,ctx,p);
-    const rows=await tx.subject.findMany({where:{...scope(ctx),acceptanceFixture:false,deletedAt:null,...(limited?{id:{in:limited.subjectIds},createdBy:user.accountId}:{}),subjectId:{...(query?{contains:query,mode:'insensitive'}:{}),...(after?{gt:after}:{})}},select:{id:true,subjectId:true,...(!limited?{enrollments:{where:{...scope(ctx),acceptanceFixture:false},select:{status:true,enrolledAt:true},take:1}}:{})},orderBy:{subjectId:'asc'},take:Number(raw)+1});
-    const items=rows.slice(0,Number(raw)).map(({id,subjectId,enrollments})=>({id,subjectId,...(!limited?{enrollment:enrollments?.[0]??null}:{})}));return {studyTitle:ctx.studyTitle,items,nextCursor:rows.length>Number(raw)?Buffer.from(JSON.stringify({tenant:user.tenantId,actor:user.accountId,studyId,query,after:items.at(-1).subjectId})).toString('base64url'):null,capabilities:limited?{...p,canRead:true,canAnalyze:false}:p};
+    if(analysisProtocolId&&(limited||!p.canRead||!p.canAnalyze))fail(403,'RESEARCH_FORBIDDEN','当前账号无权查看分析受试者。');
+    const enrollment={...scope(ctx),acceptanceFixture:false,...(analysisProtocolId?{
+     protocolVersionId:analysisProtocolId,status:{in:activeEnrollments},enrolledAt:{not:null},withdrawnAt:null
+    }:{})};
+    const rows=await tx.subject.findMany({where:{...scope(ctx),acceptanceFixture:false,deletedAt:null,
+     ...(analysisProtocolId?{enrollments:{some:enrollment}}:{}),
+     ...(limited?{id:{in:limited.subjectIds},createdBy:user.accountId}:{}),subjectId:{...(query?{contains:query,mode:'insensitive'}:{}),...(after?{gt:after}:{})}},select:{id:true,subjectId:true,...(!limited?{enrollments:{where:enrollment,select:{status:true,enrolledAt:true},take:1}}:{})},orderBy:{subjectId:'asc'},take:Number(raw)+1});
+    const items=rows.slice(0,Number(raw)).map(({id,subjectId,enrollments})=>({id,subjectId,...(!limited?{enrollment:enrollments?.[0]??null}:{})}));return {studyTitle:ctx.studyTitle,items,nextCursor:rows.length>Number(raw)?Buffer.from(JSON.stringify({tenant:user.tenantId,actor:user.accountId,studyId,query,analysisProtocolId,after:items.at(-1).subjectId})).toString('base64url'):null,capabilities:limited?{...p,canRead:true,canAnalyze:false}:p};
    });
   },
   detail:(user,studyId,subjectId)=>{if(typeof subjectId!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(subjectId))invalid();return run(user,studyId,async(tx,ctx,p)=>{

@@ -1,7 +1,7 @@
 // Reading projection only. Keep the immutable Markdown for export, verification and quote offsets.
 const decimals=new Intl.NumberFormat('en-US',{useGrouping:false,minimumFractionDigits:2,maximumFractionDigits:2});
 const measurements=new Set(['最小值','最大值','均值','平均值','中位数','样本标准差','标准差']);
-function measurement(raw){
+export function measurement(raw){
  if(!/^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(raw))return raw;
  const n=Number(raw);
  if(!Number.isFinite(n)||(!n&&/[1-9]/.test(raw.split(/e/i)[0])))return raw;

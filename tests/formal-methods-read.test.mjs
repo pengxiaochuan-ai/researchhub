@@ -62,3 +62,16 @@ test('S06 detail supplies a single snapshot to the normal validators and rejects
   assert.equal(value.run.verifiedSnapshot,undefined);
  }
 });
+
+test('snapshot history refuses research-wide responses or a different snapshot',async()=>{
+ let url,body=list();
+ const reader=createMethodsListReader({fetchImpl:async path=>{url=path;return response(body);}});
+ await assert.rejects(reader.read('study','snap'));
+ assert.equal(url,'/api/research-studies/study/analysis/runs?snapshotId=snap');
+ body={...body,snapshotId:'wrong'};
+ await assert.rejects(reader.read('study','snap'));
+ body.snapshotId='snap';
+ assert.deepEqual((await reader.read('study','snap')).items,[]);
+ await assert.rejects(reader.read('study'));
+ assert.equal(url,'/api/research-studies/study/analysis/runs');
+});

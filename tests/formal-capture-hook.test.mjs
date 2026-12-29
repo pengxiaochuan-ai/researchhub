@@ -43,7 +43,7 @@ function mount({store=new Map(),visit=sampleVisit(),useRoute=route,visitsFetch}=
   if(path.includes('/receipts/')||path.includes('/assignment-receipts/'))return receiptFetch?receiptFetch(call):receipt?response(receipt):response({code:'FORM_RECEIPT_NOT_FOUND',message:'未找到回执'},404);
   if(path.endsWith('/assignments/assignment'))return assignmentFetch?assignmentFetch(call):response(currentCapture);
   if(visitsFetch&&path.includes('/visits?'))return visitsFetch(call);
-  if(path.includes('/data-queries?'))return response({items:[],nextCursor:null});
+  if(path.includes('/data-queries?'))return response({studyId:'study',items:[],nextCursor:null});
   if(path.includes('/files?'))return response({studyId:'study',visitId:'visit',capabilities:{canUploadPreprocessed:false},preprocessedUploadStatus:'available',items:[]});
   if(path.endsWith('/visits/visit'))return response({studyId:'study',visit});
   throw Error('Unexpected in-process request '+path);
@@ -488,4 +488,30 @@ test('visit pagination failure is local, keeps prior rows and clears only its ow
   assert.deepEqual(h.render().view.visits.items.map(item=>item.id),['v1','v2']);
   assert.equal(h.posts().length,0);
  }finally{h.cleanup();}
+});
+
+test('quality links verify the visit once, keep the study query scope and never read full files',async()=>{
+ const h=mount({useRoute:{page:'s05',studyId:'study',visitId:'visit'}});
+ try{
+  await ready(h);
+  assert.equal(h.render().view.visit.id,'visit');
+  assert.equal(h.calls.filter(x=>x.path.endsWith('/visits/visit')).length,1);
+  assert.deepEqual(h.calls.filter(x=>x.path.includes('/data-queries')).map(x=>x.path),['/api/research-studies/study/data-queries?limit=20']);
+  assert(!h.calls.some(x=>x.path.includes('/files')||x.path.includes('/assignments/')));
+  assert.equal(h.posts().length,0);
+ }finally{h.cleanup();}
+});
+test('quality links never display assignment data from a different subject or visit',async()=>{
+ for(const change of [{subjectVisitId:'another'},{subjectId:'other'},{}]){
+  const h=mount({useRoute:{...route,page:'s05'}});
+  try{
+   const c=h.capture();
+   h.assignment(()=>response({...c,assignment:{...c.assignment,...change}}));
+   await until(()=>!h.render().busy);
+   const session=h.render();
+   assert.equal(session.verified,Object.keys(change).length===0);
+   if(!session.verified){assert.equal(session.view,null);assert.match(session.error,/不匹配/);}
+   assert.equal(h.posts().length,0);
+  }finally{h.cleanup();}
+ }
 });

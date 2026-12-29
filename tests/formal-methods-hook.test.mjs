@@ -111,3 +111,19 @@ test('actual hook successful original-key acknowledgement refreshes recent statu
 });
 
 test('actual Jobs transport prevents any legacy new-create POST while preserving original review',async()=>{let posted=[],reviewReceipt,h;h=mount({createTransport:'jobs',listFetch:emptyList,receiptFetch:async()=>response(reviewReceipt),postFetch:async(path,init)=>{posted.push(path);const requestKey=JSON.parse(init.body).requestKey;reviewReceipt={studyId:'study',id:'run',runId:'run',reviewId:'review',reviewVersion:1,conclusion:'confirmed',receipt:{requestKey,action:'analysis.run.review',targetId:'run'}};h.complete();return response(reviewReceipt);}});try{await until(()=>h.render().verified&&!h.render().busy);await h.render().send('create');assert.equal(posted.length,0);await h.render().send('review',{conclusion:'confirmed',comment:'synthetic review'});assert.equal(posted.length,1);assert(posted[0].endsWith('/reviews'));assert.equal(h.render().pending,null);}finally{h.cleanup();}});
+
+test('fixed snapshot requests only the latest item until the researcher asks for the history',async()=>{
+ const paths=[];
+ const h=mount({route:{studyId:'study',snapshotId:'snap',planId:'plan'},listFetch:async path=>{
+  paths.push(path);
+  return response({studyId:'study',snapshotId:'snap',limit:path.includes('view=latest')?1:50,items:[]});
+ }});
+ try{
+  await until(()=>h.render().recent.status==='ready');
+  assert.equal(h.render().recent.latest,true);
+  assert.deepEqual(paths,['/api/research-studies/study/analysis/runs?snapshotId=snap&view=latest']);
+  await h.render().showAllRecent();
+  assert.equal(h.render().recent.latest,false);
+  assert.equal(paths[1],'/api/research-studies/study/analysis/runs?snapshotId=snap');
+ }finally{h.cleanup();}
+});

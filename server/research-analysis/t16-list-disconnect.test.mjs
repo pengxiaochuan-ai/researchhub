@@ -95,3 +95,19 @@ test('actual full metadata list keeps its two-argument contract through dispatch
  assert.deepEqual(await dispatch.list(user,'full-study',{signal}),{studyId:'full-study',items:[{id:'group-one',runGroupId:'group-one',snapshotId:'snapshot',planId:'plan',createdAt:'time'}],limit:50});
  assert.deepEqual(await dispatch.list(user,'ordinary-study',{signal}),{id:'ordinary-study',signal});assert.deepEqual(calls,['full-study']);
 });
+
+test('S06 snapshot filter is passed through and cannot be combined with overview or unrecognized keys',async()=>{
+ const calls=[];
+ const {Controller,req,res}=controller(async(_actor,_study,options)=>{calls.push(options);return {items:[]};});
+ const read=query=>new Controller().analysisRuns(req,res,undefined,{id:'study'},query);
+ await read({snapshotId:'snap'});
+ assert.equal(calls[0].snapshotId,'snap');
+ assert.equal(calls[0].signal.aborted,false);
+ await read({snapshotId:'snap',view:'latest'});
+ assert.equal(calls[1].latest,true);
+ await assert.rejects(read({view:'latest'}),e=>e.getStatus()===400);
+ for(const extra of [{view:'overview'},{planId:'other'},{snapshotId:['a','b']}]){
+  await assert.rejects(read({snapshotId:'snap',...extra}),e=>e.getStatus()===400);
+ }
+ assert.equal(calls.length,2);
+});

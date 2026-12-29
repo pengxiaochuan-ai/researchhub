@@ -71,6 +71,7 @@ export default function SubjectSafety({client,identity,studyId,subject,enrollmen
   {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
   {!page&&(busy?<p role="status">正在读取不良事件…</p>:<Button onClick={()=>load()}>重新读取</Button>)}
   {page&&<>
+   {subject&&!editing&&<a href={subjectUrl('s03',studyId)+'#safety'}>查看全研究不良事件</a>}
    {page.canRecord&&!editing&&(subject?(active?<Button primary disabled={busy} onClick={()=>start({subjectId:subject.id})}>登记不良事件</Button>:<p>当前受试者未在执行期，不能新增事件。</p>):<a href={subjectUrl('s03',studyId)+'#select-safety'}>选择受试者登记事件</a>)}
    {editing&&<form className="safety-editor" onSubmit={submit}>
     <h3>{editing.id?editing.code+' · '+editing.eventName+' · 记录转归':'登记不良事件'}</h3>
