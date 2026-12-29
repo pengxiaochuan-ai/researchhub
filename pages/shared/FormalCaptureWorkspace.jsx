@@ -1,5 +1,5 @@
+import {SubjectNavigation} from './SubjectNavigation.jsx';
 import FullStudySimulationStage from './FullStudySimulationStage.jsx';
-import {analysisUrl} from '../../src/formal-analysis-session.js';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Button,Card} from './Components.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
@@ -12,7 +12,6 @@ import {readCaptureRoute,captureUrl,schemaFields,sameSetupVisit} from '../../src
 import './workflow-pages.css';
 import './research-execution-preparation.css';
 import './formal-capture.css';
-const stats=['受试者总数','CRF表单总数','数据问题总数','重大问题','平均解决时长','数据质量评分'];
 export default function FormalCaptureWorkspace({pageId}){
  let route,invalid;try{route=readCaptureRoute(pageId,location.search);}catch(e){invalid=e.message;}
  useEffect(()=>{document.title=(pageId==='s09'?'访视与数据录入':'数据质量详情')+'｜岐研';},[pageId]);
@@ -27,7 +26,8 @@ export default function FormalCaptureWorkspace({pageId}){
  session.go=url=>{allowLeave.current=true;location.assign(url);};
  const view=session.view;
  if(!route)return <main className="platform-main execution-preparation rh-formal-capture"><div className="wf-content"><p role="alert">{invalid}</p><a href="/pages/p01/">返回我的工作台</a></div></main>;
- return <main ref={host} className="platform-main execution-preparation rh-formal-capture" aria-busy={session.busy}><div className="wf-content ep-content">{session.error&&<p className="ep-error" role="alert">{session.error}</p>}{session.notice&&<p role="status">{session.notice}</p>}
+ return <main ref={host} className="platform-main execution-preparation rh-formal-capture" aria-busy={session.busy}><div className="wf-content ep-content">
+  {session.verified&&<SubjectNavigation studyId={route.studyId} active={pageId==='s09'?'follow':'quality'} identity={session.actor+':'+session.authVersion}/>}{session.error&&<p className="ep-error" role="alert">{session.error}</p>}{session.notice&&<p role="status">{session.notice}</p>}
   {(!session.verified||session.pending||!view)&&<div className="ep-actions">
    {setup&&view&&!here?<a href={captureUrl('s09',route.studyId,{visitId:setup.visitId})}>返回原访视核对结果</a>:
     mismatched?<p role="alert">本次访视的入组或方案已变化，请联系研究负责人核对原操作。</p>:
@@ -40,5 +40,7 @@ export default function FormalCaptureWorkspace({pageId}){
     </>}
    {!view&&!session.error&&!session.notice&&<p role="status">{route.assignmentId&&pageId==='s09'?'正在读取已分配的表单…':'正在读取当前研究…'}</p>}
   </div>}
-  {view&&pageId==='s09'&&<FullStudySimulationStage route={route} session={session} onDirty={markDirty}/>}{view&&pageId==='s09'&&<Card title="访视与数据录入">{view.visit?<CaptureVisit key={view.visit.id} route={route} session={session} onDirty={markDirty}/>:<><CaptureVisitList key={JSON.stringify([session.actor,session.authVersion,route.studyId])} studyId={route.studyId} session={session}/><CaptureImport route={route} session={session} onDirty={markDirty}/></>}</Card>}{view&&pageId==='s05'&&<><div className="ui-tabs" aria-label="数据质量视图">{['总体概览','数据核查','数据问题','SDV 监督','质控规则','数据趋势','中心对比','审计轨迹','数据导出'].map((name,i)=><Button key={name} disabled={i!==2} className={i===2?'active':''}>{name}</Button>)}</div><div className="stats-row stats-6">{stats.map(name=><Card key={name} title={name}><p>暂无可核验数据</p></Card>)}</div><div className="three-col fc-charts">{['数据质量趋势','数据问题分布','各中心数据质量评分'].map(name=><Card key={name} title={name}><p>暂无可核验数据。</p></Card>)}</div><div className="main-grid"><Card title="数据问题列表"><CaptureQueries route={route} session={session} fields={schemaFields(view.capture?.assignment.formVersion.schema)??[]} target={view.query?.query.target.ref??view.capture?.response.ref} onDirty={markDirty}/></Card><div className="stack"><Card title="岐研 AI 数据质控助手"><p>暂无可核验分析。</p></Card><Card title="常用操作"><div className="ep-actions"><a href={analysisUrl(route.studyId)}>统计分析</a><a href={captureUrl('s09',route.studyId,route.assignmentId?{assignmentId:route.assignmentId}:{})}>查看访视与采集记录</a><a href={'/pages/s01/?'+new URLSearchParams({researchStudy:'1',studyId:route.studyId})}>返回研究概览</a></div></Card></div></div></>}{leave&&<ConfirmDialog title={session.pending?'上次操作仍待核对':'离开前保留修改'} confirmLabel="离开此页" returnFocus={leave.trigger} fallbackFocus={host.current} onCancel={()=>setLeave(null)} onConfirm={()=>{dirty.current={};allowLeave.current=true;location.assign(leave.url);}}><p>{session.pending?'未确认结果仍会保留核对标记；返回后请先核对，不能重新提交新操作。':'未保存输入只在此页保留；离开将丢失。请先暂存，或确认放弃。'}</p></ConfirmDialog>}</div></main>;
+  {view&&pageId==='s09'&&<FullStudySimulationStage route={route} session={session} onDirty={markDirty}/>}{view&&pageId==='s09'&&<Card title={view.visit?null:"随访安排"}>{view.visit?<CaptureVisit key={view.visit.id} route={route} session={session} onDirty={markDirty}/>:<><CaptureVisitList key={JSON.stringify([session.actor,session.authVersion,route.studyId])} studyId={route.studyId} session={session}/><CaptureImport route={route} session={session} onDirty={markDirty}/></>}</Card>}{view&&pageId==='s05'&&<Card>
+   <div className="ep-actions"><a href={captureUrl('s09',route.studyId,route.assignmentId?{assignmentId:route.assignmentId}:{})}>查看访视与采集记录</a></div>
+   <CaptureQueries route={route} session={session} fields={schemaFields(view.capture?.assignment.formVersion.schema)??[]} target={view.query?.query.target.ref??view.capture?.response.ref} onDirty={markDirty}/></Card>}{leave&&<ConfirmDialog title={session.pending?'上次操作仍待核对':'离开前保留修改'} confirmLabel="离开此页" returnFocus={leave.trigger} fallbackFocus={host.current} onCancel={()=>setLeave(null)} onConfirm={()=>{dirty.current={};allowLeave.current=true;location.assign(leave.url);}}><p>{session.pending?'未确认结果仍会保留核对标记；返回后请先核对，不能重新提交新操作。':'未保存输入只在此页保留；离开将丢失。请先暂存，或确认放弃。'}</p></ConfirmDialog>}</div></main>;
 }

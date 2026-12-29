@@ -129,5 +129,5 @@ export default function useFormalAnalysis(route,analysisStartLock){
    setVerified(true);history.replaceState(null,'',analysisUrl(route.studyId,selection.current));
    setNotice('已核对同一来源的放行快照，无需再次放行。');
  }
- return {openDirectory,selectPlan,releaseSync,view,busy,verified,pending,error,notice:releaseSync.validating?'正在核对当前来源和已有放行记录，请勿重复操作。':notice,revision,actor:actor.current,blocked:releaseSync.validating||busy||!verified||!!pending||!!analysisStartLock?.current,load,send:(action,body)=>action==='release'?releaseSync.guard(()=>send(action,body)):send(action,body),recover,preview:()=>analysisStartLock?.current?false:preview(),more,request:(...args)=>client.current.request(...args)};
+ return {authVersion:authVersion.current,openDirectory,selectPlan,releaseSync,view,busy,verified,pending,error,notice:releaseSync.validating?'正在核对当前来源和已有放行记录，请勿重复操作。':notice,revision,actor:actor.current,blocked:releaseSync.validating||busy||!verified||!!pending||!!analysisStartLock?.current,load,send:(action,body)=>action==='release'?releaseSync.guard(()=>send(action,body)):send(action,body),recover,preview:()=>analysisStartLock?.current?false:preview(),more,request:(...args)=>client.current.request(...args)};
 }

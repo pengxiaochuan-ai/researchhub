@@ -1,3 +1,5 @@
+import {formalUrl} from '../../src/formal-preparation-session.js';
+import {SubjectNavigation} from './SubjectNavigation.jsx';
 import {rawMetrics,rawMetric,rawVersions,rawLabel} from '../../src/raw-technical-analysis.js';
 import {createCaptureClient} from '../../src/formal-capture-session.js';
 import FullStudyModeGate from './FullStudyModeGate.jsx';
@@ -95,7 +97,7 @@ function NewPlan({route,session,onDirty}){
  const ready=!!protocol&&synthetic&&(!prefill||selected.some(s=>s.id===route.rawSubjectId))&&validAnalysisDefinition(definition(),{draft:true});
  return <details className="fa-create" ref={panel}><summary>新建合成分析计划</summary>{prefill&&<p>来自访视的选择 · {rawMetricLabels[route.rawModality]} <Button disabled={session.blocked} onClick={cancelPrefill}>取消带入</Button></p>}
  {prefill&&!protocol&&issue&&<p className="ep-error" role="alert">{issue}</p>}
- {protocols.length>0&&<p>选择{raw?'1 至 3':'3'}名合成受试者进行描述统计。真实临床研究须先完成适用方案与用途配置。</p>}{!protocols.length?<p role="status">{c.protocols.some(p=>p.status==='executing')?'执行中的方案缺少唯一、不可重复的基线访视。请由方案负责人在执行准备中指定基线并提交审核。已有访视不会自动改作基线。':'暂无可用的执行中方案，请先核对审核和启用状态。'}</p>:<><label className="ep-label">研究方案<select aria-label="分析研究方案" value={protocolId} disabled={session.blocked||prefill} onChange={e=>{setLaterId('');setProtocolId(e.target.value);}}><option value="">请选择</option>{protocols.map(p=><option key={p.id} value={p.id}>{p.title||'研究方案'} · 第{p.versionNumber}版</option>)}</select></label>{protocol&&<>
+ {protocols.length>0&&<p>选择{raw?'1 至 3':'3'}名合成受试者进行描述统计。真实临床研究须先完成适用方案与用途配置。</p>}{!protocols.length?<p role="status">{c.protocols.some(p=>p.status==='executing')?'当前方案未指定唯一、不可重复的基线访视。请联系方案负责人核对。已有访视不会自动改作基线。':'暂无可用的执行中方案，请先核对审核和启用状态。'} <a href={formalUrl('s11',route.studyId)}>查看执行准备</a></p>:<><label className="ep-label">研究方案<select aria-label="分析研究方案" value={protocolId} disabled={session.blocked||prefill} onChange={e=>{setLaterId('');setProtocolId(e.target.value);}}><option value="">请选择</option>{protocols.map(p=><option key={p.id} value={p.id}>{p.title||'研究方案'} · 第{p.versionNumber}版</option>)}</select></label>{protocol&&<>
  <p>分析基线为「{baseline.name}」。</p>
  <label className="ep-label">数据来源<select aria-label="分析数据来源" value={raw?'raw':'forms'} disabled={session.blocked||searching||prefill} onChange={e=>{setLaterId('');setMetricKey('');setRaw(e.target.value==='raw');}}>
    <option value="forms">访视表单</option><option value="raw">基线原件技术测量</option>
@@ -171,6 +173,7 @@ function LegacyFormalAnalysisWorkspace(){
   <span aria-current="page">统计分析</span>
  </nav>
  {title&&session.verified&&<h1 className="fa-study">{title}</h1>}</header>
+ {session.verified&&<SubjectNavigation studyId={route.studyId} active="analysis" title="" identity={session.actor+':'+session.authVersion}/>}
  {session.error&&<p className="ep-error" role="alert">{session.error}</p>}{start.error&&!view?.preview&&!start.checkpoint&&<p role="alert">{start.error}</p>}{session.notice&&<p role="status">{session.notice}</p>}{(!session.verified||session.pending)&&<div className="ep-actions">{!session.verified&&<Button disabled={session.busy} onClick={()=>void session.load()}>重新核对当前计划</Button>}{session.pending&&<Button disabled={!session.verified||session.busy} onClick={()=>void session.recover()}>核对上次操作结果</Button>}</div>}<div className="main-grid"><Card title="统计分析">
  {view?.plan&&!isFixed&&<details className="fa-switch" key={view.plan.planId} onToggle={e=>{if(e.currentTarget.open&&!view.plans)void session.openDirectory();}}>
   <summary>切换或新建分析计划</summary>

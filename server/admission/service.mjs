@@ -1,3 +1,4 @@
+import {restoreKey} from '../auth/account-deletion.mjs';
 import {randomUUID} from 'node:crypto';
 import {HUB_KEY,POLICY_VERSION,fail,only,requestHash,transition,decisionInput,submissionInput,registrationMaterial} from './policy.mjs';
 
@@ -24,7 +25,8 @@ export function createAdmissionService({transact,lockAuthorization,tenantId,hubK
   return a;
  }
  const run=(p,fn,{admin=false,transactionOptions}={})=>transact(async tx=>{await lockAuthorization(tx,tenantId);const a=await current(tx,p,admin);if(admin)await assertApprovedInTransaction(tx,p,hubKey);return fn(tx,a);},transactionOptions);
- const find=async(tx,id,lock=false)=>{const rows=await tx.$queryRawUnsafe('SELECT * FROM rh_admission.application WHERE tenant_id=$1 AND hub_key=$2 AND id=$3'+(lock?' FOR UPDATE':''),tenantId,hubKey,id);if(!rows[0])fail(404,'HUB_ADMISSION_NOT_FOUND','未找到当前有权查看的申请。');return rows[0];};
+ const retained='NOT EXISTS (SELECT 1 FROM public.account_capability cap WHERE cap."tenantId"=$1 AND cap."accountId"=application.account_id AND cap.key=$3 AND cap.effect=\'revoke\')';
+ const find=async(tx,id,lock=false)=>{const rows=await tx.$queryRawUnsafe('SELECT * FROM rh_admission.application WHERE tenant_id=$1 AND hub_key=$2 AND id=$4 AND '+retained+(lock?' FOR UPDATE':''),tenantId,hubKey,restoreKey,id);if(!rows[0])fail(404,'HUB_ADMISSION_NOT_FOUND','未找到当前有权查看的申请。');return rows[0];};
  async function present(tx,row){
   const events=await tx.$queryRawUnsafe('SELECT action,reason,revision,actor_id AS "actorId",created_at AS "createdAt" FROM rh_admission.event WHERE tenant_id=$1 AND application_id=$2 ORDER BY revision',tenantId,row.id);
   const last=events.at(-1);
@@ -59,9 +61,9 @@ export function createAdmissionService({transact,lockAuthorization,tenantId,hubK
   list:(p,q={})=>run(p,async tx=>{
    only(q,['status','q','page']);const status=q.status??'pending',search=q.q??'',page=Number(q.page??1);
    if(!['pending','needs_information','approved','rejected','all'].includes(status)||typeof search!=='string'||search.length>200||!Number.isSafeInteger(page)||page<1||page>100000)fail(400,'HUB_ADMISSION_INPUT_INVALID','筛选条件无效。');
-   const filter="tenant_id=$1 AND hub_key=$2 AND ($3='all' OR status=$3) AND (material->'registration'->>'displayName' ILIKE $4 OR material->'registration'->>'email' ILIKE $4)",args=[tenantId,hubKey,status,'%'+search+'%'];
+   const filter="tenant_id=$1 AND hub_key=$2 AND ($4='all' OR status=$4) AND (material->'registration'->>'displayName' ILIKE $5 OR material->'registration'->>'email' ILIKE $5) AND "+retained,args=[tenantId,hubKey,restoreKey,status,'%'+search+'%'];
    const count=await tx.$queryRawUnsafe('SELECT count(*) AS total FROM rh_admission.application WHERE '+filter,...args),total=Number(count[0].total),actualPage=Math.min(page,Math.max(1,Math.ceil(total/20)));
-   const rows=await tx.$queryRawUnsafe('SELECT * FROM rh_admission.application WHERE '+filter+' ORDER BY created_at,id LIMIT 20 OFFSET $5',...args,(actualPage-1)*20);
+   const rows=await tx.$queryRawUnsafe('SELECT * FROM rh_admission.application WHERE '+filter+' ORDER BY created_at,id LIMIT 20 OFFSET $6',...args,(actualPage-1)*20);
    return{items:rows.map(r=>({id:r.id,accountId:r.account_id,status:r.status,revision:r.revision,material:r.material,submittedAt:r.created_at})),page:actualPage,total};
   },{admin:true}),
   detail:(p,id)=>run(p,async tx=>present(tx,await find(tx,id)),{admin:true}),

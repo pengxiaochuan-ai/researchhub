@@ -1,3 +1,4 @@
+import {withoutDeletedAccounts} from '../auth/account-deletion.mjs';
 import {randomUUID} from 'node:crypto';
 import {only,requestHash,researchError,validateMutation} from '../research-studies/contract.mjs';
 import {attachmentAccess,collectionPermissions} from '../research-execution/feature-personnel.mjs';
@@ -27,7 +28,7 @@ async function snapshot(tx,scope,target){
  const group={tenantId,studyGroupId};
  const rows=await tx.studyGroupMembership.findMany({
   where:{...group,...(target?{accountId:target}:{}),role:{tenantId},
-   account:{tenantId,role:'researcher',isTenantAdmin:false},
+   account:{tenantId,role:'researcher',isTenantAdmin:false,...withoutDeletedAccounts(tenantId)},
    OR:[{account:{researchProjectMemberships:{some:scope}}},{role:{key:{startsWith:prefix}}}]},
   select:{id:true,accountId:true,status:true,updatedAt:true,role:{select:roleFields},
    account:{select:{displayName:true,username:true,status:true,updatedAt:true,

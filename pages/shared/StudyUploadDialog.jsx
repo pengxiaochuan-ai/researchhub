@@ -1,3 +1,4 @@
+import {profileUploadHint} from '../../src/subject-profile-import-session.js';
 import React from 'react';import ConfirmDialog from './ConfirmDialog.jsx';import {Button} from './Components.jsx';import './StudyUploadDialog.css';
 export default function StudyUploadDialog({draft,onChange,onCancel,onUpload,onReload}){
  if(!draft)return null;
@@ -7,7 +8,7 @@ export default function StudyUploadDialog({draft,onChange,onCancel,onUpload,onRe
    {!draft.loading&&!draft.targets.length&&!draft.error&&<p>当前没有可导入的研究，请联系研究负责人核对上传权限。</p>}
    {!draft.loading&&draft.pinnedStudyId&&!draft.studyId&&<p role="alert">原上传对应的研究当前不可用，请先核对原上传结果。</p>}
    {draft.error&&<p role="alert">{draft.error} <Button disabled={draft.loading||draft.submitting} onClick={onReload}>重新读取研究</Button></p>}
-   <p>文件上传后自动检查，确认导入后才会更新被试档案。</p>
+   <p>{profileUploadHint(draft.files)}上传后自动检查，确认导入后才会更新数据。</p>
   </div>
  </ConfirmDialog>;
 }

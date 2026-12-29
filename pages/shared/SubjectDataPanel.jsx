@@ -34,7 +34,7 @@ export function assertSubjectDataPage(p,scope){
  return p;
 }
 
-export default function SubjectDataPanel({client,identity,studyId,subjectId,enabled,visits=[]}){
+export default function SubjectDataPanel({client,identity,studyId,subjectId,enabled,mode='all',visits=[]}){
  const [selection,setSelection]=useState(initial),[state,setState]=useState({key:'',page:null,busy:false,error:''}),epoch=useRef(0),reading=useRef(false),current=useRef(null),latest=useRef(null);
  const key=[identity,studyId,subjectId,enabled].join(':');latest.current={client,key,enabled,selection};
  const verified=()=>{const u=getPlatformUser();return enabled&&u.authenticated&&identity===u.id+':'+u.authVersion;};
@@ -54,17 +54,17 @@ export default function SubjectDataPanel({client,identity,studyId,subjectId,enab
  function choose(next){if(reading.current)return;current.current=null;setSelection(next);setState({key,page:null,busy:false,error:''});void load(next);}
  const shown=state.key===key&&verified()?state:{page:null,busy:false,error:''},page=shown.page,data=page?.data,clinical=page?.clinical;
  return <section id="subject-data" tabIndex={-1} className="subject-data" aria-label="受试者研究数据" aria-busy={shown.busy}>
-  <div className="subject-data-actions"><h3>研究数据</h3>{verified()&&<a className="study-data-link" href={studyDataAiHref({studyId,subjectId})}>到岐研AI上传</a>}<Button disabled={!verified()||shown.busy} onClick={()=>void load(selection)}>重新读取研究数据</Button></div>
+  <div className="subject-data-actions">{verified()&&<a className="study-data-link" href={studyDataAiHref({studyId,subjectId})}>{mode==='profile'?'到岐研 AI 导入档案':'到岐研AI上传'}</a>}<Button disabled={!verified()||shown.busy} onClick={()=>void load(selection)}>重新读取研究数据</Button></div>
   {shown.busy&&<p role="status">正在读取研究数据…</p>}{shown.error&&<p role="alert">{shown.error} 旧数据已停止展示，请重新读取。</p>}
   {page&&clinical.status==='restricted'&&<p>当前账号可查看被试记录，尚无临床数据读取权限。请联系研究负责人核对。</p>}
   {page&&clinical.status==='available'&&<>
-   <details open><summary>档案</summary><dl className="subject-data-fields">{[['group','研究分组'],['syndrome','证型'],['sex','性别'],['age','年龄']].map(([k,label])=><div key={k}><dt>{label}</dt><dd>{value(clinical.subject[k])}</dd></div>)}{Object.entries(clinical.profile.values).map(([k,v])=><div key={k}><dt>{fields[k]}</dt><dd>{value(v)}</dd></div>)}</dl>{clinical.profile.status==='missing'&&<p>尚未登记补充档案。</p>}</details>
-   <details open><summary>量表与指标</summary>{visits.length?<ul>{visits.filter(v=>id(v.id)&&typeof v.visitPlan?.name==='string').map(v=><li key={v.id}><a className="study-data-link" href={captureUrl('s09',studyId,{visitId:v.id})}>{v.visitPlan.name} · 查看本次记录</a></li>)}</ul>:<p>尚无可回看的访视记录。</p>}<p>按访视回看原表单、计分与处理指标；是否可用于分析由原分析核对决定。</p></details>
-   <details open><summary>原始资料及来源</summary><p>以下原件尚未关联访视；已关联的资料请从对应访视回看。</p>
+   {mode!=='subject-data'&&<details open><summary>档案</summary><dl className="subject-data-fields">{[['group','研究分组'],['syndrome','证型'],['sex','性别'],['age','年龄']].filter(([k])=>clinical.subject[k]!=null).map(([k,label])=><div key={k}><dt>{label}</dt><dd>{k==='sex'?({F:'女',M:'男'}[clinical.subject[k]]??value(clinical.subject[k])):value(clinical.subject[k])}</dd></div>)}{Object.entries(clinical.profile.values).filter(([,v])=>v!=null&&v!=='').map(([k,v])=><div key={k}><dt>{fields[k]}</dt><dd>{value(v)}</dd></div>)}</dl>{clinical.profile.status==='missing'&&<p>尚未登记补充档案。</p>}</details>}
+   {mode==='all'&&<details open><summary>量表与指标</summary>{visits.length?<ul>{visits.filter(v=>id(v.id)&&typeof v.visitPlan?.name==='string').map(v=><li key={v.id}><a className="study-data-link" href={captureUrl('s09',studyId,{visitId:v.id})}>{v.visitPlan.name} · 查看本次记录</a></li>)}</ul>:<p>尚无可回看的访视记录。</p>}<p>按访视回看原表单、计分与处理指标；是否可用于分析由原分析核对决定。</p></details>}
+   {mode!=='profile'&&<details open><summary>未关联访视的原始资料</summary>
     {data.section!=='files'&&<div className="subject-data-actions"><Button disabled={shown.busy} onClick={()=>choose(initial())}>返回原始资料</Button>{data.section==='features'&&<Button disabled={shown.busy} onClick={()=>choose({section:'tasks',fileId:data.fileId,taskId:null})}>返回处理记录</Button>}</div>}
     {data.items.length?<ul className="subject-data-records">{data.items.map(x=><li key={x.id}>{data.section==='files'?<><strong>{x.filename||'未命名原件'}</strong><p>{x.kind==='raw'?'原始文件':'资料文件'} · {statuses[x.status]||'状态待核对'} · {x.taskCount}条处理记录</p>{x.sourceRef?<p>原件来源已核验。</p>:<p>原件来源尚不可核验。</p>}{x.taskCount>0&&<Button disabled={shown.busy} onClick={()=>choose({section:'tasks',fileId:x.id,taskId:null})}>查看处理记录</Button>}</>:data.section==='tasks'?<><strong>{x.skillKey==='preprocessed-feature-import'?'预处理特征导入':'已有处理任务'}</strong><p>{statuses[x.status]||'状态待核对'} · {x.featureCount}项特征记录</p>{x.featureCount>0&&<Button disabled={shown.busy} onClick={()=>choose({section:'features',fileId:data.fileId,taskId:x.id})}>查看特征来源</Button>}</>:<><strong>{x.featureKey}</strong><p>未关联访视，仅回看来源，不作为本次访视的指标值。</p><p>提取版本：{value(x.extractionVersion)}</p>{!x.sourceRef&&<p>特征来源尚不可核验。</p>}</>}</li>)}</ul>:<p>{data.section==='files'?'暂无未关联访视的原始资料。':data.section==='tasks'?'暂无可核验的处理记录。':'暂无可核验的特征来源。'}</p>}
     {data.nextCursor&&<Button disabled={shown.busy} onClick={()=>void load(selection,data.nextCursor)}>{data.section==='files'?'读取更多原始资料':data.section==='tasks'?'读取更多处理记录':'读取更多特征来源'}</Button>}
-   </details>
+   </details>}
   </>}
  </section>;
 }

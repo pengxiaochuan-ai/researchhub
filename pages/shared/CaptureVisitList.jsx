@@ -28,7 +28,6 @@ export default function CaptureVisitList({studyId,session}){
   count=more?count+matched:matched;
  }
  return <>
-  <a href={'/pages/s03/?'+new URLSearchParams({formalSubjects:'1',studyId})}>查看受试者列表</a>
   {(rows.length>1||more||query)&&<div className="ep-actions fc-visit-search">
    <label className="ep-label">查找访视
     <input ref={field} type="search" autoComplete="off" maxLength={200} value={query}

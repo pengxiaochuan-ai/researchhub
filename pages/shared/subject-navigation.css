@@ -1,0 +1,13 @@
+.subject-nav,.subject-detail-nav{min-width:0;max-width:100%;font-size:14px;line-height:22px}
+.subject-nav{background:var(--surface,#fff);border:1px solid var(--border,#dfe5ef);border-radius:10px;overflow:hidden}
+.subject-nav-context{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;padding:14px 20px 4px}
+.subject-nav-context strong{font-size:16px;line-height:24px;color:var(--ink,#15284a)}
+.subject-nav-context span{color:var(--muted,#516483);overflow-wrap:anywhere}
+.subject-nav nav,.subject-detail-nav{display:flex;flex-wrap:wrap;align-items:center;gap:0 22px}
+.subject-nav nav{padding:0 20px}
+.platform-main .subject-nav nav a,.platform-main .subject-detail-nav a{display:inline-flex;align-items:center;min-height:44px;border:0;border-bottom:3px solid transparent;text-decoration:none;background:none;border-radius:0;color:var(--ink,#142546);font-size:14px;font-weight:500;padding:0}
+.platform-main :is(.subject-nav nav,.subject-detail-nav) a:hover,.platform-main :is(.subject-nav nav,.subject-detail-nav) a[aria-current]{border-color:currentColor;color:var(--primary,#5041e4);font-weight:600}
+.platform-main .subject-detail-nav{border-bottom:1px solid var(--border,#dfe5ef)}
+@media(max-width:600px){.subject-nav nav,.subject-detail-nav{gap:0 14px}.subject-nav nav,.subject-nav-context{padding-inline:12px}}
+.platform-main:has(.subject-nav) .qiyan-page-heading{min-height:auto;padding-block:10px}
+.platform-main:has(.subject-nav) .qiyan-page-heading-copy p:empty{display:none}

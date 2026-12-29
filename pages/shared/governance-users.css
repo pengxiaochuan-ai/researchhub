@@ -147,3 +147,13 @@ body:has(.gu-page){margin:0;background:var(--canvas,#f6f8fc);font-family:var(--f
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.gu-accounts th,
+.gu-accounts td:nth-child(4) {
+  white-space: nowrap;
+}
+
+.gu-account-actions .ui-button:disabled {
+  cursor: not-allowed;
+  opacity: .6;
+}

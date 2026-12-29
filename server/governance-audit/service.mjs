@@ -1,3 +1,4 @@
+import {logicalAccountResult} from '../auth/account-deletion.mjs';
 import {auditError,parseAuditQuery,projectAudit,projectProof,safeId,actionLabels} from './contract.mjs';
 import {cursorCodec} from '../research-capture/capture-cursor.mjs';
 const hash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -24,7 +25,11 @@ export function createGovernanceAudit({transact,normalize,cursorSecret}){
    const o=e?.team_draft?.operations?.filter(x=>x.actor===r.accountId&&x.hash===m.contentHash&&'directory_team_'+x.operation===r.action);return o?.length===1?{kind:'team',row:o[0].result}:null;
   }
   if(r.action==='update_account'&&m.schemaVersion==='researchhub.account-status.receipt.v1'&&m.result?.id===m.targetAccountId){
-   const a=await tx.account.findFirst({where:{id:m.targetAccountId,tenantId:p.tenantId},select:{id:true}});if(a)return{kind:'account',row:m.result};
+   const a=await tx.account.findFirst({where:{id:m.targetAccountId,tenantId:p.tenantId},select:{id:true}});if(a){
+    const row=await logicalAccountResult(tx,{tenantId:p.tenantId,accountId:r.accountId},m.requestKey,m.result);
+    if((m.operation==='delete_account')!==(row.status==='deleted'))return null;
+    return {kind:'account',row};
+   }
   }
   if(r.action==='pi_project_member_change'&&m.hubResult?.accountId===r.target){
    const parent=await tx.researchProject.findFirst({where:{tenantId:p.tenantId,id:r.researchProjectId,studyGroupId:r.studyGroupId},select:{id:true}});if(parent)return{kind:'member',row:m.hubResult};

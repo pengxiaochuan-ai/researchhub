@@ -14,3 +14,26 @@
 @media(max-width:600px){.rh-formal-subjects .enrollment-check-common{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:900px){html:has(.rh-formal-subjects),body:has(.rh-formal-subjects),body:has(.rh-formal-subjects) #root{min-width:0!important;width:100%!important}body:has(.rh-formal-subjects) .platform-main{min-width:0!important;max-width:100%;width:100%;margin-left:0!important}.rh-formal-subjects .main-grid,.rh-formal-subjects .three-col{grid-template-columns:minmax(0,1fr)}.rh-formal-subjects .stats-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.rh-formal-subjects .ui-tabs{width:100%}}
 @media(min-width:701px) and (max-width:900px){body:has(.rh-formal-subjects) .platform-main{margin-left:var(--layout-sidebar)!important;width:calc(100% - var(--layout-sidebar))!important}}
+.rh-formal-subjects [hidden]{display:none!important}
+.rh-formal-subjects .sw-summary,.rh-formal-subjects .sw-tools,.rh-formal-subjects .sw-tools form,.rh-formal-subjects .sw-rows .subject-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;min-width:0}
+.rh-formal-subjects .sw-summary strong{font-size:18px;line-height:28px;overflow-wrap:anywhere}
+.rh-formal-subjects .sw-tools,.rh-formal-subjects .sw-tools form{align-items:flex-end;gap:12px}
+.rh-formal-subjects .sw-tools{justify-content:space-between}
+.rh-formal-subjects .sw-tools form{margin:0;max-width:100%}
+.rh-formal-subjects .sw-tools label{margin:0;max-width:100%;flex:1 1 180px;min-width:0}
+.rh-formal-subjects .sw-tools input,.rh-formal-subjects .sw-tools button{box-sizing:border-box;min-height:40px;margin:0}
+.rh-formal-subjects .sw-meta{color:var(--muted,#52657d)}
+.rh-formal-subjects .sw-rows,.rh-formal-subjects .sw-event{margin:0;padding:0;list-style:none}
+.rh-formal-subjects .sw-rows .subject-row,.rh-formal-subjects .sw-event{border-top:1px solid var(--border,#dfe5ef);padding:14px 0;overflow-wrap:anywhere}
+.rh-formal-subjects .sw-rows .subject-row>:first-child{min-width:min(150px,100%);max-width:100%;font-weight:600}
+.rh-formal-subjects .sw-rows .subject-row a:last-child{margin-left:auto}
+.rh-formal-subjects .sw-event a{margin-right:12px}
+.rh-formal-subjects .safety-editor fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:16px;margin:16px 0;padding:0;border:0;min-width:0}
+.rh-formal-subjects .safety-editor label{display:grid;gap:6px;min-width:0}
+.rh-formal-subjects .safety-editor :is(input,textarea,select){border:1px solid var(--border,#cfd8e5);border-radius:6px;box-sizing:border-box;width:100%;min-width:0;padding:8px;font:inherit;min-height:40px}
+.rh-formal-subjects .safety-measures{grid-column:1/-1}
+.rh-formal-subjects :is(#study-data,#enrollment,#subject-data){scroll-margin-top:180px}
+.rh-formal-subjects .sw-tools form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;flex:0 1 355px;width:min(355px,100%)}
+.rh-formal-subjects .sw-tools form .ep-label{min-width:0;margin:0}
+.rh-formal-subjects .sw-visit-forms{list-style:none;margin:0;padding:0;flex-basis:100%;display:grid;gap:8px;color:var(--muted,#516483)}
+.rh-formal-subjects .sw-visit-forms li{display:block;min-width:0}

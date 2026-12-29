@@ -1,3 +1,4 @@
+import {withoutDeletedAccounts} from '../auth/account-deletion.mjs';
 import {featureAccessList,changeFeatureAccess} from './feature-access.mjs';
 import {withoutPlatformOperators} from '../platform/operator-scope.mjs';
 import {createHash} from 'node:crypto';
@@ -29,7 +30,7 @@ export function createGovernanceUsers({transact,legacyUpdate,legacyChangeMember,
    fail(403,'HUB_MEMBERS_FORBIDDEN','当前账号没有此研究的成员管理权限。');
   return{actor:a,group:g,project};
  }
- function present(a,actor){return{id:a.id,displayName:a.displayName,email:a.username,status:a.status,isTenantAdmin:a.isTenantAdmin,version:a.updatedAt.toISOString(),canChangeStatus:canMutate('account',a.id)&&a.id!==actor.id&&a.role!=='platform_admin'};}
+ function present(a,actor){const allowed=canMutate('account',a.id)&&a.id!==actor.id&&a.role!=='platform_admin';return{id:a.id,displayName:a.displayName,email:a.username,status:a.status,isTenantAdmin:a.isTenantAdmin,version:a.updatedAt.toISOString(),canChangeStatus:allowed,canDelete:allowed};}
  async function identities(tx,p,rows){
   const levels=await tx.$queryRawUnsafe('SELECT id, CASE WHEN "researchProfileEstablishedAt" IS NOT NULL THEN \'L1\' ELSE \'L0\' END AS level FROM public.account WHERE "tenantId"=$1 AND id IN(SELECT jsonb_array_elements_text($2::jsonb))',p.tenantId,JSON.stringify(rows.map(a=>a.id)));
   const byId=new Map(levels.map(x=>[x.id,x.level]));return rows.map(a=>({...a,identityLevel:byId.get(a.id)??null}));
@@ -38,11 +39,11 @@ export function createGovernanceUsers({transact,legacyUpdate,legacyChangeMember,
   accounts:(p,q={})=>transact(p,async tx=>{
    const actor=await current(tx,p,true);if(Object.keys(q).some(k=>!['q','page','status'].includes(k))||q.q!==undefined&&(typeof q.q!=='string'||q.q.length>200)||q.status&&!['active','disabled'].includes(q.status))fail(400,'HUB_USERS_QUERY_INVALID','查询条件无效。');
    const page=Number(q.page??1);if(!Number.isSafeInteger(page)||page<1||page>100000)fail(400,'HUB_USERS_QUERY_INVALID','页码无效。');
-   const where={tenantId:p.tenantId,...withoutPlatformOperators,...(q.status?{status:q.status}:{}),...(q.q?{OR:[{displayName:{contains:q.q,mode:'insensitive'}},{username:{contains:q.q,mode:'insensitive'}}]}:{})};
+   const where={tenantId:p.tenantId,...withoutPlatformOperators,...withoutDeletedAccounts(p.tenantId),...(q.status?{status:q.status}:{}),...(q.q?{OR:[{displayName:{contains:q.q,mode:'insensitive'}},{username:{contains:q.q,mode:'insensitive'}}]}:{})};
    const [items,total]=await Promise.all([tx.account.findMany({where,select:columns,orderBy:[{displayName:'asc'},{id:'asc'}],skip:(page-1)*20,take:20}),tx.account.count({where})]);
    return{items:await identities(tx,p,items.map(a=>present(a,actor))),page,total};
   }),
-  detail:(p,accountId)=>transact(p,async tx=>{const actor=await current(tx,p,true);if(!id(accountId))fail(400,'HUB_USERS_INPUT_INVALID','账号标识无效。');const a=await tx.account.findFirst({where:{id:accountId,tenantId:p.tenantId,...withoutPlatformOperators},select:columns});if(!a)fail(404,'HUB_ACCOUNT_NOT_FOUND','账号不存在。');const view=(await identities(tx,p,[present(a,actor)]))[0];return{...view,disableBlockers:view.canChangeStatus&&a.status==='active'?await inspectAccountBlockers(tx,p,a):[]};}),
+  detail:(p,accountId)=>transact(p,async tx=>{const actor=await current(tx,p,true);if(!id(accountId))fail(400,'HUB_USERS_INPUT_INVALID','账号标识无效。');const a=await tx.account.findFirst({where:{id:accountId,tenantId:p.tenantId,...withoutPlatformOperators,...withoutDeletedAccounts(p.tenantId)},select:columns});if(!a)fail(404,'HUB_ACCOUNT_NOT_FOUND','账号不存在。');const view=(await identities(tx,p,[present(a,actor)]))[0];return{...view,disableBlockers:view.canDelete?await inspectAccountBlockers(tx,p,a):[]};}),
   status:(p,input)=>transact(p,async tx=>{await assertMutationScope('account',input.targetAccountId);return changeAccountStatus({db:tx,principal:p,input,legacyUpdate,inspectBlockers:inspectAccountBlockers});}),
   receipt:(p,requestKey)=>transact(p,async tx=>{await current(tx,p,true);const result=await readAccountReceipt({db:tx,principal:p,requestKey});if(!result)fail(404,'HUB_ACCOUNT_RECEIPT_NOT_FOUND','未查到原操作结果，请核对后重试原操作。');return result;}),
   studies:p=>transact(p,async tx=>{

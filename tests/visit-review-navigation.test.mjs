@@ -35,7 +35,7 @@ async function workspace(){
  const handlers=new Map(),assigned=[],loc={pathname:'/pages/s09/',search:'?formalCapture=1&studyId=study&visitId=visit',href:'http://127.0.0.1:19501/pages/s09/?formalCapture=1&studyId=study&visitId=visit',assign:url=>assigned.push(url)};
  const doc={title:'',addEventListener:(name,fn)=>handlers.set(name,fn),removeEventListener:(name,fn)=>{if(handlers.get(name)===fn)handlers.delete(name);}};
  const win={addEventListener:(name,fn)=>handlers.set(name,fn),removeEventListener:(name,fn)=>{if(handlers.get(name)===fn)handlers.delete(name);}};
- const h=await runner('FormalCaptureWorkspace',{pageId:'s09'},{document:doc,window:win,location:loc,useFormalCapture:()=>({...baseSession}),analysisUrl:()=>'/analysis',Button:'Button',Card:'Card',ConfirmDialog:'ConfirmDialog',CaptureImport:'CaptureImport',CaptureVisit:'CaptureVisit',CaptureQueries:'CaptureQueries',FullStudySimulationStage:'FullStudySimulationStage',visitStatus:{},date:()=>''});
+ const h=await runner('FormalCaptureWorkspace',{pageId:'s09'},{document:doc,window:win,location:loc,SubjectNavigation:"SubjectNavigation",useFormalCapture:()=>({...baseSession}),analysisUrl:()=>'/analysis',Button:'Button',Card:'Card',ConfirmDialog:'ConfirmDialog',CaptureImport:'CaptureImport',CaptureVisit:'CaptureVisit',CaptureQueries:'CaptureQueries',FullStudySimulationStage:'FullStudySimulationStage',visitStatus:{},date:()=>''});
  const child=nodes(h.render()).find(n=>n.type==='CaptureVisit');assert(child);
  return{h,assigned,onDirty:child.props.onDirty,click(){
   const link={href:'http://127.0.0.1:19501/pages/s05/?formalCapture=1&studyId=study&assignmentId=assignment',dataset:{},closest:()=>null,matches:()=>false};

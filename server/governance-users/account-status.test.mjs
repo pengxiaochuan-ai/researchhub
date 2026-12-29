@@ -18,3 +18,15 @@ test('disable and restore each invalidate all preceding credentials; version ove
  assert.equal(advanceSessionVersion(2),3);assert.equal(advanceSessionVersion(3),4);
  for(const n of [-1,null,2147483647])assert.throws(()=>advanceSessionVersion(n),{status:409});
 });
+test('logical deletion is guarded for both active and disabled targets',()=>{
+ const run=(candidate,principal={accountId:actor.id,tenantId:actor.tenantId,authVersion:actor.authVersion})=>validateStatusTransition({actor,principal,target:candidate,input:{status:'deleted'},activeAdmins:1});
+ for(const status of ['active','disabled']){
+  const account={...target,status};
+  assert.doesNotThrow(()=>run(account));
+  assert.throws(()=>run({...account,id:actor.id}),{code:'HUB_ACCOUNT_SELF_PROTECTED'});
+  assert.throws(()=>run({...account,role:'platform_admin'}),{code:'HUB_ACCOUNT_PLATFORM_PROTECTED'});
+  assert.throws(()=>run({...account,tenantId:'outside'}),{status:404});
+  assert.throws(()=>run(account,{accountId:actor.id,tenantId:actor.tenantId,authVersion:actor.authVersion-1}),{status:403});
+ }
+ assert.throws(()=>run({...target,role:'tenant_admin',isTenantAdmin:true}),{code:'HUB_ACCOUNT_LAST_ADMIN'});
+});

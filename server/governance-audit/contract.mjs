@@ -19,7 +19,7 @@ export function parseAuditQuery(q={}){
 }
 export function projectAudit(row,actorLabel){return{id:row.id,createdAt:new Date(row.createdAt).toISOString(),actionCode:code(row.action)?row.action:null,actionLabel:Object.hasOwn(actionLabels,row.action)?actionLabels[row.action]:'其他操作',actorLabel:actorLabel||'操作者未记录',objectId:safeId(row.target)?row.target:null,result:'未记录结果'};}
 const unavailable=()=>({status:'unavailable',label:'该记录的依据尚不能核验，不能据此判定操作结果',fields:[]});
-const states={draft:'草稿',pending_review:'待审核',approved:'已批准',executing:'执行中',released:'已放行',active:'有效',disabled:'已停用'};
+const states={draft:'草稿',pending_review:'待审核',approved:'已批准',executing:'执行中',released:'已放行',active:'有效',disabled:'已停用',deleted:'已删除'};
 export function projectProof(log,proof){
  if(!proof){if(!Object.hasOwn(actionLabels,log.action))return{status:'unrecognized',label:'历史操作类型尚未识别，仅展示基本记录',fields:[]};if(!log.meta||!Object.keys(log.meta).length)return{status:'missing',label:'原记录未保存决定或版本依据',fields:[]};return unavailable();}const r=proof.row,fields=[];
  if(proof.kind==='review'&&log.action==='hub.review.retrieval'){

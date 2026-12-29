@@ -18,7 +18,7 @@ export function subjectPermissions(ctx,account,projectMember,groupMember){
  const admin=account?.role==='tenant_admin'&&account.isTenantAdmin===true, role=groupMember?.role;
  const member=Boolean(account?.role==='researcher'&&account.isTenantAdmin===false&&projectMember&&role?.tenantId===ctx.tenantId&&role.status==='active');
  const has=(kind,value)=>Array.isArray(role?.[kind])&&role[kind].includes(value);
- return {canAnalyze:admin||member&&has('menuPermissions','workbench')&&has('buttonPermissions','data.analyze'),canRead:admin||member&&has('menuPermissions','subjects'),canCreate:admin||member&&has('menuPermissions','subjects')&&has('buttonPermissions','subject.create'),canExecute:admin||member&&has('menuPermissions','workbench')&&has('buttonPermissions','study.execute')};
+ return {canReadSafety:admin||member&&has('menuPermissions','subjects')&&has('menuPermissions','data'),canAnalyze:admin||member&&has('menuPermissions','workbench')&&has('buttonPermissions','data.analyze'),canRead:admin||member&&has('menuPermissions','subjects'),canCreate:admin||member&&has('menuPermissions','subjects')&&has('buttonPermissions','subject.create'),canExecute:admin||member&&has('menuPermissions','workbench')&&has('buttonPermissions','study.execute')};
 }
 export function createSubjectReadAccess({limitedImportRead,limitedMediaRead}={}){
  return async(tx,user,ctx,p)=>{
@@ -51,8 +51,8 @@ export function createSubjectsService({studies,core,receipts=repository,limitedI
    if(typeof query!=='string'||query.length>64||!/^[-A-Za-z0-9_]*$/.test(query)||typeof raw!=='string'||!/^[1-9]\d{0,2}$/.test(raw)||Number(raw)>100)invalid();
    let after='';if(input.cursor!==undefined){try{const x=JSON.parse(Buffer.from(input.cursor,'base64url').toString());if(typeof input.cursor!=='string'||input.cursor.length>2048||x.tenant!==user.tenantId||x.actor!==user.accountId||x.studyId!==studyId||x.query!==query||!code(x.after))invalid();after=x.after;}catch{invalid();}}
    return run(user,studyId,async(tx,ctx,p)=>{const limited=await readLimit(tx,user,ctx,p);
-    const rows=await tx.subject.findMany({where:{...scope(ctx),acceptanceFixture:false,deletedAt:null,...(limited?{id:{in:limited.subjectIds},createdBy:user.accountId}:{}),subjectId:{...(query?{contains:query,mode:'insensitive'}:{}),...(after?{gt:after}:{})}},select:{id:true,subjectId:true},orderBy:{subjectId:'asc'},take:Number(raw)+1});
-    const items=rows.slice(0,Number(raw));return {items,nextCursor:rows.length>Number(raw)?Buffer.from(JSON.stringify({tenant:user.tenantId,actor:user.accountId,studyId,query,after:items.at(-1).subjectId})).toString('base64url'):null,capabilities:limited?{...p,canRead:true,canAnalyze:false}:p};
+    const rows=await tx.subject.findMany({where:{...scope(ctx),acceptanceFixture:false,deletedAt:null,...(limited?{id:{in:limited.subjectIds},createdBy:user.accountId}:{}),subjectId:{...(query?{contains:query,mode:'insensitive'}:{}),...(after?{gt:after}:{})}},select:{id:true,subjectId:true,...(!limited?{enrollments:{where:{...scope(ctx),acceptanceFixture:false},select:{status:true,enrolledAt:true},take:1}}:{})},orderBy:{subjectId:'asc'},take:Number(raw)+1});
+    const items=rows.slice(0,Number(raw)).map(({id,subjectId,enrollments})=>({id,subjectId,...(!limited?{enrollment:enrollments?.[0]??null}:{})}));return {studyTitle:ctx.studyTitle,items,nextCursor:rows.length>Number(raw)?Buffer.from(JSON.stringify({tenant:user.tenantId,actor:user.accountId,studyId,query,after:items.at(-1).subjectId})).toString('base64url'):null,capabilities:limited?{...p,canRead:true,canAnalyze:false}:p};
    });
   },
   detail:(user,studyId,subjectId)=>{if(typeof subjectId!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(subjectId))invalid();return run(user,studyId,async(tx,ctx,p)=>{
@@ -62,7 +62,7 @@ export function createSubjectsService({studies,core,receipts=repository,limitedI
    const rows=enrollment?await tx.subjectVisit.findMany({where:{...s,subjectId:subject.id,enrollmentId:enrollment.id,acceptanceFixture:false,...(limited?{id:{in:limited.visitIds}}:{})},select:{id:true,status:true,visitPlanId:true,protocolVersionId:true,targetDate:true,windowStart:true,windowEnd:true,scheduleState:true},orderBy:{createdAt:'asc'}}):[];
    const plans=rows.length?await tx.visitPlan.findMany({where:{...s,id:{in:[...new Set(rows.map(v=>v.visitPlanId))]}},select:{id:true,protocolVersionId:true,name:true,sequence:true}}):[];
    const visits=rows.map(row=>{const plan=plans.find(p=>p.id===row.visitPlanId);if(!plan||plan.protocolVersionId!==row.protocolVersionId)fail(409,'SUBJECT_VISIT_BINDING_UNAVAILABLE','访视与研究方案的关联尚需核对，请联系研究负责人。');return {...row,visitPlan:{name:plan.name,sequence:plan.sequence}};});
-   return JSON.parse(JSON.stringify({subject,enrollment,visits,capabilities:limited?{...p,canRead:true,canAnalyze:false}:p}));
+   return JSON.parse(JSON.stringify({studyTitle:ctx.studyTitle,subject,enrollment,visits,capabilities:limited?{...p,canRead:true,canAnalyze:false}:p}));
   });},
   create:async(user,studyId,body)=>{
    only(body,['requestKey','subjectId']);validateMutation(body);if(!code(body.subjectId))invalid();

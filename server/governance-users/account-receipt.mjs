@@ -1,3 +1,4 @@
+import {deletionMarker,logicalAccountResult,withoutDeletedAccounts} from '../auth/account-deletion.mjs';
 import {createHash} from 'node:crypto';
 
 const schemaVersion='researchhub.account-status.receipt.v1';
@@ -9,7 +10,7 @@ const invalid=()=>fail(400,'HUB_ACCOUNT_INPUT_INVALID','操作内容无效，请
 function principalValid(user){if(!identifier(user?.tenantId)||!identifier(user.accountId)||!Number.isSafeInteger(user.authVersion)||user.authVersion<0)fail(403,'HUB_ACCOUNT_RECEIPT_AUTH_REQUIRED','当前身份无权核对此操作。');}
 function inputValid(input){
  if(!input||Array.isArray(input)||Object.keys(input).sort().join(',')!=='expectedVersion,requestKey,status,targetAccountId'||
-  !identifier(input.targetAccountId)||!['active','disabled'].includes(input.status)||!iso(input.expectedVersion)||!key(input.requestKey))invalid();
+  !identifier(input.targetAccountId)||!['active','disabled','deleted'].includes(input.status)||!iso(input.expectedVersion)||!key(input.requestKey))invalid();
 }
 function resultValid(result){return result&&Object.keys(result).sort().join(',')==='authVersion,id,refundedTokens,status,version'&&identifier(result.id)&&
  ['active','disabled'].includes(result.status)&&iso(result.version)&&Number.isSafeInteger(result.authVersion)&&result.authVersion>=0&&
@@ -23,7 +24,7 @@ export async function readAccountReceipt({db,principal,requestKey}){
  if(!receipt||Object.keys(receipt).sort().join(',')!=='completedAt,requestHash,requestKey,result'||receipt.requestKey!==requestKey||
   typeof receipt.requestHash!=='string'||!/^[a-f0-9]{64}$/.test(receipt.requestHash)||!iso(receipt.completedAt)||!resultValid(receipt.result))
   fail(503,'HUB_ACCOUNT_RECEIPT_INVALID','操作结果暂时无法核对，请勿重复提交。');
- return receipt;
+ return {...receipt,result:await logicalAccountResult(db,principal,requestKey,receipt.result)};
 }
 
 // Internal receipt envelope only, not an account-management endpoint. The caller
@@ -35,9 +36,11 @@ export async function submitWithAccountReceipt({db,principal,input},submit){
  const requestHash=createHash('sha256').update(JSON.stringify([schemaVersion,principal.tenantId,principal.accountId,input.targetAccountId,input.status,input.expectedVersion])).digest('hex');
  const prior=await readAccountReceipt({db,principal,requestKey:input.requestKey});
  if(prior){if(prior.requestHash!==requestHash)fail(409,'HUB_ACCOUNT_REQUEST_CONFLICT','同一次操作的内容已变化，请核对后重新操作。');return prior.result;}
- const target=await db.account.findFirst({where:{id:input.targetAccountId,tenantId:principal.tenantId},select:{id:true,username:true,updatedAt:true}});
+ const target=await db.account.findFirst({where:{id:input.targetAccountId,tenantId:principal.tenantId,...withoutDeletedAccounts(principal.tenantId)},select:{id:true,username:true,updatedAt:true}});
  if(!target)fail(404,'HUB_ACCOUNT_NOT_FOUND','账号不存在或当前身份无权访问。');
  if(target.updatedAt.toISOString()!==input.expectedVersion)fail(409,'HUB_ACCOUNT_VERSION_CONFLICT','账号资料已变化，请刷新核对后重试。');
+ const deleting=input.status==='deleted';
+ const storedStatus=deleting?'disabled':input.status;
  let stamped=false;
  const bound=new Proxy(db,{get(tx,name){
   if(name==='$transaction')throw Error('HUB_ACCOUNT_SECOND_TRANSACTION_REJECTED');
@@ -47,12 +50,14 @@ export async function submitWithAccountReceipt({db,principal,input},submit){
    return async args=>{
     const data=args?.data;
     if(stamped||!data||Array.isArray(data)||data.tenantId!==principal.tenantId||data.accountId!==principal.accountId||
-     data.action!=='update_account'||data.target!==target.username||data.meta?.status!==input.status||data.researchProjectId||data.studyGroupId)
+     data.action!=='update_account'||data.target!==target.username||data.meta?.status!==storedStatus||data.researchProjectId||data.studyGroupId)
      throw Error('HUB_ACCOUNT_RECEIPT_AUDIT_MISMATCH');
     const current=await db.account.findFirst({where:{id:target.id,tenantId:principal.tenantId},select:{id:true,status:true,updatedAt:true,authVersion:true}});
     const result=current&&{id:current.id,status:current.status,version:current.updatedAt.toISOString(),authVersion:current.authVersion,refundedTokens:data.meta.refundedTokens};
-    if(!resultValid(result)||result.status!==input.status)throw Error('HUB_ACCOUNT_RECEIPT_RESULT_MISMATCH');
-    const written=await model.createMany({...args,data:{...data,researchProjectId:null,studyGroupId:null,meta:{...data.meta,schemaVersion,requestKey:input.requestKey,requestHash,targetAccountId:target.id,result}}});
+    if(!resultValid(result)||result.status!==storedStatus)throw Error('HUB_ACCOUNT_RECEIPT_RESULT_MISMATCH');
+    const marker=deleting?deletionMarker(principal,target.id,input.requestKey):null;
+    if(marker)await db.accountCapability.create({data:marker});
+    const written=await model.createMany({...args,data:{...data,researchProjectId:null,studyGroupId:null,meta:{...data.meta,...(marker?{operation:'delete_account',restoreRevocationId:marker.id}:{}),schemaVersion,requestKey:input.requestKey,requestHash,targetAccountId:target.id,result}}});
     if(written.count!==1)throw Error('HUB_ACCOUNT_RECEIPT_NOT_WRITTEN');stamped=true;return written;
    };
   }});
@@ -60,6 +65,6 @@ export async function submitWithAccountReceipt({db,principal,input},submit){
  await submit(bound);
  if(!stamped)throw Error('HUB_ACCOUNT_RECEIPT_NOT_WRITTEN');
  const saved=await readAccountReceipt({db,principal,requestKey:input.requestKey});
- if(!saved||saved.requestHash!==requestHash)throw Error('HUB_ACCOUNT_RECEIPT_NOT_WRITTEN');
+ if(!saved||saved.requestHash!==requestHash||saved.result.status!==input.status)throw Error('HUB_ACCOUNT_RECEIPT_NOT_WRITTEN');
  return saved.result;
 }

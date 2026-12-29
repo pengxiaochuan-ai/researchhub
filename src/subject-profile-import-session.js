@@ -6,3 +6,15 @@ export function assertProfileImport(p,{preflightId,preflightVersion,studyId}={})
  const codes=new Set();for(const r of p.rows){if(!id(r.subjectCode)||codes.has(r.subjectCode)||!r.values||!Object.keys(r.values).length||Object.keys(r.values).some(k=>!Object.hasOwn(p.fields,k)))fail();codes.add(r.subjectCode);}
  if(p.state==='committed'){const r=p.receipt;if(r?.schema!=='hub-subject-profile-receipt.v1'||r.confirmationHash!==p.hash||r.studyId!==p.study.id||!id(r.taskId)||!id(r.fileId)||!Array.isArray(r.subjects)||r.subjects.length!==p.rows.length||r.subjects.some(s=>!id(s.id)||!codes.has(s.subjectCode)||!hash(s.profileHash)||!Number.isFinite(Date.parse(s.profileUpdatedAt))))fail();}else if(p.receipt)fail();return p;
 }
+
+const profileHeaders='首张工作表的表头需有“被试编号”和“首发年龄”';
+export function profileUploadHint(files){
+  return files.length===1&&/\.xlsx$/i.test(files[0].name)
+    ?'如导入被试档案，'+profileHeaders+'。'
+    :'';
+}
+export function profilePreparationMessage(error){
+  return error.code==='PROFILE_IMPORT_ROUTE_UNSUPPORTED'
+    ?'未能识别档案。'+profileHeaders+'。请核对原始记录后重新上传，请勿推算首发年龄。'
+    :error.message;
+}

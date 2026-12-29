@@ -13,6 +13,7 @@ import {createPolicyDraftService} from '../research-execution/policy-drafts.mjs'
 import {createProtocolReleaseService} from '../research-execution/protocol-release.mjs';
 import {createMigrationCandidates} from '../research-execution/migration-candidates.mjs';
 import {createProtocolMigrationService} from '../research-execution/protocol-migration.mjs';
+import {createSafetyService} from '../research-execution/subject-safety.mjs';
 import {createSubjectsService} from '../research-execution/subjects.mjs';
 import {createSubjectDataService,canReadStudyDataInTx} from '../research-execution/subject-data.mjs';
 import {createEnrollmentService} from '../research-execution/enrollment.mjs';
@@ -65,6 +66,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
  const migration=createProtocolMigrationService({studies:service,core:migrationPolicyOperations(operations)});
  const subjectGroups=new(load('subject-groups/subject-groups.service','SubjectGroupsService'))(prisma);
  const subjectsCore=new(load('subjects/subjects.service','SubjectsService'))(prisma,subjectGroups);
+ const safety=createSafetyService(service);
  const subjects=createSubjectsService({studies:service,core:subjectsCore,limitedImportRead,limitedMediaRead});
  const subjectData=createSubjectDataService({studies:service,limitedImportRead,limitedMediaRead,cursorSecret});
  const authorizeParticipation=load('study-operations/participation-authority','authorizeParticipation');
@@ -167,6 +169,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
   ['approveCenterPlan',Post,'research-studies/:id/centers/:centerId/plans/:planVersion/approve',true],
   ['submitCenterCorrection',Post,'research-studies/:id/enrollments/:enrollmentId/center-corrections',true],
   ['approveCenterCorrection',Post,'research-studies/:id/enrollments/:enrollmentId/center-corrections/:version/approve',true]);
+ routes.push(['safetyReceipt',Get,'research-studies/:id/subject-safety/receipts/:requestKey',false],['safetyList',Get,'research-studies/:id/subject-safety',false],['safetyRecord',Post,'research-studies/:id/subject-safety',true]);
  routes.push(['subjectData',Get,'research-studies/:id/subjects/:subjectId/data',false]);
  routes.push(['subjects',Get,'research-studies/:id/subjects',false],['createSubject',Post,'research-studies/:id/subjects',true],['subjectReceipt',Get,'research-studies/:id/subjects/receipts/:requestKey',false],['subjectDetail',Get,'research-studies/:id/subjects/:subjectId',false],['participation',Get,'research-studies/:id/subjects/:subjectId/participation',false],['participationEvent',Post,'research-studies/:id/subjects/:subjectId/participation/events',true],['enrollSubject',Post,'research-studies/:id/subjects/:subjectId/participation/enroll',true],['participationReceipt',Get,'research-studies/:id/subjects/:subjectId/participation/receipts/:requestKey',false]);
  const captureWrites={formDraft:'draft',formSubmit:'submit',formCorrect:'correct'},captureReviews={formReview:'review',formLock:'lock',formUnlock:'unlock'};
@@ -230,6 +233,9 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
     if(name==='migrationPreview')return await migration.preview(req.user,params.id,params.protocolId,body);
     if(name==='migrationExecute')return await migration.execute(req.user,params.id,params.protocolId,body);
     if(name==='migrationReceipt')return await migration.receipt(req.user,params.id,params.protocolId,params.requestKey);
+    if(name==='safetyReceipt'){only(query,[]);return await safety.receipt(req.user,params.id,params.requestKey);}
+    if(name==='safetyList')return await safety.list(req.user,params.id,query);
+    if(name==='safetyRecord'){only(query,[]);return await safety.record(req.user,params.id,body);}
     if(name==='subjects')return await subjects.list(req.user,params.id,query);
     if(name==='createSubject')return await subjects.create(req.user,params.id,body);
     if(name==='subjectReceipt')return await subjects.receipt(req.user,params.id,params.requestKey);
