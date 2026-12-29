@@ -25,15 +25,24 @@ test('S11 checks a pair, recovers a lost grant receipt and saves the chosen team
   await withFeatureFlowFixture(async f=>{
    const {tx,scope,admin,owner}=f;
    const {tenantId,studyGroupId,researchProjectId}=scope;
-   const call=await featureController(f);
-   const api=createGovernanceUsers({transact:(_actor,fn)=>fn(tx)});
+   // The page and the assertions share one rollback transaction. Each request
+   // resets its transaction-local study context, so they must not interleave.
+   const controller=await featureController(f);
+   let tail=Promise.resolve();
+   function inFixture(fn){
+    const result=tail.then(fn);
+    tail=result.catch(()=>{});
+    return result;
+   }
+   const call=(...args)=>inFixture(()=>controller(...args));
+   const api=createGovernanceUsers({transact:(_actor,fn)=>inFixture(()=>fn(tx))});
    const member=await tx.studyGroupMembership.findFirstOrThrow({where:{tenantId,studyGroupId,accountId:owner.accountId}});
    const role=await tx.permissionRole.create({data:{tenantId,name:'合成权限回归',key:randomUUID(),
     dataScope:'group',menuPermissions:['knowledge'],buttonPermissions:['artifact.read']}});
    await tx.studyGroupMembership.update({where:{id:member.id},data:{roleId:role.id}});
    // Reproduce the observed four-visit study's personnel gap, without editing its records.
    await tx.agentAccess.create({data:{tenantId,agentId:tenantId+'-kb-research',scopeKey:admin.accountId,accountId:admin.accountId}});
-   const membership=status=>tx.researchProjectMembership.updateMany({where:{...scope,accountId:owner.accountId},data:{status}});
+   const membership=status=>inFixture(()=>tx.researchProjectMembership.updateMany({where:{...scope,accountId:owner.accountId},data:{status}}));
    await membership('disabled');
    const initial=await call(admin,'featurePeople');
    assert.equal(initial.collectors.length,1);
@@ -133,12 +142,13 @@ test('S11 checks a pair, recovers a lost grant receipt and saves the chosen team
    await btn('保存方案草稿').click();
    const result=await saved;
    assert.equal(result.status(),200);
+   await panel.getByText(/审批权限已核对/).waitFor();
    const cfg=await call(admin,'configuration');
    const setup=getFeatureSetup(cfg.protocols.find(x=>x.status==='draft').visitPlans);
    assert.equal(setup.collectorId,owner.accountId);
    assert.equal(setup.reviewerId,admin.accountId);
    assert(setup.variables.tongue.conditions.deviceId);
-   assert.equal(await tx.auditLog.count({where:{...scope,action:'researchhub.feature_access',target:owner.accountId}}),1);
+   assert.equal(await inFixture(()=>tx.auditLog.count({where:{...scope,action:'researchhub.feature_access',target:owner.accountId}})),1);
    assert.deepEqual(writes,['feature-access','protocols']);
    assert.deepEqual(errors,[]);
    await shot('04-saved');
