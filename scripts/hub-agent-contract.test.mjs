@@ -81,3 +81,14 @@ test('topic overviews avoid unrelated numbers without modifying evidence or nume
  assert.equal(bound[1].content,'用户问题：'+q+'\n[1] source');
  assert.doesNotMatch(contract.bindHubSynthesisQuestion(messages,q+'样本量是多少？')[0].content,/只作定性概述/);
 });
+test('trial listing asks for cited qualitative evidence, retains original explicit numerical requests',()=>{
+ const messages=[{role:'system',content:'original'},{role:'user',content:'用户问题：'+contract.hubCoreQuestion+'\n[1] source'}];
+ for(const q of ['电针治疗抑郁症有哪些高质量随机对照试验？请简要列出并注明来源。','有哪些电针干预抑郁症的高质量 RCT？','针刺治疗失眠的随机对照试验证据如何？']){
+  const bound=contract.bindHubSynthesisQuestion(messages,q);
+  assert.match(bound[0].content,/逐篇核对目标人群/);
+  assert.match(bound[0].content,/只作定性概述/);
+  assert.equal(bound[1].content,'用户问题：'+q+'\n[1] source');
+  for(const term of ['干预频率','效应量','样本例数','样本量','置信区间','PMID','疗程','发表时间','纳入几项'])assert.doesNotMatch(contract.bindHubSynthesisQuestion(messages,q+term)[0].content,/只作定性概述/);
+ }
+ assert.doesNotMatch(contract.bindHubSynthesisQuestion(messages,'介绍下你自己')[0].content,/逐篇核对目标人群/);
+});
