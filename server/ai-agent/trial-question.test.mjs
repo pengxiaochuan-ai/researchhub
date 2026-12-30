@@ -99,3 +99,23 @@ test('compact trial rows bind the exact sentence, preserve the legacy policy and
   assert.ok(!out.validation.review.rows[0].summary);
  }
 });
+
+test('do not transfer electricity from the treatment to a plain placebo control',async()=>{
+ const taskPlan=route(question,true).taskPlan;
+ for(const [arm,summary,expected] of [
+  ['placebo acupuncture','电针联合标准用药与标准治疗加安慰针假电针对照','电针联合标准用药与标准治疗加安慰针对照'],
+  ['sham acupuncture','电针联合用药与假电针对照','电针联合用药与假针对照'],
+  ['sham electroacupuncture','电针联合用药与假电针对照','电针联合用药与假电针对照'],
+  ['usual care','电针联合用药与假电针对照',undefined],
+  ['placebo acupuncture','电针与假电针对照',undefined]
+ ]){
+  const text='Participants were assigned to electroacupuncture combined with medication or standard care with '+arm+'.';
+  const paper={...papers.at(-1),text};
+  const r=await runResearchReview({taskPlan,query:question,networkEnabled:true,authorize:async()=>true,authorizeNetwork:async()=>true,tokenBudget:12288,recordUsage:()=>{},
+    search:async()=>({sources:[paper],receipts:[{index:'europepmc',status:'complete',returned:1,total:1}]}),
+    synthesize:async()=>({text:JSON.stringify({items:[['W1','S1',summary]]}),runtimeEvidence:{providerCalls:1}})});
+  const row=assertReviewOutput(r.validation,{sources:r.sources,runtime:r.runtimeEvidence}).rows[0];
+  assert.equal(row.summary,expected);
+  if(expected)assert.equal(row.quote,text);
+ }
+});

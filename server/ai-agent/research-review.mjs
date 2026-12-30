@@ -156,8 +156,8 @@ function trialPassages(s){
   /acupuncture|needling|\b(?:EA|DCEAS)\b|电针|针刺|针灸/i.test(f.quote))
   .map(({quote},i)=>({key:'S'+(i+1),quote}));
 }
-function trialFit(source,plan,version=2){
- return (version===1?assessTrialFit:screenTrial)(source,plan.topic||'',classify(source),plan.trialQuality?trialCandidate(source,plan):directTrial(source,plan));
+function trialFit(source,plan,version=3){
+ return (version===1?assessTrialFit:screenTrial)(source,plan.topic||'',classify(source),plan.trialQuality?trialCandidate(source,plan):directTrial(source,plan),version);
 }
 function screenRank(source,plan){
  const {tier,combination,mechanism}=trialFit(source,plan);
@@ -286,6 +286,24 @@ export function supportedComparison(source,quote,summary){
  if(!/[.!?。！？]$/.test(quote)&&!source.text.includes(quote+'.')&&!source.text.includes(quote+'。'))return false;
  return armTermsMatch(quote,summary);
 }
+// Do not copy the active arm's stimulation modality to the comparator.
+// A plain placebo needle is not evidence of sham electrical stimulation.
+function controlWording(quote,summary){
+ if(!quote||!summary)return '';
+ const shamEA=/(?:sham|mock|placebo|simulated)[ -](?:electro[ -]?acupuncture|EA)\b|(?:安慰|模拟|假)电针/i;
+ const shamNeedle=/(?:sham|mock|placebo|simulated)[ -]acupuncture\b|安慰针|假针|模拟针/i;
+ const specific=/(?:假|安慰|模拟)(?:性)?电针|电针(?:安慰|假刺激)|sham[ -]?(?:EA|electro[ -]?acupuncture)/i;
+ if(specific.test(summary)&&!shamEA.test(quote)){
+  if(!shamNeedle.test(quote))return '';
+  // Only normalize an unambiguous comparator. Preserve the original quote.
+  summary=summary.replace(/(?:安慰针(?:刺)?|假针(?:刺)?)?(?:假|安慰|模拟)(?:性)?电针(?:刺)?/g,
+   /placebo[ -]acupuncture|安慰针/i.test(quote)?'安慰针':'假针');
+  if(specific.test(summary))return '';
+ }
+ if(/安慰针|假针|模拟针/.test(summary)&&!shamNeedle.test(quote)&&!shamEA.test(quote))return '';
+ if(/非侵入(?:性)?电针/.test(summary)&&!/non[ -]?invasive electro[ -]?acupuncture|非侵入(?:性)?电针/i.test(quote))return '';
+ return summary;
+}
 function armTermsMatch(quote,summary){
  if(namedArms(quote)&&/疗效|有效|改善|显著|更好|优于/.test(summary))return false;
  const adjunct=/\b(?:plus|combined with|in combination with|in addition to|adjunctive to)\b|联合|加用|基础上加/i;
@@ -309,7 +327,8 @@ function acceptItems(raw,submitted,filter,measures,trials){
    if(item)items.push(item);
    continue;
   }
-  const summary=modelText(c.summary,filter);
+  const candidate=modelText(c.summary,filter);
+  const summary=controlWording(quote,candidate);
   if(!summary||!quote||quote.length<12||quote.length>500||(!trials&&!source.text.includes(quote)))continue;
   // A keyword elsewhere in the abstract cannot substantiate this quoted comparison.
   const verified=trials?trialComparison(trials.find(s=>s.id===source.id),quote,summary):supportedComparison(source,quote,summary);
@@ -338,7 +357,7 @@ function trialCoverage(view){
   }
   const reason=row.indirect?row.fit.reason:row.summary?'已核对分组原句':
    row.fields.some(f=>f.field==='分组与对照')?'有分组原句，干预和对照需人工核对':'缺少可核对的分组原句';
-  const key=view.screenVersion===2&&!row.indirect
+  const key=view.screenVersion>=2&&!row.indirect
    ?row.fit.reason+' · '+(row.summary?'已核对分组原句':'须核对完整分组')
    :(!row.indirect&&row.fit.tier==='subgroup'?'特定人群 · ':'')+reason;
   if(!buckets.has(key))buckets.set(key,[]);
@@ -346,7 +365,7 @@ function trialCoverage(view){
  }
  const describe=([k,ids])=>k+'〔'+ids.join('、')+'〕';
  const arms=controls.size?'分组原句涉及'+[...controls].map(describe).join('，')+'。不同对照回答的研究问题不同，不宜直接合并。\n\n':'';
- if(view.screenVersion===2){
+ if(view.screenVersion>=2){
   const cautions=[];
   if(view.rows.some(r=>r.fit.combination))cautions.push('联合治疗需核对两组共同用药，不能将组间差异直接归因于单一干预。');
   if(view.rows.some(r=>r.fit.mechanism))cautions.push('影像指标不能代替临床结局。');
@@ -407,7 +426,7 @@ function renderReview(view){
    lines.push(paired.length?'分组原句同时提及电针和手针，需核对是否为独立对照组。〔'+paired.map(r=>r.id).join('、')+'〕':'本批可核对的分组原句未同时标明电针和手针，无法确认直接比较。假针不能当作手针。');
   }
   for(const row of supported)lines.push('- **'+label([row.design,row.population,row.preprint?'预印本':''].filter(Boolean).join(' · '))+'** · '+label(row.summary)+' 〔'+row.id+'〕');
-  if(supported.length<2)lines.push(view.screenVersion===2?'目前仅一篇的分组解读通过核对，其他文献请结合下方线索查看原文。':'目前只有一条可定位的摘要，不足以进行跨研究比较。');
+  if(supported.length<2)lines.push(view.screenVersion>=2?'目前仅一篇的分组解读通过核对，其他文献请结合下方线索查看原文。':'目前只有一条可定位的摘要，不足以进行跨研究比较。');
   else lines.push('以上为不同论文的描述性并列。请核对同一研究的分组与对照，不能据此给干预效果排名。');
   if(view.hypothesis)lines.push('**待验证的研究设想**　'+label(view.hypothesis.text)+' 〔'+view.hypothesis.ids.join('、')+'〕');
  }
@@ -460,7 +479,7 @@ function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query
  const direction=accepted.direction&&analysisDirection(basisRows,{focus:discrimination?'external':accepted.direction.focus,ids:basisRows.map(r=>r.id)});
  const linkRegistry=plan.evidenceFocus!==syndromeFocus&&plan.indexes?.includes('trials')&&plan.indexes.some(index=>index!=='trials');
  // Store the presentation choice on new snapshots so historical text hashes stay valid.
- return {...(trialEvidence||plan.trialQuality)&&{screenVersion:2},...trialEvidence&&{trialEvidence:true},...plan.trialQuality&&{trialQuality:true},...linkRegistry&&{crosswalk:trialCrosswalk(selected)},...plan.evidenceFocus===syndromeFocus&&{evidenceFocus:syndromeFocus,linked:true,groupBindingVersion:2,direction,...discrimination&&{discrimination},
+ return {...(trialEvidence||plan.trialQuality)&&{screenVersion:3},...trialEvidence&&{trialEvidence:true},...plan.trialQuality&&{trialQuality:true},...linkRegistry&&{crosswalk:trialCrosswalk(selected)},...plan.evidenceFocus===syndromeFocus&&{evidenceFocus:syndromeFocus,linked:true,groupBindingVersion:2,direction,...discrimination&&{discrimination},
   ...comparisonRequested(query)&&{matrix:true},...prior&&{similar:similarities(rows,selected,prior)}},topic:plan.topic,date:plan.date??null,requestedFields:requestedFields(query),counts,exclusions,excluded:omitted.length,frozen,device,compareNeedling:/电针.{0,10}(?:普通针|手针)/.test(query),partial,rows,hypothesis:accepted.hypothesis};
 }
 
@@ -709,10 +728,11 @@ export function assertReviewOutput(out,evidence){
    if(!item||expanded&&!actualMeasurement(r.quote)||enhanced&&!measured(r.quote)||item.summary!==r.summary||routeDigest(item.methods)!==routeDigest(r.methods??null))fail('HUB_WEB_CONTEXT_CHANGED');
   }
   if(!src)fail('HUB_WEB_CONTEXT_CHANGED');
-  const expected=evidenceRow(src,{legacy,screenV2:data.screenVersion===2});
+  const expected=evidenceRow(src,{legacy,screenV2:data.screenVersion>=2});
   if(data.screenVersion!==undefined){
-   if(![1,2].includes(data.screenVersion)||!(data.trialEvidence||data.trialQuality))fail('HUB_WEB_CONTEXT_CHANGED');
+   if(![1,2,3].includes(data.screenVersion)||!(data.trialEvidence||data.trialQuality))fail('HUB_WEB_CONTEXT_CHANGED');
    expected.fit=trialFit(src,data,data.screenVersion);
+   if(data.screenVersion===3&&r.summary&&controlWording(r.quote,r.summary)!==r.summary)fail('HUB_WEB_CONTEXT_CHANGED');
   }else if(r.fit)fail('HUB_WEB_CONTEXT_CHANGED');
   const indirect=expected.fit?expected.fit.tier==='indirect':!!data.trialEvidence&&!directTrial(src,data);
   if(indirect!==!!r.indirect||indirect&&(r.summary||r.quote))fail('HUB_WEB_CONTEXT_CHANGED');

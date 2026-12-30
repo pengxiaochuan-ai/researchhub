@@ -52,7 +52,7 @@ test('separate stroke and drug dependence; distinguish course, adjunct and mecha
   tokenBudget:12288,recordUsage:()=>{},search:async()=>({sources:subset,receipts:[{index:'europepmc',design:'rct',status:'complete',returned:6,total:6}]}),
   synthesize:async()=>({text:'{"items":[]}',runtimeEvidence:{providerCalls:1}})});
  const v=assertReviewOutput(r.validation,{sources:r.sources,runtime:r.runtimeEvidence});
- assert.equal(v.screenVersion,2);
+ assert.equal(v.screenVersion,3);
  assert.deepEqual(v.rows.map(r=>r.fit.tier),['matched','matched','matched','matched','subgroup','subgroup']);
  for(const cue of ['特定人群（卒中后）','药物依赖','比较针刺疗程','联合干预','脑影像或机制研究','设药物组','艾司唑仑'])assert.ok(r.text.includes(cue),cue);
  const medication=v.rows.find(r=>r.fit.reason.includes('药物组'));
@@ -67,4 +67,13 @@ test('allow explicit named arms, never an inference from a results sentence or a
  for(const claim of ['针刺组与假针对照','针刺可显著改善睡眠'])assert.equal(supportedComparison({text},text,claim),false);
  const result='Results Patients assigned to acupuncture and medication improved.';
  assert.equal(supportedComparison({text:result},result,'针刺组与药物组对照'),false);
+});
+
+test('retain historical tiers and separate age, resistant and menopausal cohorts in new answers',async()=>{
+ const {screenTrial}=await import('./trial-fit.mjs');
+ for(const term of ['insomnia in the elderly','intractable insomnia','climacteric insomnia']){
+   const entry=paper('trial',{title:'Acupuncture for '+term});
+   assert.equal(screenTrial(entry,'针刺干预失眠','随机对照研究',true,2).tier,'matched');
+   assert.equal(screenTrial(entry,'针刺干预失眠','随机对照研究',true).tier,'subgroup');
+ }
 });

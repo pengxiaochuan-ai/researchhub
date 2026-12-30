@@ -58,7 +58,13 @@ const populations=[
  ['限定证型',/heart[- ]kidney disharmony|syndrome of|证型|心肾不交/i],
  ['围产期',/post[ -]?partum|perinatal|围产期|产后/i],
 ];
-export function screenTrial(source,topic,design,eligible){
+const extendedPopulations=[
+ ...populations,
+ ['老年人群',/\belderly\b|\bolder (?:adults|people|patients|individuals)|\bgeriatric|老年/i],
+ ['难治性患者',/\b(?:intractable|refractory|treatment[ -]resistant)\b|难治性|顽固性/i],
+ ['围绝经或绝经相关人群',/\b(?:climacteric|(?:peri|post)?[ -]?menopaus(?:e|al))\b|更年期|绝经/i],
+];
+export function screenTrial(source,topic,design,eligible,version=3){
  const fit=assessTrialFit(source,topic,design,eligible);
  if(fit.tier==='indirect')return fit;
  const title=source.title||'';
@@ -67,7 +73,7 @@ export function screenTrial(source,topic,design,eligible){
  if(source.truncated&&methods===source.text)lines.pop();
  const enrollment=lines.filter(s=>/enrolled|included|recruited|randomi[sz]ed (?:to|into)|纳入|入组/i.test(s)&&
    !/exclu|without|排除|既往研究|previous studies/i.test(s));
- const population=populations.find(([,re])=>!re.test(topic)&&(re.test(title)||enrollment.some(s=>re.test(s))))?.[0];
+ const population=(version===2?populations:extendedPopulations).find(([,re])=>!re.test(topic)&&(re.test(title)||enrollment.some(s=>re.test(s))))?.[0];
  const subgroup=population||fit.tier==='subgroup';
  const allocationLines=lines.filter(s=>/assign|allocat|randomi[sz]ed (?:to|into)|divided into|随机分为/i.test(s));
  // Read only intervention sentences from this abstract. Do not infer that
