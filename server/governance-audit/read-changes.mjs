@@ -68,9 +68,27 @@ const eventResults={
 };
 for(const [prefix,entries] of Object.entries(eventResults))for(const [code,result] of Object.entries(entries))knownEvents[prefix+code]=result;
 
+export function guideUsage(log){
+ const m=log.meta,receipt=m?.providerReceipt;
+ if(!log.target||m?.reservationId!==log.target)return null;
+ if(log.action==='hub.guide.intent.started')return {result:'已登记请求',fields:[]};
+ if(log.action==='hub.guide.intent.settled'){
+  if(!m.usageId||!Number.isSafeInteger(m.totalTokens)||m.totalTokens<=0)return null;
+  return {result:'已结算',fields:[{label:'结算用量',value:m.totalTokens+' Token'}]};
+ }
+ if(log.action!=='hub.guide.intent.receipt'||receipt?.provider!=='deepseek')return null;
+ const u=receipt.usage;
+ const complete=receipt.state==='complete'&&receipt.httpStatus===200&&receipt.redirected!==true&&
+  [u?.promptTokens,u?.completionTokens,u?.totalTokens].every(x=>Number.isSafeInteger(x)&&x>=0)&&
+  u.totalTokens>0&&u.promptTokens+u.completionTokens===u.totalTokens;
+ return complete?{result:'已收到完整用量',fields:[{label:'回执用量',value:u.totalTokens+' Token'}]}:
+  {result:'用量待核对',fields:[]};
+}
+
 export function describeAudit({action,target,meta}){
  const m=object(meta)?meta:{},changes=[];
  let name=null,result=lookup(knownEvents,action);
+ if(action.startsWith('hub.guide.intent.'))result=guideUsage({action,meta:m,target})?.result??'结果待核对';
  // Require exactly one matching change; a malformed duplicate is ambiguous.
  function snapshot(key){
   if(!Array.isArray(m.changes)||m.changes.length>16)return null;

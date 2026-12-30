@@ -1,3 +1,4 @@
+import {auditLoginTarget} from './governance-audit-session.js';
 import {isReportsRoute,readReportsRoute} from './formal-reports-session.js';
 import {isResearchAssetRoute,readResearchAssetLocation,makeResearchAssetUrl} from './research-assets-session.js';
 import {isCatalogAssetRoute,readCatalogAssetLocation,makeCatalogAssetUrl,safeCatalogReturn} from './research-assets-catalog-session.js';
@@ -27,10 +28,15 @@ export function safeSessionReturn(value){
  let u;try{u=new URL(value,'http://researchhub.local');}catch{return fallback;}
  if(u.origin!=='http://researchhub.local'||!isProtectedPage(u.pathname))return fallback;
  const page=u.pathname.split('/')[2],keys=parameters[page]??[];
+ if(page==='q01'&&u.searchParams.has('researchCreation')&&u.searchParams.has('hubKey')){
+  const p=u.searchParams;
+  return !u.hash&&p.size===2&&p.get('researchCreation')==='1'&&/^[A-Za-z0-9_-]{1,160}$/.test(p.get('hubKey')??'')?u.pathname+u.search:fallback;
+ }
  if(page==='q02'&&u.searchParams.has('researchProjects'))return !u.hash&&u.searchParams.size===1&&u.searchParams.get('researchProjects')==='1'?'/pages/q02/?researchProjects=1':fallback;
  if(isCatalogAssetRoute(page,u.search)){try{const quote=u.hash?readReportQaCitation(u.hash):null;if(u.hash&&(!quote||quote.invalid))return fallback;const r=readCatalogAssetLocation(page,u.search);return quote?reportQaCitationHref(r.scope,r.assetId,r.versionNo,quote):makeCatalogAssetUrl(r.scope,r.assetId,r.versionNo,r.returnTo);}catch{return fallback;}}
  if(page==='a01'&&!u.searchParams.has('assetDrafts')&&!u.searchParams.has('crfMethodAssets')){try{return safeCatalogReturn(value);}catch{return fallback;}}
  if(isResearchAssetRoute(page,u.search)){try{if(u.hash)return fallback;const route=readResearchAssetLocation(page,u.search);return makeResearchAssetUrl(route.scope,route.assetId,route.versionNo);}catch{return fallback;}}
+ if(page==='g04')return auditLoginTarget(value)??fallback;
  if(page==='g02')return safeGovernanceReturn(value);
  if(page==='s11'&&u.searchParams.has('invitationId')){try{if(u.hash)return fallback;const r=readInvitationLocation(u.search);return invitationLocationHref(r.groupId,r.projectId,r.invitationId,r.overview);}catch{return fallback;}}
  if(page==='g01'){try{readProtocolReviewRoute(u.search);if(u.hash)return fallback;return u.pathname+u.search;}catch{return fallback;}}

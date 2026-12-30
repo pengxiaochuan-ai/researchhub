@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { retrieveForAi, getCurrentAiHit } from './visible-repository.mjs';
 import { retrieveExternalForAi, getCurrentExternalAiHit } from './external-visible.mjs';
 import { retrievePmcForAi, getCurrentPmcAiHit } from './pmc-visible.mjs';
+import {orderAgentCandidates,trialFocus} from './trial-relevance.mjs';
 import {prepareAgentHubQuery} from './search-projection.mjs';
 import {supportsLocalMeasurement} from '../ai-agent/syndrome-measures.mjs';
 import {syndromeFocus} from '../ai-agent/syndrome-topic.mjs';
@@ -132,12 +133,13 @@ export async function runHubSourceSearch({ db, principal, tenantId, hubKey, quer
   if (agentQuestionError(query)) throw new Error('HUB_SOURCE_SCOPE_REJECTED');
   const queryPlan=compiledPlan??prepareAgentHubQuery(query);
   const args={db,principal,tenantId,hubKey,query,queryPlan,limit};
-  const hits=await retrieveForAi(args),external=await retrieveExternalForAi(args),pmc=await retrievePmcForAi(args);
-  const selected = [...pmc.map(hit => ({ kind: 'pmc', hit })),
+  const pool=trialFocus(queryPlan)?{...args,limit:20}:args;
+  const hits=await retrieveForAi(args),external=await retrieveExternalForAi(pool),pmc=await retrievePmcForAi(pool);
+  const candidates = [...pmc.map(hit => ({ kind: 'pmc', hit })),
     ...hits.map(hit => ({ kind: 'publication', hit })),
     ...external.map(hit => ({ kind: 'external', hit }))]
-    .filter(({hit})=>queryPlan?.agentTaskPlan?.evidenceFocus!==syndromeFocus||supportsLocalMeasurement(hit))
-    .sort((a,b)=>(a.hit.searchRank??0)-(b.hit.searchRank??0)).slice(0, Math.min(20, limit));
+    .filter(({hit})=>queryPlan?.agentTaskPlan?.evidenceFocus!==syndromeFocus||supportsLocalMeasurement(hit));
+  const selected=orderAgentCandidates(candidates,queryPlan,limit);
   const sources = selected.map(({ kind, hit }, index) => kind === 'pmc' ? ({
     index: index + 1, pmcRecordId: hit.id, rawSha256: hit.rawSha256,
     articleVersion: hit.articleVersion, reviewVersion: hit.reviewVersion,
@@ -169,6 +171,8 @@ export async function runHubSourceSearch({ db, principal, tenantId, hubKey, quer
     sheetName: hit.sheetName, title: hit.title, doi: hit.doi,
     sourceUrl: hit.sourceUrl, sourceName: hit.sourceName,
   }));
+  for(const [i,row] of selected.entries())if(row.tier!==undefined)
+    sources[i].trialMatch=row.tier===0?'candidate':row.tier===1?'context':'indirect';
   const result = selected.length ? selected.map(({ kind, hit }, index) => kind === 'pmc'
     ? `[${index + 1}] 《${hit.title}》｜pmcRecordId=${hit.id}` +
       `｜字段=${hit.snippetField}｜文章版本=${hit.articleVersion}｜原文SHA256=${hit.rawSha256}` +
@@ -181,7 +185,11 @@ export async function runHubSourceSearch({ db, principal, tenantId, hubKey, quer
     `｜字段=${hit.snippetField}｜行SHA256=${hit.rowSha256}` +
     `｜来源=${hit.sourceName}${hit.doi ? `｜DOI=${hit.doi}` : ''}` +
     `：${String(hit.snippet).replace(/\s+/g, ' ').slice(0, 1200)}`
-  ).join('\n') : '（当前没有已获准且允许 AI 检索的来源；未调用模型。）';
+  ).map((text,i)=>!sources[i].trialMatch?text:text+({
+    candidate:'｜目标试验候选，质量须核对全文。',
+    context:'｜注意亚组、合并治疗或特定人群，勿外推。',
+    indirect:'｜仅作背景，不能据此认定为目标随机试验。'
+  })[sources[i].trialMatch]).join('\n') : '（当前没有已获准且允许 AI 检索的来源；未调用模型。）';
   if (sources.length) await assertCurrentAiSources({ db, principal, tenantId, hubKey, sources });
   return { result, mutated: false, meta: {
     toolName: 'hub_source_search', actualRetrieval: 'ResearchHub-current-reviewed-PG',

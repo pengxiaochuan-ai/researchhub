@@ -164,3 +164,8 @@ body:has(.gu-page){margin:0;background:var(--canvas,#f6f8fc);font-family:var(--f
 .gu-quota #gu-quota-error { margin: 0; color: var(--text-danger, #b42318); }
 .gu-quota input[aria-invalid="true"] { border-color: var(--text-danger, #b42318); }
 .gu-page .ui-confirm-dialog:has(.gu-quota) button:disabled { opacity: .55; cursor: not-allowed; }
+
+.gu-position { margin:12px 0; padding:12px; min-inline-size:0; display:grid; gap:8px; border:1px solid var(--line,#dce3ef); border-radius:8px; }
+.gu-position select { display:block; width:100%; min-width:0; }
+.gu-position label { min-width:0; }
+.gu-position button { justify-self:start; }

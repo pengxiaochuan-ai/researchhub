@@ -1,6 +1,7 @@
 import { cpSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {brandPage} from './src/page-title.mjs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
@@ -27,6 +28,10 @@ function questionnaireRoute(server) {
 export default defineConfig({
   plugins: [
     react(),
+    {name:'researchhub-page-title',transformIndexHtml(html,ctx){
+      const page=pageManifest.pages.find(p=>resolve(projectRoot,p.entry)===ctx.filename);
+      return page?brandPage(html,page):html;
+    }},
     { name: 'qiyan-questionnaire-route', configureServer: questionnaireRoute, configurePreviewServer: questionnaireRoute },
     {
       name: 'qiyan-page-icons',

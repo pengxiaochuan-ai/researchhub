@@ -23,3 +23,13 @@ test('scope role comes only from matching server membership and does not turn re
  const user={...me,studyGroups:[{id:'g',name:'G',role:{name:'只读'},researchProjects:[{id:'p',name:'P',roleKey:'researcher'}]}]};
  assert.equal(presentIdentity(user,{studyGroupId:'g',researchProjectId:'p'}).roleName,'只读 · Study研究成员');assert.equal(presentIdentity(user,{studyGroupId:'g',researchProjectId:'other'}).roleName,'已登录 · 请选择已授权Study');
 });
+
+test('confirmed switch requests only one login navigation after a successful logout',async()=>{
+ const paths=[];
+ const auth=createPlatformAuth({client:{logout:async()=>{}},setUser:()=>{},onExpired:mode=>paths.push(mode)});
+ await auth.logout({switchAccount:true});
+ assert.deepEqual(paths,['switch']);
+ const failed=createPlatformAuth({client:{logout:async()=>{throw Error('offline')}},setUser:()=>{},onExpired:mode=>paths.push(mode)});
+ await assert.rejects(failed.logout({switchAccount:true}));
+ assert.deepEqual(paths,['switch']);
+});

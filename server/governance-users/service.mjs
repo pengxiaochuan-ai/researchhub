@@ -55,7 +55,12 @@ export function createGovernanceUsers({transact,legacyUpdate,legacyChangeMember,
    const [items,total]=await Promise.all([tx.account.findMany({where,select:columns,orderBy:[{displayName:'asc'},{id:'asc'}],skip:(page-1)*20,take:20}),tx.account.count({where})]);
    return{items:await identities(tx,p,items.map(a=>present(a,actor))),page,total};
   }),
-  detail:(p,accountId)=>transact(p,async tx=>{const actor=await current(tx,p,true);if(!id(accountId))fail(400,'HUB_USERS_INPUT_INVALID','账号标识无效。');const a=await tx.account.findFirst({where:{id:accountId,tenantId:p.tenantId,...withoutPlatformOperators,...withoutDeletedAccounts(p.tenantId)},select:columns});if(!a)fail(404,'HUB_ACCOUNT_NOT_FOUND','账号不存在。');const view=(await identities(tx,p,[present(a,actor)]))[0];return{...view,disableBlockers:view.canDelete?await inspectAccountBlockers(tx,p,a):[]};}),
+  detail:(p,accountId)=>transact(p,async tx=>{const actor=await current(tx,p,true);if(!id(accountId))fail(400,'HUB_USERS_INPUT_INVALID','账号标识无效。');const a=await tx.account.findFirst({where:{id:accountId,tenantId:p.tenantId,...withoutPlatformOperators,...withoutDeletedAccounts(p.tenantId)},select:columns});if(!a)fail(404,'HUB_ACCOUNT_NOT_FOUND','账号不存在。');const view=(await identities(tx,p,[present(a,actor)]))[0];const groups=a.status==='active'&&a.role==='researcher'&&!a.isTenantAdmin?await tx.studyGroupMembership.findMany({
+    where:{tenantId:p.tenantId,accountId,status:'active',role:{tenantId:p.tenantId,status:'active'}},
+    select:{studyGroupId:true},take:1001}):[];
+   if(groups.length>1000)throw Error('HUB_USERS_SCOPE_LIMIT');
+   return{...view,assignmentGroups:groups.map(g=>g.studyGroupId),disableBlockers:view.canDelete?await inspectAccountBlockers(tx,p,a):[]};
+  }),
   status:(p,input)=>transact(p,async tx=>{await assertMutationScope('account',input.targetAccountId);return changeAccountStatus({db:tx,principal:p,input,legacyUpdate,inspectBlockers:inspectAccountBlockers});}),
   receipt:(p,requestKey)=>transact(p,async tx=>{await current(tx,p,true);const result=await readAccountReceipt({db:tx,principal:p,requestKey});if(!result)fail(404,'HUB_ACCOUNT_RECEIPT_NOT_FOUND','未查到原操作结果，请核对后重试原操作。');return result;}),
   studies:p=>transact(p,async tx=>{
@@ -91,6 +96,9 @@ export function createGovernanceUsers({transact,legacyUpdate,legacyChangeMember,
    const hash=digest([gid,pid,accountId,input.expectedVersion,input.roleKey,input.status,input.reason.trim()]);
    const prior=await tx.auditLog.findMany({where:{tenantId:p.tenantId,researchProjectId:pid,accountId:p.accountId,action:'pi_project_member_change',meta:{path:['hubRequestKey'],equals:input.requestKey}},select:{meta:true},take:2});
    if(prior.length){if(prior.length!==1||prior[0].meta.hubRequestHash!==hash)fail(409,'HUB_MEMBERS_REQUEST_CONFLICT','原操作内容已变化，请重新核对。');return prior[0].meta.hubResult;}
+   const eligible=await tx.studyGroupMembership.findFirst({where:{tenantId:p.tenantId,studyGroupId:gid,accountId,status:'active',
+    role:{tenantId:p.tenantId,status:'active'},account:{tenantId:p.tenantId,status:'active',...withoutPlatformOperators}},select:{accountId:true}});
+   if(!eligible)fail(403,'HUB_MEMBER_OUTSIDE_GROUP','当前账号不在该课题组，不能分派岗位。');
    const existing=await tx.researchProjectMembership.findFirst({where:{tenantId:p.tenantId,studyGroupId:gid,researchProjectId:pid,accountId}});
    if((existing?.updatedAt.toISOString()??null)!==input.expectedVersion)fail(409,'HUB_MEMBERS_VERSION_CONFLICT','成员资料已变化，请刷新核对后重试。');
    if(existing?.roleKey==='project_manager'&&existing.status==='active'&&(input.roleKey!=='project_manager'||input.status!=='active')){

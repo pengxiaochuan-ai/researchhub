@@ -69,7 +69,10 @@ const server = createServer(async (request, response) => {
     }
 
     const fileStat = await stat(filePath);
-    if (fileStat.isDirectory()) filePath = resolve(filePath, 'index.html');
+    if (fileStat.isDirectory()) {
+      filePath = resolve(filePath, 'index.html');
+      if (!(await stat(filePath)).isFile()) throw new Error('Missing index');
+    }
     const cacheControl = await p002AssetCacheControl(pathname, filePath, fileStat);
     response.writeHead(200, {
       'Content-Type': contentTypes[extname(filePath)] ?? 'application/octet-stream',
@@ -78,6 +81,13 @@ const server = createServer(async (request, response) => {
     });
     createReadStream(filePath).pipe(response);
   } catch {
+    const route=(request.url??'').split('?')[0];
+    if(['GET','HEAD'].includes(request.method)&&/text\/html/i.test(request.headers.accept??'')&&
+       !/^\/(?:api|assets)(?:\/|$)/.test(route)&&(!extname(route)||route.endsWith('.html'))){
+      response.writeHead(404,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer'}).end(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>找不到页面｜灵枢心域</title>
+      <main style="margin:15vh auto;max-width:34rem;padding:1.5rem;font:1rem/1.7 system-ui;color:#14264a"><strong>灵枢心域 · 404</strong><h1>找不到页面</h1><p>请检查链接，或从首页重新进入。</p><a href="/">返回首页</a>　<a href="/pages/p01/">我的工作台</a></main></html>`);
+      return;
+    }
     response.writeHead(404).end('Not Found');
   }
 });

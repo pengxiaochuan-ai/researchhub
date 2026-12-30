@@ -42,9 +42,11 @@ export function setPlatformUser(user) {
 let frameScope=null;
 let sessionActivityHandler=null;const activityDocuments=new WeakSet();
 export function attachSessionActivityDocument(target){if(target&&sessionActivityHandler&&!activityDocuments.has(target)){activityDocuments.add(target);bindSessionActivity(target,sessionActivityHandler);}}
-const sessionClient=createAuthClient({tenantSlug:import.meta.env.VITE_AUTH_TENANT_SLUG});
+const sessionClient=createAuthClient({tenantSlug:import.meta.env.VITE_AUTH_TENANT_SLUG,publicReader:/^\/pages\/e0[12](?:\/(?:index\.html)?)?$/.test(location.pathname)});
 let redirecting=false;
-const expired=()=>{if(!redirecting&&isProtectedPage(location.pathname)){redirecting=true;location.replace('/pages/p003/?'+new URLSearchParams({returnTo:safeAuthenticatedReturnTo(reportQaLoginCandidate(location))}));}};
+const expired=mode=>{
+ if(!redirecting&&mode==='switch'){redirecting=true;location.replace('/pages/p003/');return;}
+ if(!redirecting&&isProtectedPage(location.pathname)){redirecting=true;location.replace('/pages/p003/?'+new URLSearchParams({returnTo:safeAuthenticatedReturnTo(reportQaLoginCandidate(location))}));}};
 export const platformAuth=realIdentityMode&&!location.pathname.startsWith('/platform/')?createPlatformAuth({client:sessionClient,setUser:setPlatformUser,onExpired:expired,beginScopeRead:beginOverviewRead,resolveScope:resolveStudyIdentityScope,readScope:()=>{const p=new URLSearchParams(location.search);return readStudyIdentityRoute(location.pathname,location.search)??frameScope??{studyGroupId:p.get('studyGroupId'),researchProjectId:p.get('researchProjectId')};}}):null;
 if(platformAuth){
  let pending;

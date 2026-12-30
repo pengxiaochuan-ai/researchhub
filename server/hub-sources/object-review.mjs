@@ -43,7 +43,8 @@ const externalFields = item => ['bibliographic', ...(item.structuredExtraction ?
 const effective = d => d?.decision === 'approve' && (!d.expiresAt || new Date(d.expiresAt) > new Date());
 const clinicalDisplayScope = item => item.documentType === 'clinical_registry' &&
   ['ChiCTR2300073486','ChiCTR2300077209'].includes(item.externalKey) && item.versionNumber === 1 &&
-  item.structuredExtraction?.extractionVersion === 2 && item.structuredExtraction.payload.schemaVersion === 2;
+  [2,3].includes(item.structuredExtraction?.extractionVersion) &&
+  item.structuredExtraction.payload.schemaVersion === item.structuredExtraction.extractionVersion;
 const aiApproved = item => item.decisions.some(d => d.fieldKind === 'bibliographic' &&
   d.purpose === 'ai_retrieval' && ['public','tenant'].includes(d.audience) && effective(d));
 function externalState(item) {

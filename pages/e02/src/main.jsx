@@ -5,6 +5,7 @@ import './style.css';
 import { AiPanel } from './ai-panel.jsx';
 import { Button } from '../../shared/Components.jsx';
 import { isHubSourceRealMode } from '../../../src/hub-source-api.js';
+import {getPlatformUser} from '../../../src/platform-user.js';
 import { RealEvidenceDetail } from './RealEvidenceDetail.jsx';
 
 const DEMO_CITATION = '【固定演示，未核验】Li X, et al. Efficacy and safety of acupuncture for depressive disorders: a systematic review and meta-analysis of randomized controlled trials. JAMA Psychiatry. 2023;80(9):921–931. DOI: 10.1001/jamapsychiatry.2023.0123. 不可作为真实科研引用。';
@@ -237,4 +238,4 @@ function Results({ resultTab, onChange }) {
   );
 }
 
-createRoot(document.getElementById('root')).render(isHubSourceRealMode() ? <RealEvidenceDetail /> : <App />);
+createRoot(document.getElementById('root')).render(isHubSourceRealMode() ? <RealEvidenceDetail getIdentity={getPlatformUser} /> : <App />);

@@ -11,3 +11,19 @@ export function readAuditFilters(search=''){
  if(/^[1-9]\d{0,4}$/.test(q.get('skip')??''))result.skip=Number(q.get('skip'));
  return result;
 }
+
+// Continue the filter, never forward an account-bound page cursor through login.
+export function auditLoginTarget(value){
+ if(typeof value!=='string'||!/^\/pages\/g04\/(?:\?[^#]*)?$/.test(value)||/[\\\r\n]/.test(value))return null;
+ const q=new URL(value,'https://researchhub.invalid').searchParams;
+ const filter=new URLSearchParams();
+ for(const [key,text] of q){
+  if(q.getAll(key).length!==1)return null;
+  if(key==='action'&&/^[A-Za-z0-9_.:-]{1,128}$/.test(text)||key==='target'&&/^[A-Za-z0-9_-]{1,160}$/.test(text))filter.set(key,text);
+  else if(key==='take'&&text==='20'||key==='skip'&&/^(0|[1-9]\d{0,4}|100000)$/.test(text))continue;
+  else if(key==='cursor'&&text.length<=4096&&/^[\w-]+\.[\w-]+$/.test(text))continue;
+  else return null;
+ }
+ if(q.has('cursor')!==(Number(q.get('skip'))>0))return null;
+ return '/pages/g04/'+(filter.size?'?'+filter:'');
+}

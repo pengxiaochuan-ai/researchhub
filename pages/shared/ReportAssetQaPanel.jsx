@@ -65,7 +65,7 @@ export default function ReportAssetQaPanel({asset,scope,user,api,blocked,onAcces
  }
  function open(action,e){if(!busy&&!blocked&&canOpen())setConfirm({action,trigger:e.currentTarget});}
  const material=value?.material,disabled=busy||blocked;
- return <><AIPanel title="AI 资产解读" action={value?.canSearch?'基于本研究报告提问':value?.canGrant?'启用本研究问答':material?.canApprove?'审核材料用途':'基于本研究报告提问'}
+ return <><AIPanel title="AI 资产解读" action={value?.canSearch?'基于本研究报告提问':value?.canGrant?'启用本研究问答':material?.canApprove?'审核材料用途':null}
   actionDisabled={disabled||!value||!value.canSearch&&!value.canGrant&&!material?.canApprove}
   onAction={e=>value.canSearch?location.assign(reportQaHref(scope,asset.id,asset.version)):value.canGrant?void write('grant'):open('approve',e)}>
   <div className="form-block asset-ai-content">

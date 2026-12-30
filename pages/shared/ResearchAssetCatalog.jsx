@@ -1,3 +1,4 @@
+import {displayDate} from '../../src/display-date.mjs';
 import React,{useEffect,useState} from 'react';
 import {Card,Stats,Button} from './Components.jsx';
 import {RESEARCH_ASSET_LABELS} from '../../src/research-assets-session.js';
@@ -12,7 +13,7 @@ const scopeLabels={private:'私有',received:'收到的共享',sent:'发出的�
 const sourceLabels={author:'手工整理',knowledge:'知识资料',artifact:'已有科研产物',upload:'上传文件'};
 const mainTabs={list:'资产列表',graph:'资产图谱',contributions:'我的贡献',collaborations:'共享与协作',trash:'回收站'};
 const detailTabs={basic:'基本信息',versions:'版本历史',relations:'关联资产',citations:'引用情况'};
-const showDate=value=>value&&!Number.isNaN(Date.parse(value))?new Date(value).toLocaleString('zh-CN',{hour12:false}):'未提供';
+const showDate=v=>displayDate(v,'second');
 function Collaborations({value,blocked,onUsage,onPage}){
  const labels={pending:'待处理',approved:'已授予',rejected:'已拒绝',revoked:'已撤销',expired:'已到期'},purposeLabels={read_body:'阅读正文',cite:'书目引用'};
  if(blocked)return <p>当前内容不可用，请先处理页面提示。</p>;
@@ -32,7 +33,7 @@ function Preview({value,route,status,message,onSelect,returnTo,onEdit,onGovernan
    {[['版本','v'+value.version],['负责人',value.owner?.displayName??'未提供'],['作者',value.metadata.author??'未提供'],['用途',value.metadata.purpose??'未提供'],['适用限制',value.metadata.limitations??'未提供'],['来源',sourceLabels[value.sourceKind]??'待核对'],['版本时间',showDate(value.createdAt)]].map(([k,v])=><p key={k}><span>{k}</span><b>{v}</b></p>)}
    <p>{value.bodyAccess==='restricted'?'当前可查看摘要；查看正文需获得本版使用许可。':'正文可从详情页核对。'}</p>
   </div>:route.previewTab==='versions'?<ul>{value.versions.map(v=><li key={v.version}><button type="button" onClick={()=>onSelect?.({selectedAssetId:value.id,selectedVersion:v.version})}>v{v.version}</button> · {showDate(v.createdAt)}</li>)}</ul>:<AssetPreviewExtra value={value} tab={route.previewTab} scope={assetScope} onSelect={onSelect}/>}
-  <div className="tag-row"><Button disabled={!value?.canActions.includes('cite')} onClick={()=>onUsage?.({assetId:value.id,version:value.version,action:'cite'})}>引用此资产</Button><Button disabled={!value?.canActions.includes('request_access')} onClick={()=>onUsage?.({assetId:value.id,version:value.version,action:'request'})}>申请使用</Button><Button disabled={!recovery&&!value?.canActions?.some(a=>['edit','submit','review','release','withdraw','share','manage_access','trash'].includes(a))} aria-expanded={more} onClick={()=>setMore(v=>!v)}>更多操作</Button></div>
+  <div className="tag-row">{value?.canActions.includes('cite')&&<Button onClick={()=>onUsage?.({assetId:value.id,version:value.version,action:'cite'})}>引用此资产</Button>}{value?.canActions.includes('request_access')&&<Button onClick={()=>onUsage?.({assetId:value.id,version:value.version,action:'request'})}>申请使用</Button>}{(recovery||value?.canActions?.some(a=>['edit','submit','review','release','withdraw','share','manage_access','trash'].includes(a)))&&<Button aria-expanded={more} onClick={()=>setMore(v=>!v)}>更多操作</Button>}</div>
   {more&&(value||recovery)&&<div className="tag-row">{recovery&&<Button onClick={()=>{setMore(false);onRecover?.();}}>继续上次操作</Button>}{value?.canActions.includes('edit')&&<Button onClick={()=>{setMore(false);onEdit?.({assetId:value.id,version:value.version});}}>修订内容</Button>}{Object.entries({submit:'提交审核',review:'审核资产',release:'发布摘要',withdraw:'撤回发布'}).filter(([key])=>value?.canActions.includes(key)).map(([action,label])=><Button key={action} onClick={()=>{setMore(false);onGovernance?.({assetId:value.id,version:value.version,action});}}>{label}</Button>)}{Object.entries({share:'指定共享',manage_access:'用途申请与许可'}).filter(([key])=>value?.canActions.includes(key)).map(([key,label])=><Button key={key} onClick={()=>{setMore(false);onUsage?.({assetId:value.id,version:value.version,action:key==='share'?'share':'manage'});}}>{label}</Button>)}{value?.canActions.includes('trash')&&<Button danger onClick={()=>{setMore(false);onLifecycle?.({assetId:value.id,version:value.version,action:'trash'});}}>移入回收站</Button>}</div>}
  </Card>;
 }

@@ -29,7 +29,7 @@ export function createPlatformAuth({client,setUser,readScope=()=>({}),resolveSco
    }else publish(presentIdentity(user,opened));
    if(!user)onExpired();
   }catch(e){if(!disposed&&current===sequence){if(e.code==='AUTH_INVALID_CREDENTIALS'){lastUser=null;publish(empty('anonymous'));onExpired();}else publish(unavailable());}}},
-  async logout(){const current=++sequence;try{await client.logout();if(!disposed&&current===sequence){lastUser=null;publish(empty('anonymous'));onExpired();}}catch(e){if(!disposed&&current===sequence)publish(unavailable());throw e;}},
+  async logout({switchAccount=false}={}){const current=++sequence;try{await client.logout();if(!disposed&&current===sequence){lastUser=null;publish(empty('anonymous'));}if(!disposed&&(current===sequence||switchAccount))onExpired(switchAccount?'switch':undefined);}catch(e){if(!disposed&&current===sequence)publish(unavailable());throw e;}},
   dispose(){disposed=true;sequence++;},
  });
 }

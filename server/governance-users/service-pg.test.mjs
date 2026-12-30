@@ -21,6 +21,9 @@ test('current tenant admin manages true new Study without fake membership; ordin
   const list=await s.accounts(p,{q:seed});assert.equal(list.total,2);assert(!JSON.stringify(list).includes('passwordHash'));
   assert((await s.studies(p)).items.some(x=>x.researchProjectId===pid));
   assert.equal(await tx.studyGroupMembership.count({where:{studyGroupId:gid,accountId:p.accountId}}),0);
+  const selfDescription=(await s.detail(p,member));
+  assert.deepEqual(selfDescription.assignmentGroups,[gid]);assert.equal(selfDescription.identityLevel,'L0');
+  await assert.rejects(s.detail({...p,accountId:member,authVersion:0},manager),{status:403});
   const before=await s.members(p,gid,pid);assert.equal(before.items.length,2);
   const managerRow=before.items.find(x=>x.accountId===manager);
   assert.equal(managerRow.groupRoleName,role.name);
@@ -30,12 +33,17 @@ test('current tenant admin manages true new Study without fake membership; ordin
   await assert.rejects(s.accounts({...p,accountId:member,authVersion:0},{}),{status:403});
   await assert.rejects(s.members({...p,accountId:member,authVersion:0},gid,pid),{status:403});
   const input={expectedVersion:null,requestKey:randomUUID(),roleKey:'researcher',status:'active',reason:'P2合成成员验证'};
+  await assert.rejects(s.changeMember(p,gid,pid,p.accountId,input),{code:'HUB_MEMBER_OUTSIDE_GROUP'});
+  await assert.rejects(s.changeMember(p,gid,pid,member,{...input,identityLevel:'L1'}),{code:'HUB_MEMBERS_INPUT_INVALID'});
   const added=await s.changeMember(p,gid,pid,member,input);assert.equal(added.status,'active');assert.deepEqual(await s.changeMember(p,gid,pid,member,input),added);
   await assert.rejects(s.changeMember(p,gid,pid,member,{...input,requestKey:randomUUID()}),{status:409});
   const rows=await s.members(p,gid,pid),leader=rows.items.find(x=>x.accountId===manager);
   await assert.rejects(s.changeMember(p,gid,pid,manager,{...input,expectedVersion:leader.version,requestKey:randomUUID(),status:'disabled'}),{code:'HUB_MEMBERS_LAST_MANAGER'});
   const changed=await s.changeMember(p,gid,pid,member,{...input,expectedVersion:added.updatedAt,requestKey:randomUUID(),roleKey:'data_manager'});assert.equal(changed.roleKey,'data_manager');
   const removed=await s.changeMember(p,gid,pid,member,{...input,expectedVersion:changed.updatedAt,requestKey:randomUUID(),status:'disabled'});assert.equal(removed.status,'disabled');
+  const receipt=await tx.auditLog.findFirst({where:{tenantId:p.tenantId,researchProjectId:pid,action:'pi_project_member_change',meta:{path:['hubResult','status'],equals:'disabled'}}});
+  assert.equal(receipt.meta.before.roleKey,'data_manager');assert.equal(receipt.meta.before.status,'active');
+  assert.equal((await s.detail(p,member)).identityLevel,selfDescription.identityLevel);
   throw rollback;
  }),e=>e===rollback);
 });

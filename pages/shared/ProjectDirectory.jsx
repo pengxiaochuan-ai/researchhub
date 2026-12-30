@@ -1,3 +1,4 @@
+import {displayDate} from '../../src/display-date.mjs';
 import React,{useState,useEffect} from 'react';
 import {fetchMyResearchOverview} from '../../src/my-research-api.js';
 import {myResearchDraftLink} from '../../src/my-research-draft-route.js';
@@ -43,7 +44,7 @@ export default function ProjectDirectory({directory,query='',onQuery,routeError}
   {cleanup.feedback}
   {(routeError||directory.message)&&<p role="alert">{routeError||directory.message}</p>}{directory.kind==='loading'&&<p role="status">正在读取当前账号的课题…</p>}{!routeError&&['error','restricted'].includes(directory.kind)&&<Button onClick={directory.retry}>重新读取</Button>}
   {ready&&<><ul className="wf-list rh-directory-list">{directory.items.map(item=><li key={item.key} data-directory-key={item.key} data-project-intent-id={item.intentId} data-execution-project-id={item.executionProjectId}>
-   <strong>{item.title}</strong><small>{[item.studyGroupName,projectDirectoryStatus(item),new Date(item.updatedAt).toLocaleDateString('zh-CN')].filter(Boolean).join(' · ')}</small>{item.summary&&<p className="rh-directory-summary">{item.summary}</p>}
+   <strong>{item.title}</strong><small>{[item.studyGroupName,projectDirectoryStatus(item),displayDate(item.updatedAt,'date')].filter(Boolean).join(' · ')}</small>{item.summary&&<p className="rh-directory-summary">{item.summary}</p>}
    <div className="rh-project-links">
     <a href={item.links.primary}>{item.capabilities.canOpenStudy?'进入研究概览':item.capabilities.canEdit&&item.status==='draft'?'继续编辑课题':'查看课题'}</a>
     {item.links.design&&<a href={item.links.design}>研究方案草稿</a>}

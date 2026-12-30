@@ -4,7 +4,7 @@ import {validateHubTeamMap} from '../../src/hub-team-map.js';
 import {useDirectoryIdentity,directoryMessage} from './DirectoryState.jsx';
 import HubTeamMapView from './HubTeamMapView.jsx';
 
-export default function HubTeamMap({hubKey}){
+export function useHubTeamMap(hubKey){
  const client=useMemo(()=>createDirectoryClient(),[]),{checking,unavailable,audience,identityKey}=useDirectoryIdentity();
  const [result,setResult]=useState(null),[error,setError]=useState(null),[loading,setLoading]=useState(true),[refresh,setRefresh]=useState(0);
  useEffect(()=>{
@@ -16,5 +16,9 @@ export default function HubTeamMap({hubKey}){
   return()=>{active=false;client.invalidate();};
  },[client,hubKey,checking,unavailable,audience,identityKey,refresh]);
  const current=!checking&&!unavailable&&result?.identityKey===identityKey&&result?.hubKey===hubKey?result.map:null;
- return <HubTeamMapView map={current} loading={checking||loading} error={!checking&&error?directoryMessage(error):''} onRetry={()=>setRefresh(v=>v+1)} detailsAvailable={hubKey==='lingshu-xinyu'}/>;
+ return {map:current,loading:checking||loading,error:!checking&&error?directoryMessage(error):'',onRetry:()=>setRefresh(v=>v+1),detailsAvailable:hubKey==='lingshu-xinyu'};
+}
+export default function HubTeamMap({hubKey}){
+ const view=useHubTeamMap(hubKey);
+ return <HubTeamMapView {...view}/>;
 }

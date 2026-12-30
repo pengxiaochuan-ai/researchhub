@@ -22,7 +22,11 @@ try{
    assert.equal((await ctx.request.post(base+'/api/auth/login',{headers:{Origin:base},data:{tenantSlug:ids.tenant,username:actor+'@example.org',password}})).status(),201);
    await ctx.route('**/*',async route=>{
     const r=route.request(),u=new URL(r.url());if(u.origin!==base){state.blocked.push({actor,path:u.origin});return route.abort();}
-    if(u.pathname.startsWith('/api/')&&!['GET','HEAD','OPTIONS'].includes(r.method())&&!['/api/auth/renew','/api/sessions/hub-source','/api/sessions/knowledge'].includes(u.pathname)&&!/^\/api\/sessions\/[^/]+\/(research-data|data-preflights)(\/[^/]+\/cancellation)?$/.test(u.pathname)){state.blocked.push({actor,path:u.pathname});return route.abort();}
+    if(u.pathname.startsWith('/api/')&&!['GET','HEAD','OPTIONS'].includes(r.method())&&!['/api/auth/renew','/api/sessions/hub-source','/api/sessions/hub-source/history/search','/api/sessions/knowledge'].includes(u.pathname)&&!/^\/api\/sessions\/[^/]+\/(research-data|data-preflights)(\/[^/]+\/cancellation)?$/.test(u.pathname)){state.blocked.push({actor,path:u.pathname});return route.abort();}
+    if(r.method()==='POST'&&u.pathname==='/api/sessions/hub-source'){
+     const created=await route.fetch();assert.equal(created.status(),201);
+     a.sessionId=(await created.json()).id;save();return route.fulfill({response:created});
+    }
     if(actor==='owner'&&!a.responseLoss&&r.method()==='POST'&&/^\/api\/sessions\/[^/]+\/data-preflights$/.test(u.pathname)){
      const response=await route.fetch();const body=await response.json();assert.equal(response.status(),201);a.plan=body;a.responseLoss=true;save();return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'结果尚未确认，请核对原操作。'})});
     }return route.continue();
@@ -30,7 +34,7 @@ try{
    const page=await ctx.newPage();page.on('pageerror',e=>{state.errors.push({actor,message:e.message});save();});page.on('response',async r=>{const u=new URL(r.url());if(!/\/research-data|\/data-preflights/.test(u.pathname))return;state.requests.push({actor,method:r.request().method(),path:u.pathname,status:r.status()});if(r.request().method()==='POST'&&/\/research-data$/.test(u.pathname)&&r.status()===201){const item=await r.json();if(!a.uploads.some(x=>x.id===item.id))a.uploads.push(item);}save();});
    const get=async path=>{const r=await ctx.request.get(base+'/api'+path,{headers});assert.equal(r.status(),200,'GET '+path+' status '+r.status());return r.json();};
    await page.goto(base+'/pages/ai01/'+(a.sessionId?'?sessionId='+a.sessionId:''));const button=page.getByRole('button',{name:'上传文件',exact:true});await button.waitFor();await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='上传文件'&&!b.disabled));
-   if(!a.sessionId){const created=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/sessions/hub-source'&&r.request().method()==='POST');await page.locator('.newChat').click();const r=await created;assert.equal(r.status(),201);a.sessionId=(await r.json()).id;save();await page.waitForURL('**sessionId='+a.sessionId);}
+   if(!a.sessionId)await page.locator('.newChat').click();
    await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='上传文件'&&!b.disabled));
    if(a.uploads.length<2){const pending=a.fixtures.filter(p=>!a.uploads.some(u=>p.endsWith('/'+u.name)));const gotPlan=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/sessions/'+a.sessionId+'/data-preflights');await page.locator('input[data-agent-materials]').setInputFiles(pending);await gotPlan;await page.waitForFunction(()=>!document.querySelector('[aria-label="本会话资料"][aria-busy="true"]'));}
    const list=await get('/sessions/'+a.sessionId+'/research-data?limit=20');assert.equal(list.items.length,2);a.uploads=list.items;a.plan=(await get('/sessions/'+a.sessionId+'/data-preflights')).item;assert(a.plan);save();

@@ -1,7 +1,7 @@
 // Only for these explicitly idempotent reads. Never retry a login, renewal,
 // logout, mutation, receipt or a user's explicitly cancelled operation.
 const temporary = new Set([502, 503, 504]);
-const eligible = /^\/api\/(?:auth\/me|hubs\/lingshu-xinyu\/admission|research-studies\/[A-Za-z0-9_-]+\/(?:configuration|protocols\/[A-Za-z0-9_-]+\/release))$/;
+const eligible = /^\/api\/(?:auth\/(?:me|reader)|hubs\/lingshu-xinyu\/admission|research-studies\/[A-Za-z0-9_-]+\/(?:configuration|protocols\/[A-Za-z0-9_-]+\/release))$/;
 
 export async function recoverableRead(fetchImpl, path, options, timeoutMs) {
   if (options.method !== 'GET' || !eligible.test(path)) throw Error('Unexpected read');

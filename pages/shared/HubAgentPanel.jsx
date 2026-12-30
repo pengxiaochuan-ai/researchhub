@@ -4,8 +4,9 @@ import useStudyDataLeaveGuard from './useStudyDataLeaveGuard.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createKnowledgeClient} from '../../src/knowledge-session.js';
 import {StudyLookup} from './StudyConditions.jsx';
-import {BrainCircuit,Globe,Paperclip} from 'lucide-react';
+import {Globe,Paperclip} from 'lucide-react';
 import {Button} from './Components.jsx';
+import ConfirmDialog from './ConfirmDialog.jsx';
 import AgentHistory from './AgentHistory.jsx';
 import AgentMessages,{useLatestAgentMessage} from './AgentMessages.jsx';
 import {VideoChatAnswer} from './VideoSources.jsx';
@@ -23,7 +24,7 @@ import {resolveHubAgentAvailability,mergeSessionQuota} from '../../src/hub-agent
 const hubKey='lingshu-xinyu';
 const displayError=error=>error?.message||'服务暂时不可用，请刷新核对。';
 
-export default function HubAgentPanel({user,scope=resolveHubAiScope(user),explicitProject=false,layout,paused=false,sessionId,onSessionCreated,uploadStudyId,acquisitionContext,contextNotice}){
+export default function HubAgentPanel({user,scope=resolveHubAiScope(user),explicitProject=false,layout,paused=false,sessionId,onNewConversation,onSessionCreated,uploadStudyId,acquisitionContext,contextNotice}){
   // The browser auth profile deliberately omits permission arrays. The real
   // controller and AgentAccess check decide capability, not a UI role guess.
   const allowed=Boolean(scope);
@@ -35,6 +36,8 @@ export default function HubAgentPanel({user,scope=resolveHubAiScope(user),explic
   const [nextCursor,setNextCursor]=useState(null),[running,setRunning]=useState(false);
   const [jobs,setJobs]=useState([]);
   const [pendingCommand,setPendingCommand]=useState(null);
+  const [confirmNew,setConfirmNew]=useState(false),[opening,setOpening]=useState(false);
+  const creatingRequest=useRef(null);
   const creationKey=useRef(null),creating=useRef(false),[historyVersion,setHistoryVersion]=useState(0);
   const creationContext=useMemo(()=>({}),[client,user?.accountId]),currentCreationContext=useRef(creationContext),creationEpoch=useRef(0);currentCreationContext.current=creationContext;
   useEffect(()=>()=>{creationEpoch.current++;},[]);
@@ -75,8 +78,16 @@ export default function HubAgentPanel({user,scope=resolveHubAiScope(user),explic
       throw reason;
     }
   };
+  // The standalone panel has an explicit create action. The workbench
+  // stays local until a valid command or confirmed upload needs a session.
   const begin=async()=>{
     if(paused||busy||creating.current||state.kind!=='ready')return;
+    if(layout==='workbench'){
+      if(opening||creatingRequest.current||materials.uploading||media.uploading)return;
+      if(composerDirty||materials.dataSelection||materials.library||media.registrationDirty){setConfirmNew(true);return;}
+      onNewConversation();
+      return;
+    }
     creating.current=true;
     creationEpoch.current++;
     setNetworkEnabled(false);
@@ -89,12 +100,18 @@ export default function HubAgentPanel({user,scope=resolveHubAiScope(user),explic
   const ensureQueueSession=async()=>{
     if(paused||busy||state.kind!=='ready'||(selectedId.current&&!session))throw Object.assign(Error('会话尚在核验，请稍后再试。'),{status:409});
     if(session)return session.id;
+    if(creatingRequest.current)return creatingRequest.current;
     const generation=creationEpoch.current,context=creationContext;creationKey.current??=crypto.randomUUID();
+    setOpening(true);
+    creatingRequest.current=(async()=>{
     const next=await client.post('/sessions/hub-source',{agentId:state.agentId,hubKey,conversationKey:creationKey.current});
     if(context!==currentCreationContext.current||generation!==creationEpoch.current)throw Object.assign(Error('已切换会话，本次文件或问题未发送。'),{status:409});
     creationKey.current=null;selectedId.current=next.id;setSession(next);
     if(onSessionCreated)onSessionCreated(next.id,{preserveComposer:true});else setHistoryVersion(v=>v+1);
     return next.id;
+    })();
+    try{return await creatingRequest.current;}
+    finally{creatingRequest.current=null;if(generation===creationEpoch.current)setOpening(false);}
   };
   const materialIdentity=[user?.tenantId,user?.accountId,scope?.studyGroupId,scope?.researchProjectId].join(':');
   const researchData=useResearchData({client,acquisitionContext,identity:materialIdentity,sessionId:session?.id,enabled:state.materialUpload?.researchDataEnabled===true,overviewEnabled:state.materialUpload?.researchDataOverviewReady===true,analysisReady:state.materialUpload?.researchDataAnalysisReady===true,paused:paused||state.kind!=='ready'});
@@ -134,7 +151,10 @@ export default function HubAgentPanel({user,scope=resolveHubAiScope(user),explic
     (!selectedId.current||session)&&state.materialUpload?.enabled===true&&state.materialUpload.mediaEnabled===true&&
     state.materialUpload.mediaRegistrationEnabled===true&&!materials.uploading&&!media.uploading);
   if(layout==='workbench')return <div className="workspace" ref={leaveGuard.fallback}>{leaveGuard.dialog}
-    <section className="conversationList" aria-label="会话列表"><button type="button" className="newChat" onClick={begin} disabled={paused||busy||state.kind!=='ready'}>{busy?'正在处理…':'＋ 新建对话'}</button>
+    {confirmNew&&<ConfirmDialog title="放弃未保存内容并新建对话？" confirmLabel="放弃并新建" fallbackFocus={leaveGuard.fallback.current}
+      confirmDisabled={paused||busy||opening||materials.uploading||media.uploading} onCancel={()=>setConfirmNew(false)}
+      onConfirm={()=>{setConfirmNew(false);onNewConversation();}}/>}
+    <section className="conversationList" aria-label="会话列表"><button type="button" className="newChat" onClick={begin} disabled={paused||busy||opening||materials.uploading||media.uploading||state.kind!=='ready'}>{busy?'正在处理…':'＋ 新建对话'}</button>
       {!allowed||['unavailable','restricted','error'].includes(state.kind)?<div className="dateLabel">本人历史会话</div>:<AgentHistory client={client} paused={paused||!allowed} selectedId={session?.id} refreshKey={historyVersion}/>}</section>
     <section className="chat" aria-label="科研 Agent 对话">{!uploadStudyId&&contextNotice}<div className="thread" ref={threadRef}>{uploadStudyId&&contextNotice}
       {state.kind==='loading'?<p role="status">正在加载会话…</p>:state.kind==='unavailable'?<p role="status">{state.message}</p>:state.kind==='restricted'?<p role="status">当前账号没有此会话的使用权限。</p>:state.kind==='error'?<p role="alert">{state.message}</p>:null}
@@ -150,9 +170,6 @@ export default function HubAgentPanel({user,scope=resolveHubAiScope(user),explic
           <div className="composerTools" role="group" aria-label="提问工具">
             <Button title="上传文件" onClick={materials.pick} disabled={paused||busy||state.kind!=='ready'||Boolean(selectedId.current&&!session)||state.materialUpload?.enabled!==true||materials.uploading||media.uploading}>
               <Paperclip aria-hidden="true"/><span>上传文件</span>
-            </Button>
-            <Button title="深度分析暂不可用" disabled>
-              <BrainCircuit aria-hidden="true"/><span>深度分析</span>
             </Button>
             <Button title="智能搜索" aria-pressed={networkEnabled} disabled={paused||state.kind!=='ready'} onClick={()=>setNetworkEnabled(value=>!value)}>
               <Globe aria-hidden="true"/><span>智能搜索</span>

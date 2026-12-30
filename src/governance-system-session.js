@@ -20,7 +20,7 @@ export function createGovernanceSystemClient({fetchImpl=globalThis.fetch}={}){
     try{r=await fetchImpl('/api/governance-system/status'+(refresh?'?refresh=1':''),{method:'GET',mode:'same-origin',credentials:'same-origin',cache:'no-store',redirect:'error',signal:c.signal,headers:{Accept:'application/json'}});}
     catch{if(seq!==generation)throw new DOMException('身份或页面已变化','AbortError');throw failure(503,'服务状态暂时无法读取，请重试。');}
     if(seq!==generation)throw new DOMException('身份或页面已变化','AbortError');
-    if(!r.ok)throw failure(r.status===401?401:r.status===403?403:503,r.status===401?'登录已失效，请重新登录。':r.status===403?'当前账号无权查看系统配置。':'服务状态暂时无法读取，请重试。');
+    if(!r.ok)throw failure(r.status===401?401:r.status===403?403:503,r.status===401?'登录已失效，请重新登录。':r.status===403?'当前账号无权查看AI 用量与对账。':'服务状态暂时无法读取，请重试。');
     try{data=await r.json();}catch{if(seq!==generation)throw new DOMException('身份或页面已变化','AbortError');throw failure(503,'服务状态暂时无法读取，请重试。');}
     if(seq!==generation)throw new DOMException('身份或页面已变化','AbortError');
     if(!validStatus(data))throw failure(503,'服务状态暂时无法读取，请重试。');

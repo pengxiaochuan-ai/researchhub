@@ -49,10 +49,27 @@ export default function GovernanceUsers(){
  useEffect(()=>{if(notice==='账号已删除。')noticeFocus.current?.focus();},[notice]);
  async function open(event,item,kind){trigger.current=event.currentTarget;setError('');setNotice('');if(kind==='account'||kind==='delete'){const n=generation.current;setBusy(true);try{const latest=await api.detail(item.id);if(n===generation.current){
    if(kind==='delete'&&(latest.id!==item.id||!canOfferDeletion(user,latest))){setError('账号状态或权限已变化，请刷新列表后核对。');return;}
-   setDialog({kind,item:latest});
+   setDialog({kind,item:latest,projectKey:''});
   }}catch(e){if(n===generation.current){
    setError(e.message);if(e.status===401||e.status===403){setAccounts(null);setMembers(null);setDialog(null);}
-  }}finally{if(n===generation.current)setBusy(false);}return;}setDialog({kind,item});setDraft({roleKey:item.roleKey,status:item.status==='not_assigned'?'active':item.status,reason:''});}
+  }}finally{if(n===generation.current)setBusy(false);}return;}setDialog({kind,item});setDraft({roleKey:item.roleKey,status:'active',reason:''});}
+ async function assignPosition(project){
+  if(busy||pending||!project||!isAdmin||dialog?.kind!=='account')return;
+  const n=generation.current;
+  setBusy(true);setError('');
+  try{
+   const data=await api.members(project.studyGroupId,project.researchProjectId);
+   if(n!==generation.current)return;
+   const item=data.items.find(x=>x.accountId===dialog.item.id);
+   if(!item||!data.canMaintain||data.project.id!==project.researchProjectId||data.group.id!==project.studyGroupId){
+    setError('当前课题无法分派该账号，请重新核对课题组成员与管理权限。');return;
+   }
+   setDialog({kind:'member',item,project});
+   setDraft({roleKey:item.roleKey,status:'active',reason:''});
+  }catch(e){
+   if(n===generation.current){setError(e.message);if([401,403].includes(e.status)){setDialog(null);setAccounts(null);}}
+  }finally{if(n===generation.current)setBusy(false);}
+ }
  async function completed(operation,notice){
   sessionStorage.removeItem('rh-governance-pending');
   setError('');setDialog(null);setPending(null);setRetryAllowed(false);
@@ -65,7 +82,7 @@ export default function GovernanceUsers(){
   const n=generation.current,item=dialog.item;
   const version={expectedVersion:item.version,requestKey:crypto.randomUUID()};
   const operation=dialog.kind==='member'?{
-   kind:'member',id:item.accountId,groupId:scope[0],projectId:scope[1],
+   kind:'member',id:item.accountId,groupId:dialog.project?.studyGroupId??scope[0],projectId:dialog.project?.researchProjectId??scope[1],
    input:{...version,roleKey:draft.roleKey,status:draft.status,reason:draft.reason.trim()||'管理员调整研究成员配置'}
   }:{
    kind:'account',id:item.id,
@@ -82,7 +99,7 @@ export default function GovernanceUsers(){
     const result=await api.status(operation.id,operation.input);
     checkDeletionResult(operation,result);
    }else await api.changeMember(operation.groupId,operation.projectId,operation.id,operation.input);
-   if(n===generation.current)await completed(operation,'操作已完成。');
+   if(n===generation.current)await completed(operation,operation.kind==='member'?(operation.input.status==='disabled'?'已移出所选课题。':'已保存所选课题岗位。'):'操作已完成。');
   }catch(e){
    if(n!==generation.current)return;
    setError(e.message);
@@ -150,12 +167,15 @@ export default function GovernanceUsers(){
  }
  const deleting=dialog?.kind==='delete';
  const account=dialog&&dialog.kind!=='member'?dialog.item:null,member=dialog?.kind==='member'?dialog.item:null;
+ const assignable=account?.assignmentGroups?.length?studies.filter(s=>account.assignmentGroups.includes(s.studyGroupId)):[];
+ const projectKey=s=>s.studyGroupId+'|'+s.researchProjectId;
+ const selectedProject=assignable.length===1?assignable[0]:assignable.find(s=>projectKey(s)===dialog?.projectKey);
  return <main className="platform-main gu-page"><div className="gu-content">
   <div className="gu-tabs" role="tablist" aria-label="用户与权限"><button role="tab" disabled={busy||!!pending} aria-selected={tab==='admissions'} onClick={()=>{setTab('admissions');setError('');setNotice('');}}>加入审核</button><button role="tab" disabled={busy||!!pending} aria-selected={tab==='accounts'} onClick={()=>{if(!pending){setTab('accounts');setError('');setNotice('');}}}>账号</button><button role="tab" disabled={busy||!!pending} aria-selected={tab==='members'} onClick={()=>{if(!pending){setTab('members');setError('');setNotice('');}}}>Study成员</button></div>
   {notice&&<p role="status" tabIndex={-1} ref={noticeFocus}>{notice}</p>}{error&&!dialog&&<p role="alert">{error}</p>}
   {pending&&!dialog&&<div role="status"><p>上次操作结果待核对，请勿重复提交。</p><Button disabled={busy} onClick={()=>recover(false)}>核对上次操作</Button>{retryAllowed&&!isAccountDeletion(pending)&&<Button disabled={busy} onClick={()=>recover(true)}>重试上次操作</Button>}</div>}
   <section className="gu-card" aria-busy={busy}>
-   {tab==='admissions'?<AdmissionReview key={user?.accountId+':'+user?.authVersion} user={user} onBlockedChange={setBusy}/>:tab==='accounts'?<div className="gu-accounts">{user&&!isAdmin?<><h2>账号</h2><p>当前账号没有租户账号管理权限。可在Study成员中查看有权管理的研究。</p></>:<><header className="gu-accounts-header"><h2>账号</h2><form className="gu-toolbar" onSubmit={e=>{e.preventDefault();if(page===1)void load();else setPage(1);}}><label>查找账号<input value={q} onChange={e=>setQ(e.target.value)} placeholder="姓名或邮箱" maxLength={200}/></label><Button type="submit" disabled={busy||!!pending}>查询</Button></form></header>{accounts&&<><div className="gu-table-scroll" role="region" aria-label="账号列表，可横向滚动" tabIndex={0}><table><thead><tr><th>姓名</th><th>邮箱</th><th>身份</th><th>状态</th><th scope="col" className="gu-account-actions-cell">操作</th></tr></thead><tbody>{accounts.items.map(a=><tr key={a.id}><td>{a.displayName}</td><td>{a.email}</td><td>{a.isTenantAdmin?'租户管理员':'科研人员'}{a.identityLevel?' · '+a.identityLevel:''}</td><td>{states[a.status]??a.status}</td><td className="gu-account-actions-cell"><div className="gu-account-actions">
+   {tab==='admissions'?<AdmissionReview key={user?.accountId+':'+user?.authVersion} user={user} onBlockedChange={setBusy}/>:tab==='accounts'?<div className="gu-accounts">{user&&!isAdmin?<><h2>账号</h2><p>当前账号没有租户账号管理权限。可在Study成员中查看有权管理的研究。</p></>:<><header className="gu-accounts-header"><h2>账号</h2><form className="gu-toolbar" onSubmit={e=>{e.preventDefault();if(page===1)void load();else setPage(1);}}><label>查找账号<input value={q} onChange={e=>setQ(e.target.value)} placeholder="姓名或邮箱" maxLength={200}/></label><Button type="submit" disabled={busy||!!pending}>查询</Button></form></header>{accounts&&<><div className="gu-table-scroll" role="region" aria-label="账号列表，可横向滚动" tabIndex={0}><table><thead><tr><th>姓名</th><th>邮箱</th><th>账号角色</th><th>科研身份</th><th>状态</th><th scope="col" className="gu-account-actions-cell">操作</th></tr></thead><tbody>{accounts.items.map(a=><tr key={a.id}><td>{a.displayName}</td><td>{a.email}</td><td>{a.isTenantAdmin?'租户管理员':'科研人员'}</td><td>{a.identityLevel==='L1'?'L1 · 本人已建立':a.identityLevel==='L0'?'L0 · 未建立':'待核对'}</td><td>{states[a.status]??a.status}</td><td className="gu-account-actions-cell"><div className="gu-account-actions">
     <Button disabled={busy||!!pending} onClick={e=>open(e,a,'account')}>查看</Button>
     {isAdmin&&a.status==='active'&&<Button disabled={busy||!!pending} onClick={e=>{trigger.current=e.currentTarget;setQuotaAccount(a);}}>Token 配额</Button>}
     {canOfferDeletion(user,a)&&<Button danger disabled={busy||!!pending} onClick={e=>open(e,a,'delete')}>删除</Button>}
@@ -166,13 +186,31 @@ export default function GovernanceUsers(){
   {dialog&&<ConfirmDialog
    title={deleting?'删除账号':account?'账号详情':'维护研究成员'}
    confirmLabel={deleting?(retryAllowed?'重试删除':'确认删除'):account?(account.canChangeStatus?(account.status==='active'?'停用账号':'恢复账号'):'仅查看'):'保存'}
-   confirmDisabled={deleting?(!canSubmitDeletion(user,account)||!!pending&&!retryAllowed):!!pending||account?.canChangeStatus===false||account?.status==='active'&&!!account.disableBlockers?.length}
+   confirmDisabled={member&&member.status===draft.status&&member.roleKey===draft.roleKey|| (deleting?(!canSubmitDeletion(user,account)||!!pending&&!retryAllowed):!!pending||account?.canChangeStatus===false||account?.status==='active'&&!!account.disableBlockers?.length)}
    onConfirm={deleting&&pending?()=>recover(true):submit}
    onCancel={closeDialog} cancelLabel={deleting&&retryAllowed?'取消重试':'取消'}
    busy={busy} danger={deleting||!!account&&account.status==='active'} returnFocus={trigger.current}>
    <p>{(account??member).displayName} · {(account??member).email}</p>
+   {account&&!deleting&&<>
+    <p>账号角色 · {account.isTenantAdmin?'租户管理员':'科研人员'}</p>
+    <p>科研身份 · {account.identityLevel==='L1'?'L1 本人已建立':account.identityLevel==='L0'?'L0 未建立':'待核对'}，由本人在个人资料中维护，不授予课题权限。</p>
+    {account.id===user?.accountId&&<a href="/pages/p006/?section=research-identity">维护我的科研身份</a>}
+    {isAdmin&&account.status==='active'&&!account.isTenantAdmin&&<fieldset className="gu-position">
+     <legend>课题岗位</legend>
+     {!assignable.length?<p>暂无可分派课题。请先核对该账号所属课题组。</p>:<>
+      {assignable.length===1?<p>{selectedProject.groupName} · {selectedProject.name}</p>:<label>选择课题
+       <select value={dialog.projectKey} disabled={busy||!!pending} onChange={e=>{setError('');setDialog({...dialog,projectKey:e.target.value});}}>
+        <option value="">请选择课题</option>
+        {assignable.map(s=><option key={projectKey(s)} value={projectKey(s)}>{s.groupName} · {s.name}</option>)}
+       </select>
+      </label>}
+      <Button disabled={!selectedProject||busy||!!pending} onClick={()=>assignPosition(selectedProject)}>查看或分派岗位</Button>
+     </>}
+    </fieldset>}
+   </>}
    {account?<><p>状态：{states[account.status]}</p>{(deleting||account.status==='active')&&account.disableBlockers?.length>0&&<div role="alert">{account.disableBlockers.map(message=><p key={message}>{message}</p>)}</div>}
-    {deleting?<><p>删除后无法恢复。该账号将从账号列表移除，不能再登录，原邮箱不能重新注册。</p><p>历史科研数据与操作记录保留。{account.status==='active'&&'已有登录会话将失效，未使用额度按原规则退回。'}</p></>:account.canChangeStatus?<p>{account.status==='active'?'停用将使该账号无法登录，已有登录会话失效；未使用额度按原规则退回。':'恢复后需重新登录；不会恢复已撤销的成员关系或退回的额度。'}</p>:<p>当前账号不能在此停用。</p>}</>:<><p>仅调整当前研究的成员关系，不更改账号或其他研究权限。</p><label>研究角色<select aria-label="研究角色" value={draft.roleKey} disabled={busy||!!pending} onChange={e=>setDraft(d=>({...d,roleKey:e.target.value}))}>{Object.entries(roles).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label><label>成员状态<select aria-label="成员状态" value={draft.status} disabled={busy||!!pending} onChange={e=>setDraft(d=>({...d,status:e.target.value}))}><option value="active">有效</option><option value="disabled">移出当前研究</option></select></label><label>变更说明（选填）<input maxLength={500} value={draft.reason} disabled={busy||!!pending} onChange={e=>setDraft(d=>({...d,reason:e.target.value}))}/></label></>}
+    {deleting?<><p>删除后无法恢复。该账号将从账号列表移除，不能再登录，原邮箱不能重新注册。</p><p>历史科研数据与操作记录保留。{account.status==='active'&&'已有登录会话将失效，未使用额度按原规则退回。'}</p></>:account.canChangeStatus?<p>{account.status==='active'?'停用将使该账号无法登录，已有登录会话失效；未使用额度按原规则退回。':'恢复后需重新登录；不会恢复已撤销的成员关系或退回的额度。'}</p>:<p>当前账号不能在此停用。</p>}</>:<><p><strong>{dialog.project?.name??members?.project?.name}</strong> · {dialog.project?.groupName??members?.group?.name}</p>
+    <p>当前岗位 · {member.status==='active'?roles[member.roleKey]:'未在岗'}。岗位仅在本课题有效，移出后失效。采集、分析和审核仍按已有权限核验。</p><label>研究角色<select aria-label="研究角色" value={draft.roleKey} disabled={busy||!!pending||draft.status==='disabled'} onChange={e=>setDraft(d=>({...d,roleKey:e.target.value}))}>{Object.entries(roles).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label><label>成员状态<select aria-label="成员状态" value={draft.status} disabled={busy||!!pending} onChange={e=>setDraft(d=>({...d,status:e.target.value,roleKey:e.target.value==='disabled'?member.roleKey:d.roleKey}))}><option value="active">有效</option><option value="disabled" disabled={member.status!=='active'}>移出当前研究</option></select></label><label>变更说明（选填）<input maxLength={500} value={draft.reason} disabled={busy||!!pending} onChange={e=>setDraft(d=>({...d,reason:e.target.value}))}/></label></>}
    {error&&<p role="alert">{error}</p>}{pending&&<><Button disabled={busy} onClick={()=>recover(false)}>核对上次操作</Button>{retryAllowed&&!deleting&&<Button disabled={busy} onClick={()=>recover(true)}>重试上次操作</Button>}</>}
   </ConfirmDialog>}
  </div></main>;

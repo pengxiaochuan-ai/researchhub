@@ -168,7 +168,7 @@ export default function G02Page() {
     actions:[{label:'下载治理报告',icon:<Download/>},{label:'2024-01-01 ~ 2024-12-31'}],
   }}>
     <div className="content g02-content">
-      <Tabs items={['总览','数据治理','用户与权限','审计日志','系统配置']}/>
+      <Tabs items={['总览','数据治理','用户与权限','审计日志','AI 用量与对账']}/>
 
       <section className="g02-stats">{stats.map(({label,value,note,Icon,tone,noteClass})=><article className="g02-stat" key={label}>
         <span className={`g02-stat-icon ${tone}`}><Icon/></span>

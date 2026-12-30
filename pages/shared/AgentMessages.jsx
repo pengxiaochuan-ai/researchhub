@@ -39,6 +39,9 @@ function completionLabel(job,messages){
 export default function AgentMessages({reviewContext,messages=[],jobs=[],onEvidence,media}){
  return messages.filter(m=>['user','assistant'].includes(m.role)).map(m=><article key={m.id} tabIndex={m.role==='assistant'?-1:undefined} className={'agent-message '+(m.role==='assistant'?'hub-agent-answer':'agent-user-message')} aria-label={m.role==='user'?'我的问题':'科研 Agent 回答'}>
   <b>{m.role==='user'?'我的问题':'科研 Agent'}</b>{m.role==='user'&&m.meta?.hubCommand?.networkIntent?.enabled&&<small className="agent-network-label">智能搜索</small>}{m.role==='assistant'&&m.meta?.studyContext&&<StudyConditions value={m.meta.studyContext} researchTopic={m.meta.provenance?.webOutput?.review?.topic}/>}{m.meta?.sourceStatus==='current'&&m.meta.provenance?.videoEvidence?<VideoChatAnswer message={m} media={media}/>:<AnswerBody m={m}/>}
+  {m.role==='assistant'&&m.meta?.sourceStatus==='current'&&m.meta.provenance?.hubSources?.length>0&&
+   m.meta.provenance.hubSources.every(s=>s.trialMatch==='indirect'||s.trialMatch==='context')&&
+   <p>本批资料不足以确认目标人群和干预的直接试验证据，请核对原文与适用范围。</p>}
   {m.role==='assistant'&&m.meta?.sourceStatus==='current'&&m.meta.platformGuide&&
    <p className="agent-guide-links">{guideLinks(m.meta.platformGuide).map(({label,href})=>
     <a key={href} href={href} target="_blank" rel="noopener noreferrer">{label}</a>)}</p>}

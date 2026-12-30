@@ -1,3 +1,4 @@
+import {pageTitle} from './page-title.mjs';
 import pageManifest from '../platform-pages.json';
 import {goToPage} from './platform-navigation.js';
 import {browserDemoStore} from './demo-research-store.js';
@@ -30,8 +31,34 @@ function showMessage(title,value){const node=dialog(title);text(node,value);node
 function localSearch(){const node=dialog('搜索本机演示与页面');text(node,"搜索此浏览器保存的演示课题、资产及页面。");const input=document.createElement('input');input.type='search';input.placeholder='输入名称或页面关键词';input.setAttribute('aria-label','搜索本机演示与页面');const results=document.createElement('div');results.className='qiyan-demo-results';node.append(input,results);function render(){results.replaceChildren();let store;try{store=browserDemoStore();}catch(err){text(results,err.message);return;}const items=[...store.list('projects').map(item=>({title:item.name,page:'s01',context:{projectId:item.id,protocolId:null,assetId:null,subjectId:null,outputId:null,view:null}})),...store.list('assets').map(item=>({title:item.title,page:'a02',context:{assetId:item.id,projectId:item.projectId||null,protocolId:null,subjectId:null,outputId:null,view:null}})),...pageManifest.pages.map(item=>({title:item.title,page:item.id,context:{projectId:null,protocolId:null,assetId:null}}))].filter(item=>item.title.includes(input.value.trim()));items.slice(0,25).forEach(item=>action(results,item.title,()=>goToPage(item.page,item.context)));if(!items.length)text(results,'未找到匹配项。');}input.addEventListener('input',render);render();node.showModal();input.focus();}
 function notifications(){const node=dialog('本机操作与提醒');text(node,"此处显示浏览器内的演示操作记录，不发送通知。");try{const records=browserDemoStore().list('events').slice(0,12);if(!records.length)text(node,'暂无本机操作记录。');records.forEach(item=>text(node,item.title+' · '+item.at));action(node,'打开演示任务',()=>goToPage('q02',{projectId:null,protocolId:null}));}catch(err){text(node,err.message);}node.showModal();}
 function userMenu(){
- if(realIdentityMode){const user=getPlatformUser(),node=dialog('当前真实账号');text(node,user.displayName+' · '+user.roleName);const status=text(node,'操作权限以当前研究授权为准。');status.setAttribute('role','status');
-  if(user.authenticated)action(node,'退出当前浏览器会话',async event=>{event.currentTarget.disabled=true;try{await platformAuth.logout();window.dispatchEvent(new Event('qiyan:auth-changed'));status.textContent='已退出当前浏览器会话，不代表撤销其他设备。';}catch(e){status.textContent=e.message;event.currentTarget.disabled=false;}});
+ if(realIdentityMode){const user=getPlatformUser(),node=dialog('我的账号');text(node,user.displayName+' · '+user.roleName);const status=text(node,'操作权限以当前研究授权为准。');status.setAttribute('role','status');
+  if(user.authenticated){
+   action(node,'个人资料',()=>location.assign('/pages/p006/'));
+   let leaving=false;
+   const leave=async switchUser=>{
+    if(leaving)return;
+    leaving=true;
+    const buttons=node.querySelectorAll('button');
+    buttons.forEach(b=>b.disabled=true);
+    try{
+     await platformAuth.logout({switchAccount:switchUser});
+     window.dispatchEvent(new Event('qiyan:auth-changed'));
+     if(!switchUser){node.close();showMessage('我的账号','已退出当前浏览器会话。');}
+    }catch(e){status.textContent=e.message;leaving=false;buttons.forEach(b=>b.disabled=false);}
+   };
+   action(node,'切换账号',()=>{
+    const prompt=dialog('切换账号');
+    text(prompt,'将退出当前账号，未保存的内容可能丢失。');
+    action(prompt,'取消',()=>prompt.close());
+    const confirm=action(prompt,'退出并切换',async()=>{
+     confirm.disabled=true;
+     await leave(true);
+     if(!leaving){text(prompt,status.textContent);confirm.disabled=false;}
+    });
+    prompt.showModal();
+   });
+   action(node,'退出当前浏览器会话',()=>leave(false));
+  }
   else action(node,'登录',()=>location.assign('/pages/p003/'));
   node.showModal();return;
  }
@@ -59,24 +86,41 @@ function contextAction(event){const {pageId,label}=event.detail||{};
   if(label==='研究设计'){location.assign('/pages/q02/');return;}
   showMessage(label||'能力说明',"此能力在当前研究中暂不可用。");return;
  }
- const targets={'指南与教材':'h06','相关研究':'h07','科研产出':'s10','团队与设置':'s11','数据治理':'g05','研究质量':'s05','用户与权限':'g03','多中心管理':'s11','审计日志':'g04','系统配置':'g05','研究设计':'s07','写作助手':'s10'};if(targets[label]){goToPage(targets[label]);return;}if(label==='对话')showMessage('AI对话',"当前为固定AI示例，未调用模型。");else showMessage(label||'页面说明',"此项功能暂不可用。");}
+ const targets={'指南与教材':'h06','相关研究':'h07','科研产出':'s10','团队与设置':'s11','数据治理':'g05','研究质量':'s05','用户与权限':'g03','多中心管理':'s11','审计日志':'g04','AI 用量与对账':'g05','研究设计':'s07','写作助手':'s10'};if(targets[label]){goToPage(targets[label]);return;}if(label==='对话')showMessage('AI对话',"当前为固定AI示例，未调用模型。");else showMessage(label||'页面说明',"此项功能暂不可用。");}
 window.addEventListener('qiyan:help',()=>goToPage('p008'));
 window.addEventListener('qiyan:search-open',()=>realIdentityMode?showMessage("全局搜索暂不可用","请进入知识资料检索你有权访问的内容。"):localSearch());
 window.addEventListener('qiyan:notifications-open',()=>realIdentityMode?showMessage("通知暂不可用","请到“我的工作台”查看你的待办。"):notifications());
 window.addEventListener('qiyan:user-menu-open',userMenu);
 window.addEventListener('qiyan:page-action',handlePageAction);
 window.addEventListener('qiyan:context-nav',contextAction);
-window.addEventListener('qiyan:collapse',()=>{document.body.classList.toggle('qiyan-sidebar-collapsed');});
+window.addEventListener('qiyan:collapse',()=>{const collapsed=document.body.classList.toggle('qiyan-sidebar-collapsed');
+ const button=document.querySelector('.qiyan-platform-sidebar [data-shell-action="collapse"]');
+ if(button){
+  const label=collapsed?'展开菜单':'收起菜单';
+  button.setAttribute('aria-expanded',String(!collapsed));
+  button.setAttribute('aria-label',label);
+  button.title=label;
+  button.textContent=collapsed?'展开':'‹　收起菜单';
+  button.focus({preventScroll:true});
+ }});
 export function mountFrontendLinks(){
   const pageId=location.pathname.match(/^\/pages\/([^/]+)/)?.[1];
   const workflow=document.querySelector('.wf-content'),aside=document.querySelector('.qiyan-platform-sidebar');
-  if(workflow&&aside&&!(pageId==='g04'&&document.body.dataset.hubSourceReal==='true')&&!document.querySelector('.qiyan-workflow-nav-toggle')){
+  if((workflow||['p01','a01','a02','s01'].includes(pageId))&&aside&&!(pageId==='g04'&&document.body.dataset.hubSourceReal==='true')&&!document.querySelector('.qiyan-workflow-nav-toggle')){
     aside.id='qiyan-workspace-nav';
     const mobile=matchMedia('(max-width:700px)'),toggle=document.createElement('button');
     toggle.type='button';toggle.className='qiyan-workflow-nav-toggle';toggle.textContent='工作区导航';toggle.setAttribute('aria-controls',aside.id);
-    const sync=()=>{const open=mobile.matches&&document.body.classList.contains('qiyan-mobile-menu-open');toggle.setAttribute('aria-expanded',String(open));aside.inert=mobile.matches&&!open;};
+    const sync=()=>{
+      if(!mobile.matches)document.body.classList.remove('qiyan-mobile-menu-open');
+      const open=mobile.matches&&document.body.classList.contains('qiyan-mobile-menu-open');
+      toggle.textContent=open?'收起菜单':'展开菜单';
+      toggle.hidden=!mobile.matches;
+      toggle.setAttribute('aria-expanded',String(open));
+      aside.inert=mobile.matches&&!open;
+      if(open&&document.body.classList.contains('qiyan-sidebar-collapsed'))window.dispatchEvent(new Event('qiyan:collapse'));
+    };
     toggle.addEventListener('click',()=>{document.body.classList.toggle('qiyan-mobile-menu-open');sync();});
-    document.addEventListener('keydown',event=>{if(event.key==='Escape'){document.body.classList.remove('qiyan-mobile-menu-open');sync();}});
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body.classList.contains('qiyan-mobile-menu-open')){document.body.classList.remove('qiyan-mobile-menu-open');sync();toggle.focus();}});
     mobile.addEventListener('change',sync);document.body.append(toggle);sync();
   }
   if(['h01','h05','c01','c03','h06','o01','o02','h07','t01','t02','r01','r02','g03','g04','g01'].includes(pageId)&&document.body.dataset.hubSourceReal==='true'&&aside&&!document.querySelector('.qiyan-hub-nav-toggle')){
@@ -142,3 +186,10 @@ export function mountFrontendLinks(){
   if(isAssetApplicabilityRoute(pageId,location.search)){const note=main?.querySelector('[data-demo-capability]');if(note){note.replaceChildren();text(note,"对照资产与目标方案，分别查看AI结果和人工意见；不自动应用、共享或批准。AI按使用额度计量。");}}
   if(isAssetDraftRoute(pageId,location.search)){const note=main?.querySelector('[data-demo-capability]'),p=new URLSearchParams(location.search);try{const url=makeCrfMethodAssetUrl('a01',{studyGroupId:p.get('studyGroupId'),researchProjectId:p.get('researchProjectId')});if(note&&!note.querySelector('[data-method-candidates]'))action(note,'返回我的方法资产候选',()=>location.assign(url)).setAttribute('data-method-candidates','true');}catch{/* Missing scope is not inferred from demo context. */}}
 }
+
+function updatePageTitle(){
+ const page=pageManifest.pages.find(p=>location.pathname===p.route||location.pathname===p.route+'index.html');
+ if(page)document.title=pageTitle(page,location.search);
+}
+updatePageTitle();
+window.addEventListener('popstate',updatePageTitle);

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Search, ExternalLink } from 'lucide-react';
-import { hubVisibleRequest, publicationHref } from '../../../src/hub-source-api.js';
+import { publicationRequest, publicationHref } from '../../../src/hub-source-api.js';
 import './real-evidence.css';
 import EvidenceFilterSkeleton from './EvidenceFilterSkeleton.jsx';
 import {normalizePublicationFilters,appliedFilterChips,facetChoices} from '../../../src/publication-filters.js';
@@ -60,9 +60,12 @@ export function RealEvidence({getIdentity}={}) {
   useEffect(() => {
     const refresh = () => { if (!document.hidden&&!identityPending.current) setReload(value => value + 1); };
     const identity=event=>{generation.current++;setItems([]);setCounts(null);setQueryPlan(null);setFacets(null);setCursor(null);setSelectedId(null);setLoading(true);
-      const key=clinicalFilterIdentity(event.detail);
+      const key=event.detail?.sessionHealth==='unavailable'?null:clinicalFilterIdentity(event.detail);
       identityPending.current=key===null;
-      if(!key)return;
+      if(!key){
+        if(event.detail?.status==='unavailable'||event.detail?.sessionHealth==='unavailable'){setLoading(false);setError('暂时无法核实登录状态，请重试。');}
+        return;
+      }
       if(identityKey.current===null){
         const trip=takePublicationTrip(window,key);
         if(trip){apply(trip.query,trip.filters,true);setAnchor(trip.anchor??null);returnTrip.current=trip;}
@@ -80,7 +83,7 @@ export function RealEvidence({getIdentity}={}) {
     const current = ++generation.current;
     pages.current=[];
     setLoading(true); setError(''); setItems([]); setCursor(null);setCounts(null);setQueryPlan(null);setFacets(null);
-    hubVisibleRequest(`publications?limit=20&q=${encodeURIComponent(query)}&filters=${encodeURIComponent(JSON.stringify(filters))}${anchor?'&cursor='+encodeURIComponent(anchor.cursor):''}`, { signal: controller.signal })
+    publicationRequest(getIdentity?.(),`publications?limit=20&q=${encodeURIComponent(query)}&filters=${encodeURIComponent(JSON.stringify(filters))}${anchor?'&cursor='+encodeURIComponent(anchor.cursor):''}`, { signal: controller.signal })
       .then(page => { if (generation.current === current) {
         setItems(page.items); setCursor(page.nextCursor);
         setCounts(page.counts);setFacets(page.facets);setQueryPlan(page.queryPlan??null);
@@ -105,14 +108,17 @@ export function RealEvidence({getIdentity}={}) {
     const current = generation.current;
     setLoading(true); setError('');
     try {
-      const page = await hubVisibleRequest(`publications?limit=20&q=${encodeURIComponent(query)}&filters=${encodeURIComponent(JSON.stringify(filters))}&cursor=${encodeURIComponent(cursor)}`);
+      const page = await publicationRequest(getIdentity?.(),`publications?limit=20&q=${encodeURIComponent(query)}&filters=${encodeURIComponent(JSON.stringify(filters))}&cursor=${encodeURIComponent(cursor)}`);
       if (generation.current === current) {
         pages.current.push({index:items.length,cursor});
         setItems(items => [...items, ...page.items]); setCursor(page.nextCursor);
         setCounts(previous => ({ ...page.counts, pmcTenantDisplayRecords: previous?.pmcTenantDisplayRecords }));
         setFacets(page.facets);
       }
-    } catch (cause) { if (generation.current === current) setError(cause.message); }
+    } catch (cause) { if (generation.current === current) {
+      if([401,403].includes(cause.status)){pages.current=[];setItems([]);setCursor(null);setCounts(null);setFacets(null);setSelectedId(null);setQueryPlan(null);}
+      setError(cause.message);
+    } }
     finally { if (generation.current === current) setLoading(false); }
   }
 
@@ -132,7 +138,7 @@ export function RealEvidence({getIdentity}={}) {
         <header><div className="paper-list-bar">{anchor&&<button type="button" onClick={()=>{returnTrip.current=null;setAnchor(null);}}>从首条查看</button>}<b id="real-evidence-title" aria-live="polite">{loading?'正在读取获准论文':`已加载 ${items.length} / ${counts?.matchedRecords??0} 篇论文${cursor?'（还有更多）':''}`}</b></div>{(query||chips.length>0)&&<div className="paper-chips">{query&&<button type="button" onClick={()=>{setDraft('');apply('',filters);}}>关键词：{query} ×</button>}{chips.map(chip=><button type="button" key={chip.key+chip.value} aria-label={`移除筛选：${chip.label}`} onClick={()=>remove(chip)}>{chip.label} ×</button>)}</div>}</header>
         {queryPlan&&<QueryPlanHint plan={queryPlan}/>}
         {loading && items.length === 0 && <p className="real-evidence-state" role="status">正在读取已获准来源…</p>}
-        {error && <div className="real-evidence-state error" role="alert">来源服务暂不可用：{error}<button type="button" onClick={() => setReload(value => value + 1)}>重试</button></div>}
+        {error && <div className="real-evidence-state error" role="alert">来源服务暂不可用：{error}<button type="button" onClick={() => identityPending.current?window.dispatchEvent(new Event('qiyan:auth-refresh')):setReload(value => value + 1)}>重试</button></div>}
         {!loading && !error && items.length === 0 && <div className="real-evidence-state" role="status">
           <h3>{query||chips.length?'当前筛选无匹配论文':'暂无已获准文献'}</h3><p>{query||chips.length ? '可移除条件或清空全部；未识别标签不表示文章没有相关内容。' : '来源已隔离入库，等待 Hub 管理员完成权利和内容审核后才会展示。'}</p>
         </div>}

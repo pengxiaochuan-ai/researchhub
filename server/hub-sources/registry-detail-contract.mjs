@@ -9,9 +9,9 @@ const fail = () => { throw new Error('REGISTRY_EXTRACTION_REJECTED'); };
 const exactKeys = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) &&
   Object.keys(value).sort().join(',') === [...keys].sort().join(',');
 export function validateRegistryDetails(value, source) {
-  const enriched=value?.schemaVersion===2;
-  if (!exactKeys(value, ['schemaVersion', 'extractorVersion', 'registrationNumber', 'sourceUrl', 'snapshotDate', 'design', 'arms', 'outcomes',...(enriched?['registration']:[])]) ||
-      ![1,2].includes(value.schemaVersion) || value.extractorVersion !== 'chictr-mhtml-v1' ||
+  const recruitment=value?.schemaVersion===3,enriched=recruitment||value?.schemaVersion===2;
+  if (!exactKeys(value, ['schemaVersion', 'extractorVersion', 'registrationNumber', 'sourceUrl', 'snapshotDate', 'design', 'arms', 'outcomes',...(enriched?['registration']:[]),...(recruitment?['recruitment']:[])]) ||
+      ![1,2,3].includes(value.schemaVersion) || value.extractorVersion !== 'chictr-mhtml-v1' ||
       value.registrationNumber !== source.externalKey || value.sourceUrl !== source.sourceUrl ||
       typeof value.snapshotDate !== 'string' || value.snapshotDate.length > 100 ||
       !Array.isArray(value.design) || value.design.length !== 7 ||
@@ -34,6 +34,21 @@ export function validateRegistryDetails(value, source) {
     const date=value.registration[0].value;
     if(date&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date))fail();
   }
+  if(recruitment){
+    const r=value.recruitment;
+    if(!exactKeys(r,['status','sites'])||r.status?.key!=='recruitmentStatus'||!Array.isArray(r.sites)||!r.sites.length||r.sites.length>60)fail();
+    checkField(r.status);
+    if(!r.status.source.sourceLabel.startsWith('征募研究对象情况')||r.status.source.cellIndex!==2)fail();
+    const tables=new Set();
+    for(const site of r.sites){
+      if(!exactKeys(site,['city','province'])||site.city?.key!=='city'||site.province?.key!=='province')fail();
+      checkField(site.city);checkField(site.province);
+      const c=site.city.source,p=site.province.source;
+      if(c.tableIndex!==p.tableIndex||c.rowIndex!==p.rowIndex||c.cellIndex!==6||p.cellIndex!==4||
+        !c.sourceLabel.startsWith('市(区县)')||!p.sourceLabel.startsWith('省(直辖市)')||tables.has(c.tableIndex))fail();
+      tables.add(c.tableIndex);
+    }
+  }
   if (value.design.map(field => field.key).join(',') !== 'studyType,phase,design,objective,randomization,blinding,protocol') fail();
   value.design.forEach(checkField);
   value.arms.forEach((arm, index) => {
@@ -47,11 +62,11 @@ export function validateRegistryDetails(value, source) {
   return value;
 }
 
-export function extractRegistryDetails(bytes, source, {includeRegistration=false}={}) {
+export function extractRegistryDetails(bytes, source, {includeRegistration=false,includeRecruitment=false}={}) {
   if (createHash('sha256').update(bytes).digest('hex') !== source.expectedSha256)
     throw new Error('REGISTRY_SOURCE_HASH_MISMATCH');
   const parsed = spawnSync('python3', [fileURLToPath(new URL('../../scripts/parse-clinical-mhtml.py', import.meta.url)),
-    source.sourceUrl, source.externalKey,...(includeRegistration?['--registration']:[])], { input: bytes, maxBuffer: 1024 * 1024, timeout: 10000 });
+    source.sourceUrl, source.externalKey,...(includeRecruitment?['--recruitment']:includeRegistration?['--registration']:[])], { input: bytes, maxBuffer: 1024 * 1024, timeout: 10000 });
   if (parsed.error || parsed.status !== 0) throw new Error('REGISTRY_PARSE_FAILED:' + String(parsed.stderr).slice(0, 250));
   return validateRegistryDetails(JSON.parse(parsed.stdout), source);
 }

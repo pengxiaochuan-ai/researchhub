@@ -1,4 +1,5 @@
 import {sql,join} from './search-projection.mjs';
+import {titleReview,secondaryTitle,excludeMethod,evidenceRules} from './publication-evidence.mjs';
 import {CLASSIFICATION_VERSION} from './publication-classification.mjs';
 import {PUBLICATION_FACETS,facetChoices,YEAR_CHOICES,FULLTEXT_CHOICES,normalizePublicationFilters} from '../../src/publication-filters.js';
 
@@ -13,7 +14,17 @@ export function classificationValuesSql(stored,hash,title,abstract){
   pairs.push(sql`${key}`,sql`coalesce((SELECT jsonb_agg(DISTINCT claim->>'value') FROM ${claims} claim WHERE claim->>'facet'=${key} AND claim->>'value'=ANY(${allowed}::text[]) AND length(claim->>'quote')>0 AND
    (claim->>'field'='metadata' OR (claim->>'field'='title' AND position(claim->>'quote' in ${title})>0) OR (claim->>'field'='abstract' AND position(claim->>'quote' in ${abstract})>0))),'[]'::jsonb)`);
  }
- return sql`jsonb_build_object(${join(pairs)})`;
+ const rules=evidenceRules.map(({test,design})=>sql`WHEN text_fields.summary ~ ${test.source}
+   THEN ${JSON.stringify({types:['original'],designs:design?[design]:[]})}::jsonb`);
+ return sql`(SELECT base.facets || CASE
+   WHEN NOT coalesce(${valid},false) OR base.facets->'types'<>'[]'::jsonb OR base.facets->'designs'<>'[]'::jsonb THEN '{}'::jsonb
+   WHEN text_fields.heading ~ ${titleReview.source} AND text_fields.heading !~ '(研究|试验)方案' THEN '{"types":["review"]}'::jsonb
+   WHEN position('方法' in text_fields.summary)=0 OR text_fields.heading ~ ${secondaryTitle.source}
+     OR text_fields.heading||text_fields.summary ~ ${excludeMethod.source} THEN '{}'::jsonb
+   ${join(rules,' ')}
+   ELSE '{}'::jsonb END
+  FROM LATERAL (SELECT jsonb_build_object(${join(pairs)}) AS facets OFFSET 0) base
+  CROSS JOIN LATERAL (SELECT left(coalesce(${title},''),512) heading,left(coalesce(${abstract},''),600) summary OFFSET 0) text_fields)`;
 }
 export function filterSql(fields,filters,except=null,year=new Date().getUTCFullYear()){
  const conditions=[];

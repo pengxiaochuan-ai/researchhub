@@ -32,7 +32,7 @@ async function currentRows({ db, tenantId, hubKey, documentId = null, query = ''
   limit = 20, forAi = false, audience = 'public', includeRegistryDetails = false, includeGuidanceDetails = false }) {
   const ids = initialFive.map(item => initialDocumentId(tenantId, hubKey, item));
   const plan=queryPlan===undefined?prepareHubQuery(query):queryPlan;
-  const registry=sql`CASE WHEN ${forAi}::boolean AND ai.evidence_ref LIKE 'evidence://hub-review/%' AND registry.decision='approve' AND registry.evidence_ref=ai.evidence_ref AND (registry.expires_at IS NULL OR registry.expires_at>clock_timestamp()) THEN (registry.payload - 'registration')::text END`;
+  const registry=sql`CASE WHEN ${forAi}::boolean AND ai.evidence_ref LIKE 'evidence://hub-review/%' AND registry.decision='approve' AND registry.evidence_ref=ai.evidence_ref AND (registry.expires_at IS NULL OR registry.expires_at>clock_timestamp()) THEN (registry.payload - 'registration' - 'recruitment')::text END`;
   const guidance=sql`CASE WHEN ${forAi}::boolean AND ai.evidence_ref LIKE 'evidence://hub-review/%' AND guidance.decision='approve' AND guidance.evidence_ref=ai.evidence_ref AND (guidance.expires_at IS NULL OR guidance.expires_at>clock_timestamp()) THEN guidance.payload::text END`;
   const predicate=hubQuerySql(plan,[sql`d.title`,sql`d.external_key`,sql`d.source_target_condition`,sql`s.source_name`,registry,guidance],[sql`d.external_key`]);
   const rows = await db.$queryRaw`
@@ -165,6 +165,7 @@ export async function listVisibleClinicalRegistries({ db, tenantId, hubKey, prin
       const updatedOn=row.sourceUpdatedOn?.toISOString().slice(0,10)??null;
       const sourceUpdatedOn=updatedOn===initialFive.find(x=>x.externalKey===row.externalKey)?.sourceUpdatedOn?updatedOn:null;
       return {...visible(row),sourceUpdatedOn,studySummaryStatus:structuredDetailsStatus,...(detail?{studySummary:{
+        ...(detail.recruitment?{recruitment:detail.recruitment}:{}),
         studyType:detail.design.find(x=>x.key==='studyType'),
         interventions:detail.arms.map(x=>({id:x.id,intervention:x.intervention})),
         ...(detail.registration?{leadInstitution:detail.registration.find(x=>x.key==='leadInstitution'),
@@ -182,7 +183,8 @@ export async function getVisibleClinicalRegistry({ db, tenantId, hubKey, documen
   // read in one statement snapshot. No stale approval can bridge separate queries.
   const row = (await currentRows({ db, tenantId, hubKey, documentId, audience, limit: 1, includeRegistryDetails: true }))[0];
   if (row?.documentType !== 'clinical_registry') return null;
-  return {...visible(row),...registryProjection(row)};
+  const updated=row.sourceUpdatedOn?.toISOString().slice(0,10);
+  return {...visible(row),sourceUpdatedOn:updated===initialFive.find(s=>s.externalKey===row.externalKey)?.sourceUpdatedOn?updated:null,...registryProjection(row)};
 }
 
 function registryProjection(row){
@@ -209,6 +211,7 @@ export async function listVisibleClinicalRegistrySummaries({db,tenantId,hubKey,p
     return {...visible(row),registrationSummaryStatus:registration?'approved':structuredDetailsStatus==='approved'?'not_extracted':structuredDetailsStatus,
       ...(details?{statisticsFields:{status:'approved',design:details.design.find(field=>field.key==='design'),interventions:details.arms.map(arm=>arm.intervention),reviewVersion:details.reviewVersion,extractionVersion:details.extractionVersion,payloadSha256:details.payloadSha256}}:{}),
       ...(registration?{registrationSummary:{registeredOn:registration[0],leadInstitution:registration[1],registrationStatus:registration[2],researchStatus:'not_reported',
+        ...(details.recruitment?{recruitmentStatus:details.recruitment.status}:{}),
         snapshotDate:details.snapshotDate,fileName:details.fileName,sourceSha256:details.sourceSha256,payloadSha256:details.payloadSha256,
         extractionId:details.extractionId,extractionVersion:details.extractionVersion,reviewVersion:details.reviewVersion}}:{})};
   });

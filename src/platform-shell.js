@@ -9,7 +9,7 @@ import {formalTasksHeader} from './formal-tasks-session.js';
 import {captureHeader} from './formal-capture-session.js';
 import {subjectHeader,subjectUrl} from './research-subjects-session.js';
 import {formalHeader,readFormalRoute,formalBackHref} from './formal-preparation-session.js';
-import {isResearchProjectRoute,researchCreationHeader,researchProjectUrl,researchStudyUrl,researchProjectsUrl} from './research-projects-session.js';
+import {isResearchProjectRoute,researchCreationHeader,hubProjectUrl,researchStudyUrl,researchProjectsUrl} from './research-projects-session.js';
 import {readContext} from './route-context.js';
 import {assetDraftHeader,isAssetDraftRoute} from './synthetic-asset-route.js';
 import {memberInvitationHeader} from './member-invitation-route.js';
@@ -76,7 +76,7 @@ const STUDY_NAV = [
 
 const GOVERNANCE_NAV = [
   ['总览', 'g02'], ['数据治理', 'g05'], ['用户与权限', 'g03'],
-  ['审计日志', 'g04'], ['系统配置', 'g05'],
+  ['审计日志', 'g04'], ['AI 用量与对账', 'g05'],
 ];
 
 const AI_NAV = [
@@ -85,7 +85,7 @@ const AI_NAV = [
 ];
 
 const pageContexts = {
-  k01: { workspace:'科研资产', crumbs:[['科研资产','a01'],['知识资料']], title:'知识资料', description:'整理研究材料，经审核后检索与复用。访问范围由真实会话与研究项目授权决定。', hide:['.platform-hero'] },
+  k01: { workspace:'科研资产', crumbs:[['科研资产','a01'],['知识资料']], title:'知识资料', description:'整理研究材料，经审核后检索与复用。', hide:['.platform-hero'] },
   h05: {
     workspace: '领域研究',
     crumbs: [['领域研究']],
@@ -238,7 +238,7 @@ const pageContexts = {
   h07: {workspace:'领域研究',crumbs:[['领域研究','h05'],['相关研究']],title:'相关研究',description:'查看领域上下文中保存的本机课题。',nav:HUB_NAV,active:'相关研究'},
   g03: {workspace:'管理与治理',crumbs:[['管理与治理','g02'],['用户与权限']],title:'用户与权限',nav:GOVERNANCE_NAV,active:'用户与权限'},
   g04: {workspace:'管理与治理',crumbs:[['管理与治理','g02'],['审计日志']],title:'审计日志',nav:GOVERNANCE_NAV,active:'审计日志'},
-  g05: {workspace:'管理与治理',crumbs:[['管理与治理','g02'],['服务接入状态']],title:'服务接入状态',nav:GOVERNANCE_NAV,active:'系统配置'},
+  g05: {workspace:'管理与治理',crumbs:[['管理与治理','g02'],['AI 用量与对账']],title:'AI 用量与对账',nav:GOVERNANCE_NAV,active:'AI 用量与对账'},
   h02: hubCreateContext(),
   h03: hubCreateContext(),
   h04: hubCreateContext(),
@@ -279,13 +279,13 @@ function createSidebar(pageId, adminHome) {
   aside.dataset.platformSidebar = 'true';
   const workspaces = adminHome ? WORKSPACES.filter(([, id]) => id === 'g02') : WORKSPACES;
   const items = workspaces.map(([label, page]) => `
-    <button class="qiyan-nav-item${selected === label ? ' active' : ''}" type="button" data-page="${page}">
+    <button class="qiyan-nav-item${selected === label ? ' active' : ''}" type="button" aria-label="${label}" title="${label}" data-page="${page}">
       ${WORKSPACE_ICONS[label]}<span>${label}</span>
     </button>`).join('');
   aside.innerHTML = `<nav aria-label="平台主导航">${items}</nav>
     <div class="qiyan-sidebar-tools">
       <button type="button" data-shell-action="help">帮助中心</button>
-      <button type="button" data-shell-action="collapse">‹　收起菜单</button>
+      <button type="button" data-shell-action="collapse" aria-expanded="true" aria-label="收起菜单">‹　收起菜单</button>
     </div>
     <button class="qiyan-sidebar-ai" type="button" data-page="ai01"><b>岐研 AI 助手</b><small>随时为您的研究工作提供支持</small><span>›</span></button>`;
   if (adminHome) {
@@ -475,7 +475,7 @@ function renderContextHeader(config, pageId, demoMode) {
       create.type = 'button';
       create.className = 'qiyan-context-primary';
       create.textContent = '＋ 新建研究';
-      create.addEventListener('click', () => realIdentityMode&&['o01','o02','h07'].includes(pageId)?location.assign(researchProjectUrl()):goToPage('q01'));
+      create.addEventListener('click', () => realIdentityMode?location.assign(hubProjectUrl(pageId,location.search)):goToPage('q01'));
       nav.append(create);
     }
     section.append(nav);
@@ -525,11 +525,11 @@ function mountContextHeader(pageId) {
       const billing = new URLSearchParams(location.search).get('view') === 'token-reconciliation';
       config = { ...pageContexts.g02,
         ...(teamMaintenance?{title:'团队资料维护',crumbs:[['管理与治理','g02'],['数据治理','g02',{view:'source-review'}],['团队资料维护']]}:{}),
-        ...(billing?{title:'AI用量与对账',crumbs:[['管理与治理','g02'],['系统配置','g02',{view:'token-reconciliation'}],['AI用量与对账']],description:'核对本租户模型用量与待处理记录。'}:{}),
+        ...(billing?{title:'AI 用量与对账',crumbs:[['管理与治理','g02'],['AI 用量与对账']],description:'核对本租户模型用量与待处理记录。'}:{}),
         description: billing?'核对本租户模型用量与待处理记录。':teamMaintenance?'维护团队基本资料、负责人和成员，审核通过后展示。':reviewing?'核对来源内容及展示与AI检索范围。':'查看并处理需要您关注的审核与异常事项。',
-        active: billing?'系统配置':reviewing||teamMaintenance ? '数据治理' : '总览',
+        active: billing?'AI 用量与对账':reviewing||teamMaintenance ? '数据治理' : '总览',
         nav: GOVERNANCE_NAV.map(([label, target]) => label === '数据治理'
-          ? [label, 'g02', { view: 'source-review' }] : label==='系统配置'?[label,'g02',{view:'token-reconciliation'}]:[label, target, { view: null }]),
+          ? [label, 'g02', { view: 'source-review' }] : label==='AI 用量与对账'?[label,'g02',{view:'token-reconciliation'}]:[label, target, { view: null }]),
         actions: reviewing ? [['知识库治理', 'k01', false, false, { view: null }]] : [],
       };
     }

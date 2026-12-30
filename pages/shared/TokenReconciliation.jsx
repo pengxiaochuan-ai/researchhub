@@ -66,8 +66,8 @@ export default function TokenReconciliation(){
  }
  function close(){if(busy)return;setDetail(null);setError('');}
  return <section className="governance-workspace governance-token-workspace">
-  <GovernanceSectionHeader title="AI用量与对账" description="按实际模型用量结算；用量不明的记录保留待核实。" backHref={governanceBackHref(window.location.search)}/>
-  <section className="hub-token-workbench" ref={root} aria-label="AI用量与对账">
+  <GovernanceSectionHeader title="AI 用量与对账" description="按实际模型用量结算；用量不明的记录保留待核实。" backHref={governanceBackHref(window.location.search)}/>
+  <section className="hub-token-workbench" ref={root} aria-label="AI 用量与对账">
   {quota&&<p className="hub-token-balance">本人可用 <strong>{number(quota.effectiveRemainingTokens)}</strong> Token</p>}
   <div className="hub-token-toolbar"><label>记录<select aria-label="对账记录状态" value={status} disabled={busy||!!pending} onChange={e=>{setStatus(e.target.value);setPage(1);setError('');}}><option value="pending">待处理</option><option value="settled">已处理</option></select></label><Button disabled={busy||loading||!!pending} onClick={()=>{setError('');setRetry(x=>x+1);}}>刷新</Button></div>
   {notice&&<p role="status">{notice}</p>}
@@ -75,11 +75,17 @@ export default function TokenReconciliation(){
   {error&&!detail&&<p role="alert">{error}</p>}
   {loading&&<p role="status">正在读取用量记录…</p>}
   {!identity.checking&&!identity.user.authenticated&&<p>请登录管理员账号查看。</p>}
-  {result&&!denied&&<><div className="hub-token-table-wrap"><table><caption>本租户模型用量记录</caption><thead><tr><th>账号</th><th>发生时间</th><th>预留 Token</th><th>实际 Token</th><th>状态</th><th>操作</th></tr></thead><tbody>{result.items.map(item=><tr key={item.id}><th scope="row">{item.accountName}</th><td>{date(item.createdAt)}</td><td>{number(item.reservedTokens)}</td><td>{number(item.actualTokens??item.usage?.totalTokens)}</td><td>{state(item)}</td><td><Button data-billing-id={item.id} disabled={busy||loading||!!pending&&pending.id!==item.id} onClick={e=>open(item,e)}>核对</Button></td></tr>)}</tbody></table></div>{!result.items.length&&<p>暂无{status==='pending'?'待处理':'已处理'}记录。</p>}
+  {result&&!denied&&<><div className="hub-token-table-wrap"><table><caption>本租户模型用量记录</caption><thead><tr><th>账号</th><th>发生时间</th><th>预留 Token</th><th>实际 Token</th><th>状态</th><th>操作</th></tr></thead><tbody>{result.items.map(item=><tr key={item.id}><th scope="row">{item.accountName}</th><td>{date(item.createdAt)}</td><td>{number(item.reservedTokens)}</td><td>{number(item.actualTokens??item.usage?.totalTokens)}</td><td>{state(item)}{item.followUp?.overdue&&<strong className="hub-hold-overdue">超 7 天 · 请跟进</strong>}</td><td><Button data-billing-id={item.id} disabled={busy||loading||!!pending&&pending.id!==item.id} onClick={e=>open(item,e)}>核对</Button></td></tr>)}</tbody></table></div>{!result.items.length&&<p>暂无{status==='pending'?'待处理':'已处理'}记录。</p>}
    <div className="hub-token-pagination"><span>第 {result.page} 页，共 {result.total} 条</span><Button disabled={busy||loading||page<=1} onClick={()=>setPage(x=>x-1)}>上一页</Button><Button disabled={busy||loading||page*result.pageSize>=result.total} onClick={()=>setPage(x=>x+1)}>下一页</Button></div></>}
   <GovernanceServiceStatus refreshVersion={retry}/>
   {detail&&<ConfirmDialog title="核对模型用量" danger={false} confirmDisabled={!detail.canSettle&&!pending} confirmLabel={pending?'核对原提交结果':'确认结算'} cancelLabel="关闭" busy={busy} returnFocus={trigger.current} fallbackFocus={root.current?.querySelector('button')} onCancel={close} onConfirm={submit}>
    <dl className="hub-token-details"><dt>账号</dt><dd>{detail.accountName}</dd><dt>发生时间</dt><dd>{date(detail.createdAt)}</dd><dt>状态</dt><dd>{state(detail)}</dd><dt>预留</dt><dd>{number(detail.reservedTokens)} Token</dd><dt>实际用量</dt><dd>{number(detail.actualTokens??detail.usage?.totalTokens)} Token</dd>{detail.usage&&<><dt>模型 / 次数</dt><dd>{detail.usage.model} / {detail.usage.callCount} 次</dd><dt>输入 / 输出</dt><dd>{number(detail.usage.promptTokens)} / {number(detail.usage.completionTokens)} Token</dd></>}</dl>
+   {detail.followUp&&<div className="hub-hold-follow">
+    <p><strong>{detail.followUp.overdue?'已超 7 天，今天请跟进':'待跟进'}</strong> · {detail.followUp.owner==='platform_admin'?'平台管理员核对供应商凭据':'由其他管理员核对结算'}</p>
+    <p>建议下次核对时间 {date(detail.followUp.nextCheckAt)}</p>
+    {detail.evidence&&<p>供应商请求或响应编号 {detail.evidence.references} 个 · {detail.evidence.conflict?'凭据需复核':detail.evidence.receiptRecorded?'已补录对账凭据':'尚未补录对账凭据'}</p>}
+    {detail.evidence?.advance&&<p>平台已垫付 {number(detail.evidence.advance)} Token，原预留保留至核实后清算。</p>}
+   </div>}
    {detail.taskLabel&&<p><strong>任务：</strong>{detail.taskLabel}</p>}
    <p>{detail.message}</p>{detail.canSettle&&<p>结算只记录已核验的实际消费，并释放多余预留；不会增加额度。</p>}
    {!!detail.attempts?.length&&<details><summary>查看调用依据（{detail.attempts.length}次）</summary><ul>{detail.attempts.map(a=><li key={a.number}>第{a.number}次 · {a.model} · {a.status==='known'?number(a.totalTokens)+' Token':'用量待核实'}</li>)}</ul>{!detail.usage&&detail.knownPartialTokens>0&&<p>已核验部分：{number(detail.knownPartialTokens)} Token，非完整用量，不可据此结清。</p>}</details>}

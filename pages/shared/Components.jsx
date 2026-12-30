@@ -94,7 +94,7 @@ export function SimpleLine({ lines = 3, bars = false }) {
 export function AIPanel({ title = '岐研 AI 助手', children, action = '查看详细分析', actionDisabled = false, onAction }) {
   return <Card className="ai-panel" title={<><Sparkles/> {title} <em>Beta</em></>}>
     <div className="ai-content">{children}</div>
-    <button className="ai-link" disabled={actionDisabled} onClick={onAction}>{action} <ArrowRight/></button>
+    {action&&<button className="ai-link" disabled={actionDisabled} onClick={onAction}>{action} <ArrowRight/></button>}
   </Card>;
 }
 

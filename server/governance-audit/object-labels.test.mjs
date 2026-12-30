@@ -126,3 +126,22 @@ test('membership and billing records bind to the affected account and validated 
  ]);
  assert.deepEqual(labels.map(r=>r.objectLabel),['多模态研究','多模态研究 · 账号 · 合成测试账号','账号 · 合成测试账号','Token 用量 · 合成测试账号']);
 });
+
+test('guide usage ties receipts and settlement to the reservation owner without exposing raw provider details',async()=>{
+ const receipt={provider:'deepseek',state:'complete',httpStatus:200,redirected:false,responseId:'SECRET',
+  usage:{promptTokens:20,completionTokens:6,totalTokens:26}};
+ for(const [kind,name,result] of [['receipt','收到操作指导识别用量回执','已收到完整用量'],['settled','完成操作指导识别用量结算','已结算']]){
+  const action='hub.guide.intent.'+kind;
+  const log=row(action,'hold',{meta:{reservationId:'hold',providerReceipt:receipt,usageId:'SECRET',inputHash:'SECRET',totalTokens:26}});
+  const {db}=createDb([log]);
+  db.tokenQuotaReservation={findMany:async({where})=>{assert.equal(where.tenantId,'t');assert.deepEqual(where.id.in,['hold']);return [{id:'hold',accountId:'sample'}];}};
+  const service=createGovernanceAudit({transact:(_p,fn)=>fn(db),normalize:()=>({})});
+  const listed=(await service.list(principal)).items[0];
+  assert.equal(listed.actionLabel,name);assert.equal(listed.result,result);
+  assert.equal(listed.objectLabel,'Token 用量 · 合成测试账号');
+  const detail=await service.detail(principal,log.id);
+  assert.equal(detail.evidence.fields[0].value,'26 Token');
+  assert(!JSON.stringify(detail).includes('SECRET'));assert.deepEqual(detail.evidence.changes,[]);
+  log.meta.reservationId='other';assert.equal((await service.detail(principal,log.id)).evidence.status,'unavailable');
+ }
+});

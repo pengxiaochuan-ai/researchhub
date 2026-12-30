@@ -1,4 +1,4 @@
-import {describeAudit} from './read-changes.mjs';
+import {describeAudit,guideUsage} from './read-changes.mjs';
 import {actionLabels} from './action-labels.mjs';
 export {actionLabels};
 export const safeId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
@@ -72,6 +72,10 @@ function analysisDecision(log,r){
   changes:[existing??{label:report?'报告状态':'统计计划状态',before:null,after}]};
 }
 export function projectProof(log,proof){
+ if(log.action?.startsWith('hub.guide.intent.')){
+  const record=guideUsage(log);
+  return record?{status:'recorded',label:'按原操作记录核对，回执与结算分开记录',fields:record.fields,changes:[]}:unavailable();
+ }
  if(proof?.kind==='analysisDecision')return analysisDecision(log,proof.row);
  const evidence=proofDetails(log,proof);
  if(typeof log.action!=='string'||!Object.hasOwn(actionLabels,log.action))return evidence;

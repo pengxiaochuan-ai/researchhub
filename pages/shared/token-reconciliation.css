@@ -23,3 +23,7 @@
  .hub-service-status time{display:block;min-width:6em;word-break:keep-all}
 }
 @media(max-width:800px){.hub-token-workbench{margin:16px 0 24px;padding:16px}}
+
+.hub-hold-overdue { display:block; color:var(--danger,#a83028); }
+.hub-hold-follow { border-inline-start:3px solid var(--primary,#5647dd); padding-inline-start:12px; }
+.hub-hold-follow p { margin:4px 0; }

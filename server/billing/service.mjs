@@ -1,3 +1,4 @@
+import {reconciliationFollowUp,reconciliationEvidence} from './reconciliation-follow-up.mjs';
 import {createAccountQuotaAdmin} from './account-quota-admin.mjs';
 import {createHash} from 'node:crypto';
 import {verifiedUsage} from './attempts.mjs';
@@ -23,14 +24,18 @@ export function createHubBilling({scope,transaction,billing}){
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${id},0))`;
   await tx.$queryRaw`SELECT id FROM public.token_quota_reservation WHERE id=${id} AND "tenantId"=${user.tenantId} FOR UPDATE`;
  }
- function view(d){return{id:d.row.id,accountName:d.row.account.displayName,createdAt:d.row.createdAt,status:d.row.status,reservedTokens:d.row.reservedTokens.toString(),actualTokens:d.row.actualTokens?.toString()??null,usage:d.usage?{promptTokens:d.usage.promptTokens,completionTokens:d.usage.completionTokens,totalTokens:d.usage.totalTokens,callCount:d.usage.callCount,model:d.usage.model}:null,canSettle:d.canSettle,canRelease:false,executing:d.live,fingerprint:d.fingerprint,message:d.row.status==='settled'?'已按实际用量结算。':d.row.status==='released'?'已释放预留。':d.canSettle?'已取得完整用量，可确认结算。':d.live?'任务仍在执行。':'尚缺完整用量凭据，请保留待核实。'};}
+ function view(d,user){
+  const followUp=reconciliationFollowUp(d,user.accountId,d.observedAt);
+  const allowed=d.canSettle&&user.accountId!==d.row.accountId;
+  return{followUp,id:d.row.id,accountName:d.row.account.displayName,createdAt:d.row.createdAt,status:d.row.status,reservedTokens:d.row.reservedTokens.toString(),actualTokens:d.row.actualTokens?.toString()??null,usage:d.usage?{promptTokens:d.usage.promptTokens,completionTokens:d.usage.completionTokens,totalTokens:d.usage.totalTokens,callCount:d.usage.callCount,model:d.usage.model}:null,canSettle:allowed,canRelease:false,executing:d.live,fingerprint:d.fingerprint,message:d.row.status==='settled'?'已按实际用量结算。':d.row.status==='released'?'已释放预留。':d.canSettle?(allowed?'已取得完整用量，可确认结算。':'本人用量须由其他管理员核对结算。'):d.live?'任务仍在执行。':'尚缺完整用量凭据，请保留待核实。'};}
  async function detailView(tx,user,d){
   const job=await tx.knowledgeChatJob.findFirst({where:{tenantId:user.tenantId,accountId:d.row.accountId,...(d.binding?{id:d.binding.jobId,sessionId:d.binding.sessionId}:{requestKey:d.row.requestKey.split(':').at(-1)})},select:{text:true,sessionId:true}});
   const receipt=await tx.auditLog.findFirst({where:{tenantId:user.tenantId,target:d.row.id,action:{in:['hub.token.reconciled','token_quota_reconciliation_settled','token_quota_reconciliation_released']}},orderBy:[{createdAt:'desc'},{id:'desc'}],select:{accountId:true,createdAt:true}});
   const operator=receipt?await tx.account.findFirst({where:{id:receipt.accountId,tenantId:user.tenantId},select:{displayName:true}}):null;
   const starts=[...new Map(d.events.filter(e=>e.action==='hub.token.attempt.started').map(e=>[e.meta.attemptId,e])).values()];
   const attempts=starts.map((e,i)=>{const end=d.events.find(r=>r.action==='hub.token.attempt.completed'&&r.meta.attemptId===e.meta.attemptId);return{number:i+1,model:e.meta.model,status:end?'known':'unknown',totalTokens:end?.meta?.usage?.totalTokens??null};});
-  return{...view(d),taskLabel:job?.text??'历史模型会话（未留存任务说明）',attempts,knownPartialTokens:attempts.reduce((n,x)=>n+(x.totalTokens??0),0),resolution:receipt?{operatorName:operator?.displayName??'历史处理人员',processedAt:receipt.createdAt,actualTokens:d.row.actualTokens?.toString()??null}:null};
+  const item=view(d,user);
+  return{...item,...(item.followUp?{evidence:await reconciliationEvidence(tx,d.row)}:{}),taskLabel:job?.text??'历史模型会话（未留存任务说明）',attempts,knownPartialTokens:attempts.reduce((n,x)=>n+(x.totalTokens??0),0),resolution:receipt?{operatorName:operator?.displayName??'历史处理人员',processedAt:receipt.createdAt,actualTokens:d.row.actualTokens?.toString()??null}:null};
  }
  return{
   ...createAccountQuotaAdmin({transaction,actor,billing}),
@@ -55,7 +60,7 @@ export function createHubBilling({scope,transaction,billing}){
    return transaction(async tx=>{
     await actor(tx,user,true);const where={tenantId:user.tenantId,...(query.status==='settled'?{status:{in:['settled','released']}}:{OR:[{status:'reconciliation_required'},{status:'active',expiresAt:PROTECTED_EXPIRY}]})};
     const total=await tx.tokenQuotaReservation.count({where}),rows=await tx.tokenQuotaReservation.findMany({where,orderBy:[{createdAt:'asc'},{id:'asc'}],skip:(page-1)*20,take:20,select:{id:true}});
-    const items=[];for(const r of rows)items.push(view(await inspect(tx,user,r.id)));return{items,page,pageSize:20,total};
+    const items=[];for(const r of rows)items.push(view(await inspect(tx,user,r.id),user));return{items,page,pageSize:20,total};
    });
   },
   async resolve(user,id,input){
@@ -66,6 +71,7 @@ export function createHubBilling({scope,transaction,billing}){
     const replay=await tx.auditLog.findFirst({where:{tenantId:user.tenantId,action:'hub.token.reconciled',meta:{path:['requestKey'],equals:input.requestKey}}});
     if(replay){if(replay.target!==id||replay.meta?.inputHash!==inputHash)conflict();return replay.meta.result;}
     const d=await inspect(tx,user,id);if(d.fingerprint!==input.fingerprint)conflict();
+    if(d.row.accountId===user.accountId)fail(422,'HUB_TOKEN_INDEPENDENT_REQUIRED','本人用量须由其他管理员核对结算。');
     if(input.action!=='settle'||!d.canSettle)fail(422,'HUB_TOKEN_EVIDENCE_REQUIRED','尚无足够核验依据，记录已保留待核实。');
     const result=await commitUsage(tx,user.accountId,d,input.requestKey,inputHash);
     const {recoverAfterResolution}=await import('../platform/hold-advance.mjs');
@@ -96,7 +102,7 @@ export {inspect as inspectHubUsage,commitUsage as commitHubUsage};
   const failureReady=!!(pending&&usage&&executionMatches&&!job.assistantMessageId&&job.status!=='completed'&&!row.reconciliationUsageRecordId);
   const canSettle=failureReady&&!live;
   const fingerprint=digest([row.id,row.status,row.actualTokens?.toString()??null,events.map(e=>[e.id,e.meta])]);
-  return{row,events,binding,usage,canSettle,failureReady,live,fingerprint};
+  return{row,events,binding,usage,canSettle,failureReady,live,fingerprint,observedAt:+clock.now};
  }
 
  async function commitUsage(tx,actorId,d,requestKey,inputHash){

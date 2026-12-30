@@ -101,6 +101,7 @@ function SourceFields({row,observation}){
 }
 
 function TrialExcerpt({row}){
+ if(row.indirect&&row.fit)return <>仅供核对。{row.fit.reason}。</>;
  if(row.indirect)return <>仅供核对。研究人群、设计或摘要信息不足以支持直接比较。</>;
  const field=['分组与对照','人群','结局指标'].map(name=>row.fields.find(f=>f.field===name)).find(Boolean);
  return field?<><strong>摘要原句</strong>　{field.quote}</>:<>请打开来源核对分组和结局。</>;
@@ -137,10 +138,11 @@ export function ResearchReview({message,context}){
       return <tr key={s.id}><td>
        <a href={s.url} target="_blank" rel="noopener noreferrer">〔{s.id}〕{s.title}</a>
        <div>{s.sourceName} · {s.date||'日期待核对'}</div>
+       {row.fit&&!row.indirect&&<div>{row.fit.reason}</div>}
        <div>{[row.design,row.population,row.preprint?'预印本':''].filter(Boolean).join(' · ')} · {s.coverage==='registry'?'仅登记':s.coverage==='metadata'?'仅题录':'摘要选段'}</div>
       </td><td>{excluded?<><strong>未纳入综述</strong> · {excluded.slice(row.id.length+2)}</>:fields.length>0&&s.coverage==='abstract'
         ?<RequestedConditions row={row} fields={fields}/>
-        :review.trialEvidence&&!row.summary?<TrialExcerpt row={row}/>:row.summary||observation?.summary||(measurements?'仅作候选，未核实目标证候的测量方法。':'仅作候选，尚不能据此比较干预结果。')}
+        :(review.trialEvidence||review.screenVersion===1)&&!row.summary?<TrialExcerpt row={row}/>:row.summary||observation?.summary||(measurements?'仅作候选，未核实目标证候的测量方法。':'仅作候选，尚不能据此比较干预结果。')}
        {s.coverage==='abstract'&&<SourceFields row={row} observation={observation}/>}
       </td></tr>;
      })}</tbody>

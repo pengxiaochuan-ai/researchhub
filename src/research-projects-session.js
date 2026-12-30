@@ -11,16 +11,28 @@ export function readResearchProjectRoute(page,search=''){
  if(!isResearchProjectRoute(page,search))return null;
  const p=new URLSearchParams(search),marker={q01:'researchCreation',q02:'researchProjects',s01:'researchStudy'}[page],idKey=page==='q01'?'projectIntentId':page==='s01'?'studyId':null;
  const sourceKeys=['sourceHubKey','sourceOpportunityId','sourceOpportunityVersion'];const hasSource=page==='q01'&&sourceKeys.some(key=>p.has(key));
- const allowed=new Set([marker,...(idKey?[idKey]:[]),...(page==='q01'?[...sourceKeys,'sourceAgentResult']:[])]);
+ const allowed=new Set([marker,...(idKey?[idKey]:[]),...(page==='q01'?[...sourceKeys,'sourceAgentResult','hubKey']:[])]);
  if([...p.keys()].some(key=>!allowed.has(key)||p.getAll(key).length!==1)||p.get(marker)!=='1'||idKey&&(p.has(idKey)&&!valid(p.get(idKey))||page==='s01'&&!p.has(idKey)))throw Error('此课题链接无效，请从我的课题重新进入。');
+ if(p.has('hubKey')&&!valid(p.get('hubKey')))throw Error('研究领域无效，请从领域页重新进入。');
  if(p.has('sourceAgentResult')){
   if(hasSource||p.has('projectIntentId'))throw Error('请仅选择一个课题来源。');
   return {kind:'creation',id:null,sourceAgentResult:agentReference(p.get('sourceAgentResult'))};
  }
  let sourceOpportunity;if(hasSource){if(p.has('projectIntentId')||sourceKeys.some(key=>p.getAll(key).length!==1)||!/^[1-9][0-9]*$/.test(p.get('sourceOpportunityVersion')??''))throw Error('研究机会来源链接无效，请从机会页面重新进入。');sourceOpportunity=opportunityReference({hubKey:p.get('sourceHubKey'),opportunityId:p.get('sourceOpportunityId'),version:Number(p.get('sourceOpportunityVersion'))});}
- return{...(sourceOpportunity?{sourceOpportunity}:{}),kind:page==='q01'?'creation':page==='q02'?'list':'study',id:idKey?p.get(idKey):null};
+ return{...(sourceOpportunity?{sourceOpportunity}:p.has('hubKey')&&!p.has('projectIntentId')?{hubKey:p.get('hubKey')}:{}),kind:page==='q01'?'creation':page==='q02'?'list':'study',id:idKey?p.get(idKey):null};
 }
 export function researchProjectUrl(id){if(id!=null&&!valid(id))throw Error('课题标识无效');return'/pages/q01/?'+new URLSearchParams({researchCreation:'1',...(id?{projectIntentId:id}:{})});}
+export function hubProjectUrl(page,search=''){
+ const p=new URLSearchParams(search);
+ const scoped=['h01','h07','o01','o02'].includes(page);
+ const keys=[...p.getAll('hubKey'),...p.getAll('hubId')];
+ const key=keys.length===0?'lingshu-xinyu':keys[0];
+ if(page==='h05'||keys.length>1||!valid(key)||!scoped&&key!=='lingshu-xinyu')return researchProjectUrl();
+ return researchProjectUrl()+'&hubKey='+encodeURIComponent(key);
+}
+export function projectHubChoice(hubs,key){
+ return key&&hubs?.some(h=>(h.key??h.hubKey)===key)?key:'';
+}
 export function researchStudyUrl(id){if(!valid(id))throw Error('研究标识无效');return'/pages/s01/?'+new URLSearchParams({researchStudy:'1',studyId:id});}
 export const researchProjectsUrl='/pages/q02/?researchProjects=1';
 function projectHeader(config,title,description,crumbs){

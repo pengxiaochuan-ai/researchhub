@@ -15,7 +15,7 @@ const projectMember=({action,target})=>['assign_research_project_member','remove
 const projectId=r=>r.researchProjectId||(projectActions.has(r.action)?r.target:projectMember(r)?.[1]);
 const legacyUsername=r=>(r.action==='create_account'||r.action==='reset_password'||r.action==='update_account'&&!r.meta?.schemaVersion)&&typeof r.target==='string'&&r.target.length>0&&r.target.length<=254?r.target:null;
 const tokenAction=action=>/^(hub\.token\.(attempt|execution)\.|token_quota_reservation_|token_quota_reconciliation_required$)/.test(action);
-const reservationAction=action=>/^(hub\.token\.(hold_advanced|hold_recovered|hold_recovery_pending|provider_receipt|reconciled)|token_quota_reconciliation_(released|settled))$/.test(action);
+const reservationAction=action=>/^(hub\.guide\.intent\.(started|receipt|settled)|hub\.token\.(hold_advanced|hold_recovered|hold_recovery_pending|provider_receipt|reconciled)|token_quota_reconciliation_(released|settled))$/.test(action);
 const unique=values=>[...new Set(values.filter(safeId))];
 function display(value,id){
  if(typeof value!=='string')return null;

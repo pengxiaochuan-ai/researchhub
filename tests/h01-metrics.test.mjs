@@ -34,3 +34,11 @@ test('eleven confirmed papers with no pending cases keep the original card and c
  assert(html.includes('<b>11<em>篇</em></b>'));assert(html.includes('按已确认领域规则纳入'));
  assert(!html.includes('待核验2项'));assert.equal((html.match(/class="hub-kpi"/g)??[]).length,5);
 });
+test('current directory counts use the visitor or member snapshot without stale public totals',async()=>{
+ const directory={map:{matchedTeamCount:4,directoryCounts:{teams:4,institutions:2,researchers:5}}};
+ const html=await render({directory});
+ assert(html.includes('href="/pages/t01/"')&&html.includes('4<em>支')&&html.includes('研究机构 2 家（去重）'));
+ assert(html.includes('href="/pages/r01/"')&&html.includes('5<em>位'));
+ const stale=await render({directory:{...directory,loading:true}});
+ assert(!stale.includes('4<em>支')&&!stale.includes('3<em>位'));
+});

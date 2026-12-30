@@ -1,6 +1,6 @@
 import PmcFigure from '../../shared/PmcFigure.jsx';
 import React, { useEffect, useRef, useState } from 'react';
-import { hubVisibleRequest } from '../../../src/hub-source-api.js';
+import { publicationRequest } from '../../../src/hub-source-api.js';
 import { pmcTableRows } from '../../../src/pmc-table-spans.js';
 import {Button} from '../../shared/Components.jsx';
 import {articleAiHref,readArticleLocation,articleRawRange,validArticleBinding} from '../../../src/article-ai-session.js';
@@ -23,7 +23,7 @@ export function ArticleFieldText({text,field,location}){
 
 export function EvidenceDetailSkeleton(){return <article className="real-evidence-skeleton" aria-label="论文详情待核验布局"><section className="detail-paper"><div className="detail-cover">原刊封面<br/>待核验</div><div><h2>暂无可交付的文献内容</h2><p>来源与书目信息以本次授权核验结果为准。</p></div><div className="detail-actions"><button disabled>来源与原文状态</button><button disabled>复制书目信息</button><button disabled>收藏</button><button disabled>岐研 AI 解读</button></div></section><div className="detail-split"><section className="detail-read"><div className="detail-tabs">{['概览','方法与设计','研究结果','讨论与局限','引用与关联'].map(label=><button key={label} disabled>{label}</button>)}</div><p className="detail-abstract">当前内容无法交付，请核对来源状态。</p></section><aside className="detail-side">{['研究价值','证据质量','Hub相关性','相关内容','来源与追溯'].map(label=><section key={label}><h3>{label}</h3><p>未核验</p></section>)}</aside></div></article>;}
 
-export function RealEvidenceDetail() {
+export function RealEvidenceDetail({getIdentity}={}) {
   const [item, setItem] = useState(null);
   const [loading, setLoading] = useState(validRecordId);
   const [error, setError] = useState(validRecordId ? '' : '来源记录标识无效。');
@@ -35,19 +35,21 @@ export function RealEvidenceDetail() {
   useEffect(() => {
     const refresh = () => { if (!document.hidden&&!identityPending.current) setReload(value => value + 1); };
     const identity=event=>{active.current?.abort();setItem(null);setCopyState('');setLoading(true);
-      identityPending.current=['checking','unavailable'].includes(event.detail?.status);if(!identityPending.current)setReload(value=>value+1);};
+      identityPending.current=event.detail?.sessionHealth==='unavailable'||['checking','unavailable'].includes(event.detail?.status);if(!identityPending.current)setReload(value=>value+1);
+      else if(event.detail?.status==='unavailable'||event.detail?.sessionHealth==='unavailable'){setLoading(false);setError('暂时无法核实登录状态，请重试。');}};
+    if(getIdentity)identity({detail:getIdentity()});
     window.addEventListener('focus', refresh);
     window.addEventListener('qiyan:user-change',identity);
     document.addEventListener('visibilitychange', refresh);
     return () => { window.removeEventListener('focus', refresh); window.removeEventListener('qiyan:user-change',identity); document.removeEventListener('visibilitychange', refresh); };
   }, []);
   useEffect(() => {
-    if (!validRecordId) return;
+    if (identityPending.current||!validRecordId) return;
     if(locationError){setError(locationError);setLoading(false);return;}
     const controller = new AbortController();
     active.current=controller;
     setLoading(true); setError(''); setItem(null);
-    hubVisibleRequest(`publications/${recordId}`, { signal: controller.signal })
+    publicationRequest(getIdentity?.(),`publications/${recordId}`, { signal: controller.signal })
       .then(data => {if(controller.signal.aborted)return;
         if(articleLocation){const b=articleLocation.binding,current={recordId:data.item.id,articleVersion:data.item.articleVersion,rawSha256:data.item.rawSha256,reviewVersion:data.item.reviewVersion};
           if(!validArticleBinding(current)||Object.keys(b).some(k=>b[k]!==current[k]))throw new Error('文章版本或审核决定已变化，不能用新版冒充本次引用。请返回论文列表重新核对。');
@@ -72,7 +74,7 @@ export function RealEvidenceDetail() {
     <nav className="detail-jump" aria-label="文献导航"><a href="/pages/e01/">← 返回论文列表</a><span>上一篇／下一篇暂不可用</span></nav>
     {loading && <p className="real-evidence-detail-state" role="status">正在核对当前来源授权…</p>}
     {error && <div className="real-evidence-detail-state error" role="alert"><h2>暂不可查看此文献</h2><p>{error}</p>
-      {validRecordId && <button type="button" onClick={() => setReload(value => value + 1)}>重新核对</button>}</div>}
+      {validRecordId && <button type="button" onClick={() => identityPending.current?window.dispatchEvent(new Event('qiyan:auth-refresh')):setReload(value => value + 1)}>重新核对</button>}</div>}
     {!item&&<EvidenceDetailSkeleton/>}
     {item && <article>
       <header className="detail-paper"><div className="detail-cover">期刊封面<br/>未提供</div><div><p>已获准{item.visibility === 'tenant' ? '仅租户内' : '公开'}的来源文献 · 记录版本 {item.canonicalVersion} · 审核决定 {item.reviewVersion}</p>

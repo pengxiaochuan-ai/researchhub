@@ -6,7 +6,8 @@ import HubRegistryStatistics from './HubRegistryStatistics.jsx';
 import { hubSourceRequest } from '../../src/hub-source-api.js';
 import { createAuthClient } from '../../src/auth-session.js';
 import './real-hub.css';
-import HubTeamMap from './HubTeamMap.jsx';
+import {useHubTeamMap} from './HubTeamMap.jsx';
+import HubTeamMapView from './HubTeamMapView.jsx';
 import HubMetrics from './HubMetrics.jsx';
 import HubSourceCatalog from './HubSourceCatalog.jsx';
 import {AcademicDirectory} from './AcademicDirectory.jsx';
@@ -106,6 +107,7 @@ function HubOverviewContent() {
   const [error, setError] = useState('');
   const [registrationStatistics,setRegistrationStatistics]=useState(null);
   const [metrics,setMetrics]=useState(null);
+  const directory=useHubTeamMap(key);
   const overviewEpoch=useRef(0);
   const reload = () => {
     const epoch=++overviewEpoch.current;
@@ -122,8 +124,8 @@ function HubOverviewContent() {
     {error && <div role="alert" className="real-hub-state">{error} <button type="button" onClick={reload}>重试</button></div>}
     {!hub && !error && <p role="status" className="real-hub-state">正在读取领域数据…</p>}
     <>
-      <HubMetrics metrics={metrics} loading={!hub&&!error} error={!!error}/>
-      <section className="hub-grid"><HubRegistryStatistics statistics={registrationStatistics} loading={!hub&&!error} error={!!error} onRetry={reload}/><HubTeamMap hubKey={key}/>
+      <HubMetrics directory={directory.detailsAvailable?directory:null} metrics={metrics} loading={!hub&&!error} error={!!error}/>
+      <section className="hub-grid"><HubRegistryStatistics statistics={registrationStatistics} loading={!hub&&!error} error={!!error} onRetry={reload}/><HubTeamMapView {...directory}/>
       <HubSourceCatalog hubKey={key}/></section>
       {key==='lingshu-xinyu'&&<AcademicDirectory compact/>}
       <section className="hub-grid hub-lower"><HubRegistryPreview items={registries} error={!!error}/><article className="hub-card"><header><h2>活跃研究者 / 学者</h2><button disabled>查看全部</button></header><p className="real-hub-state">研究者活跃度尚未核验。</p></article>

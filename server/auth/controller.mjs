@@ -13,9 +13,17 @@ export function createHubAuth({require,load,jwt,prisma,scope,cookieName,origin,s
  const setCookie=(req,res,value)=>res.cookie(cookieName,value.token,sessionCookie(value,{secure:isSecure(req)}));
  class HubAuthController{}
  Controller('auth')(HubAuthController);
- for(const [name,verb,publicRoute]of [['login',Post,true],['logout',Post,true],['renew',Post,true],['me',Get,false]]){
+ for(const [name,verb,publicRoute]of [['login',Post,true],['logout',Post,true],['renew',Post,true],['me',Get,false],['reader',Get,true]]){
   HubAuthController.prototype[name]=function(req,res,body){return invoke(res,async()=>{
-   if(name==='me')return {...await profileProjection(await auth.me(req.user),req.user),authVersion:req.user.authVersion};
+   if(name==='me'||name==='reader'){
+    // The anonymous case is expected on public catalog pages. Only a
+    // missing token may skip the same session checks as the /me guard.
+    const token=name==='reader'?readSessionToken(req,cookieName):null;
+    if(name==='reader'&&!token)return {user:null};
+    const principal=name==='reader'?await session.authenticate(token):req.user;
+    const user={...await profileProjection(await auth.me(principal),principal),authVersion:principal.authVersion};
+    return name==='reader'?{user}:user;
+   }
    assertSessionOrigin(req,origin);
    if(name==='login'){
     if(!body||Object.keys(body).some(x=>!['tenantSlug','username','password'].includes(x))||['tenantSlug','username','password'].some(x=>typeof body[x]!=='string'||!body[x])||body.tenantSlug.length>160||body.username.length>320||body.password.length>64)throw sessionError(400,'请填写有效的账号和密码。');
@@ -27,7 +35,7 @@ export function createHubAuth({require,load,jwt,prisma,scope,cookieName,origin,s
    try{if(token)await session.logout(token);}catch(e){if(e.status!==401)throw e;}
    res.clearCookie(cookieName,sessionCookie(null,{secure:isSecure(req)}));return{ok:true};
   });};
-  const d=Object.getOwnPropertyDescriptor(HubAuthController.prototype,name);verb(name)(HubAuthController.prototype,name,d);HttpCode(name==='login'?201:200)(HubAuthController.prototype,name,d);Req()(HubAuthController.prototype,name,0);Res({passthrough:true})(HubAuthController.prototype,name,1);if(name!=='me')Body()(HubAuthController.prototype,name,2);if(publicRoute)SetMetadata('isPublic',true)(HubAuthController.prototype,name,d);
+  const d=Object.getOwnPropertyDescriptor(HubAuthController.prototype,name);verb(name)(HubAuthController.prototype,name,d);HttpCode(name==='login'?201:200)(HubAuthController.prototype,name,d);Req()(HubAuthController.prototype,name,0);Res({passthrough:true})(HubAuthController.prototype,name,1);if(verb===Post)Body()(HubAuthController.prototype,name,2);if(publicRoute)SetMetadata('isPublic',true)(HubAuthController.prototype,name,d);
  }
  const guard=reflector=>({async canActivate(ctx){if(reflector.getAllAndOverride('isPublic',[ctx.getHandler(),ctx.getClass()]))return true;const req=ctx.switchToHttp().getRequest(),res=ctx.switchToHttp().getResponse();return invoke(res,async()=>{req.user=await session.authenticate(readSessionToken(req,cookieName));if(reflector.getAllAndOverride('controlPlane',[ctx.getHandler(),ctx.getClass()])&&(!scope.controlPlaneEnabled||req.user.role!=='platform_admin'))throw sessionError(403,'无权访问控制面');return true;});}});
  return{Controller:HubAuthController,guard,session};

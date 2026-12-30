@@ -1,3 +1,4 @@
+import {trialFocus,orderAgentCandidates} from './trial-relevance.mjs';
 import {assertApprovedInTransaction} from '../admission/service.mjs';
 import {prepareHubQuery,prepareAgentHubQuery,hubQuerySql,hubQueryRankSql,sql} from './search-projection.mjs';
 import {projectClassification,CLASSIFICATION_VERSION} from './publication-classification.mjs';
@@ -41,7 +42,14 @@ async function approvedRows({ db, tenantId, hubKey, query = '', queryPlan, curso
    AND (ad.expires_at IS NULL OR ad.expires_at>clock_timestamp())
    AND (NOT ${onlyAi}::boolean OR (aa.decision='approve' AND (aa.audience='public' OR (${member}::boolean AND aa.audience='tenant')) AND (aa.expires_at IS NULL OR aa.expires_at>clock_timestamp()))) THEN r.abstract_text ELSE NULL END`;
   const fields=[sql`r.title`,sql`r.authors`,sql`r.journal`,sql`r.doi`,sql`s.source_name`,abstract];
-  const predicate=hubQuerySql(plan,fields,[sql`r.doi`]),rank=hubQueryRankSql(plan,fields);
+  const predicate=hubQuerySql(plan,fields,[sql`r.doi`]);
+  // An RCT question almost never appears verbatim in an English paper.
+  // Rank before the candidate window; use only the permitted abstract.
+  const rank=onlyAi&&trialFocus(plan)?sql`(
+    CASE WHEN r.title ~* 'randomi[sz]ed|随机对照|随机临床|RCT' THEN 0
+         WHEN left(${abstract},1200) ~* 'randomi[sz]ed|randomly (assigned|allocated)|随机' THEN 1 ELSE 2 END
+    + CASE WHEN ${hubQuerySql(plan,[sql`r.title`])} THEN 0 ELSE 2 END
+  )`:hubQueryRankSql(plan,fields);
   const values=classificationValuesSql(sql`c.classification`,sql`r.row_sha256`,sql`r.title`,abstract);
   const eligible=sql`
     WITH candidate_ids AS (
@@ -206,9 +214,11 @@ export async function retrieveForAi({ db, tenantId, hubKey, principal, query, qu
   await assertScope({ db, tenantId, hubKey, principal, requireUser: true });
   const q = String(query || '').trim().toLocaleLowerCase();
   if (agentQuestionError(query)) reject();
-  return (await approvedRows({ db, tenantId, hubKey, query: q,queryPlan:queryPlan===undefined?prepareAgentHubQuery(query):queryPlan,
-    limit: Math.min(20, clamp(limit)), onlyAi: true, member: true }))
-    .map(aiHit);
+  const plan=queryPlan===undefined?prepareAgentHubQuery(query):queryPlan;
+  const wanted=Math.min(20,clamp(limit)),trials=trialFocus(plan);
+  const hits=(await approvedRows({ db, tenantId, hubKey, query:q,queryPlan:plan,
+    limit:trials?80:wanted, onlyAi:true, member:true })).map(aiHit);
+  return trials?orderAgentCandidates(hits.map(hit=>({hit})),plan,wanted).map(c=>c.hit):hits;
 }
 
 export async function visibleCounts({ db, tenantId, hubKey }) {

@@ -79,7 +79,9 @@ export function createRuntimeAssets({config,foundation,load,require,readReport})
  const loadRecords=async(tx,p,sources,{detailId}={})=>{
   const assetId=typeof detailId==='string'&&detailId.startsWith('rhab-')?detailId:undefined;
   const records=await loadCatalogRecords(tx,p,sources,{family:'business',assetId});
-  for(const record of records){record.aiAvailability='unavailable';const policy=record.policies.find(v=>v.version===record.registry.workingVersionNo),ref=policy?.sourceKind==='artifact'&&policy.sourceBindings[0];if(ref&&ref.id.startsWith('rh-formal-report-')){const[b]=await tx.$queryRawUnsafe('SELECT id FROM rh_research.study_binding WHERE tenant_id=$1 AND study_group_id=$2 AND execution_project_id=$3',p.tenantId,p.studyGroupId,p.researchProjectId);if(b)record.sourceOrigin={studyId:b.id,reportId:ref.id,reportVersion:ref.version};}}
+  // One project binding per authorized scope, never share it across reads.
+  let binding;
+  for(const record of records){record.aiAvailability='unavailable';const policy=record.policies.find(v=>v.version===record.registry.workingVersionNo),ref=policy?.sourceKind==='artifact'&&policy.sourceBindings[0];if(ref&&ref.id.startsWith('rh-formal-report-')){const[b]=binding??=await tx.$queryRawUnsafe('SELECT id FROM rh_research.study_binding WHERE tenant_id=$1 AND study_group_id=$2 AND execution_project_id=$3',p.tenantId,p.studyGroupId,p.researchProjectId);if(b)record.sourceOrigin={studyId:b.id,reportId:ref.id,reportVersion:ref.version};}}
   return legacy&&!assetId?[...records,...await legacy.read(tx,p)]:records;
  };
  // Use the catalog's own access, visibility, expiry and source rules. The

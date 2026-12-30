@@ -35,7 +35,7 @@ function profile(value) {
   };
 }
 
-export function createAuthClient({ tenantSlug, fetchImpl = globalThis.fetch, locks=globalThis.navigator?.locks } = {}) {
+export function createAuthClient({ tenantSlug, publicReader = false, fetchImpl = globalThis.fetch, locks=globalThis.navigator?.locks } = {}) {
   const configured = typeof tenantSlug === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(tenantSlug);
   async function request(action, method = 'GET', body, signal) {
     if (!configured) throw failure('AUTH_NOT_CONFIGURED');
@@ -69,7 +69,11 @@ export function createAuthClient({ tenantSlug, fetchImpl = globalThis.fetch, loc
       const operation=async()=>profile((await request('login', 'POST', { tenantSlug, username: username.trim(), password }))?.user);
       return locks?locks.request('researchhub-session-write',operation):operation();
     },
-    async me({signal}={}) { const value = await request('me','GET',undefined,signal); return value === null ? null : profile(value); },
+    async me({signal}={}) {
+      const data = await request(publicReader?'reader':'me','GET',undefined,signal);
+      const value = publicReader ? data?.user : data;
+      return value === null ? null : profile(value);
+    },
     async renew() {const operation=async()=>{const r=await request('renew','POST',{});if(r?.ok!==true||!Number.isFinite(r.expiresAt))throw failure('AUTH_RESPONSE_INVALID');return r.expiresAt;};return locks?locks.request('researchhub-session-write',operation):operation();},
     async logout() {const operation=async()=>{if ((await request('logout', 'POST',{}))?.ok !== true) throw failure('AUTH_RESPONSE_INVALID');};return locks?locks.request('researchhub-session-write',operation):operation();},
   });

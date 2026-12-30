@@ -99,6 +99,7 @@ export const actionLabels={
  ...group('hub_media_ingest_',{planned:'准备原件归档',committed:'确认原件归档',quality_started:'启动原件质控',quality_recorded:'保存原件质控结果',quality_failed:'记录原件质控失败',quality_viewed:'查看原件质控结果',read_opened:'查看已归档原件'}),
  ...group('researchhub.data.',{staged:'暂存科研数据',previewed:'预览科研数据',cancelled:'取消数据暂存','import.planned':'准备科研数据导入','import.committed':'确认科研数据导入','import.cancelled':'取消科研数据导入'}),
  ...group('researchhub.profile_import.',{planned:'准备受试者档案导入',committed:'确认受试者档案导入',cancelled:'取消受试者档案导入'}),
+ ...group('hub.guide.intent.',{started:'开始识别操作指导问题',receipt:'收到操作指导识别用量回执',settled:'完成操作指导识别用量结算'}),
  ...group('hub.report.interpretation.',{started:'开始报告智能解读',receipt:'收到报告解读回执',settled:'结算报告解读用量'}),
  'hub.review.monitor':'更新文献追踪','hub.review.discovery.trend':'分析文献趋势','hub.review.discovery.novelty':'核查选题创新性',
  'hub.research-design.rejected-output':'记录不合格的研究设计输出','hub.research-design.evidence-purged':'清理研究设计失败材料',

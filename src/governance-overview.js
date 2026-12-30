@@ -8,17 +8,17 @@ import {formalUrl} from './formal-preparation-session.js';
 import {loadInvitationExceptions} from './invitation-exceptions.js';
 import {invitationLocationHref} from './invitation-location.js';
 
-export const governanceKinds={sources:'来源审核',teams:'团队资料维护',billing:'AI用量与对账',protocols:'方案审核',invitations:'邀请异常'};
+export const governanceKinds={sources:'来源审核',teams:'团队资料维护',billing:'AI 用量与对账',protocols:'方案审核',invitations:'邀请异常'};
 export const governanceModules={
  ethics:{name:'伦理合规',adapters:['protocols']},data:{name:'数据治理',adapters:['sources','teams']},
  quality:{name:'研究质量',adapters:[]},access:{name:'用户与权限',adapters:['invitations']},
- centers:{name:'多中心管理',adapters:[]},audit:{name:'审计日志',adapters:[]},system:{name:'系统配置',adapters:['billing']},
+ centers:{name:'多中心管理',adapters:[]},audit:{name:'审计日志',adapters:[]},system:{name:'AI 用量与对账',adapters:['billing']},
 };
 const selectors={sources:'reviewKey',teams:'team',billing:'record'};
 const views={sources:'source-review',teams:'directory-review',billing:'token-reconciliation'};
 export function governanceNavTarget(label){
  if(label==='数据治理')return'/pages/g02/?view=source-review';
- if(label==='系统配置')return'/pages/g02/?view=token-reconciliation';
+ if(label==='AI 用量与对账'||label==='系统配置')return'/pages/g02/?view=token-reconciliation';
  if(label==='多中心管理')return'/pages/g02/?governanceModule=centers';
  return null;
 }

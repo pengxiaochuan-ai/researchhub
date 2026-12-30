@@ -1,3 +1,4 @@
+import {assessTrialFit} from './trial-fit.mjs';
 import {isNarrativeReview} from './interpretation-plan.mjs';
 import {NARRATIVE_INSTRUCTION,NARRATIVE_POLICY,narrativeSources,narrativeInput,acceptNarrative,renderNarrative} from './narrative-review.mjs';
 import {adjacentEvidence} from './adjacent-methods.mjs';
@@ -33,6 +34,12 @@ const originalPolicy=routeDigest(originalInstruction),fieldPolicy=routeDigest(fi
 // Count records, not studies. Similar titles alone never establish identity.
 export function selectPapers(rows,plan){
  const unique=[],omitted=[];
+ const screen=plan.trialQuality||isTrialSearch(plan);
+ const ranks=new Map();
+ function rankFit(row){
+  if(!ranks.has(row))ranks.set(row,screenRank(row,plan));
+  return ranks.get(row);
+ }
  const prefer=row=>!row.comparisonOnly&&plan.evidenceFocus===syndromeFocus&&eligibleAbstract(row)&&hasMeasurement(row,plan.topic,actualMeasurement);
  for(const row of rows){
   const doi=clean(row.doi).toLowerCase().replace(/^https?:\/\/(?:dx\.)?doi\.org\//,'');
@@ -43,7 +50,7 @@ export function selectPapers(rows,plan){
   else if(!row.title||!/^https:\/\//.test(row.url))reason='题录不完整';
   else if(plan.trialQuality&&!trialCandidate(row,plan))reason='未核实为目标人群随机对照试验摘要';
   else if(plan.date&&row.coverage!=='registry'&&(!/^\d{4}-\d{2}-\d{2}$/.test(row.date)||row.date<plan.date.start||row.date>plan.date.end))reason='日期不明或超出范围';
-  if(reason==='重复题录'&&!prefer(other)&&prefer(row)&&row.title&&/^https:\/\//.test(row.url)&&
+  if(reason==='重复题录'&&((!prefer(other)&&prefer(row))||(screen&&rankFit(row)>rankFit(other)&&(!plan.trialQuality||trialCandidate(row,plan))))&&row.title&&/^https:\/\//.test(row.url)&&
      (!plan.date||/^\d{4}-\d{2}-\d{2}$/.test(row.date)&&row.date>=plan.date.start&&row.date<=plan.date.end)){
    omitted.push({id:other.id,reason});
    unique[unique.indexOf(other)]={...row,doi,pmid};
@@ -73,6 +80,8 @@ export function selectPapers(rows,plan){
   if(registry>=plan.limit)selected.splice(plan.limit-1,0,...selected.splice(registry,1));
  }
  if(plan.evidenceFocus===syndromeFocus)selected.sort((a,b)=>Number(prefer(b))-Number(prefer(a)));
+ // Sort across all paper indexes, retaining round-robin order within the same tier.
+ if(screen)selected.sort((a,b)=>rankFit(b)-rankFit(a));
  const sources=selected.slice(0,plan.limit).map((r,i)=>({...r,recordId:r.id,id:'W'+(i+1),text:clean(r.text||r.title),sourceName:names[r.index]??r.sourceName}));
  for(const r of selected.slice(plan.limit))omitted.push({id:r.id,reason:'本批上限'});
  return {sources,omitted};
@@ -139,6 +148,13 @@ function trialPassages(s){
   /\b(?:or|vs|versus|and|control group)\b|对照组|随机分为/i.test(f.quote)&&
   /acupuncture|needling|\b(?:EA|DCEAS)\b|电针|针刺|针灸/i.test(f.quote))
   .map(({quote},i)=>({key:'S'+(i+1),quote}));
+}
+function trialFit(source,plan){
+ return assessTrialFit(source,plan.topic||'',classify(source),plan.trialQuality?trialCandidate(source,plan):directTrial(source,plan));
+}
+function screenRank(source,plan){
+ const {tier}=trialFit(source,plan);
+ return ({matched:40,subgroup:20,indirect:0})[tier]+trialPriority(source);
 }
 function trialPriority(s){
  return Number(trialPassages(s).length>0)*10+priority(s);
@@ -297,6 +313,29 @@ function acceptItems(raw,submitted,filter,measures,trials){
  return {items,hypothesis};
 }
 
+function trialCoverage(view){
+ const buckets=new Map(),controls=new Map();
+ for(const row of view.rows){
+  if(!row.indirect){
+   // Descriptive index only. Never infer benefit from a reported comparator.
+   const quote=row.quote||row.fields.find(f=>f.field==='分组与对照'&&comparisonSentence(f.quote,true))?.quote;
+   if(quote)for(const [kind,re] of [
+    ['假针',/sham (?:electro[- ]?)?acupuncture|假(?:电)?针/i],
+    ['常规照护',/usual care|routine care|常规照护/i],
+    ['等待名单',/wait(?:ing)?[ -]?list|等待名单/i],
+    ['手针',/manual acupuncture|手针/i],
+   ])if(re.test(quote))controls.set(kind,[...(controls.get(kind)??[]),row.id]);
+  }
+  const reason=row.indirect?row.fit.reason:row.summary?'已核对分组原句':
+   row.fields.some(f=>f.field==='分组与对照')?'有分组原句，干预和对照需人工核对':'缺少可核对的分组原句';
+  const key=(!row.indirect&&row.fit.tier==='subgroup'?'特定人群 · ':'')+reason;
+  if(!buckets.has(key))buckets.set(key,[]);
+  buckets.get(key).push(row.id);
+ }
+ const describe=([k,ids])=>k+'〔'+ids.join('、')+'〕';
+ const arms=controls.size?'分组原句涉及'+[...controls].map(describe).join('，')+'。不同对照回答的研究问题不同，不宜直接合并。\n\n':'';
+ return arms+[...buckets].map(describe).join('。');
+}
 function renderReview(view){
  if(view.evidenceFocus===syndromeFocus){
   const matrix=view.matrix?renderMatrix(view.rows):[];
@@ -311,10 +350,12 @@ function renderReview(view){
   if(view.frozen)lines.push('沿用上轮文献，没有重新联网。');
   if(view.date)lines.push('论文发表范围 '+view.date.start+' 至 '+view.date.end+'。');
   for(const r of view.rows){
+   if(view.screenVersion===1&&r.indirect)continue;
    const clues=r.clues.length?'摘要提及'+r.clues.join('、')+'。':'';
    const summary=r.summary?label(r.summary).replace(/[。.]?$/u,'。'):'干预和对照需核对原文。';
    lines.push('- 〔'+r.id+'〕'+(r.population?label(r.population)+'。':'')+summary+clues);
   }
+  if(view.screenVersion===1)lines.push(trialCoverage(view));
   if(view.partial)lines.push('仅列出本批筛查结果，未覆盖全部命中记录。');
   lines.push('可按编号在下方核对题名、原文和来源链接。');
   return lines.join('\n\n');
@@ -352,6 +393,7 @@ function renderReview(view){
   else lines.push('以上为不同论文的描述性并列。请核对同一研究的分组与对照，不能据此给干预效果排名。');
   if(view.hypothesis)lines.push('**待验证的研究设想**　'+label(view.hypothesis.text)+' 〔'+view.hypothesis.ids.join('、')+'〕');
  }
+ if(view.screenVersion===1)lines.push(trialCoverage(view));
  if(view.partial)lines.push('本次仅比较有依据的选段，未覆盖所有命中记录。');
  if(view.crosswalk)lines.push(renderTrialCrosswalk(view.crosswalk));
  lines.push('题录与试验登记不代表疗效。摘要未见的内容仍需核对全文。');
@@ -370,7 +412,10 @@ function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query
  const rows=selected.map(s=>{
   if(s.comparisonOnly&&prior?.methodSearch)return methodRow(s,prior);
   const row={...evidenceRow(s),...accepted.items.find(c=>c.id===s.id)};
-  if(trialEvidence&&!directTrial(s,plan))row.indirect=true;
+  if(trialEvidence||plan.trialQuality){
+   row.fit=trialFit(s,plan);
+   if(row.fit.tier==='indirect')row.indirect=true;
+  }
   if(plan.trialQuality)row.clues=trialClues(s);
   if(plan.evidenceFocus===syndromeFocus&&row.methods){
    row.fields.push(...linkedFields(s,row));
@@ -397,7 +442,7 @@ function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query
  const direction=accepted.direction&&analysisDirection(basisRows,{focus:discrimination?'external':accepted.direction.focus,ids:basisRows.map(r=>r.id)});
  const linkRegistry=plan.evidenceFocus!==syndromeFocus&&plan.indexes?.includes('trials')&&plan.indexes.some(index=>index!=='trials');
  // Store the presentation choice on new snapshots so historical text hashes stay valid.
- return {...trialEvidence&&{trialEvidence:true},...plan.trialQuality&&{trialQuality:true},...linkRegistry&&{crosswalk:trialCrosswalk(selected)},...plan.evidenceFocus===syndromeFocus&&{evidenceFocus:syndromeFocus,linked:true,groupBindingVersion:2,direction,...discrimination&&{discrimination},
+ return {...(trialEvidence||plan.trialQuality)&&{screenVersion:1},...trialEvidence&&{trialEvidence:true},...plan.trialQuality&&{trialQuality:true},...linkRegistry&&{crosswalk:trialCrosswalk(selected)},...plan.evidenceFocus===syndromeFocus&&{evidenceFocus:syndromeFocus,linked:true,groupBindingVersion:2,direction,...discrimination&&{discrimination},
   ...comparisonRequested(query)&&{matrix:true},...prior&&{similar:similarities(rows,selected,prior)}},topic:plan.topic,date:plan.date??null,requestedFields:requestedFields(query),counts,exclusions,excluded:omitted.length,frozen,device,compareNeedling:/电针.{0,10}(?:普通针|手针)/.test(query),partial,rows,hypothesis:accepted.hypothesis};
 }
 
@@ -647,7 +692,11 @@ export function assertReviewOutput(out,evidence){
   }
   if(!src)fail('HUB_WEB_CONTEXT_CHANGED');
   const expected=evidenceRow(src,{legacy});
-  const indirect=!!data.trialEvidence&&!directTrial(src,data);
+  if(data.screenVersion!==undefined){
+   if(data.screenVersion!==1||!(data.trialEvidence||data.trialQuality))fail('HUB_WEB_CONTEXT_CHANGED');
+   expected.fit=trialFit(src,data);
+  }else if(r.fit)fail('HUB_WEB_CONTEXT_CHANGED');
+  const indirect=expected.fit?expected.fit.tier==='indirect':!!data.trialEvidence&&!directTrial(src,data);
   if(indirect!==!!r.indirect||indirect&&(r.summary||r.quote))fail('HUB_WEB_CONTEXT_CHANGED');
   if(data.trialQuality){
    if(!trialCandidate(src,data))fail('HUB_WEB_CONTEXT_CHANGED');
@@ -731,11 +780,12 @@ async function executeReview({root,tenantId,query,taskPlan,networkEnabled,source
  // Never include a private conversational turn or internal project context in a search or model input.
  const measures=plan.evidenceFocus===syndromeFocus;
  const system=measures?linkedInstruction:plan.trialQuality?trialInstruction:instruction;
- const goal=plan.trialQuality?'逐篇简述实际干预和对照，引用包含分组的完整原句，不评价质量或疗效，不提出假设。':measures?'按研究对象与测量方法核实目标证候客观化研究的原句，不推断地区、效度或临床可用性。':/电针.{0,10}(?:普通针|手针)/.test(query)?'比较电针与手针，必须核实两臂，不能把假针当作普通针刺':
+ const goal=!frozen&&isTrialSearch(plan)?'按编号逐篇核对每个来源的分组原句，能核实的每篇分别返回一项，不合并，不挑示例。不明确的跳过，不推断疗效或优劣。':plan.trialQuality?'逐篇简述实际干预和对照，引用包含分组的完整原句，不评价质量或疗效，不提出假设。':measures?'按研究对象与测量方法核实目标证候客观化研究的原句，不推断地区、效度或临床可用性。':/电针.{0,10}(?:普通针|手针)/.test(query)?'比较电针与手针，必须核实两臂，不能把假针当作普通针刺':
   /穴位|疗程|频率/.test(query)?'按分组核对穴位、频率与疗程，仅说明原文覆盖与缺失，不转述数值':
   /脑电|EEG|设备/i.test(query)?'仅讨论脑电测量的候选设计及待核实条件，不推断已具备设备':
   /方向|选题|创新|形成.{0,8}课题/.test(query)?'列出干预差异并提出有证据支持的研究方向':'比较各研究实际干预、对照及局限，证据不足请留空';
- const eligible=selected.filter(s=>eligibleReviewSource(s,plan));
+ const screen=!frozen&&(isTrialSearch(plan)||plan.trialQuality);
+ const eligible=selected.filter(s=>eligibleReviewSource(s,plan)&&(!screen||trialFit(s,plan).tier!=='indirect'));
  const status=frozen?'snapshot':receipts.every(r=>r.status==='failed')?'failed':
   receipts.every(r=>r.status==='complete')?'complete':'partial';
  await recordStage({schema:'hub-review-stage.v1',status,records:selected.length,abstracts:eligible.length},networkEnabled?selected:[]);

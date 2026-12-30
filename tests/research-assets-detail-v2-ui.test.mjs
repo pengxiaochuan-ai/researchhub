@@ -10,7 +10,7 @@ async function render(extra={}){const{default:View}=await server.ssrLoadModule('
 test('A02 retains seven tabs and original sidebar order while tag action reflects actual writable fixed version',async()=>{
  const html=await render();for(const s of ['内容概览','版本历史','引用与复用','相关研究','评论与讨论','文件附件','变更记录','500px','待核对','资产编号'])assert(html.includes(s),s);
  assert.match(html,/<button>编辑标签/);assert(html.indexOf('AI 资产解读')<html.indexOf('相关资产推荐'));assert(html.indexOf('相关资产推荐')<html.indexOf('5. 复用此资产'));
- const old=await render({asset:{...asset,family:'catalog',canEditTags:false}});assert.match(old,/<button disabled="">编辑标签/);
+ const old=await render({asset:{...asset,family:'catalog',canEditTags:false}});assert.doesNotMatch(old,/>编辑标签|<button[^>]*>可查看|<button[^>]*>创建副本/);assert.match(old,/相关标签/);
 });
 test('version comparison and activity have distinct same-tab contents, never a copied version list',async()=>{
  assert((await render({initialTab:1})).includes('比较版本'));

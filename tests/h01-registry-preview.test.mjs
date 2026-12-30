@@ -13,7 +13,9 @@ const item={documentId:'rhed-'+'a'.repeat(40),title:'合成注册题名',externa
 test('H01 original five-column table shows approved date/unit but keeps research progress unknown',async()=>{
  const html=await render('/pages/shared/HubRegistryPreview.jsx',{items:[item]});
  assert.equal((html.match(/<th>/g)??[]).length,5);assert(html.includes('2023-07-12'));assert(html.includes('中国中医科学院针灸研究所'));
- assert(html.includes('>未报告</td>'));assert(!html.includes('>预注册</td>'));assert(!html.includes('进行中'));assert(!html.includes('已完成'));
+ assert(html.includes('>尚无已核验数据</td>'));
+ const updated=await render('/pages/shared/HubRegistryPreview.jsx',{items:[{...item,registrationSummary:{...item.registrationSummary,recruitmentStatus:{value:'尚未开始'}}}]});
+ assert(updated.includes('>尚未开始</td>'));assert(!html.includes('>预注册</td>'));assert(!html.includes('进行中'));assert(!html.includes('已完成'));
  assert(html.includes('/pages/c03/?documentId='+item.documentId));assert(html.includes('href="/pages/c01/"'));assert(html.includes('来源顺序'));
 });
 test('unapproved or failed snapshots never leak registration summary values or demo records',async()=>{

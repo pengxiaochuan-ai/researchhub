@@ -27,10 +27,17 @@ export default function RegistryStructuredDetails({ details, section }) {
           <div><dt>提取版本 / 展示审核</dt><dd>{details.extractionVersion} / {details.reviewVersion || '待审核'}</dd></div>
           <div><dt>提取 SHA-256</dt><dd>{details.payloadSha256}</dd></div></dl>
         <p>表按文档顺序编号，行及单元格按所属表编号；行列定位于 MIME 解码后的 HTML，不是 MHTML 文件行号。来源网站可能已更新，本页忠实于此快照。</p>
-        {details.registration&&<><p>实施负责单位为登记的组长单位，并非全部研究中心。注册号状态不等于研究进度；原快照未报告实际招募或完成状态，不根据计划日期推断。</p>
+        {details.registration&&<><p>实施负责单位为登记的组长单位，并非全部研究中心。注册号状态不等于实际研究进度，不根据计划日期推断。</p>
           <div className="registry-structured__design">{details.registration.map(field=><SourceField key={field.key} field={field}/>)}</div></>}
       </details>
     </aside>
+    {(!section||section==='recruitment')&&details.recruitment&&<section aria-label="招募与实施地点" className="registry-structured__section">
+      <h3>招募与实施地点</h3>
+      <SourceField field={details.recruitment.status}/>
+      {details.recruitment.sites.map(({province,city},i)=><div key={i} className="registry-structured__design">
+        <SourceField field={province}/><SourceField field={city}/>
+      </div>)}
+    </section>}
     {(!section||section==='design')&&<section aria-label="研究设计" className="registry-structured__section"><h3>研究设计</h3>
       <div className="registry-structured__design">{details.design.map(field => <SourceField key={field.key} field={field} />)}</div>
     </section>}

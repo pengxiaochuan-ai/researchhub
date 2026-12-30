@@ -64,3 +64,42 @@ test('active AI only permits a fully-current unified public no-op; other sources
  assert.equal(bad.canUpdateDisplayOnly,false);
  await assert.rejects(()=>submitObjectReview({db,...scope,input:input(bad)}),/HUB_SOURCE_SCOPE_REJECTED/);
 })));
+
+test('a recruitment extraction requires new display review and preserves the old approval and AI permissions',()=>withRollback(async({direct})=>direct(async db=>{
+ const {importRegistryMetadata}=await import('../../scripts/hub-registry-metadata-import.mjs');
+ const {listVisibleClinicalRegistries,getVisibleClinicalRegistry}=await import('./external-visible.mjs');
+ const imported=await importRegistryMetadata({transact:fn=>fn(db),includeRecruitment:true});
+ assert.equal(imported.items.length,2);
+ for(const item of imported.items){
+  assert.equal(item.extractionVersion,3);
+  const key=item.registrationNumber;
+  const current=()=>getVisibleClinicalRegistry({db,...scope,documentId:item.documentId});
+  let record=(await queue(db)).find(x=>x.subtitle===key);
+  if(!record.canUpdateDisplayOnly){
+   await assert.rejects(submitObjectReview({db,...scope,input:input(record)}),/HUB_SOURCE_/);
+   // Within the rolled-back fixture only, build a display-only case.
+   await db.$executeRaw`INSERT INTO rh_source.external_review_decision(tenant_id,hub_key,version_id,field_kind,purpose,audience,decision,evidence_ref,reviewer_id) VALUES(${tenantId},${hubKey},${record.detail.versionId},'bibliographic','ai_retrieval','public','revoke','https://example.org/display-only-rollback',${principal.accountId})`;
+   record=(await queue(db)).find(x=>x.subtitle===key);
+  }
+  assert.equal(record.canUpdateDisplayOnly,true);
+  const aiBefore=await aiRows(db,record.detail.versionId);
+  if(item.inserted){
+   assert.equal((await current()).structuredDetailsStatus,'pending_review');
+   assert(!(await listVisibleClinicalRegistries({db,...scope})).find(x=>x.externalKey===key)?.studySummary);
+  }
+  await submitObjectReview({db,...scope,input:input(record)});
+  const detail=await current();
+  const row=(await listVisibleClinicalRegistries({db,...scope})).find(x=>x.externalKey===key);
+  assert.equal(detail.structuredDetailsStatus,'approved');
+  assert.deepEqual(detail.structuredDetails.recruitment,row.studySummary.recruitment);
+  assert.equal(detail.sourceUpdatedOn,row.sourceUpdatedOn);
+  const {sites,status}=row.studySummary.recruitment;
+  assert.equal(status.value,'尚未开始 Not yet recruiting');
+  if(key==='ChiCTR2300073486'){
+   assert.equal(sites.length,6);assert.equal(sites[1].city.value,'广州');
+  }else{
+   assert.equal(sites.length,4);assert(sites.every(site=>!site.city.value&&site.city.status==='not_reported'));
+  }
+  assert.deepEqual(await aiRows(db,record.detail.versionId),aiBefore);
+ }
+})));

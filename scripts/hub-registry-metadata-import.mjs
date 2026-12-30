@@ -10,15 +10,17 @@ import {assertRegistryCatalog} from '../server/hub-sources/registry-detail-schem
 
 // Deliberately limited to the two approved local source files, without DDL or
 // any review writes. A new extraction is invisible until the normal admin review.
-export async function importRegistryMetadata({transact}={}){
+export async function importRegistryMetadata({transact,includeRecruitment=false}={}){
  const {env}=loadFixtureInput(fileURLToPath(new URL('../../.superpowers/sdd/implementation-plan/wp01-full-baseline-target.json',import.meta.url)));
  const target=await assertFixtureTarget(env);
  if(target.databaseName!=='wp01_test_full_baseline')throw Error('HUB_REGISTRY_TARGET_REJECTED');
  const {ids}=JSON.parse(readFileSync(new URL('../../.tmp/researchhub-knowledge-local/runtime.json',import.meta.url),'utf8'));
+ const next=includeRecruitment?3:2;
  const sources=initialFive.filter(x=>x.documentType==='clinical_registry').map(source=>{
   const bytes=readFileSync(new URL('../docs/'+source.fileName,import.meta.url));
   return {...source,bytes,documentId:initialDocumentId(ids.tenant,'lingshu-xinyu',source),
-   legacy:extractRegistryDetails(bytes,source),payload:extractRegistryDetails(bytes,source,{includeRegistration:true})};
+   legacy:extractRegistryDetails(bytes,source),registration:extractRegistryDetails(bytes,source,{includeRegistration:true}),
+   payload:extractRegistryDetails(bytes,source,{includeRegistration:true,includeRecruitment})};
  });
  if(sources.length!==2)throw Error('HUB_REGISTRY_MANIFEST_REJECTED');
  return (transact??(fn=>withFixtureTransaction(env,'direct',fn)))(async db=>{
@@ -43,16 +45,20 @@ export async function importRegistryMetadata({transact}={}){
    const prior=await db.$queryRaw`SELECT id,extraction_version AS version,source_sha256 AS sha,payload,payload_sha256 AS hash FROM rh_source.clinical_registry_extraction WHERE tenant_id=${ids.tenant} AND hub_key='lingshu-xinyu' AND version_id=${version.id} ORDER BY extraction_version DESC`;
    const legacy=prior.find(x=>x.version===1),payloadSha256=registryDetailHash(source.payload);
    const extractionId='rhce-'+createHash('sha256').update(version.id+':'+payloadSha256).digest('hex').slice(0,40);
-   if(!legacy||legacy.sha!==source.expectedSha256||legacy.hash!==registryDetailHash(source.legacy)||registryDetailHash(legacy.payload)!==legacy.hash||prior.length>2)throw Error('HUB_REGISTRY_EXTRACTION_DRIFT');
-   const head=prior[0],exists=head.version===2;
-   if(exists&&(head.id!==extractionId||head.sha!==version.sha||head.hash!==payloadSha256||registryDetailHash(head.payload)!==payloadSha256)||!exists&&head.version!==1)throw Error('HUB_REGISTRY_EXTRACTION_DRIFT');
-   if(!exists)await db.$executeRaw`INSERT INTO rh_source.clinical_registry_extraction(id,tenant_id,hub_key,version_id,extraction_version,source_sha256,extractor_version,payload,payload_sha256,imported_by) VALUES(${extractionId},${ids.tenant},'lingshu-xinyu',${version.id},2,${version.sha},'chictr-mhtml-v1',${JSON.stringify(source.payload)}::jsonb,${payloadSha256},'codex-user-approved-registry-metadata-2026-11-11')`;
-   items.push({documentId:source.documentId,registrationNumber:source.externalKey,extractionId,extractionVersion:2,payloadSha256,inserted:!exists});
+   if(!legacy||legacy.sha!==source.expectedSha256||legacy.hash!==registryDetailHash(source.legacy)||registryDetailHash(legacy.payload)!==legacy.hash||prior.length>next)throw Error('HUB_REGISTRY_EXTRACTION_DRIFT');
+   if(includeRecruitment){
+    const previous=prior.find(x=>x.version===2);
+    if(!previous||previous.sha!==source.expectedSha256||previous.hash!==registryDetailHash(source.registration)||registryDetailHash(previous.payload)!==previous.hash)throw Error('HUB_REGISTRY_EXTRACTION_DRIFT');
+   }
+   const head=prior[0],exists=head.version===next;
+   if(exists&&(head.id!==extractionId||head.sha!==version.sha||head.hash!==payloadSha256||registryDetailHash(head.payload)!==payloadSha256)||!exists&&head.version!==next-1)throw Error('HUB_REGISTRY_EXTRACTION_DRIFT');
+   if(!exists)await db.$executeRaw`INSERT INTO rh_source.clinical_registry_extraction(id,tenant_id,hub_key,version_id,extraction_version,source_sha256,extractor_version,payload,payload_sha256,imported_by) VALUES(${extractionId},${ids.tenant},'lingshu-xinyu',${version.id},${next},${version.sha},'chictr-mhtml-v1',${JSON.stringify(source.payload)}::jsonb,${payloadSha256},${includeRecruitment?'registry-recruitment-v3':'codex-user-approved-registry-metadata-2026-11-11'})`;
+   items.push({documentId:source.documentId,registrationNumber:source.externalKey,extractionId,extractionVersion:next,payloadSha256,inserted:!exists});
   }
   return {databaseName:target.databaseName,items};
  });
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
- if(process.argv.length!==3||process.argv[2]!=='--apply')throw Error('Usage: node scripts/hub-registry-metadata-import.mjs --apply');
- importRegistryMetadata().then(x=>process.stdout.write(JSON.stringify(x)+'\n')).catch(e=>{process.stderr.write(e.message+'\n');process.exitCode=1;});
+ if(process.argv.length!==3||!['--apply','--apply-recruitment'].includes(process.argv[2]))throw Error('Usage: node scripts/hub-registry-metadata-import.mjs --apply|--apply-recruitment');
+ importRegistryMetadata({includeRecruitment:process.argv[2]==='--apply-recruitment'}).then(x=>process.stdout.write(JSON.stringify(x)+'\n')).catch(e=>{process.stderr.write(e.message+'\n');process.exitCode=1;});
 }

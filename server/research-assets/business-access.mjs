@@ -23,7 +23,10 @@ export async function authorizeBusinessAssetStudy({tx,user,scope,permission}){
   member=await tx.researchProjectMembership.findFirst({where:{tenantId:scope.tenantId,studyGroupId:scope.studyGroupId,researchProjectId:scope.researchProjectId,accountId:account.id,status:'active'}});
   if(membership?.status!=='active'||membership.role?.status!=='active'||member?.status!=='active'||!allows(membership.role.menuPermissions,'artifacts')||!allows(membership.role.buttonPermissions,'artifact.read')||!allows(membership.role.buttonPermissions,permission))deny();
  }
- for(const[key,value]of [['app.tenant_id',scope.tenantId],['app.study_group_id',scope.studyGroupId],['app.research_project_id',scope.researchProjectId],['app.account_id',account.id],['app.auth_version',String(user.authVersion)]])await tx.$executeRawUnsafe('SELECT set_config($1,$2,true)',key,value);
+ // Keep all five transaction-local RLS settings, in one round trip per project.
+ await tx.$executeRawUnsafe(
+  "SELECT set_config('app.tenant_id',$1,true),set_config('app.study_group_id',$2,true),set_config('app.research_project_id',$3,true),set_config('app.account_id',$4,true),set_config('app.auth_version',$5,true)",
+  scope.tenantId,scope.studyGroupId,scope.researchProjectId,account.id,String(user.authVersion));
  // Keep the existing current-authorization revision shared by A01 and A02.
  // Project IDs are globally unique and the full scope was checked above.
  const identityRevision=createHash('sha256').update(JSON.stringify({accountId:account.id,role:account.role,isTenantAdmin:account.isTenantAdmin,authVersion:account.authVersion,project:project.id,membership,member})).digest('hex');

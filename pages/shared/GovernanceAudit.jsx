@@ -1,10 +1,11 @@
+import {displayDate} from '../../src/display-date.mjs';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Button} from './Components.jsx';
 import {createAuthClient} from '../../src/auth-session.js';
-import {createGovernanceAuditClient,createAuditEpoch,readAuditFilters} from '../../src/governance-audit-session.js';
+import {createGovernanceAuditClient,createAuditEpoch,auditLoginTarget,readAuditFilters} from '../../src/governance-audit-session.js';
 import './workflow-pages.css';
 import './governance-audit.css';
-const time=v=>new Date(v).toLocaleString('zh-CN',{hour12:false});
+const time=v=>displayDate(v,'second');
 export function AuditDetail({detail}){
  const {evidence,navigation}=detail;
  const changes=evidence.changes??[];
@@ -45,10 +46,35 @@ export default function GovernanceAudit(){
  const api=useMemo(()=>createGovernanceAuditClient(),[]),auth=useMemo(()=>createAuthClient({tenantSlug:import.meta.env.VITE_AUTH_TENANT_SLUG}),[]),epoch=useMemo(()=>createAuditEpoch(),[]);
  const initial=useMemo(()=>readAuditFilters(location.search),[]);
  const[data,setData]=useState(null),[detail,setDetail]=useState(null),[selected,setSelected]=useState(null),[error,setError]=useState(''),[detailError,setDetailError]=useState(''),[busy,setBusy]=useState(false),[detailBusy,setDetailBusy]=useState(false),[action,setAction]=useState(initial.action??''),[target,setTarget]=useState(initial.target??''),[query,setQuery]=useState(initial);
+ const viewer=useRef(history.state?.auditViewer??null);
  const latest=useRef(query),detailVersion=useRef(0),previousPages=useRef(Array.isArray(history.state?.auditPages)?history.state.auditPages.slice(-100):[]);latest.current=query;
  function clear(){epoch.advance();detailVersion.current++;setData(null);setDetail(null);setSelected(null);setDetailError('');setDetailBusy(false);}
- async function load(q){clear();const n=epoch.current();setBusy(true);setError('');try{const identity=await auth.me();if(!epoch.isCurrent(n))return;if(!identity){location.assign('/pages/p003/?'+new URLSearchParams({returnTo:location.pathname+location.search}));return;}const value=await api.list(q);if(epoch.isCurrent(n))setData(value);}catch(e){if(epoch.isCurrent(n))setError(e.message);}finally{if(epoch.isCurrent(n))setBusy(false);}}
- useEffect(()=>{history.replaceState({auditPages:previousPages.current},'','/pages/g04/?'+new URLSearchParams(query));void load(query);},[query]);
+ async function load(q){
+  clear();const n=epoch.current();setBusy(true);setError('');
+  try{
+   const identity=await auth.me();
+   if(!epoch.isCurrent(n))return;
+   if(!identity){
+    const returnTo=auditLoginTarget(location.pathname+location.search+location.hash)??'/pages/p01/';
+    location.replace('/pages/p003/?'+new URLSearchParams({returnTo}));return;
+   }
+   const actor=JSON.stringify([identity.tenantId,identity.accountId,identity.authVersion]);
+   const switched=viewer.current!==null&&actor!==viewer.current;
+   const unbound=!viewer.current&&!!(q.skip||q.cursor);
+   viewer.current=actor;
+   if(switched||unbound){
+    previousPages.current=[];
+    const first=switched?{take:20,skip:0}:{...q,skip:0,cursor:undefined};
+    setAction(first.action??'');setTarget(first.target??'');setQuery(first);return;
+   }
+   const params=new URLSearchParams(Object.entries(q).filter(([,v])=>v!==undefined));
+   const path=!q.skip?auditLoginTarget('/pages/g04/?'+params):null;
+   history.replaceState({auditViewer:actor,auditPages:previousPages.current},'',path??'/pages/g04/?'+params);
+   const value=await api.list(q);if(epoch.isCurrent(n))setData(value);
+  }catch(e){if(epoch.isCurrent(n))setError(e.message);}
+  finally{if(epoch.isCurrent(n))setBusy(false);}
+ }
+ useEffect(()=>{void load(query);},[query]);
  useEffect(()=>{const refresh=()=>{clear();setError('');void load(latest.current);};const visible=()=>{if(document.visibilityState==='visible')refresh();};window.addEventListener('qiyan:user-change',refresh);window.addEventListener('qiyan:auth-changed',refresh);window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',visible);return()=>{epoch.advance();window.removeEventListener('qiyan:user-change',refresh);window.removeEventListener('qiyan:auth-changed',refresh);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',visible);};},[]);
  async function open(id){if(selected===id){detailVersion.current++;setSelected(null);setDetail(null);return;}setSelected(id);setDetail(null);setDetailError('');setDetailBusy(true);const n=epoch.current(),d=++detailVersion.current;try{const value=await api.detail(id);if(epoch.isCurrent(n)&&d===detailVersion.current)setDetail(value);}catch(e){if(epoch.isCurrent(n)&&d===detailVersion.current){setDetailError(e.message);if(e.status===401||e.status===403){clear();setError(e.message);}}}finally{if(epoch.isCurrent(n)&&d===detailVersion.current)setDetailBusy(false);}}
  return <main className="platform-main ga-page"><div className="wf-content"><section className="wf-panel" aria-busy={busy}>

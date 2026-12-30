@@ -1,3 +1,4 @@
+import {supplementClaims,supplementVersion} from './publication-evidence.mjs';
 import {coreDependencyRequire} from '../research-runtime/dependencies.mjs';
 import {PUBLICATION_FACETS,publicationDateBounds} from '../../src/publication-filters.js';
 const {XMLParser,XMLValidator}=coreDependencyRequire()('fast-xml-parser');
@@ -71,5 +72,8 @@ export function projectClassification(stored,{title,abstract,sourceHash}){
  const valid=stored?.schemaVersion===1&&stored?.extractorVersion===CLASSIFICATION_VERSION&&stored?.sourceHash===sourceHash;
  const claims=valid?(stored.claims??[]).filter(c=>PUBLICATION_FACETS[c.facet]?.some(([v])=>v===c.value)&&typeof c.quote==='string'&&c.quote&&(c.field==='metadata'||(typeof ({title,abstract})[c.field]==='string'&&({title,abstract})[c.field].includes(c.quote)))):[];
  for(const c of claims)if(!values[c.facet].includes(c.value))values[c.facet].push(c.value);
- return {extractorVersion:valid?stored.extractorVersion:null,publicationDate:valid?stored.publicationDate:null,values,claims};
+ if(valid&&!values.types.length&&!values.designs.length){
+  for(const claim of supplementClaims(title,abstract)){values[claim.facet].push(claim.value);claims.push(claim);}
+ }
+ return {supplementVersion:valid?supplementVersion:null,extractorVersion:valid?stored.extractorVersion:null,publicationDate:valid?stored.publicationDate:null,values,claims};
 }

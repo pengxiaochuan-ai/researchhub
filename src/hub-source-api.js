@@ -26,6 +26,18 @@ export async function hubVisibleRequest(path,options={}) {
   return hubSourceRequest(path,options);
 }
 
+// A confirmed member response includes both member and public papers.
+// Never convert a real permission error into a misleading empty public result.
+export async function publicationRequest(identity,path,options={}){
+  if(!/^publications[?\/]/.test(path))throw new Error('无效的论文请求。');
+  const member=identity?.authenticated===true&&identity.mode==='real'&&identity.sessionHealth!=='unavailable'&&identity.id;
+  try{return await hubSourceRequest((member?'member/':'')+path,options);}
+  catch(error){
+    if(member&&error.status===401)globalThis.window?.dispatchEvent(new Event('qiyan:auth-refresh'));
+    throw error;
+  }
+}
+
 export function latestReviewVersion(history, { batchId, sourceRecordId = null, fieldKind, purpose }) {
   const matching = history.filter(item => item.batchId === (sourceRecordId ? null : batchId) &&
     item.sourceRecordId === sourceRecordId && item.fieldKind === fieldKind && item.purpose === purpose);

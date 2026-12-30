@@ -53,7 +53,7 @@ def label(text):
     return text.strip().rstrip("：:").strip()
 
 
-def extract(raw, source_url, registration_number, include_registration=False):
+def extract(raw, source_url, registration_number, include_registration=False, include_recruitment=False):
     if not raw or len(raw) > 8 * 1024 * 1024:
         raise ValueError("REGISTRY_MIME_SIZE_REJECTED")
     message = BytesParser(policy=policy.default).parsebytes(raw)
@@ -130,20 +130,46 @@ def extract(raw, source_url, registration_number, include_registration=False):
     result = {"schemaVersion": 1, "extractorVersion": "chictr-mhtml-v1", "registrationNumber": registration_number,
               "sourceUrl": source_url, "snapshotDate": message.get("Date"),
               "design": design, "arms": arms, "outcomes": outcomes}
-    if include_registration:
+    if include_registration or include_recruitment:
         result["schemaVersion"] = 2
         result["registration"] = [
             field(one("注册时间", prefix=True), "注册日期", "registeredOn"),
             field(one("研究实施负责（组长）单位"), "实施负责单位", "leadInstitution"),
             field(one("注册号状态"), "注册号状态", "registrationStatus"),
         ]
+    if include_recruitment:
+        # Only the nested recruitment-centre tables contain the six named
+        # geographic cells. Never derive a trial site from a mailing address.
+        sites = []
+        for row in matching("国家"):
+            cells = row["cells"]
+            if len(cells) != 6 or label(cells[2]["value"]) != "省(直辖市)" or label(cells[4]["value"]) != "市(区县)":
+                continue
+            one("单位(医院)", row["table"])
+            sites.append({"province": field(row, "省或直辖市", "province", 3, 2),
+                          "city": field(row, "市或区县", "city", 5, 4)})
+        if not 1 <= len(sites) <= 60:
+            raise ValueError("REGISTRY_SITE_COUNT_REJECTED")
+        # The last age cell embeds a nested table. Only read the first
+        # two plain cells; the v1/v2 row selection remains unchanged.
+        status_rows = [row for row in parser.rows if len(row["cells"]) >= 2
+                       and not any(cell["nested"] for cell in row["cells"][:2])
+                       and label(row["cells"][0]["value"]).startswith("征募研究对象情况")]
+        if len(status_rows) != 1:
+            raise ValueError("REGISTRY_RECRUITMENT_STATUS_REJECTED")
+        result["schemaVersion"] = 3
+        result["recruitment"] = {
+            "status": field(status_rows[0], "招募状态（登记快照）", "recruitmentStatus"),
+            "sites": sites,
+        }
     return result
 
 
 if __name__ == "__main__":
     try:
         result = extract(sys.stdin.buffer.read(8 * 1024 * 1024 + 1), sys.argv[1], sys.argv[2],
-                         len(sys.argv) == 4 and sys.argv[3] == "--registration")
+                         len(sys.argv) == 4 and sys.argv[3] == "--registration",
+                         len(sys.argv) == 4 and sys.argv[3] == "--recruitment")
         print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
     except Exception as error:
         print(str(error), file=sys.stderr)

@@ -72,17 +72,23 @@ test('a confirmed first question appears without refetching history and survives
   await input.fill('第二次发送不能替换首次提问');await input.press('Enter');await h.page.getByRole('button',{name:'编辑',exact:true}).waitFor();assert.equal(await h.page.locator('.agent-command-queue li').count(),1);assert.equal(await link.count(),1);assert.equal(h.stats.history,reads);assert.deepEqual(h.errors,[]);
  }finally{h.releaseHistory();h.release();await h.ctx.close();}
 });
-test('new conversation clears old messages before creation responds and sends a distinct creation key',async()=>{
+test('confirm discarding a draft and delay the distinct creation key until first send',async()=>{
  const h=await setup();
  try{
   await h.page.getByLabel('研究问题',{exact:true}).fill('留在旧会话的草稿');
   await h.page.getByRole('button',{name:'＋ 新建对话',exact:true}).first().click();
+  await h.page.getByRole('button',{name:'放弃并新建'}).click();
+  await h.page.locator('#hub-agent-question:enabled').waitFor();
   assert.equal(await h.page.getByLabel('研究问题',{exact:true}).inputValue(),'');
   assert.equal(await h.page.getByText('旧会话A独有问题',{exact:true}).count(),0,'old question remained during new-conversation creation');
+  assert.equal(h.stats.creates.length,0);
+  const input=h.page.getByLabel('研究问题',{exact:true});
+  await input.fill('新会话第一问');await input.press('Enter');
   h.release();await h.page.waitForURL('**sessionId=switch-fixture-new');
-  assert.equal(await h.page.locator('.agent-message').count(),0);
-  assert.match(h.stats.creates[0].conversationKey,/^[a-f0-9-]{36}$/);
-  assert.equal(h.stats.messages,0);assert.deepEqual(h.errors,[]);
+  await h.page.getByText('新会话第一问',{exact:true}).waitFor();
+  assert.equal(await h.page.getByText('旧会话A独有问题',{exact:true}).count(),0);
+  assert.equal(h.stats.creates.length,1);assert.match(h.stats.creates[0].conversationKey,/^[a-f0-9-]{36}$/);
+  assert.equal(h.stats.messages,1);assert.deepEqual(h.errors,[]);
  }finally{h.release();await h.page.screenshot({path:out+'/controlled-new.png'});await h.ctx.close();}
 });
 
@@ -107,7 +113,8 @@ test('creating from A then choosing A restores A content, not the new empty conv
  const h=await setup();
  try{
   h.release();await h.page.getByRole('button',{name:'＋ 新建对话',exact:true}).first().click();
-  await h.page.waitForURL('**sessionId=switch-fixture-new');
+  await h.page.waitForURL(url=>!url.searchParams.has('sessionId'));
+  assert.equal(h.stats.creates.length,0);
   await h.page.getByRole('link',{name:/切换测试会话A/}).click();
   await h.page.getByText('旧会话A独有问题',{exact:true}).waitFor({timeout:5000});
   assert.equal(new URL(h.page.url()).searchParams.get('sessionId'),'switch-fixture-a');
