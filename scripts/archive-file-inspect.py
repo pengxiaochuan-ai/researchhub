@@ -31,6 +31,7 @@ try{
  const code=e=>['NoSuchKey','NotFound','NoSuchObject','AccessDenied','NoSuchBucket','SlowDown','ETIMEDOUT'].includes(e?.code)?e.code:'unavailable';
  try{const obj=await store.client.statObject(store.bucket,key);state.head=obj.size===22581?'size-match':'size-mismatch';}catch(e){state.head=code(e)}
  try{const data=await store.getBuffer(key,22581);state.read=createHash('sha256').update(data).digest('hex')===expected?'digest-match':'mismatch'}catch(e){state.read=code(e)}
+ try{const v=await store.client.getBucketVersioning(store.bucket);state.versioning=['Enabled','Suspended'].includes(v?.Status)?v.Status:v?.Status?'unknown':'off'}catch(e){state.versioning=code(e)}
  console.log(JSON.stringify(state));
 }catch{console.log(JSON.stringify({error:phase}))}finally{await p.app.$disconnect();await p.elevated.$disconnect()}
 """
@@ -41,5 +42,5 @@ if __name__=='__main__':
     if p.returncode:sys.exit('FILE_CHECK_INCOMPLETE')
     out=json.loads(p.stdout.splitlines()[-1])
     if out.get('error') in ('lookup','registration','job','file','storage'):sys.exit('FILE_CHECK_INCOMPLETE_'+out['error'])
-    if set(out)!={'registrationAndFile','head','read'}:sys.exit('OUTPUT_REJECTED')
+    if set(out)!={'registrationAndFile','head','read','versioning'}:sys.exit('OUTPUT_REJECTED')
     print('ARCHIVE_FILE_CHECK',json.dumps(out))
