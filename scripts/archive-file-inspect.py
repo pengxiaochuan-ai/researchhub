@@ -14,31 +14,32 @@ const {load,require}=runtimeDependencies(c.core),p=new(load('prisma/prisma.servi
 const db=bindRuntimeTransactions({prisma:p,expected:c.identity});
 const expected='e961a2b57679f1ae9bd40a37bd49c16b268323826b58cc68fef98be208b21bb7';
 const jobId='cmwf08c7p00a6luvpqjgxk0iy',fileId='cmwf08vds00a8luvpbmldnpe4',artifactId='rh-formal-report-c7afc9e0-a5d2-4c1a-b8db-7a7bd545131a';
-const state={};
+const state={};let phase='lookup';
 try{
  const key=await withDeploymentTransaction(db,'direct',async tx=>{
   const r=await tx.auditLog.findFirst({where:{id,tenantId,target:studyId,action:'researchhub.simulation.register'},select:{studyGroupId:true,researchProjectId:true}});
-  assert(r?.studyGroupId&&r.researchProjectId);
+  phase='registration';assert(r?.studyGroupId&&r.researchProjectId);
   const scope={...r,tenantId,artifactId};
   const j=await tx.researchArtifactExportJob.findFirst({where:{...scope,id:jobId,fileId,status:'ready'},select:{artifactVersionId:true}});
-  assert(j?.artifactVersionId);
+  phase='job';assert(j?.artifactVersionId);
   const f=await tx.researchArtifactFile.findFirst({where:{...scope,id:fileId,artifactVersionId:j.artifactVersionId,sha256:expected,sizeBytes:22581n,role:'rendered_export'},select:{storageKey:true}});
-  assert(f&&f.storageKey.startsWith([tenantId,'research-artifacts',r.researchProjectId,artifactId,'v1',''].join('/'))&&!f.storageKey.includes('..'));
+  phase='file';assert(f&&f.storageKey.startsWith([tenantId,'research-artifacts',r.researchProjectId,artifactId,'v1',''].join('/'))&&!f.storageKey.includes('..'));
   return f.storageKey;
  },{readOnly:true});
- state.registrationAndFile=true;
+ phase='storage';state.registrationAndFile=true;
  const store=await createReadyRuntimeStorage({load,require,settings:storageSettings(process.env)});
  const code=e=>['NoSuchKey','NotFound','NoSuchObject','AccessDenied','NoSuchBucket','SlowDown','ETIMEDOUT'].includes(e?.code)?e.code:'unavailable';
  try{const obj=await store.client.statObject(store.bucket,key);state.head=obj.size===22581?'size-match':'size-mismatch';}catch(e){state.head=code(e)}
  try{const data=await store.getBuffer(key,22581);state.read=createHash('sha256').update(data).digest('hex')===expected?'digest-match':'mismatch'}catch(e){state.read=code(e)}
  console.log(JSON.stringify(state));
-}finally{await p.app.$disconnect();await p.elevated.$disconnect()}
+}catch{console.log(JSON.stringify({error:phase}))}finally{await p.app.$disconnect();await p.elevated.$disconnect()}
 """
 if __name__=='__main__':
-    ids=subprocess.check_output(['docker','ps','-q','--filter','label=com.docker.compose.project=researchhub-backend','--filter','label=com.docker.compose.service=researchhub-api'],text=True).splitlines()
+    ids=subprocess.check_output(['docker','ps','-q','--filter','label=com.docker.compose.project=researchhub-backend','--filter','label=com.docker.compose.service=researchhub-api'],universal_newlines=True).splitlines()
     if len(ids)!=1 or not re.fullmatch('[0-9a-f]{12,64}',ids[0]):sys.exit('API_UNVERIFIED')
-    p=subprocess.run(['docker','exec','-i',ids[0],'node','--input-type=module','-'],input=NODE,capture_output=True,text=True,timeout=42)
+    p=subprocess.run(['docker','exec','-i',ids[0],'node','--input-type=module','-'],input=NODE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,universal_newlines=True,timeout=42)
     if p.returncode:sys.exit('FILE_CHECK_INCOMPLETE')
     out=json.loads(p.stdout.splitlines()[-1])
+    if out.get('error') in ('lookup','registration','job','file','storage'):sys.exit('FILE_CHECK_INCOMPLETE_'+out['error'])
     if set(out)!={'registrationAndFile','head','read'}:sys.exit('OUTPUT_REJECTED')
     print('ARCHIVE_FILE_CHECK',json.dumps(out))
