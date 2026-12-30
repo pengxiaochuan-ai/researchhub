@@ -44,7 +44,7 @@ export default function AgentMessages({reviewContext,messages=[],jobs=[],onEvide
     <a key={href} href={href} target="_blank" rel="noopener noreferrer">{label}</a>)}</p>}
   {m.role==='assistant'&&m.meta?.pairedLookup&&reviewContext?.sessionId&&<AgentPaired key={reviewContext.sessionId+m.id} context={reviewContext} messageId={m.id}/>}
   {m.role==='user'&&jobs.filter(j=>j.userMessageId===m.id).map(j=>
-   ['queued','processing'].includes(j.status)?<AgentProgress key={j.id} job={j}/>:<p role="status" key={j.id}>{j.status==='failed'?(j.errorMessage==='HUB_TOPIC_EMPTY'&&m.meta?.reviewOffer?'领域资料不足，未调用模型。':agentFailureMessage(j)):j.status==='completed'?completionLabel(j,messages):'正在处理，完成后自动显示回答；可继续输入下一条指令。'}</p>)}
+   ['queued','processing'].includes(j.status)?<AgentProgress key={j.id} job={j}/>:<p role="status" key={j.id}>{j.status==='failed'?(j.errorMessage==='HUB_TOPIC_EMPTY'&&m.meta?.reviewOffer&&reviewContext?.search?'当前领域未找到匹配资料。问题已保留，未调用模型。':agentFailureMessage(j)):j.status==='completed'?completionLabel(j,messages):'正在处理，完成后自动显示回答；可继续输入下一条指令。'}</p>)}
   {m.role==='user'&&jobs.filter(j=>j.userMessageId===m.id).map(j=>
    <ReviewPapers key={'papers-'+j.id} job={j} answer={messages.find(a=>a.id===j.assistantMessageId)}/>)}
   {m.role==='user'&&m.meta?.reviewOffer&&<ReviewOffer message={m} action={reviewContext?.search} disabled={reviewContext?.disabled||reviewContext?.quotaBlocked}/>}

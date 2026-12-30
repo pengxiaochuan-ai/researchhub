@@ -32,9 +32,24 @@ test('daily write requires an amount when enabled; explicit null disables it',as
  const tx={$executeRaw:async(_sql,...args)=>{if(args.length===4){assert.equal(args[2],null);version++;}},
   account:{findFirst:async()=>({id:'target'})},auditLog:{findFirst:async()=>null,create:async()=>{}},
   tokenQuotaGrant:{aggregate:async()=>({_sum:{deltaTokens:25n}})}};
- const billing={accountQuotaSnapshot:async()=>({tenantAllocated:100n,accountAllocated:25n,accountUsed:0n,accountReserved:0n,effectiveRemaining:25n,dailyUsed:0n,dailyRemaining:null,policy:{version,daily_limit:null}})};
+ const billing={accountQuotaSnapshot:async()=>({tenantAllocated:100n,tenantRemaining:100n,accountAllocated:25n,accountUsed:0n,accountReserved:0n,effectiveRemaining:25n,dailyUsed:0n,dailyRemaining:null,policy:{version,daily_limit:null}})};
  const api=createAccountQuotaAdmin({transaction:fn=>fn(tx),actor:async()=>{},billing});
  assert.throws(()=>api.updateAccountQuota(who,'target',{...input,tokens:''}),{status:400});
  assert.equal((await api.updateAccountQuota(who,'target',input)).dailyLimit,null);
  assert.equal(version,1);
+});
+
+test('account summary reports the same source as the native reader, including explicit zero',async()=>{
+ const tx={account:{findFirst:async()=>({id:'target'})},$executeRaw:async()=>{},tokenQuotaGrant:{aggregate:async()=>({_sum:{deltaTokens:0n}})}};
+ const s={tenantAllocated:900000n,tenantRemaining:844049n,accountAllocated:0n,accountUsed:0n,accountReserved:0n,effectiveRemaining:844049n};
+ for(const [allocated,explicit,expected] of [[0n,false,true],[0n,true,false],[500n,false,false]]){
+  const policy={daily_limit:100n,explicit_total:explicit,version:1};
+  const snapshot={...applyAccountLimits({...s,accountAllocated:allocated},policy,10n),policy};
+  const api=createAccountQuotaAdmin({transaction:f=>f(tx),actor:async()=>{},billing:{accountQuotaSnapshot:async()=>snapshot}});
+  const value=await api.accountQuota({tenantId:'tenant'},'target');
+  assert.equal(value.inheritsTenant,expected);
+  assert.equal(value.tenantRemaining,'844049');
+  assert.equal(value.effective,explicit?'0':'90');
+  assert.equal(value.dailyRemaining,'90');
+ }
 });

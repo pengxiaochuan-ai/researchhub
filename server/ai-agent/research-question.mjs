@@ -1,4 +1,4 @@
-import {stripEvidenceWording} from './evidence-wording.mjs';
+import {stripEvidenceWording,withoutQuestionHeading} from './evidence-wording.mjs';
 import {isSyndromeTopic,syndromeTopic} from './syndrome-topic.mjs';
 import dictionary from '../hub-sources/search-dictionary-v1.json' with { type: 'json' };
 import {compileHubQuery} from '../hub-sources/search-query-plan.mjs';
@@ -130,8 +130,9 @@ function stripWrappers(text){
 
 function parse(text,asOf,source,localScope,previous){
  if(agentQuestionError(text))return null;
- const q=normalize(text);
- if(otherTask.test(q)||privateText.test(q)||(!localScope&&blocksResearchNetwork(q)))return null;
+ const raw=normalize(text);
+ if(otherTask.test(raw)||privateText.test(raw)||(!localScope&&blocksResearchNetwork(raw)))return null;
+ const q=withoutQuestionHeading(raw);
  const cleaned = localScope?q.replace(/(?:只|仅)(?:用|限|查|从|在|检索|查询)*(?:本领域|当前领域|本库|本站|站内|本地|Hub)|(?:不要|禁止|不)联网/giu,' '):q;
  const dict=topicDictionary(source);
  const hasTopic=isSyndromeTopic(q)||intervention.test(q)||dict.terms.some(t=>t.zh.length>=2&&q.includes(t.zh));

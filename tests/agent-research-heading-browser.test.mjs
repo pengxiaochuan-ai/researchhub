@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {join} from 'node:path';
+import {reviewOffers} from '../server/ai-agent/research-review-route.mjs';
+
+const require=createRequire(import.meta.url);
+const {build}=createRequire(require.resolve('vite'))('esbuild');
+const text='【UI回归测试1230】电针治疗抑郁症有哪些高质量随机对照试验？请简要列出并注明来源。';
+const insomnia='【UI回归测试1230】针刺治疗失眠的随机对照试验证据如何？';
+const dir=process.env.RH_QUESTION_EVIDENCE;
+test('a heading preserves the trial choice, local-only boundary and explicit one-shot recovery',{skip:!process.env.RH_PLAYWRIGHT},async t=>{
+ const job={id:'job',userMessageId:'user',status:'failed',errorCode:'KNOWLEDGE_CHAT_FAILED',errorMessage:'HUB_TOPIC_EMPTY'};
+ const message={id:'user',role:'user',content:text,meta:{hubCommand:{networkIntent:{enabled:false}}}};
+ const plan=reviewOffers([message],[job]).get(message.id);
+ assert.deepEqual(plan.designs,['rct']);
+ message.meta.reviewOffer={terms:plan.terms,scope:plan.indexes,topic:plan.topic};
+ const {chromium}=require(process.env.RH_PLAYWRIGHT);
+ const bundle=await build({bundle:true,jsx:'automatic',write:false,outfile:'app.js',platform:'browser',define:{'import.meta.env':'{}'},stdin:{
+  resolveDir:process.cwd(),loader:'jsx',contents:`
+   import React from 'react';
+   import {createRoot} from 'react-dom/client';
+   import './src/design-tokens.css';
+   import './pages/ai01/src/style.css';
+   import './pages/shared/SmartSearch.css';
+   import './pages/shared/real-ai-workspace.css';
+   import Composer from './pages/shared/AgentCommandComposer.jsx';
+   import Messages from './pages/shared/AgentMessages.jsx';
+   const root=createRoot(document.querySelector('main')),ref=React.createRef();
+   window.commands=[];
+   const client={get:async()=>({items:[]}),post:async(path,command)=>{window.commands.push(command);return {id:'j'}}};
+   window.draw=(messages=[],jobs=[],enabled=false,disabled=false)=>root.render(<section className="chat">
+    <div className="thread"><Messages messages={messages} jobs={jobs} reviewContext={{sessionId:'session',disabled,search:(...args)=>ref.current(...args)}}/></div>
+    <div className="composer agent-composer"><Composer client={client} sessionId="session" reviewRef={ref} offerPublicTrials={!messages.length} networkIntent={{enabled}}/></div>
+   </section>);
+  `}});
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ t.after(()=>browser.close());
+ const c=await browser.newContext({viewport:{width:1180,height:740},...dir&&{recordVideo:{dir}}});
+ const page=await c.newPage();
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><div class="real-ai-workspace"><div class="workspace" style="display:block"><main></main></div></div>'}));
+ await page.goto('https://test.invalid/');
+ page.setDefaultTimeout(4000);
+ await page.addStyleTag({content:bundle.outputFiles.find(x=>x.path.endsWith('.css')).text});
+ await page.addScriptTag({content:bundle.outputFiles.find(x=>x.path.endsWith('.js')).text});
+ const button=name=>page.getByRole('button',{name,exact:true});
+ const actions=()=>page.evaluate(()=>window.commands.map(c=>[c.text,c.networkIntent.enabled]));
+ const box=page.locator('#hub-agent-question');
+ await page.evaluate(()=>window.draw());
+ await box.fill(text);
+ await button('发送').click();
+ await page.getByRole('dialog').waitFor();
+ if(dir)await page.screenshot({path:join(dir,'trial.png')});
+ assert.deepEqual(await actions(),[]);
+ await page.keyboard.press('Escape');
+ assert.equal(await box.inputValue(),text);
+ await button('发送').click();
+ await button('只查领域资料').click();
+ assert.deepEqual(await actions(),[[text,false]]);
+ await page.evaluate(([m,j])=>window.draw([m],[j],false,true),[message,job]);
+ await button('仅本次检索公开资料').waitFor();
+ assert.ok(await button('仅本次检索公开资料').isDisabled());
+ await page.evaluate(([m,j])=>window.draw([m],[j]),[message,job]);
+ await page.getByText(/未调用模型/).waitFor();
+ await button('仅本次检索公开资料').waitFor();
+ assert.deepEqual(await actions(),[[text,false]]);
+ if(dir)await page.screenshot({path:join(dir,'empty.png')});
+ await button('仅本次检索公开资料').click();
+ await button('已提交公开检索').waitFor();
+ assert.deepEqual(await actions(),[[text,false],[text,true]]);
+ await page.evaluate(([m,j])=>window.draw([{...m,meta:{}}],[j]),[message,job]);
+ await page.getByText(/核对资料授权/).waitFor();
+ assert.equal(await page.locator('.review-offer').count(),0);
+ await page.evaluate(()=>window.draw([],[],true));
+ await box.fill(insomnia);await button('发送').click();
+ assert.deepEqual(await actions(),[[text,false],[text,true],[insomnia,true]]);
+ assert.deepEqual(errors,[]);
+ const video=page.video();
+ await c.close();
+ if(dir)await video.saveAs(join(dir,'heading.webm'));
+});

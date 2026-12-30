@@ -3,6 +3,8 @@ import {Button} from './Components.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import {createHubBillingClient} from '../../src/hub-billing-session.js';
 
+import {quotaInputError,quotaDescription} from '../../src/account-quota-form.js';
+
 const formatTokens=value=>BigInt(value).toLocaleString('zh-CN');
 const labels={daily:'保存每日上限',grant:'分配 Token',reclaim:'回收 Token'};
 
@@ -21,7 +23,9 @@ export default function AccountTokenQuota({account,onClose,returnFocus}){
  }
  useEffect(()=>{live.current=true;void load();return()=>{live.current=false;api.invalidate();};},[account.id,api]);
  const tokens=action==='daily'?(daily?limit:null):amount;
- const valid=tokens===null||(/^(0|[1-9][0-9]{0,9})$/.test(tokens)&&BigInt(tokens)<=1000000000n&&(action==='daily'||tokens!=='0'));
+ const issue=quota&&!pending?quotaInputError(action,tokens,quota):'';
+ const valid=!issue;
+ const itemProps={'aria-invalid':!!issue,'aria-describedby':issue?'gu-quota-error':undefined};
  async function save(){
   if(writing.current||!quota||(!pending&&(!valid||!reason.trim())))return;
   const input=pending??{action,tokens,reason,requestKey:crypto.randomUUID(),expectedVersion:quota.version};
@@ -45,23 +49,30 @@ export default function AccountTokenQuota({account,onClose,returnFocus}){
   {quota&&<>
    <section className="gu-quota-summary" aria-label="额度概况">
     <p className="gu-quota-balance"><span>当前可用</span><strong>{formatTokens(quota.effective)}</strong><span>Token</span></p>
+    <p className="gu-quota-note">{quotaDescription(quota)}</p>
     <dl className="gu-quota-metrics">
      {[
-      ['累计已分配',quota.allocated],['已用',quota.used],['占用',quota.reserved],
+      ...(quota.inheritsTenant?[]:[['账号净分配',quota.allocated]]),['账号已用',quota.used],['账号已预留',quota.reserved],
+      ...(quota.tenantRemaining!=null?[['租户余额',quota.tenantRemaining]]:[]),
       ['账号可回收',quota.reclaimable],['租户可分配',quota.distributable],
-      ...(quota.dailyLimit!==null?[['今日已用',quota.dailyUsed],['每日额度剩余',quota.dailyRemaining]]:[]),
+      ...(quota.dailyLimit!==null?[['每日上限',quota.dailyLimit],['今日已用',quota.dailyUsed],['每日剩余',quota.dailyRemaining]]:[]),
      ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{formatTokens(value)}</dd></div>)}
     </dl>
    </section>
    <div className="gu-quota-form">
    <label>调整方式<select value={action} disabled={busy||!!pending} onChange={e=>{setAction(e.target.value);setError('');setNotice('');}}>
-    <option value="daily">每日上限</option><option value="grant">分配累计额度</option><option value="reclaim">回收累计额度</option>
+    <option value="daily">每日上限</option><option value="grant">分配累计额度</option><option value="reclaim" disabled={quota.reclaimable==='0'}>{quota.reclaimable==='0'?'暂无可回收额度':'回收累计额度'}</option>
    </select></label>
    {action==='daily'?<div className="gu-quota-daily">
     <label className="gu-quota-toggle"><input type="checkbox" checked={daily} disabled={busy||!!pending} onChange={e=>setDaily(e.target.checked)}/> <span>开启每日上限</span></label>
-    {daily?<label>每日上限（Token）<input inputMode="numeric" required value={limit} disabled={busy||!!pending} onChange={e=>setLimit(e.target.value)}/></label>:<p>关闭时只扣减累计额度。</p>}
-   </div>:<label>调整数量（Token）<input inputMode="numeric" required value={amount} disabled={busy||!!pending} onChange={e=>setAmount(e.target.value)}/></label>}
-   <label>调整原因<input required maxLength={160} value={reason} disabled={busy||!!pending} onChange={e=>setReason(e.target.value)}/></label>
+    {daily?<label>每日上限（Token）<input {...itemProps} inputMode="numeric" required value={limit} disabled={busy||!!pending} onChange={e=>setLimit(e.target.value)}/></label>:<p>未设置每日上限，仍受可用额度限制。</p>}
+   </div>:<label>调整数量（Token）<input {...itemProps} inputMode="numeric" required value={amount} disabled={busy||!!pending} onChange={e=>setAmount(e.target.value)}/></label>}
+   {issue&&<p id="gu-quota-error" role="alert">{issue}</p>}
+   {action==='grant'&&<p className="gu-quota-note">租户余额已扣除使用和预留，可分配额按租户总额减去各账号净分配计算。
+    {quota.inheritsTenant&&'首次分配后改用独立额度，已有用量和预留也会扣除。回收至零不会恢复共享额度。'}</p>}
+   {action==='daily'&&daily&&tokens==='0'&&<p>保存后将暂停该账号的 Token 使用。</p>}
+   <label>调整原因（必填）<input required maxLength={160} value={reason} disabled={busy||!!pending} onChange={e=>setReason(e.target.value)}/></label>
+   {!issue&&!pending&&!reason.trim()&&!notice&&<p className="gu-quota-note">填写调整原因后即可保存。</p>}
    </div>
   </>}
   </div>

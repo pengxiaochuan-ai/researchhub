@@ -6,7 +6,7 @@ export async function loadDirectoryGraph(tx,scope){
  const cache=new Map();
  const reviewed=await tx.$queryRaw`SELECT DISTINCT a.entity_id AS id FROM rh_directory.assertion a JOIN rh_directory.decision d ON d.tenant_id=a.tenant_id AND d.hub_key=a.hub_key AND d.assertion_id=a.id WHERE a.tenant_id=${tenantId} AND a.hub_key=${hubKey} AND a.kind='profile' ORDER BY a.entity_id`;raw.reviewedProfiles=reviewed.map(x=>x.id);
  for(const h of raw.heads){h.sources=[];for(const ref of h.provenance){const key=JSON.stringify(ref)+(isManualReference(ref)?claimDigest(h):'');if(!cache.has(key))cache.set(key,resolveDirectorySource(tx,scope,ref,{fact:h}));h.sources.push(await cache.get(key));}}
- return raw;
+ return {...raw,tenantId,hubKey};
 }
 export async function readDirectoryEntity(tx,tenantId,id,{lock=false}={}){const rows=await tx.$queryRawUnsafe(`SELECT id,kind,stable_key AS "stableKey",archived_at AS "archivedAt",version FROM rh_directory.entity WHERE tenant_id=$1 AND id=$2 ${lock?'FOR UPDATE':''}`,tenantId,id);return rows[0]??null;}
 export async function readDirectoryAssertion(tx,tenantId,hubKey,id){const rows=await tx.$queryRaw`SELECT id,entity_id AS "entityId",assertion_key AS "assertionKey",kind,related_entity_id AS "relatedEntityId",revision,content_sha256 AS hash,payload,provenance FROM rh_directory.assertion WHERE tenant_id=${tenantId} AND hub_key=${hubKey} AND id=${id}`;return rows[0]??null;}

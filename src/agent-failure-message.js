@@ -25,7 +25,7 @@ export function agentFailureMessage(job){
   }
   if(job.status==='failed'&&/^MODEL_ROUTE_UNAVAILABLE: deepseek-v4-pro:http_50[0234]$/.test(job.errorMessage))return '模型服务暂时不可用，回答未生成。问题已保留，不会自动重试。请先联系管理员核对本次用量，避免重复发送。';
   if(job.errorMessage==='SMART_INPUT_LIMIT')return '本批选段超过本次可用额度，未调用模型。可缩小范围后再试。';
-  if(job.errorMessage==='HUB_TOPIC_EMPTY')return '在已授权的领域资料中未找到匹配项。问题已保留，本次未调用模型。';
+  if(job.errorMessage==='HUB_TOPIC_EMPTY')return '当前获准使用的资料中没有匹配项。问题已保留，未调用模型。可换用疾病和干预的规范名称，或核对资料授权。';
   if(job.errorMessage==='RESEARCH_INDEX_UNAVAILABLE')return '本次论文索引读取失败，未核实检索结果。问题已保留，可稍后重新检索。';
   if(job.errorMessage==='RESEARCH_DATE_UNVERIFIED')return '未能核对指定时间内的题录。请检查日期范围。';
   if(job.errorMessage==='RESEARCH_FILTER_EMPTY')return '上一批资料中没有符合筛选条件的可读摘要。原清单已保留，未重新联网。';

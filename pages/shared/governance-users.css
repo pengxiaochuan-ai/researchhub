@@ -159,3 +159,8 @@ body:has(.gu-page){margin:0;background:var(--canvas,#f6f8fc);font-family:var(--f
 }
 
 .gu-content .gu-members-action button { white-space: nowrap; }
+
+.gu-quota-note { margin: 4px 0; color: var(--text-secondary, #475569); }
+.gu-quota #gu-quota-error { margin: 0; color: var(--text-danger, #b42318); }
+.gu-quota input[aria-invalid="true"] { border-color: var(--text-danger, #b42318); }
+.gu-page .ui-confirm-dialog:has(.gu-quota) button:disabled { opacity: .55; cursor: not-allowed; }

@@ -33,6 +33,7 @@ import {createResearchIdentityController,identityRoute} from '../server/research
 import {createDirectoryController} from '../server/directory/controller.mjs';
 import {createReferenceController} from '../server/reference/controller.mjs';
 import {createGovernanceAuditController} from '../server/governance-audit/controller.mjs';
+import {createServiceMonitor,readResearchRoute} from '../server/governance-system/probes.mjs';
 import {createGovernanceSystemController} from '../server/governance-system/controller.mjs';
 import { assertHubSchema } from './hub-schema.mjs';
 import {crfMethodAssetBodyRoute} from '../src/crf-method-assets-session.js';
@@ -162,12 +163,10 @@ if(action==='status'){
     }
     await assertHubSchema();
     writeFileSync(dir+'体验账号.txt',`仅限本机合成体验，禁止上传真实数据。\n登录：http://127.0.0.1:19501/pages/p003/\n登录成功后打开：http://127.0.0.1:19501/pages/k01/\n科研人员：owner@example.org\n管理员：admin@example.org\n只读：viewer@example.org\n未邀请：uninvited@example.org\n以上账号共用本次随机密码：${password}\n上传样例：${root}researchhub/docs/testing/synthetic-knowledge-sample.html\n流程：新建库→上传→抽取预览→审核通过→检索“针灸辅助抑郁障碍”→编辑保存→历史版本→删除/回收站恢复。编辑后须重新审核才可检索。\n科研 Agent 问答已接通：仅 owner/admin，当前库已审核合成资料；可展开来源版本、摘录和 SHA256。本轮新增费用合计上限5元，不充值/续额；报价24小时后需重新核对，不清空账本。账号注册/找回/邀请不在本环境开放。\n`,{mode:0o600});
-    const systemState={};
     for(const[kind,port,python]of [['parser',19503,'researchhub/.private/python/parser/bin/python'],['embedding',19504,'researchhub/.private/python/embedding/bin/python']]){
       const child=spawn(root+python,[root+'researchhub/services/knowledge/run.py',kind,'--port',String(port)],{cwd:root,env:{PATH:process.env.PATH,LANG:'en_US.UTF-8',PYTHONDONTWRITEBYTECODE:'1',KB_DOC_PARSER_OCR_ENGINE:'tesseract',KB_EMBED_MODEL_PATH:root+'researchhub/.private/models/bge-small-zh-v1.5'},stdio:'inherit'});children.push(child);
       child.once('exit',()=>{if(!stopping){console.error('LOCAL_DEPENDENCY_EXIT:'+kind);void shutdown(1);}});
       let ready=false;for(let n=0;n<160;n++){try{if((await fetch('http://127.0.0.1:'+port+'/health',{signal:AbortSignal.timeout(500)})).ok){ready=true;break;}}catch{}await new Promise(ok=>setTimeout(ok,200));}assert.ok(ready,kind+' not ready');
-      systemState[kind==='embedding'?'vector':'parser']={configured:true,check:{status:'passed',checkedAt:new Date().toISOString()}};
     }
     const qualityFile=dir+'quality-worker.json';
     if(!existsSync(qualityFile))save(qualityFile,{token:randomBytes(32).toString('hex')});
@@ -217,7 +216,13 @@ if(action==='status'){
     const DirectoryController=await createDirectoryController({env,ids,require});
     const ReferenceController=await createReferenceController({env,require});
     const GovernanceAuditController=createGovernanceAuditController({env,ids,require,load});
-    const GovernanceSystemController=createGovernanceSystemController({env,ids,require,readState:()=>({...systemState,account:{configured:Boolean(hubAuth)},email:{configured:Boolean(accounts)},ai:{configured:Boolean(ai)}})});
+    const readState=createServiceMonitor({fetchImpl:nativeFetch,
+      readRoute:()=>withFixtureTransaction(env,'direct',tx=>readResearchRoute(tx,ids.tenant,load),{readOnly:true}),env:{
+      HUB_MAIL_MODE:'capture',HUB_CAPTURE_SMTP_PORT:accounts.capturePort,
+      KB_DOC_PARSER_URL:process.env.KB_DOC_PARSER_URL,HUB_EMBEDDING_MODE:'service',KB_EMBED_URL:process.env.KB_EMBED_URL,
+      KB_EMBED_MODEL:process.env.KB_EMBED_MODEL,HUB_PAID_AI_ENABLED:ai?'true':'false',DEEPSEEK_API_KEY:process.env.DEEPSEEK_API_KEY
+    }});
+    const GovernanceSystemController=createGovernanceSystemController({env,ids,require,readState});
     let studyMailer;
     try{studyMailer=createStudyMailer(readStudyMailConfig({file:root+'researchhub/env.prod'}));current.outreach={smtpConfigured:true};}
     catch{current.outreach={smtpConfigured:false,code:'OUTREACH_CHANNEL_UNAVAILABLE'};}

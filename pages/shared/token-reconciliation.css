@@ -11,6 +11,15 @@
 .hub-token-table-wrap th{font-weight:500}.hub-token-workbench [role=alert],.ui-confirm-dialog:has(.hub-token-details) [role=alert]{color:var(--danger);font-size:14px;line-height:22px}
 .hub-token-details{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin:0 0 16px}.hub-token-details dt{color:var(--text-secondary)}.hub-token-details dd{margin:0;overflow-wrap:anywhere}
 .hub-service-status{margin-top:24px;padding-top:24px;border-top:1px solid var(--border)}
-.hub-service-status h3{font-size:var(--text-h3-size);line-height:var(--text-h3-line);margin:0 0 8px}
-.hub-service-status>p{color:var(--text-secondary)}.hub-service-status .hub-service-observed{font-size:13px;line-height:20px;margin-bottom:0}
+.hub-service-status .hub-token-toolbar{margin:0 0 8px}
+.hub-service-status h3{font-size:var(--text-h3-size);line-height:var(--text-h3-line);margin:0}
+.hub-service-status td[data-check=failed]{font-weight:600;color:color-mix(in srgb,var(--danger) 65%,var(--text-primary))}
+.hub-service-status td[data-check=passed]{color:color-mix(in srgb,var(--success) 58%,var(--text-primary))}
+.hub-service-status>p{color:var(--text-secondary)}.hub-service-status .hub-service-observed{color:var(--text-secondary);font-weight:400}
+@media(max-width:720px){
+ .hub-service-status table{white-space:normal}
+ .hub-service-status td,.hub-service-status th{padding:10px 4px}
+ .hub-service-status tr>:nth-child(2){white-space:nowrap}
+ .hub-service-status time{display:block;min-width:6em;word-break:keep-all}
+}
 @media(max-width:800px){.hub-token-workbench{margin:16px 0 24px;padding:16px}}

@@ -27,6 +27,6 @@ export async function createLocalAccounts({root,ids,prisma,load,require,secret,e
    const valid=await db.transaction(async tx=>{const group=await tx.studyGroup.findFirst({where:{id:groupId,tenantId:ids.tenant,status:'active'},select:{id:true}}),project=await tx.researchProject.findFirst({where:{id:projectId,tenantId:ids.tenant,studyGroupId:groupId,status:'active'},select:{id:true}});return Boolean(group&&project);});
    return valid?{tenantId:ids.tenant,groupId,projectId,readerRoleId:governance.fixture.readerRoleId}:null;
   }});
-  return{Controllers:[...createWp02Controllers({require,load,accounts,invitations}),governance.Controller],close:()=>capture.close(),credentialsPath:capture.credentialsPath,captureReceipt:id=>capture.receipt(id)};
+  return{capturePort:config.smtpPort,Controllers:[...createWp02Controllers({require,load,accounts,invitations}),governance.Controller],close:()=>capture.close(),credentialsPath:capture.credentialsPath,captureReceipt:id=>capture.receipt(id)};
  }catch(e){await capture.close();throw e;}
 }

@@ -132,7 +132,7 @@ test('WP02 普通注册只计算业务席位，重置不接受平台占位身份
       deliveryStatus:'captured',email:'test@example.test',id:'challenge'
     }] : sql.includes('INSERT INTO wp02_request_window') ? [{count:1}] : [],
     account:{
-      count:async({where})=>{ assert.deepEqual(where,{tenantId,...withoutPlatformOperators});checkedCount++;return 0; },
+      count:async({where})=>{ assert.deepEqual(where,{tenantId,...withoutPlatformOperators,capabilities:{none:{tenantId,key:'researchhub.account.restore',effect:'revoke'}}});checkedCount++;return 0; },
       findFirst:async({where})=>{assert.deepEqual(where.NOT,withoutPlatformOperators.NOT);checkedReset++;return null;}
     },
     tenant:{findUnique:async()=>({quotaSeats:1})},

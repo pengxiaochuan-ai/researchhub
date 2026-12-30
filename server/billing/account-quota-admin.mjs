@@ -19,7 +19,8 @@ function validate(input) {
 function present(snapshot, distributable) {
  const {policy}=snapshot;
  const unspent=snapshot.accountAllocated-snapshot.accountUsed-snapshot.accountReserved;
- return {version:policy.version,dailyLimit:policy.daily_limit?.toString()??null,dailyUsed:snapshot.dailyUsed.toString(),
+ return {inheritsTenant:snapshot.accountAllocated===0n&&!policy.explicit_total,
+  tenantRemaining:snapshot.tenantRemaining.toString(),version:policy.version,dailyLimit:policy.daily_limit?.toString()??null,dailyUsed:snapshot.dailyUsed.toString(),
   dailyRemaining:snapshot.dailyRemaining?.toString()??null,allocated:snapshot.accountAllocated.toString(),
   used:snapshot.accountUsed.toString(),reserved:snapshot.accountReserved.toString(),effective:snapshot.effectiveRemaining.toString(),
   reclaimable:(unspent>0n?unspent:0n).toString(),distributable:distributable.toString()};

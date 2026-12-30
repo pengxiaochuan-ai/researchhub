@@ -1,3 +1,4 @@
+import {isDirectoryRehearsal} from './display-scope.mjs';
 import {randomUUID} from 'node:crypto';
 import {directoryError,directoryHash,directoryId} from './contract.mjs';
 import {normalizeTeamData,teamSeed,planTeamChanges,chosenOrg} from './team-contract.mjs';
@@ -35,6 +36,7 @@ export function teamWorkspaceMethods({db,transaction,graph,audit,child}){
   const g=await graph(tx,ctx),d=await row(tx,id,g);if(!d)fail('DIRECTORY_DRAFT_REQUIRED',409,'请先保存团队草稿再预览。');
   await checkLocation(tx,d.data);
   const currentRevision=directoryRevision(g),view=audience==='tenant'?g:await graph(tx,ctx,audience),publicView=audience==='public'?view:await graph(tx,ctx,'public'),publicInstitutionIds=projectDirectory(publicView,'public',{kind:'organization'}).map(x=>x.id),manual=d.data.verificationMethod==='administrator',plan=planTeamChanges(view,id,d.data,audience,{verificationProposal:manual,publicInstitutionIds}),sourceStates=[];
+  if(isDirectoryRehearsal(g,{id,kind:'team'}))plan.issues.push('该团队仅用于演练，保留审核记录，不在目录中展示。');
   if(d.baseRevision!==currentRevision)plan.issues.push('目录或原资料已变化，请核对当前展示资料后重新保存草稿。');
   for(const [index,e] of (manual?[]:d.data.evidence).entries()){
    if(!e.reference.locator||!e.reference.fieldNames.length){plan.issues.push('依据'+(index+1)+'：请补齐原文位置与引用范围。');sourceStates.push({reference:e.reference,available:false,fingerprint:directoryHash({reference:e.reference,incomplete:true}),title:null});continue;}

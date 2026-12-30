@@ -7,6 +7,7 @@ import {hubModelInputProof,assertHubDispatchUnused} from './hub-model-budget.mjs
 import {createKnowledgeAccounting} from './knowledge-accounting.mjs';
 import {fileURLToPath} from 'node:url';
 import {beforeSmartDispatch,runSmartTurn} from './hub-turn-smart-search.mjs';
+import {withoutQuestionHeading} from '../ai-agent/evidence-wording.mjs';
 import {designReservationMaxTokens} from '../ai-agent/research-design.mjs';
 
 const reject=()=>{throw Error('HUB_EXECUTION_CONTEXT_REJECTED');};
@@ -96,7 +97,7 @@ export function createHubTurnRuntime({prisma,NativeSessions,NativeOrchestrator,p
    try{
     if(typeof modelExecution!=='function'||typeof readBudget!=='function'||executeModel===executeHubModel&&!accounted)throw Error('HUB_MODEL_EXECUTION_REQUIRED');
     await verify(turn);
-    const complete=turn.designInput?.messages??bindHubSynthesisQuestion(messages,turn.text),selected={...model,maxTokens:model.maxTokens??4096,fallbacks:undefined};
+    const complete=turn.designInput?.messages??bindHubSynthesisQuestion(messages,withoutQuestionHeading(turn.text)),selected={...model,maxTokens:model.maxTokens??4096,fallbacks:undefined};
     turn.maxCostMicroCny=await readBudget(turn.user,turn.sessionId,turn.execution.claim);
     turn.modelInput=hubModelInputProof(complete,selected,turn.maxCostMicroCny);
     const modelCall=boundMessages=>{if(turn.modelCallbackStarted)reject();turn.modelCallbackStarted=true;return modelExecution({...turn.user,sessionId:turn.sessionId,jobId:turn.jobId,requestKey:turn.options.requestKey,assertExecution:turn.assertExecution,...accounted&&{dispatch:accounted.dispatch},

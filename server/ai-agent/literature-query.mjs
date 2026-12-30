@@ -1,4 +1,4 @@
-import {stripEvidenceWording} from './evidence-wording.mjs';
+import {stripEvidenceWording,withoutQuestionHeading} from './evidence-wording.mjs';
 import {readFileSync} from 'node:fs';
 import {routeDigest} from './skill-routing.mjs';
 import {agentQuestionError} from '../../src/agent-question.js';
@@ -12,7 +12,7 @@ const phrase=s=>'"'+s.replaceAll('"','')+'"[Title/Abstract]';
 export function planLiteratureQuery(question,{today=new Date().toISOString().slice(0,10)}={}){
  const inputError=agentQuestionError(question);if(inputError)return clarification(inputError);
  if(/(?:身份证|住院号|病历号|手机号|电话|患者编号|姓名)|\b\d{11,18}\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(question))return clarification('请仅提供公开研究主题，不包含患者身份或联系方式。');
- let residue=question.normalize('NFKC'),date=null,design=null,maxResults=6,dateWindows=0;
+ let residue=withoutQuestionHeading(question.normalize('NFKC')),date=null,design=null,maxResults=6,dateWindows=0;
  const noNetwork=/不要联网|不联网|仅依据已审核|(?:只用|仅用|仅限|只在|仅在|仅).*Hub|只看已审核|只依据已审核/i.test(residue);
  const scope=noNetwork||/已审核|资料库/i.test(residue)&&!/PubMed|联网检索/i.test(residue)?'hub-only':'hub-and-pubmed';
  residue=residue.replace(/(20\d{2})\s*(?:到|至|[-–])\s*(20\d{2})年?/g,(_,a,b)=>{dateWindows++;if(a>b||+b>+today.slice(0,4))date='invalid';else date=`${a}:${b}[Date - Publication]`;return'';});

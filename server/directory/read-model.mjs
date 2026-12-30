@@ -1,3 +1,4 @@
+import {displayHubMatch,isDirectoryRehearsal} from './display-scope.mjs';
 import {directoryHash,directoryError} from './contract.mjs';
 import {regionAnchor,mapReference} from './map-regions.mjs';
 import {cityReference,assertCityReferenceReady} from '../reference/city-points.mjs';
@@ -5,7 +6,9 @@ function current(graph){const map=new Map();for(const h of graph.heads){const ke
 const activeDecision=(h,audience)=>h.decision?.decision==='approve'&&['public',...(audience==='tenant'?['tenant']:[])].includes(h.decision.audience)&&(!h.decision.expiresAt||Date.parse(h.decision.expiresAt)>Date.now());
 const ready=(h,audience)=>activeDecision(h,audience)&&h.sources?.length>0&&h.sources.every(s=>s.available);
 const decisionDigest=h=>({id:h.id,revision:h.revision,hash:h.hash,decision:h.decision,active:activeDecision(h,'tenant'),sources:h.sources?.map(s=>s.fingerprint)??[]});
-function context(graph,audience){const entities=new Map(graph.entities.filter(e=>!e.archivedAt).map(e=>[e.id,e])),heads=current(graph),profiles=new Map(heads.filter(h=>h.kind==='profile'&&entities.has(h.entityId)&&ready(h,audience)).map(h=>[h.entityId,h]));const visible=heads.filter(h=>profiles.has(h.entityId)&&ready(h,audience)&&(!h.relatedEntityId||profiles.has(h.relatedEntityId)));return{entities,heads,profiles,visible};}
+function context(graph,audience,forDisplay=true){
+ const entities=new Map(graph.entities.filter(e=>!e.archivedAt&&(!forDisplay||!isDirectoryRehearsal(graph,e))).map(e=>[e.id,e]));
+ const heads=current(graph),profiles=new Map(heads.filter(h=>h.kind==='profile'&&entities.has(h.entityId)&&ready(h,audience)).map(h=>[h.entityId,h]));const visible=heads.filter(h=>profiles.has(h.entityId)&&ready(h,audience)&&(!h.relatedEntityId||profiles.has(h.relatedEntityId)));return{entities,heads,profiles,visible};}
 function metricRelations(graph,entityId,metric){return current(graph).filter(h=>metric==='members'?h.kind==='team_member'&&h.relatedEntityId===entityId:metric==='teams'?h.kind==='team_member'&&h.entityId===entityId:h.kind==='work'&&h.entityId===entityId);}
 export function relationSetHash(graph,entityId,metric,audience){
  const rows=metricRelations(graph,entityId,metric),ids=new Set([entityId,...rows.flatMap(h=>[h.entityId,h.relatedEntityId]).filter(Boolean)]),profiles=current(graph).filter(h=>h.kind==='profile'&&ids.has(h.entityId));
@@ -24,7 +27,7 @@ export function projectDirectory(graph,audience,{kind='team'}={}){
   const works=c.visible.filter(h=>h.kind==='work'&&h.entityId===e.id).flatMap(h=>{const s=h.sources.find(s=>s.canonicalKey===h.payload.canonicalKey&&s.kind===h.payload.sourceKind&&s.sourceId===h.payload.sourceId&&s.sourceHash===h.payload.sourceHash);return s?[{id:h.id,title:s.title,canonicalKey:s.canonicalKey,kind:s.workType,detailUrl:s.detailUrl,role:h.payload.role,provenance:proof(h)}]:[];});
   const uniqueWorks=[...new Map(works.map(w=>[w.canonicalKey,w])).values()];
   const metrics={};for(const metric of ['publications','clinicalTrials','members','teams']){const coverage=c.visible.find(h=>h.kind==='coverage'&&h.entityId===e.id&&h.payload.metric===metric&&h.payload.audienceScope===audience),valid=coverage?.payload.status==='VERIFIED_INDEXED_SET'&&coverage.payload.relationSetHash===relationSetHash(graph,e.id,metric,audience);let value=null;if(valid)value=metric==='members'?new Set(memberHeads.map(h=>h.entityId)).size:metric==='teams'?new Set(c.visible.filter(h=>h.kind==='team_member'&&h.entityId===e.id&&h.payload.current).map(h=>h.relatedEntityId)).size:uniqueWorks.filter(w=>w.kind===(metric==='publications'?'publication':'clinical_registry')).length;metrics[metric]={value,coverage:valid?'INDEXED_CURRENT':'UNVERIFIED',scope:'CURRENT_HUB_REVIEWED_RELATIONS'};}
-  const match=p.hubMatch,confirmed=match?.status==='CONFIRMED';
+  const match=displayHubMatch(graph,e,p.hubMatch),confirmed=match?.status==='CONFIRMED';
   output.push({id:e.id,kind:e.kind,name:p.name,aliases:p.aliases??[],organization,affiliations:affiliations.map(({assertion,...safe})=>safe),matchedAffiliations:[],city:geo?.name??null,region:geo?.region??null,geo,lead:leads.length===1?leads[0]:null,leads,summary:p.summary??'',directions:p.directions??[],teamType:p.teamType??null,rank:p.rank??null,researchRole:p.researchRole??null,relevance:{label:confirmed?(match.tier==='HIGH_RELEVANCE'?'高相关':'相关'):null,tier:confirmed?match.tier:null,reason:confirmed?match.reason:null},photo:null,metrics,representativeWorks:uniqueWorks.slice(0,2),works:uniqueWorks,projectionStatus:selected.status,detailUrl:'/pages/t02/?team='+encodeURIComponent(e.id),provenance:[hp,...affiliations.map(a=>a.assertion),...memberHeads].map(proof)});
  }
  if(kind==='researcher')for(const item of output){const teams=c.visible.filter(h=>h.kind==='team_member'&&h.entityId===item.id&&h.payload.current).map(h=>({id:h.relatedEntityId,name:c.profiles.get(h.relatedEntityId).payload.name,role:h.payload.memberRole,isPrimary:h.payload.isPrimary,provenance:proof(h)})),selected=single(teams.filter(r=>r.isPrimary),()=>true);Object.assign(item,{currentAffiliation:item.organization,teams,primaryTeam:selected.value,teamProjectionStatus:selected.status,detailUrl:'/pages/r02/?id='+encodeURIComponent(item.id)});}
@@ -57,3 +60,5 @@ export function mapDirectory(items,q,dataRevision){
 }
 export const directoryRevision=graph=>directoryHash({entities:graph.entities,heads:current(graph).map(decisionDigest).sort((a,b)=>a.id.localeCompare(b.id))});
 export const visibleDirectoryFacts=(graph,audience)=>context(graph,audience).visible;
+// Display isolation must not hide existing approvals from conflict checks.
+export const approvedDirectoryFacts=(graph,audience)=>context(graph,audience,false).visible;
