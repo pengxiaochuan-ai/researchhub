@@ -86,7 +86,15 @@ test('the bound M6 time zero term becomes a Chinese time origin without admittin
  const r=acceptDesignOutput(JSON.stringify(cohort('可核对time zero、基线窗口、暴露与结局测量、随访和删失规则；参考M6。')),[]);assert.match(r.text,/时间起点、基线窗口/);assert(!r.text.includes('time zero'));assert.deepEqual(r.validation.methodIds,['M6']);
  const followup=acceptDesignOutput(JSON.stringify(cohort('需明确time zero与随访。')),[]);
  assert.match(followup.text,/需明确时间起点与随访/);
- for(const text of ['time zero与随访两年。','time zero后随访两年。','time zero纳入一百例。','time zero评分降低两分。','time zero0。','time zero%。','time zero例。','time zero events。','zero事件。','atime zero。'])assert.throws(()=>acceptDesignOutput(JSON.stringify(cohort(text)),[]),/HUB_DESIGN_OUTPUT_INVALID:quantity:/);
+ const wording='明确源人群、time zero、基线窗口、暴露定义；基线变量在time zero前可测；标准化测量，核对各组可比性。';
+ const raw=JSON.stringify(cohort(wording));
+ const checked=acceptDesignOutput(raw,[]);
+ assert.equal(checked.text.match(/时间起点/g)?.length,2);
+ assert.equal(checked.validation.proposalHash,createHash('sha256').update(raw).digest('hex'));
+ assert.match(acceptDesignOutput(JSON.stringify(cohort('基线协变量应在 Time Zero 前完成测量，采用相同标准和共同起点。')),[]).text,/时间起点/);
+ const unbound=output();unbound.options[0].controls=wording;
+ assert.throws(()=>acceptDesignOutput(JSON.stringify(unbound),[]),/HUB_DESIGN_OUTPUT_INVALID:quantity:/);
+ for(const text of ['基线变量在time zero前可测，随访两年。','基线变量在time zero前可测；纳入120人。','基线变量在time zero前可测，新增三组。','基线变量在time zero前可测；zero事件。','基线变量在time zero小时前可测。','疗效在time zero前可测。','time zero与随访两年。','time zero后随访两年。','time zero纳入一百例。','time zero评分降低两分。','time zero0。','time zero%。','time zero例。','time zero events。','zero事件。','atime zero。'])assert.throws(()=>acceptDesignOutput(JSON.stringify(cohort(text)),[]),/HUB_DESIGN_OUTPUT_INVALID:quantity:/);
  const v=output();v.options[0].controls='可核对time zero。';assert.throws(()=>acceptDesignOutput(JSON.stringify(v),[]),/HUB_DESIGN_OUTPUT_INVALID:quantity:/);
 });
 

@@ -234,7 +234,11 @@ const esc=s=>String(s).replace(/([\\`*_{}\[\]()#+!|<>])/g,'\\$1');
 // have been validated. The original proposal remains unchanged for its digest.
 function boundOptionText(value,methodIds){
  if(typeof value!=='string'||value.length>700)return value;
- if(methodIds.includes('M6'))value=value.replace(/\btime[ \t]+zero\b(?=、(?:基线窗口|暴露定义|随访|结局采集)|[与及、和]随访)/gi,'时间起点');
+ // Only the M6 baseline-measurement term is an origin, never a duration,
+ // outcome or sample count. Keep checking every other word in the field.
+ if(methodIds.includes('M6'))value=value
+  .replace(/(基线(?:协?变量|指标)(?:应|需|须)?在[ \t]*)\btime[ \t]+zero\b(?=[ \t]*前(?:可测|完成测量|已测量|测量))/gi,'$1时间起点')
+  .replace(/\btime[ \t]+zero\b(?=、(?:基线窗口|暴露定义|随访|结局采集)|[与及、和]随访)/gi,'时间起点');
  const tail=/[；;]\s*(?:参考|参见)\s*(M[1-6](?:\s*[、,，]\s*M[1-6])*)[。.]?\s*$/.exec(value);
  return tail&&tail[1].split(/\s*[、,，]\s*/).every(id=>methodIds.includes(id))?value.slice(0,tail.index):value;
 }

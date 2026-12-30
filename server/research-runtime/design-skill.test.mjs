@@ -97,8 +97,9 @@ test('comparative methods question reaches the published design Skill, OpenCode 
    calls++;
    const prompt=JSON.parse(messages[1].content);
    assert.equal(prompt.question,question);
+   for(const term of ['各组','相同','共同','核对可比性','时间起点'])assert(prompt.scope.includes(term),term);
    assert(prompt.methods.some(m=>m.id==='M6'));
-   const option={designId:'cohort',fit:'适于观察分组后的结局。',bias:'注意混杂与失访。',controls:'明确共同随访起点。',limits:'不能排除未测混杂。',methodIds:['M6']};
+   const option={designId:'cohort',fit:'适于观察分组后的结局。',bias:'注意混杂与失访。',controls:'明确共同随访起点；基线变量在time zero前可测。',limits:'不能排除未测混杂。',methodIds:['M6']};
    return {text:JSON.stringify({summary:'依据时间关系选择观察设计。',options:[option],examples:[],missing:[]}),
     usedMock:false,usage:{model:'deepseek-v4-pro',promptTokens:10,completionTokens:5,totalTokens:15}};
   }});
@@ -111,6 +112,7 @@ test('comparative methods question reaches the published design Skill, OpenCode 
  assert.equal(view.meta.sourceStatus,'current');
  assert.match(view.content,/未取得匹配的已审核临床例证/);
  assert.match(view.content,/方法学依据/);
+ assert.match(view.content,/基线变量在时间起点前可测/);
  f.revoke();
  const [redacted]=await f.adapter.project(user,f.session,[m]);
  assert.equal(redacted.meta.sourceStatus,'restricted');
