@@ -159,7 +159,7 @@ function trialPassages(s){
   .map(({quote},i)=>({key:'S'+(i+1),quote}));
 }
 function trialFit(source,plan,version=4){
- if(plan.openTrial?.terms)return openFit(source,plan.openTrial.terms,classify(source));
+ if(plan.openTrial?.terms)return openFit(source,plan.openTrial.terms,classify(source),plan.openTrial.armRules);
  return (version===1?assessTrialFit:screenTrial)(source,plan.topic||'',classify(source),plan.trialQuality?trialCandidate(source,plan):directTrial(source,plan),version);
 }
 function screenRank(source,plan){
@@ -831,7 +831,7 @@ async function executeReview({root,tenantId,query,taskPlan,networkEnabled,source
  const catalog=!frozen&&plan.controlDesign&&isTrialSearch(plan)&&plan.topic!=='针刺干预失眠'&&plan.terms.length===2;
  if(catalog){
   const [intervention,condition]=plan.topic.split('干预');
-  plan={...plan,openTrial:{intervention,condition,terms:plan.terms}};
+  plan={...plan,openTrial:{intervention,condition,terms:plan.terms,armRules:2}};
  }
  const open=!frozen&&plan.openTrial;
  if(networkEnabled===frozen)fail('HUB_NETWORK_DISABLED');
@@ -864,7 +864,7 @@ async function executeReview({root,tenantId,query,taskPlan,networkEnabled,source
    if(!Number.isSafeInteger(mapped.usage?.totalTokens)||mapped.usage.totalTokens<1)fail('SMART_PROVIDER_UNKNOWN');
    tokenBudget-=mapped.usage.totalTokens;
    const terms=publicTerms(mapped.text);
-   plan={...plan,terms,openTrial:{...open,terms}};
+   plan={...plan,terms,openTrial:{...open,terms,armRules:2}};
    translation={promptHash:mapped.runtimeEvidence.promptHash,responseHash:mapped.runtimeEvidence.responseHash};
   }
   const searchPlan=prior?nearestPlan(plan,prior.basis):plan;

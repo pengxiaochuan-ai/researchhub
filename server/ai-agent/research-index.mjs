@@ -1,3 +1,4 @@
+import {setTimeout as delay} from 'node:timers/promises';
 import {registryPublications} from './trial-crosswalk.mjs';
 import {safePublicQuery} from './smart-search-contract.mjs';
 import {readIndex,invalid,digest} from './research-index-http.mjs';
@@ -154,9 +155,18 @@ async function collect(plan,{index,design,singleQuery,pmids},budget,{signal,auth
   try{
     for(let n=0;n<2&&read<budget;n++){
       let size=Math.min(monitor?5:batchRCT&&n===0?20:10,budget-read);
-      const {total,rows,next}=await page(plan,request,size,cursor).catch(error=>{
-        // Only a response-size violation warrants another (re-authorized)
-        // read. Never retry a cancellation, denied access or network failure.
+      const {total,rows,next}=await page(plan,request,size,cursor).catch(async error=>{
+        // No additional user command or provider attempt. The exact public
+        // GET is pinned and re-authorised again. All attempts stay in the receipt.
+        const status=receipt.requests.at(-1)?.status;
+        const transient=['ECONNRESET','ETIMEDOUT','EAI_AGAIN','EPIPE','RESEARCH_INDEX_TIMEOUT'].includes(error?.code)||
+          error?.code==='RESEARCH_INDEX_HTTP'&&[502,503,504].includes(status);
+        if(plan.recoverRead&&batchRCT&&n===0&&!accessError&&transient){
+          signal?.throwIfAborted();
+          await delay(350,null,{signal});
+          await check();
+          return page(plan,request,size,cursor);
+        }
         if(size<=10||accessError||!['RESEARCH_INDEX_SIZE','ERR_BUFFER_TOO_LARGE'].includes(error?.code))throw error;
         signal?.throwIfAborted();
         size=10;
@@ -258,7 +268,8 @@ export async function searchResearchIndexes(plan,{authorize,signal,fetchImpl}={}
   if(!plan||typeof plan!=='object')invalid('RESEARCH_INDEX_PLAN');
   // Snapshot approved parameters before the first async authorization check.
   const {terms,date,indexes,designs,limit}=plan;
-  plan=structuredClone({terms,date,indexes,designs,limit});
+  const recoverRead=plan.controlDesign===true||!!plan.openTrial;
+  plan=structuredClone({terms,date,indexes,designs,limit,recoverRead});
   validate(plan);
   const tasks=plan.indexes.flatMap(index=>(index==='trials'||!plan.designs.length?[null]:plan.designs)
     .map(design=>({index,design})));

@@ -354,3 +354,21 @@ test('only size overflow may fall back to smaller RCT pages with fresh authoriza
   assert.deepEqual(sizes,failure==='size'?[20,10,10]:[20]);
  }
 });
+
+test('control design recovers a transient first index GET once, with both receipts and fresh access',async()=>{
+ const trial={...plan,designs:['rct'],limit:1,controlDesign:true};
+ let urls=[],reads=0;
+ const verify=async()=>{reads++;return true;};
+ const a=await search(trial,{authorize:verify,fetchImpl:async u=>{urls.push(u);return urls.length===1?new Response('',{status:503}):page([article(1)]);}});
+ assert.equal(a.sources.length,1);assert.equal(urls.length,2);assert.equal(urls[0],urls[1]);
+ assert.deepEqual(a.receipts[0].requests.map(r=>r.status),[503,200]);
+ assert.ok(reads>=5);
+ for(const [controlDesign,status,expected] of [[true,403,1],[true,429,1],[true,502,2],[false,503,1],[true,301,1]]){
+  let n=0;
+  const b=await search({...trial,controlDesign},{authorize,fetchImpl:async()=>{n++;return new Response('',{status});}});
+  assert.equal(n,expected);assert.equal(b.receipts[0].status,'failed');
+ }
+ let calls=0;
+ await assert.rejects(search(trial,{authorize:async()=>!calls,fetchImpl:async()=>{calls++;throw Object.assign(Error(),{code:'ECONNRESET'});}}),/HUB_NETWORK_DISABLED/);
+ assert.equal(calls,1);
+});

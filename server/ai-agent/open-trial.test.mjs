@@ -52,3 +52,38 @@ test('two guarded calls, one search, one binding per source, tampering cannot su
  await assert.rejects(runResearchReview({...opts,authorizeNetwork:async()=>false}),{code:'HUB_NETWORK_DISABLED'});
  assert.equal(used,2);
 });
+test('explicit delayed assignment and recruitment retain their own evidence, older snapshots stay stable',()=>{
+ const s={...paper,text:'Design Participants were randomized to either walking or delayed walking treatment. Outcomes included disability in study participants. Setting/participants Military veterans with chronic pain were recruited from one center.'};
+ const binding={...item,comparator:'delayed walking treatment',population:'Participants'};
+ const current={...trial,armRules:2};
+ const p=openProfile(s,current,binding);
+ assert.equal(p.kind,'delayed');
+ assert.equal(p.population.label,'慢性疼痛（题名） · Military veterans with chronic pain');
+ assert.equal(openProfile(s,trial,binding).kind,'unclear');
+ assert.equal(openProfile({...s,text:s.text.replace('delayed walking','immediate walking')},current,{...binding,comparator:'immediate walking treatment'}).kind,'unclear');
+ assert.equal(openProfile({...s,text:'Methods The primary outcome was reported by participants in a survey.'},current,{}).population.label,'慢性疼痛（题名），入组条件待核对');
+});
+test('do not rank mechanistic follow-ups of an earlier trial as independent comparisons',()=>{
+ const secondary={...paper,text:'Our recent randomized, controlled study showed a change. This analysis aimed to study the mechanism. Patients received walking or usual care.'};
+ assert.equal(openFit(secondary,trial.terms,'随机对照研究',2).tier,'indirect');
+ assert.equal(openFit(secondary,trial.terms,'随机对照研究').tier,'matched');
+});
+test('an unstructured results sentence is not evidence for an outcome definition',()=>{
+ const s={...paper,text:'Patients were randomized to walking or usual care. Pain scores improved in adults with chronic pain (p = 0.02).'};
+ assert.deepEqual(openProfile(s,{...trial,armRules:2},{...item,outcomes:'Pain scores'}).outcomes.refs,[]);
+});
+test('separate shared treatment, formulation and split group assignments without assuming missing endpoints',()=>{
+ const profile=(text,terms=trial.terms)=>openProfile({...paper,text},{...trial,terms,armRules:2},{});
+ const a=profile('Patients were randomly allocated to receive medication alone or a combination of medication and walking.');
+ assert.equal(a.kind,'addOn');
+ assert.equal(profile('Patients were allocated to receive medication alone or a combination of exercise and walking.').kind,'complex');
+ assert.equal(profile('Subjects were randomly assigned to either the non-coating group or the dual-coating group to receive capsules of supplement daily.',[['supplement'],['chronic pain']]).kind,'formulation');
+ const p=profile('Patients were randomly divided into either the walking or the placebo group. The primary efficacy end-point was pain at week four.');
+ assert.equal(p.kind,'placebo');assert.match(p.outcomes.label,/pain at week four/);
+});
+test('abbreviations inside an assigned arm do not separate the comparator from it',()=>{
+ const s={...paper,text:'Patients were randomly assigned to receive walking (L. Smith) or to receive a placebo.'};
+ const profile=openProfile(s,{...trial,armRules:2},{});
+ assert.equal(profile.kind,'placebo');
+ assert.equal(profile.passages[profile.comparator.refs[0]].start,0);
+});
