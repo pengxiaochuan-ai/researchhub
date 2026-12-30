@@ -1,3 +1,4 @@
+import {termInstruction,extractInstruction,publicTerms,openFit,openPriority,methodInput,openProfile,openSynthesis} from './open-trial.mjs';
 import {trialEvidenceProfile,trialSynthesis} from './trial-evidence.mjs';
 import {assessTrialFit,screenTrial} from './trial-fit.mjs';
 import {isNarrativeReview} from './interpretation-plan.mjs';
@@ -158,11 +159,12 @@ function trialPassages(s){
   .map(({quote},i)=>({key:'S'+(i+1),quote}));
 }
 function trialFit(source,plan,version=4){
+ if(plan.openTrial?.terms)return openFit(source,plan.openTrial.terms,classify(source));
  return (version===1?assessTrialFit:screenTrial)(source,plan.topic||'',classify(source),plan.trialQuality?trialCandidate(source,plan):directTrial(source,plan),version);
 }
 function screenRank(source,plan){
  const {tier,combination,mechanism}=trialFit(source,plan);
- return ({matched:80,subgroup:40,indirect:0})[tier]+trialPriority(source)-(combination?12:0)-(mechanism?5:0);
+ return (plan.openTrial?.terms?openPriority(source,plan.openTrial.terms):0)+({matched:80,subgroup:40,indirect:0})[tier]+trialPriority(source)-(combination?12:0)-(mechanism?5:0);
 }
 function trialPriority(s){
  return Number(trialPassages(s).length>0)*10+priority(s);
@@ -388,6 +390,7 @@ function trialCoverage(view){
  return arms+[...buckets].map(describe).join('。');
 }
 function renderReview(view){
+ if(view.profileVersion===2)return openSynthesis(view);
  if(view.profileVersion===1)return trialSynthesis(view);
  if(view.evidenceFocus===syndromeFocus){
   const matrix=view.matrix?renderMatrix(view.rows):[];
@@ -461,6 +464,7 @@ function methodRow(source,prior){
 }
 function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query,prior){
  const trialEvidence=!frozen&&isTrialSearch(plan);
+ const open=trialEvidence&&plan.openTrial?.terms;
  const profiles=trialEvidence&&plan.topic==='针刺干预失眠'&&!requestedFields(query).length;
  const rows=selected.map(s=>{
   if(s.comparisonOnly&&prior?.methodSearch)return methodRow(s,prior);
@@ -468,6 +472,7 @@ function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query
   if(trialEvidence||plan.trialQuality){
    row.fit=trialFit(s,plan);
    if(row.fit.tier==='indirect')row.indirect=true;
+   else if(open)row.profile=openProfile(s,plan.openTrial,accepted.bindings[s.id]);
    else if(profiles){
     const profile=trialEvidenceProfile(s);
     if(profile)row.profile=profile;
@@ -500,7 +505,7 @@ function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query
  const linkRegistry=plan.evidenceFocus!==syndromeFocus&&plan.indexes?.includes('trials')&&plan.indexes.some(index=>index!=='trials');
  // Store the presentation choice on new snapshots so historical text hashes stay valid.
  const structured=profiles&&(plan.controlDesign||rows.some(r=>r.profile));
- return {...structured&&{profileVersion:1,controlDesign:!!plan.controlDesign},...(trialEvidence||plan.trialQuality)&&{screenVersion:4},...trialEvidence&&{trialEvidence:true},...plan.trialQuality&&{trialQuality:true},...linkRegistry&&{crosswalk:trialCrosswalk(selected)},...plan.evidenceFocus===syndromeFocus&&{evidenceFocus:syndromeFocus,linked:true,groupBindingVersion:2,direction,...discrimination&&{discrimination},
+ return {...open&&{profileVersion:2,openTrial:plan.openTrial,controlDesign:!!plan.controlDesign},...structured&&{profileVersion:1,controlDesign:!!plan.controlDesign},...(trialEvidence||plan.trialQuality)&&{screenVersion:4},...trialEvidence&&{trialEvidence:true},...plan.trialQuality&&{trialQuality:true},...linkRegistry&&{crosswalk:trialCrosswalk(selected)},...plan.evidenceFocus===syndromeFocus&&{evidenceFocus:syndromeFocus,linked:true,groupBindingVersion:2,direction,...discrimination&&{discrimination},
   ...comparisonRequested(query)&&{matrix:true},...prior&&{similar:similarities(rows,selected,prior)}},topic:plan.topic,date:plan.date??null,requestedFields:requestedFields(query),counts,exclusions,excluded:omitted.length,frozen,device,compareNeedling:/电针.{0,10}(?:普通针|手针)/.test(query),partial,rows,hypothesis:accepted.hypothesis};
 }
 
@@ -737,8 +742,15 @@ export function assertReviewOutput(out,evidence){
  if(!data||legacy&&measures||(!legacy&&!current)||(legacy?Object.hasOwn(data,'requestedFields'):!Array.isArray(data.requestedFields))||out.reviewHash!==routeDigest(data)||
     out.textHash!==routeDigest(renderReview(data))||out.sourcesHash!==routeDigest(evidence.sources)||
     evidence.runtime.reviewHash!==out.reviewHash)fail('HUB_WEB_CONTEXT_CHANGED');
- const structured=Object.hasOwn(data,'profileVersion');
- if(structured?(data.profileVersion!==1||data.screenVersion!==4||!data.trialEvidence||data.frozen||data.topic!=='针刺干预失眠'||typeof data.controlDesign!=='boolean'):Object.hasOwn(data,'controlDesign'))fail('HUB_WEB_CONTEXT_CHANGED');
+ const open=data.profileVersion===2;
+ if(open){
+  const trial=evidence.runtime.openTrial;
+  if(!trial||data.screenVersion!==4||!data.trialEvidence||data.frozen||typeof data.controlDesign!=='boolean'||
+    routeDigest(data.openTrial??null)!==routeDigest(trial.concepts)||trial.concepts.intervention+'干预'+trial.concepts.condition!==data.topic||
+    !trial.bindings||trial.controlDesign!==data.controlDesign)fail('HUB_WEB_CONTEXT_CHANGED');
+ }else if(data.openTrial||evidence.runtime.openTrial)fail('HUB_WEB_CONTEXT_CHANGED');
+ const structured=!open&&Object.hasOwn(data,'profileVersion');
+ if(structured?(data.profileVersion!==1||data.screenVersion!==4||!data.trialEvidence||data.frozen||data.topic!=='针刺干预失眠'||typeof data.controlDesign!=='boolean'):!open&&Object.hasOwn(data,'controlDesign'))fail('HUB_WEB_CONTEXT_CHANGED');
  for(const r of data.rows){
   const src=evidence.sources.find(s=>s.id===r.id);
   if(src?.comparisonOnly&&methodSearch){
@@ -759,7 +771,7 @@ export function assertReviewOutput(out,evidence){
    if(data.screenVersion>=3&&r.summary&&controlWording(r.quote,r.summary)!==r.summary)fail('HUB_WEB_CONTEXT_CHANGED');
   }else if(r.fit)fail('HUB_WEB_CONTEXT_CHANGED');
   const indirect=expected.fit?expected.fit.tier==='indirect':!!data.trialEvidence&&!directTrial(src,data);
-  const profile=structured&&!indirect?trialEvidenceProfile(src):null;
+  const profile=open&&!indirect?openProfile(src,data.openTrial,evidence.runtime.openTrial.bindings[r.id]):structured&&!indirect?trialEvidenceProfile(src):null;
   if(profile?routeDigest(profile)!==routeDigest(r.profile??null):Object.hasOwn(r,'profile'))fail('HUB_WEB_CONTEXT_CHANGED');
   if(indirect!==!!r.indirect||indirect&&(r.summary||r.quote))fail('HUB_WEB_CONTEXT_CHANGED');
   if(data.trialQuality){
@@ -786,11 +798,42 @@ export async function runResearchReview(options){
  }finally{await prepared?.close();}
 }
 
+// Keep only text actually sent in this paper's method passages. Never
+// persist the model's free text as a claim, or reuse a neighbouring paper.
+function trialBindings(text,submitted){
+ let items;
+ try{items=JSON.parse(text)?.items;}catch{return {};}
+ if(!Array.isArray(items))return {};
+ const bindings={};
+ for(const {id,methods} of submitted){
+  const matches=items.filter(item=>item?.id===id);
+  if(matches.length!==1)continue;
+  const values={};
+  for(const k of ['population','intervention','comparator','outcomes']){
+   const raw=matches[0][k];
+   if(typeof raw!=='string'||!raw.trim()||raw.length>180)continue;
+   const quote=methods.find(m=>m.toLowerCase().includes(raw.toLowerCase()));
+   if(!quote)continue;
+   const start=quote.toLowerCase().indexOf(raw.toLowerCase());
+   values[k]=quote.slice(start,start+raw.length);
+  }
+  bindings[id]=values;
+ }
+ return bindings;
+}
+
 async function executeReview({root,tenantId,query,taskPlan,networkEnabled,sources,previous,
  authorize,authorizeNetwork,providerCall,recordUsage,tokenBudget,signal,filterText,
  search=searchResearchIndexes,synthesize=runOpenCodeSynthesis,recordStage=async()=>{}},prepare){
  const startedAt=performance.now();
- const {plan,frozen}=taskPlan;
+ const {frozen}=taskPlan;
+ let plan=taskPlan.plan,translation;
+ const catalog=!frozen&&plan.controlDesign&&isTrialSearch(plan)&&plan.topic!=='针刺干预失眠'&&plan.terms.length===2;
+ if(catalog){
+  const [intervention,condition]=plan.topic.split('干预');
+  plan={...plan,openTrial:{intervention,condition,terms:plan.terms}};
+ }
+ const open=!frozen&&plan.openTrial;
  if(networkEnabled===frozen)fail('HUB_NETWORK_DISABLED');
  const deadline=AbortSignal.timeout(120000);
  const abort=signal?AbortSignal.any([signal,deadline]):deadline;
@@ -811,6 +854,19 @@ async function executeReview({root,tenantId,query,taskPlan,networkEnabled,source
  if(networkEnabled){
   const gate=async()=>{await check();if(await authorizeNetwork()!==true)fail('HUB_NETWORK_DISABLED');return true;};
   await gate();
+  if(open&&!catalog){
+   const input=JSON.stringify(open);
+   if(!Number.isSafeInteger(tokenBudget)||tokenBudget<modelTokenBound([{role:'system',content:termInstruction},{role:'user',content:input}],[]))fail('SMART_INPUT_LIMIT');
+   const mapped=await synthesize({root,tenantId,instruction:termInstruction,text:input,signal:abort,authorize:gate,
+    providerCall:messages=>providerCall(messages,[]),completionMode:'persisted-final'});
+   recordUsage(mapped);
+   await gate();
+   if(!Number.isSafeInteger(mapped.usage?.totalTokens)||mapped.usage.totalTokens<1)fail('SMART_PROVIDER_UNKNOWN');
+   tokenBudget-=mapped.usage.totalTokens;
+   const terms=publicTerms(mapped.text);
+   plan={...plan,terms,openTrial:{...open,terms}};
+   translation={promptHash:mapped.runtimeEvidence.promptHash,responseHash:mapped.runtimeEvidence.responseHash};
+  }
   const searchPlan=prior?nearestPlan(plan,prior.basis):plan;
   if(!searchPlan)fail('HUB_WEB_CONTEXT_CHANGED');
   if(plan.trialQuality&&!plan.evidenceFocus&&!plan.narrative&&!prior&&plan.indexes?.length===1&&
@@ -843,7 +899,7 @@ async function executeReview({root,tenantId,query,taskPlan,networkEnabled,source
  const selected=frozen?filterPapers(sources,query,previous.selectedIds):sources;
  // Never include a private conversational turn or internal project context in a search or model input.
  const measures=plan.evidenceFocus===syndromeFocus;
- const system=measures?linkedInstruction:plan.trialQuality?trialInstruction:instruction;
+ const system=open?extractInstruction:measures?linkedInstruction:plan.trialQuality?trialInstruction:instruction;
  const goal=!frozen&&isTrialSearch(plan)?'按编号逐篇核对每个来源的分组原句，能核实的每篇分别返回一项，不合并，不挑示例。不明确的跳过，不推断疗效或优劣。':plan.trialQuality?'逐篇简述实际干预和对照，引用包含分组的完整原句，不评价质量或疗效，不提出假设。':measures?'按研究对象与测量方法核实目标证候客观化研究的原句，不推断地区、效度或临床可用性。':/电针.{0,10}(?:普通针|手针)/.test(query)?'比较电针与手针，必须核实两臂，不能把假针当作普通针刺':
   /穴位|疗程|频率/.test(query)?'按分组核对穴位、频率与疗程，仅说明原文覆盖与缺失，不转述数值':
   /脑电|EEG|设备/i.test(query)?'仅讨论脑电测量的候选设计及待核实条件，不推断已具备设备':
@@ -904,8 +960,8 @@ async function executeReview({root,tenantId,query,taskPlan,networkEnabled,source
  }
  let text,submitted;
  for(const width of [3200,2200,1500,1000,640,400]){
-  submitted=eligible.map(s=>plan.trialQuality?{id:s.id,title:s.title,choices:trialPassages(s)}:measures?{id:s.id,title:s.title,population:populationExcerpt(s),choices:measurementChoices(s,width,actualMeasurement)}:({id:s.id,title:s.title,text:promptExcerpt(s,width),truncated:!!s.truncated||s.text.length>width}));
-  text=JSON.stringify({topic:plan.topic,goal,sources:submitted});
+  submitted=eligible.map(s=>open?methodInput(s,width):plan.trialQuality?{id:s.id,title:s.title,choices:trialPassages(s)}:measures?{id:s.id,title:s.title,population:populationExcerpt(s),choices:measurementChoices(s,width,actualMeasurement)}:({id:s.id,title:s.title,text:promptExcerpt(s,width),truncated:!!s.truncated||s.text.length>width}));
+  text=JSON.stringify({topic:plan.topic,...!open&&{goal},sources:submitted});
   if(plan.trialQuality)break;
   if(Buffer.byteLength(JSON.stringify([{role:'system',content:system},{role:'user',content:text}]))+2200<=tokenBudget)break;
  }
@@ -927,7 +983,7 @@ async function executeReview({root,tenantId,query,taskPlan,networkEnabled,source
  await check();
  // The numeric guard needs only the source text actually shown to the model.
  const sent=measures||plan.trialQuality?submitted.map(s=>({id:s.id,text:[s.population,...s.choices.map(c=>c.quote)].filter(Boolean).join('\n')})):submitted;
- const accepted=acceptItems(result.text,submitted,t=>filterText?filterText(t,sent):t,measures?{eligible,topic:plan.topic}:null,plan.trialQuality?eligible:null,screen?eligible:null);
+ const accepted=open?{items:[],hypothesis:null,bindings:trialBindings(result.text,submitted)}:acceptItems(result.text,submitted,t=>filterText?filterText(t,sent):t,measures?{eligible,topic:plan.topic}:null,plan.trialQuality?eligible:null,screen?eligible:null);
  const original=measures&&(prior?.basis??(frozen&&comparisonRequested(query)?previous?.basis:null));
  const review=resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query,prior);
  if(plan.trialQuality&&networkEnabled&&returnedAt!==undefined){
@@ -939,6 +995,10 @@ async function executeReview({root,tenantId,query,taskPlan,networkEnabled,source
  if(frozen&&previous.searchScope)Object.assign(review,previous.searchScope,{partial:review.partial||previous.searchScope.partial});
  const answer=renderReview(review),reviewHash=routeDigest(review);
  const {workspace,...runtime}=result.runtimeEvidence;
+ if(open){
+  if(translation)runtime.providerCalls+=1;
+  runtime.openTrial={...translation&&{translation},concepts:plan.openTrial,controlDesign:!!plan.controlDesign,bindings:accepted.bindings};
+ }
  const tools=receipts.map(r=>({tool:'research_index',index:r.index,status:r.status,at:r.retrievedAt,receipt:r}));
  const validation={schema:REVIEW_OUTPUT,policy:plan.trialQuality?trialPolicy:prior?.methodSearch?methodPolicy:original?continuityPolicy:measures?matrixPolicy:review.crosswalk?registryPolicy:policy,policyHash:SMART_POLICY_HASH,sourcesHash:routeDigest(sources),textHash:routeDigest(answer),
   status:accepted.items.length?review.partial?'partial':'complete':review.rows.some(r=>r.profile)?'partial':'candidate-only',review,reviewHash};

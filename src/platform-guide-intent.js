@@ -10,6 +10,8 @@ const research=/疗效|治疗|抑郁|失眠|随机对照|发病|作用机制|干
 export function guideQuestion(text){
  if(typeof text!=='string'||text.length>140)return;
  const raw=normalize(text);
+ // Research gaps and choosing a trial comparator are not platform navigation.
+ if(/(?:研究|文献|证据)中?还?(?:存在|有)(?:哪些|何|什么)(?:不足|局限|空白)|(?:如何|怎么|怎样)(?:来)?(?:设置|设计|选择|安排)(?:合适的)?对照|对照组?(?:应该|该)?(?:如何|怎么|怎样)(?:设置|设计|选择|安排)/.test(raw))return;
  // Actual study context, interpretation and multi-task requests stay on their original routes.
  if(asksForConditions(text)||/如何定义|如何测量|如何解释|多少受试者|有多少人|哪些研究|根据这|分析这|解读这|翻译这|这份报告|这篇|请检索|并列出|帮我查找|给出来源|并注明|参考文献|然后|并分析|并生成/.test(raw))return;
  const explicit=platform.test(raw),ai=agent.test(raw);

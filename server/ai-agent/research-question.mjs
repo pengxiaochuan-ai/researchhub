@@ -5,7 +5,7 @@ import {compileHubQuery} from '../hub-sources/search-query-plan.mjs';
 import {AGENT_QUESTION_MAX_CHARACTERS,agentQuestionError} from '../../src/agent-question.js';
 import {isLocalOnlyRequest} from './network-intent.mjs';
 
-// One-way compilation. Only the reviewed dictionary can supply a public term.
+// Dictionary compilation stays separate from opt-in public topic planning.
 // Text that the compiler cannot account for never becomes an outbound keyword.
 const normalize = text => text.normalize('NFKC').replace(/[\u200b-\u200f\ufeff]/gu,'').trim();
 const local = /(?:只|仅)(?:用|限|从|查|允许|检索|搜索|在|使用|查阅|查询|依据|基于|看|限于)*(?:当前|本|现有|该)?(?:领域|库内|库|站内|站|已审核|资料库|知识库|平台|本地|Hub)|(?:不|别|无需|禁止|禁用|关闭)(?:要|可|得|允许|再|用|进行|使用|开启|搜索|查找|查|查询|检索|访问)*(?:联网|外检|外网|网络|外部|公开资料|公开检索|智能搜索|公网)/iu;
@@ -136,7 +136,7 @@ function parse(text,asOf,source,localScope,previous){
  const cleaned = localScope?q.replace(/(?:只|仅)(?:用|限|查|从|在|检索|查询)*(?:本领域|当前领域|本库|本站|站内|本地|Hub)|(?:不要|禁止|不)联网/giu,' '):q;
  const dict=topicDictionary(source);
  const hasTopic=isSyndromeTopic(q)||intervention.test(q)||dict.terms.some(t=>t.zh.length>=2&&q.includes(t.zh));
- if(!hasTopic)return null;
+ if(!hasTopic&&(localScope||!openResearchTopic(q)))return null;
  const time=windowFor(cleaned,asOf);
  if(time.clarification)return time;
  const {date}=time;
@@ -154,6 +154,22 @@ function parse(text,asOf,source,localScope,previous){
  const gap=/(^|[？?，,。；;])\s*(?:目前|现有|已有|当前|既往)?的?(?:研究|文献|证据)中?还?(?:存在|有)(?:哪些|什么|何)(?:不足|局限性?|问题|空白)\s*(?=[，,。？?！!；;]|$)/u;
  const trialIntent=!registrationQuery&&(!designs.length||designs.length===1&&designs[0]==='rct');
  const controlDesign=trialIntent&&control.test(cleaned);
+ // The open-topic planner only receives the two public concepts. No raw
+ // question, previous chat, project or unparsed restriction may become a term.
+ if(!localScope&&trialIntent&&openResearchTopic(q)&&(controlDesign||gap.test(cleaned))){
+  const pair=time.rest.replace(control,'$1').replace(gap,'$1').replace(/[，,。？！?!；;\s]+$/u,'').trim()
+   .match(/^(?:请问)?(?:我(?:们)?)?(?:想要?|打算|计划|拟)?(?:研究|探讨|评估)?([\p{Script=Han}]{2,15}?)(?:对|治疗|干预)([\p{Script=Han}]{2,18}?)(?:的(?:影响|效果|作用|疗效))?$/u);
+  if(pair){
+   const [i,c]=pair.slice(1);
+   const known=word=>dict.terms.some(t=>t.enabled&&t.zh===word);
+   if(!known(i)||!known(c)){
+    if(/(?:只|仅|限|排除|不含|及|联合|合并|同时|比较|与|或者|或|对照|研究|文件|项目|数据|某|医院|私人|姓名|编号|临床试验|随机|药物组|用户名|老师|医生|地址|组别|以下|以上|对|治疗|指定|用药|样本|高质量|采用)/u.test(i+c))return termsQuestion;
+    if(!hasTopic||!intervention.test(i)||!known(c))return {topic:i+'干预'+c,openTrial:{intervention:i,condition:c},
+     terms:[],date,asOf,controlDesign,indexes:['europepmc'],designs:['rct'],limit:5};
+   }
+  }
+ }
+ if(!hasTopic)return null;
  const assessTrials=controlDesign||trialIntent&&intervention.test(q)&&gap.test(cleaned);
  if(assessTrials&&!designs.length)designs.push('rct');
  const includePapers=publication.test(q)||designs.length>0;

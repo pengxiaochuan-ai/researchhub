@@ -33,6 +33,8 @@ function completionLabel(job,messages){
  const output=answer?.meta?.provenance?.webOutput;
  if(answer?.meta?.sourceStatus==='snapshot'&&output?.review?.frozen&&output.review.narrative?.items?.length)
   return output.review.narrative.items.some(item=>item.withheld)?'部分概括待核对，已保留原句。':'综述已生成，可逐篇核对原句。';
+ if(answer?.meta?.sourceStatus==='snapshot'&&output?.review?.profileVersion===2)
+  return '已按摘要整理试验，未核实的分组请查阅原文。';
  if(answer?.meta?.sourceStatus==='snapshot'&&output?.review?.profileVersion===1&&output.review.rows.some(r=>r.profile))
   return '已按摘要比较试验分组，可逐篇核对原文。';
  const status=output?.status;
