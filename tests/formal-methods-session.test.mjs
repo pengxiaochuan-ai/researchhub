@@ -18,3 +18,16 @@ test('S06 uses the asset precision for measurements and keeps counts and missing
  assert.equal(displayMethodNumber(3,'observed'),'3');
  assert.equal(displayMethodNumber(null,'sampleStdDev'),'未定义');
 });
+test('pending handoff uses the verified actor and current matching run and never grants review',async()=>{
+ const {pendingReviewMessage}=await import('../src/formal-methods-session.js');
+ const run={id:'r',accountId:'author',status:'needs_review',reviewStatus:'pending_review'};
+ const caps={runId:'r',status:run.status,reviewStatus:run.reviewStatus,capabilities:{canReview:false}};
+ assert.match(pendingReviewMessage(run,caps,'author'),/发起人/);
+ assert.match(pendingReviewMessage(run,caps,'other'),/独立审核/);
+ assert.match(pendingReviewMessage(run,{...caps,capabilities:{canReview:true}},'other'),/核对意见/);
+ assert.equal(pendingReviewMessage(run,{...caps,runId:'another'},'author'),'');
+ assert.equal(pendingReviewMessage({...run,status:'completed'},caps,'author'),'');
+ assert.equal(pendingReviewMessage({...run,reviewStatus:'confirmed'},caps,'author'),'');
+ assert.equal(pendingReviewMessage({...run,analysisState:'blocked'},caps,'author'),'');
+ assert.equal(caps.capabilities.canReview,false);
+});

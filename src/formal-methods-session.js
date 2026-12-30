@@ -32,3 +32,11 @@ export function displayPairedMean(value){
  return value>0?'+'+text:text;
 }
 export const displayMethodNumber=(v,key)=>v===null?'未定义':measures.has(key)?measurement(String(v)):String(v);
+
+export function pendingReviewMessage(run,caps,actor){
+ if(!run?.id||caps?.runId!==run.id||run.analysisState==='blocked'||
+    run.status!=='needs_review'||run.reviewStatus!=='pending_review'||
+    caps.status!==run.status||caps.reviewStatus!==run.reviewStatus)return '';
+ if(actor&&actor===run.accountId)return '等待独立审核。你是本次计算的发起人，请由另一位有审核权限的成员核对。';
+ return caps.capabilities?.canReview===true?'待你审核。请核对原值和统计结果，再填写核对意见。':'等待独立审核。请由有审核权限的其他成员核对。';
+}

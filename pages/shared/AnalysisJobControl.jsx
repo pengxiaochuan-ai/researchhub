@@ -84,7 +84,8 @@ export default function AnalysisJobControl({start,session,branch,studyId,release
  const source=fixed?(session.view?.snapshot??session.view?.source)?.manifest:manifest;
  const summary=branch==='full'?source?.slices?.length!=null&&('整课题 · '+source.slices.length+' 组分析'):
   source&&source.subjectCount+' 名受试者 · '+source.rowCount+' 条观察 · '+(p?.definition?.pairedVisitCode?'配对变化':'描述统计');
- const launchButton=<Button primary={!j} disabled={!canPrepare} onClick={()=>void prepare()}>{checking&&!open?'正在核对放行记录…':j?'重新开始分析':'开始分析'}</Button>;
+ const pendingResult=branch==='ordinary'&&session.view?.run?.status==='needs_review'&&session.view.run.reviewStatus==='pending_review';
+ const launchButton=<Button primary={!j&&!pendingResult} disabled={!canPrepare} onClick={()=>void prepare()}>{checking&&!open?'正在核对放行记录…':j?'重新开始分析':pendingResult?'重新计算':'开始分析'}</Button>;
  const label=open==='cancel'?'确认停止':start.retryable?'继续本次分析':start.requiresProof?'核对原结果':open==='fixed'?'确认开始分析':'确认放行并开始分析';
  return <section ref={host} tabIndex={-1} aria-label="确认数据并开始分析">
   {showStart&&<>

@@ -148,3 +148,14 @@ test('pending calculation shows the confirmed release and avoids a second launch
  assert.match(text(t),/数据已放行.*暂未查到计算任务/);
  assert(!h.buttons(t).some(b=>b.props.children==='开始分析'));
 });
+
+test('S06 pending result does not suggest that its calculation has not started',()=>{
+ const h=mount();
+ h.props.session.view.run={id:'first',status:'needs_review',reviewStatus:'pending_review'};
+ const action=h.buttons(h.render())[0];
+ assert.equal(text(action),'重新计算');
+ assert.equal(action.props.primary,false);
+ assert.deepEqual(h.calls,[]);
+ delete h.props.session.view.run;
+ assert.equal(text(h.buttons(h.render())[0]),'开始分析');
+});
