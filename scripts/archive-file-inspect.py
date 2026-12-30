@@ -32,6 +32,18 @@ try{
  try{const obj=await store.client.statObject(store.bucket,key);state.head=obj.size===22581?'size-match':'size-mismatch';}catch(e){state.head=code(e)}
  try{const data=await store.getBuffer(key,22581);state.read=createHash('sha256').update(data).digest('hex')===expected?'digest-match':'mismatch'}catch(e){state.read=code(e)}
  try{const v=await store.client.getBucketVersioning(store.bucket);state.versioning=['Enabled','Suspended'].includes(v?.Status)?v.Status:v?.Status?'unknown':'off'}catch(e){state.versioning=code(e)}
+ try{
+ const history=await store.client.listObjectsQuery(store.bucket,key,'',{Delimiter:'',MaxKeys:10,IncludeVersion:true});
+ const rows=history.objects.filter(x=>x.name===key);
+ state.history={other:history.objects.length!==rows.length,truncated:Boolean(history.isTruncated),matches:rows.length,markers:rows.filter(r=>r.isDeleteMarker).length,latestMarker:rows.some(r=>r.isDeleteMarker&&String(r.isLatest)==='true')};
+ const docs=rows.filter(x=>!x.isDeleteMarker&&Number(x.size)===22581);
+ if(docs.length===1&&docs[0].versionId){
+ const stream=await store.client.getObject(store.bucket,key,{versionId:docs[0].versionId});
+ const h=createHash('sha256');let n=0;
+ for await(const b of stream){n+=b.length;assert(n<=22581);h.update(b)}
+ state.history.sameOriginal=n===22581&&h.digest('hex')===expected
+ }
+ }catch(e){state.history=code(e)}
  console.log(JSON.stringify(state));
 }catch{console.log(JSON.stringify({error:phase}))}finally{await p.app.$disconnect();await p.elevated.$disconnect()}
 """
@@ -42,5 +54,5 @@ if __name__=='__main__':
     if p.returncode:sys.exit('FILE_CHECK_INCOMPLETE')
     out=json.loads(p.stdout.splitlines()[-1])
     if out.get('error') in ('lookup','registration','job','file','storage'):sys.exit('FILE_CHECK_INCOMPLETE_'+out['error'])
-    if set(out)!={'registrationAndFile','head','read','versioning'}:sys.exit('OUTPUT_REJECTED')
+    if set(out)!={'registrationAndFile','head','read','versioning','history'}:sys.exit('OUTPUT_REJECTED')
     print('ARCHIVE_FILE_CHECK',json.dumps(out))
