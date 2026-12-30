@@ -9,6 +9,7 @@ def need(ok,code):
 def encode(script):
  data=base64.b64encode(script.encode()).decode();need(len(data)<24000,'ARTICLE_COMMAND_LIMIT');return data
 def run(cli,script,label):
+ need(label in ['prepare','part0','part1','apply','cleanup'] and script.startswith('python3 - '),'ARTICLE_STEP_INVALID')
  args=[cli,'ecs','RunCommand','--RegionId','cn-hangzhou','--Type','RunShellScript','--ContentEncoding','Base64','--CommandContent',encode(script),'--InstanceId.1',os.environ['ALIYUN_ECS_INSTANCE_ID'],'--Username','root','--Timeout','180','--TerminationMode','ProcessTree','--RepeatMode','Once','--KeepCommand','false','--ClientToken','rhw-'+os.environ['GITHUB_RUN_ID']+'-'+label,'--Name','rh-word-'+label]
  value=json.loads(subprocess.check_output(args));invoke=value['InvokeId']
  for _ in range(48):
@@ -45,7 +46,7 @@ print('{"status":"original-transfer-cleaned","containerIdentitiesUnchanged":true
  scripts.append(('apply',"python3 - <<'PY_ORIGINAL'\n"+apply+"\nPY_ORIGINAL\n"))
  for _,script in scripts:encode(script)
  if os.environ.get('ARTICLE_TRANSFER_DRY_RUN')=='true':print(json.dumps({'status':'prepared','commands':len(scripts),'bytes':len(raw),'sha256':SHA,'maxCommandBytes':max(len(encode(s)) for _,s in scripts)}));return
- run(cli,*scripts[0])
+ run(cli,scripts[0][1],scripts[0][0])
  try:
   for label,script in scripts[1:]:run(cli,script,label)
  finally:
