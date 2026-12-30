@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createAuthClient } from '../../src/auth-session.js';
-import {createLoginFlow,loginInitial} from '../../src/login-recovery.js';
+import {createLoginFlow,loginInitial,notifyLoginChanged} from '../../src/login-recovery.js';
 import './login-session.css';
 import {createAdmissionClient,ADMISSION_PAGE} from '../../src/admission-session.js';
 import {safeAuthenticatedReturnTo} from '../../src/route-context.js';
@@ -15,7 +15,7 @@ export default function LoginSession({ returnTo = '/pages/p01/' }) {
     clearPassword(){if(password.current)password.current.value='';},
     changed(){
       try{sessionStorage.removeItem('lingshu-demo-mode');}catch{}
-      window.dispatchEvent(new Event('qiyan:auth-changed'));
+      notifyLoginChanged();
     },
     enter(profile,state){
       const safeTarget=safeAuthenticatedReturnTo(returnTo),target=safeTarget===ADMISSION_PAGE?'/pages/p01/':safeTarget;

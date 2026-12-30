@@ -198,3 +198,24 @@ test('paired advice distinguishes per-outcome observation sets from joint change
  assert.notEqual(a.validation.outputHash,b.validation.outputHash);
  assert.doesNotMatch(read('如何比较队列研究与病例对照研究？').text,/配对分析核对/);
 });
+
+test('designing a comparative observational study can include limits of the evidence without requesting a literature search',()=>{
+ const ask=(text,options={})=>routeSkillTask({text,context:{kind:'hub'},researchReviewEnabled:true,researchDesignEnabled:true,smartSearchEnabled:true,networkIntent:{schema:'hub-network-intent.v1',enabled:false},...options});
+ for(const text of [
+  '生产合成验收1218：如何设计一项比较两组多模态特征的观察研究？请简明说明研究设计、混杂因素、证据局限、哪些结论无法推出，并列出可回看的依据。',
+  '请问怎样设计一项对比两组特征的观察性研究？请说明混杂和证据的局限性。',
+  '如何设计比较两组多模态特征的观察研究？',
+  '对比两组特征，研究设计怎么选？证据有哪些局限？',
+ ]){
+  const selected=ask(text);
+  assert.equal(selected.mode,DESIGN_MODE,text);
+  assert.equal(selected.scope,'read-only-design-fit');
+  assert.deepEqual(selected.requiredTools,['hub_source_search']);
+  assert.equal(selected.anchorQuestion,text);
+  assert.notEqual(ask(text,{researchDesignEnabled:false}).mode,DESIGN_MODE);
+  assert.notEqual(ask(text,{context:{kind:'article'}}).mode,DESIGN_MODE);
+ }
+ for(const text of ['如何设计一项观察研究并检索证据局限？','如何设计一项观察研究，并保存草稿？','根据患者编号设计观察研究，说明证据局限','根据本院数据，怎样设计观察性研究？','这篇研究设计有哪些证据局限？','这批证据的局限如何？','查找两组的观察研究证据','结合已有证据的局限比较研究设计','如何设计一项观察研究并计算样本量？','研究设计怎么选？证据等级如何？','如何设计一项观察性研究，再综述既往证据局限？']){
+  assert.equal(designRequest(text),false,text);
+ }
+});

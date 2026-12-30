@@ -57,6 +57,6 @@ if(platformAuth){
  window.addEventListener('qiyan:auth-scope',event=>{frameScope=event.detail;refresh();});
  const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('researchhub-auth'):null;
  channel?.addEventListener('message',event=>{if(event.data?.type==='changed')refresh();});
- window.addEventListener('qiyan:auth-changed',()=>{refresh();channel?.postMessage({type:'changed'});});
+ window.addEventListener('qiyan:auth-changed',event=>{refresh();if(!event.detail?.broadcasted)channel?.postMessage({type:'changed'});});
  refresh();
 }

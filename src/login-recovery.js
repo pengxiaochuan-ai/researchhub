@@ -72,3 +72,17 @@ export function createLoginFlow({client,admission,publish,enter,changed,clearPas
   })
  };
 }
+
+// Standalone sign-in pages need not have mounted the platform shell.
+export function notifyLoginChanged(target=window,Channel=globalThis.BroadcastChannel){
+ let channel,broadcasted=false;
+ try{
+  if(Channel){
+   channel=new Channel('researchhub-auth');
+   channel.postMessage({type:'changed'});
+   broadcasted=true;
+  }
+ }catch{/* The original page also checks on focus and supports manual refresh. */}
+ finally{channel?.close();}
+ target.dispatchEvent(new CustomEvent('qiyan:auth-changed',{detail:{broadcasted}}));
+}

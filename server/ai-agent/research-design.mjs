@@ -168,9 +168,13 @@ export function designFocus(question,anchor){
 
 export function designRequest(text){
  if(longitudinalDesignRequest(text))return true;
- const q=String(text??'');
- if(outsideMethods(methodText(q)))return false;
- return /研究设计|设计分类|设计类型|(?:队列|病例对照|横断面|RCT|随机对照).{0,24}(?:适用|偏倚|比较|选择)|(?:适用|偏倚|比较|选择).{0,24}(?:队列|病例对照|横断面|RCT|随机对照)/i.test(q)
+ const q=methodText(text);
+ // A prospective methods question can ask about evidential limits without
+ // asking for a literature review. Mask that phrase only for classification.
+ const planning=/(?:如何|怎样|怎么|拟|计划)设计(?:一项|一个)?[^,。?!;]{0,48}(?:观察性?研究|队列研究|病例对照研究|横断面研究)|研究设计(?:应|该)?(?:如何|怎样|怎么)(?:选|安排|确定)/u.test(q);
+ const task=planning&&!/既往|既有|现有|综述|系统评价|研究现状/.test(q)?q.replace(/证据(?:的|有何|有哪些|有什么)?局限性?/gu,'局限'):q;
+ if(outsideMethods(task))return false;
+ return (planning||/研究设计|设计分类|设计类型|(?:队列|病例对照|横断面|RCT|随机对照).{0,24}(?:适用|偏倚|比较|选择)|(?:适用|偏倚|比较|选择).{0,24}(?:队列|病例对照|横断面|RCT|随机对照)/i.test(q))
   &&! /这篇|本文|上述|上轮|这些|继续|翻译|订阅|联网|全网|最新|PubMed|https?:|计算|样本量|效应量|生成|撰写|保存|创建|写入|审批|导出|发布/i.test(q);
 }
 

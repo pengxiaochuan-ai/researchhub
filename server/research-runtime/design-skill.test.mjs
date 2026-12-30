@@ -19,7 +19,7 @@ function fixture({revalidate=async()=>{},revalidateRead=async()=>{}}={}){
  let equipped=true,sourceValid=true,writes=0;
  const matches=(row,where)=>Object.entries(where).every(([k,v])=>k==='payload'?routeDigest(row[k])===routeDigest(v.equals):row[k]===v);
  const tx={session:{findFirst:async({where})=>matches(session,where)?session:null},knowledgeChatJob:{findFirst:async({where})=>matches(job,where)?job:null,updateMany:async({where,data})=>{if(!matches(job,where))return{count:0};Object.assign(job,data);writes++;return{count:1};}}};
- const routing=createSessionSkillRouting({tenantId:'t',agentId:'agent',catalog,contextOf:()=>({kind:'hub'}),researchDesignEnabled:true,smartSearchEnabled:true,transaction:fn=>fn(tx),effectiveInTx:async()=>({items:equipped?catalog.skills.map((s,i)=>({id:'sk-'+i,key:s.key,version:1})):[]}),verifySource:async()=>sourceValid});
+ const routing=createSessionSkillRouting({tenantId:'t',agentId:'agent',catalog,contextOf:()=>({kind:'hub'}),researchDesignEnabled:true,researchReviewEnabled:true,smartSearchEnabled:true,transaction:fn=>fn(tx),effectiveInTx:async()=>({items:equipped?catalog.skills.map((s,i)=>({id:'sk-'+i,key:s.key,version:1})):[]}),verifySource:async()=>sourceValid});
  const load=(path,key)=>{assert.equal(path,'knowledge/retrieval.service');assert.equal(key,'withCurrentKnowledgeRead');return(_db,_u,fn)=>fn(tx);};
  const adapter=createDesignSkillAdapter({config:{scope:{defaultTenantId:'t'}},prisma:{},load,agentId:'agent',routing,root,revalidate,revalidateRead});
  return{adapter,tx,job,session,writes:()=>writes,revoke:()=>equipped=false,sourceChanged:()=>sourceValid=false};
@@ -77,4 +77,42 @@ test('source-backed readback uses explicit current-read fence; denial or missing
  for(const mutation of [m=>m.content+='篡改',m=>m.meta.provenance.hubOpenCode.providerCalls=2,m=>m.meta.provenance.hubResearchDesign.methodology=[],m=>m.meta.provenance.hubResearchDesign.examples[0].text+='篡改']){const changed=structuredClone(m);mutation(changed);assert.equal((await f.adapter.project(user,f.session,[changed]))[0].meta.sourceStatus,'restricted');}
  const g=fixture({revalidateRead:null});await g.adapter.stageInTx(g.tx,user,{id:'j',idempotent:false});g.job.status='completed';g.job.assistantMessageId='m';assert.equal((await g.adapter.project(user,g.session,[m]))[0].meta.sourceStatus,'restricted');
  revoke=true;const denied=(await f.adapter.project(user,f.session,[m]))[0];assert.equal(denied.meta.sourceStatus,'restricted');assert(!denied.meta.provenance);assert(!denied.content.includes(accepted.text));
+});
+
+test('comparative methods question reaches the published design Skill, OpenCode and verified readback without a Hub paper',async()=>{
+ const {executeHubModel}=await import('./hub-model-execution.mjs');
+ const f=fixture();
+ const question='生产合成验收1218：如何设计一项比较两组多模态特征的观察研究？请简明说明研究设计、混杂因素、证据局限、哪些结论无法推出，并列出可回看的依据。';
+ f.job.text=question;
+ f.job.payload.networkIntent={schema:'hub-network-intent.v1',enabled:false};
+ await f.adapter.stageInTx(f.tx,user,{id:'j',idempotent:false},{networkIntent:f.job.payload.networkIntent});
+ assert.equal(f.job.payload.hubSkillRoute.decision.mode,DESIGN_MODE);
+ f.job.status='processing';
+ const prepared=await f.adapter.prepare(user,'s','j');
+ const input=f.adapter.input(prepared,question,{meta:{sources:[],sourceTexts:[]}});
+ let calls=0;
+ const response=await executeHubModel({tenantId:user.tenantId,complete:input.messages,
+  authorize:async()=>!!await f.adapter.prepare(user,'s','j'),
+  modelCall:async messages=>{
+   calls++;
+   const prompt=JSON.parse(messages[1].content);
+   assert.equal(prompt.question,question);
+   assert(prompt.methods.some(m=>m.id==='M6'));
+   const option={designId:'cohort',fit:'适于观察分组后的结局。',bias:'注意混杂与失访。',controls:'明确共同随访起点。',limits:'不能排除未测混杂。',methodIds:['M6']};
+   return {text:JSON.stringify({summary:'依据时间关系选择观察设计。',options:[option],examples:[],missing:[]}),
+    usedMock:false,usage:{model:'deepseek-v4-pro',promptTokens:10,completionTokens:5,totalTokens:15}};
+  }});
+ assert.equal(calls,1);
+ const accepted=f.adapter.accept(response.text,input.examples,question);
+ const receipt=f.adapter.provenance(prepared,input,accepted);
+ const m={id:'m',role:'assistant',content:accepted.text,meta:{provenance:{hubResearchDesign:receipt,hubSources:[],hubOpenCode:response.runtimeEvidence}}};
+ f.job.status='completed';f.job.assistantMessageId='m';
+ const [view]=await f.adapter.project(user,f.session,[m]);
+ assert.equal(view.meta.sourceStatus,'current');
+ assert.match(view.content,/未取得匹配的已审核临床例证/);
+ assert.match(view.content,/方法学依据/);
+ f.revoke();
+ const [redacted]=await f.adapter.project(user,f.session,[m]);
+ assert.equal(redacted.meta.sourceStatus,'restricted');
+ assert.notEqual(redacted.content,view.content);
 });

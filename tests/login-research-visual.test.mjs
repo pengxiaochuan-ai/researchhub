@@ -25,13 +25,13 @@ test('login, registration and password recovery select the shared visual; authen
  assert.match(source,/<LoginSession returnTo=/);
 });
 
-test('shared header renders the independently sized logo crop',async()=>{
+test('shared header renders the shared portal brand at the account-page size',async()=>{
  const vite=await createServer({server:{middlewareMode:true},appType:'custom',optimizeDeps:{noDiscovery:true,include:[]}});
  try{
   const {default:Header}=await vite.ssrLoadModule('/pages/shared/AccountPortalHeader.jsx');
   for(const page of ['p003','p004','p005','p007','p008','p009','p011']){
    const html=renderToStaticMarkup(React.createElement(Header,{page}));
-   assert.match(html,/ref1-75-99-66-67\.[a-f0-9]{16}\.webp/);
+   assert.match(html,/lingshu-brand-logo-[a-f0-9]{8}\.png/);
    assert.match(html,/width="66" height="67"/);
    assert.doesNotMatch(html,/reference-1\.png/);
    assert.match(html,/aria-label="公共门户导航"/);

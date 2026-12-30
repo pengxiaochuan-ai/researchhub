@@ -70,3 +70,20 @@ test('leaving while submission is unresolved suppresses stale navigation and ver
  deferred.reject({code:'AUTH_TIMEOUT'});await pending;
  assert.deepEqual(events,['post']);
 });
+
+import {notifyLoginChanged} from '../src/login-recovery.js';
+
+test('public login page signals a session change without sending any user or invitation fields',()=>{
+ const sent=[],local=[];
+ class Channel{
+  constructor(name){assert.equal(name,'researchhub-auth');}
+  postMessage(msg){sent.push(msg);}
+  close(){sent.push('closed');}
+ }
+ const target=new EventTarget();
+ target.addEventListener('qiyan:auth-changed',e=>local.push(e.detail.broadcasted));
+ notifyLoginChanged(target,Channel);
+ assert.deepEqual(sent,[{type:'changed'},'closed']);assert.deepEqual(local,[true]);
+ notifyLoginChanged(target,class{constructor(){throw new Error('blocked');}});
+ assert.deepEqual(local,[true,false]);
+});
