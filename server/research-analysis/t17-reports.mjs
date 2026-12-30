@@ -104,6 +104,7 @@ export function createT17Reports({studies,analysis,storage,load,deploymentScope,
  }
  const metadata=a=>({artifactId:a.id,title:a.title,status:a.status,versionNo:a.currentVersionNo,createdAt:a.createdAt});
  const api={
+  verifyAssignedReport:(tx,user,s,studyId,artifactId)=>current(tx,user,s,studyId,artifactId,'artifact.review'),
   async preview(user,studyId,query){only(query,[sourceField]);if(!id(query[sourceField]))invalid();return transact(user,studyId,async(tx,s,ctx)=>{
    await permission(tx,user,s,'artifact.read');const {source,basis,presentation}=await readSource(tx,user,s,studyId,query[sourceField],'export',undefined,true),built=buildContent(source,basis,defaultTitle,presentation);
    return {studyId,...studyContext(ctx),status:'preview',title:built.title,contentMd:built.contentMd,contentHash:built.contentHash,sourceSnapshotHash:built.sourceSnapshotHash,previewHash:previewHash(studyId,query[sourceField],built),...presentSource(source,basis),...await displayCapabilities(tx,user,s)};

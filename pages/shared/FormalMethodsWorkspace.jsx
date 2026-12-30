@@ -1,3 +1,4 @@
+import ReviewAssignment from './ReviewAssignment.jsx';
 import FullStudyModeGate from './FullStudyModeGate.jsx';
 import FullStudyAnalysisWorkspace from './FullStudyAnalysisWorkspace.jsx';
 import PairedResultCharts from './PairedResultCharts.jsx';
@@ -28,6 +29,7 @@ function field(source,variable,withRole=true){
 export default function FormalMethodsWorkspace(){
  let route;
  try{route=readMethodsRoute(location.search);}catch{return <OrdinaryMethods/>;}
+ if(route.reviewAssignment)return <ReviewAssignment route={route}/>;
  if(route.runId||route.snapshotId)return <OrdinaryMethods/>;
  return <FullStudyModeGate route={{studyId:route.studyId}} legacy={OrdinaryMethods} full={FullStudyAnalysisWorkspace}/>;
 }

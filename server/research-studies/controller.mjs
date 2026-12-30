@@ -191,6 +191,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
  routes.push(['analysisPlans',Get,'research-studies/:id/analysis/plans',false],['analysisPlanCreate',Post,'research-studies/:id/analysis/plans',true],['analysisPlan',Get,'research-studies/:id/analysis/plans/:planId',false],['analysisPlanReview',Post,'research-studies/:id/analysis/plans/:planId/reviews',true],['analysisPreview',Get,'research-studies/:id/analysis/plans/:planId/preview',false],['analysisRelease',Post,'research-studies/:id/analysis/plans/:planId/snapshots',true],['analysisSnapshot',Get,'research-studies/:id/analysis/snapshots/:snapshotId',false],['analysisReceipt',Get,'research-studies/:id/analysis/receipts/:requestKey',false]);
  routes.push(['analysisRuns',Get,'research-studies/:id/analysis/runs',false],['analysisRunCreate',Post,'research-studies/:id/analysis/runs',true],['analysisRun',Get,'research-studies/:id/analysis/runs/:runId',false],['analysisRunReceipt',Get,'research-studies/:id/analysis/run-receipts/:requestKey',false],['analysisRunReview',Post,'research-studies/:id/analysis/runs/:runId/reviews',true],['analysisRunReviewReceipt',Get,'research-studies/:id/analysis/runs/:runId/review-receipts/:requestKey',false],['analysisRunCancel',Post,'research-studies/:id/analysis/runs/:runId/cancel',true]);
  routes.push(['analysisJobCreate',Post,'research-studies/:id/analysis/jobs',true],['analysisJob',Get,'research-studies/:id/analysis/jobs/:jobId',false],['analysisJobReceipt',Get,'research-studies/:id/analysis/job-receipts/:requestKey',false],['analysisJobCancellation',Post,'research-studies/:id/analysis/jobs/:jobId/cancellations',true],['analysisJobCancellationReceipt',Get,'research-studies/:id/analysis/jobs/:jobId/cancellation-receipts/:requestKey',false]);
+ if(analysis?.reviewAssignment)routes.push(['analysisReviewAssignment',Post,'research-studies/:id/analysis/review-assignments',true]);
  routes.push(['analysisRunCapabilities',Get,'research-studies/:id/analysis/runs/:runId/capabilities',false]);
  routes.push(['formalReportPreview',Get,'research-studies/:id/analysis/report-preview',false]);
  routes.push(['analysisConfiguration',Get,'research-studies/:id/analysis/configuration',false],['analysisRunProcess',Post,'research-studies/:id/analysis/runs/:runId/process',true]);
@@ -324,6 +325,7 @@ export function createResearchStudiesController({require,load,prisma,scope,origi
       only(query,[]);
       return await analysis.featureFlow.command(req.user,params.id,body);
      }
+     if(name==='analysisReviewAssignment'){only(query,[]);return await analysis.reviewAssignment(req.user,params.id,body);}
      if(name==='analysisPlans')return await analysis.list(req.user,params.id,query);
      if(name==='analysisPlanCreate')return await analysis.submitPlan(req.user,params.id,body);
      if(name==='analysisPlan')return await analysis.readPlan(req.user,params.id,params.planId,query);

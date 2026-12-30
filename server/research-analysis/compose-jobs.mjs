@@ -1,3 +1,4 @@
+import {createReviewAssignments} from './review-assignments.mjs';
 import {createExecutionJobConsumer} from './execution-job-consumer.mjs';
 import {createOrdinaryJobBridge} from './ordinary-job-bridge.mjs';
 import {createExecutionJobAuthority,guardJobAdmission} from './job-authority.mjs';
@@ -63,5 +64,6 @@ export function composeAnalysisJobs({studies,prisma,deploymentScope,createServic
    return stopping;
   },
  });
+ if(services.reports?.verifyAssignedReport)services.analysis.reviewAssignment=createReviewAssignments({studies,analysis:support.ordinary.analysis,reports:services.reports,load});
  return{analysis:services.analysis,runs:services.runs,reports:services.reports,jobs,jobLifecycle};
 }

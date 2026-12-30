@@ -4,9 +4,16 @@ const statuses=['queued','validating','running','needs_review','completed','need
 export const methodStatus={queued:'排队中',validating:'正在核对输入',running:'计算中',needs_review:'待人工核对',completed:'已确认',needs_input:'需补充或重新分析',failed:'运行失败',cancelled:'已取消'};
 export const methodReviewStatus={pending_review:'待审核',confirmed:'已确认',returned:'退回',needs_input:'需补充'};
 export const isMethodsRoute=(page,search='')=>page==='s06'&&new URLSearchParams(search).has('formalMethods');
-export function readMethodsRoute(search=''){const p=new URLSearchParams(search),allowed=['formalMethods','studyId','planId','snapshotId','runId'];if(p.get('formalMethods')!=='1'||[...p.keys()].some(k=>!allowed.includes(k)||p.getAll(k).length!==1)||!id(p.get('studyId'))||['planId','snapshotId','runId'].some(k=>p.has(k)&&!id(p.get(k)))||p.has('planId')!==p.has('snapshotId'))throw Error('分析运行链接无效，请从已放行快照或运行列表重新进入。');return {studyId:p.get('studyId'),planId:p.get('planId'),snapshotId:p.get('snapshotId'),runId:p.get('runId')};}
+export function readMethodsRoute(search=''){
+ const p=new URLSearchParams(search),assignment=p.get('reviewAssignment');
+ const allowed=assignment===null?['formalMethods','studyId','planId','snapshotId','runId']:['formalMethods','studyId','runId','reviewAssignment'];
+ if(p.get('formalMethods')!=='1'||[...p.keys()].some(k=>!allowed.includes(k)||p.getAll(k).length!==1)||!id(p.get('studyId'))||
+   ['planId','snapshotId','runId'].some(k=>p.has(k)&&!id(p.get(k)))||p.has('planId')!==p.has('snapshotId')||
+   assignment!==null&&(!p.has('runId')||!/^ra-[a-f0-9]{64}$/.test(assignment)))throw Error('分析运行链接无效，请从已放行快照或运行列表重新进入。');
+ return {studyId:p.get('studyId'),planId:p.get('planId'),snapshotId:p.get('snapshotId'),runId:p.get('runId'),...(assignment?{reviewAssignment:assignment}:{})};
+}
 export function methodsUrl(studyId,context={}){const p=new URLSearchParams({formalMethods:'1',studyId,...Object.fromEntries(Object.entries(context).filter(([,v])=>v!=null))});readMethodsRoute(p.toString());return '/pages/s06/?'+p;}
-export function methodsHeader(config,page,search){if(!isMethodsRoute(page,search))return config;let r;try{r=readMethodsRoute(search);}catch{}return {...config,title:'研究分析结果',description:'',meta:'',actions:[],nav:undefined,crumbs:[['我的工作台','p01'],...(r?[['研究概览','s01',{researchStudy:'1',studyId:r.studyId}]]:[]),['研究分析']]};}
+export function methodsHeader(config,page,search){if(!isMethodsRoute(page,search))return config;let r;try{r=readMethodsRoute(search);}catch{}return {...config,title:r?.reviewAssignment?'独立审核':'研究分析结果',description:'',meta:'',actions:[],nav:undefined,crumbs:[['我的工作台','p01'],...(r?[['研究概览','s01',{researchStudy:'1',studyId:r.studyId}]]:[]),['研究分析']]};}
 export function validMethodsMarker(p,scope){const keys=['actor','authVersion','studyId','action','runId','snapshotId','requestKey'];return !!p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).length===keys.length&&Object.keys(p).every(k=>keys.includes(k))&&p.actor===scope.actor&&p.authVersion===scope.authVersion&&p.studyId===scope.studyId&&id(p.actor)&&count(p.authVersion)&&id(p.studyId)&&id(p.requestKey)&&['create','review','cancel'].includes(p.action)&&(p.action==='create'?p.runId===null&&id(p.snapshotId):id(p.runId)&&p.snapshotId===null);}
 export const methodsBase=studyId=>'/research-studies/'+studyId+'/analysis';
 export const methodsCommandPath=p=>methodsBase(p.studyId)+'/runs'+(p.action==='create'?'':'/'+p.runId+(p.action==='review'?'/reviews':'/cancel'));
