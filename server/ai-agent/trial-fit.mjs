@@ -64,9 +64,14 @@ const extendedPopulations=[
  ['难治性患者',/\b(?:intractable|refractory|treatment[ -]resistant)\b|难治性|顽固性/i],
  ['围绝经或绝经相关人群',/\b(?:climacteric|(?:peri|post)?[ -]?menopaus(?:e|al))\b|更年期|绝经/i],
 ];
-export function screenTrial(source,topic,design,eligible,version=3){
+export function screenTrial(source,topic,design,eligible,version=4){
  const fit=assessTrialFit(source,topic,design,eligible);
  if(fit.tier==='indirect')return fit;
+ // A prospective pilot may be exploratory too. Require a second signal
+ // that this analysis is reusing data from an existing trial.
+ if(version>=4&&/exploratory|post[ -]hoc|secondary analys|探索性|二次分析/i.test(source.title||'')&&
+    /(?:data|participants|patients|sample) (?:were |was |are |is )?(?:drawn|derived|obtained|selected|extracted) from [^.;]{0,125}(?:trial|RCT)\b|(?:数据|样本|患者)(?:选自|取自|来源于).{0,52}试验/i.test(source.text||''))
+  return {tier:'indirect',reason:'基于既有试验的探索性分析，需另核对原试验人群与主要结局'};
  const title=source.title||'';
  const methods=(source.text||'').split(/\b(?:Results|Conclusions?)\b|结果[：:]/i)[0];
  const lines=methods.split(/(?<=[.?!])\s+|[。！？]/u);

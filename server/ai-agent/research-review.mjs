@@ -156,7 +156,7 @@ function trialPassages(s){
   /acupuncture|needling|\b(?:EA|DCEAS)\b|电针|针刺|针灸/i.test(f.quote))
   .map(({quote},i)=>({key:'S'+(i+1),quote}));
 }
-function trialFit(source,plan,version=3){
+function trialFit(source,plan,version=4){
  return (version===1?assessTrialFit:screenTrial)(source,plan.topic||'',classify(source),plan.trialQuality?trialCandidate(source,plan):directTrial(source,plan),version);
 }
 function screenRank(source,plan){
@@ -304,13 +304,26 @@ function controlWording(quote,summary){
  if(/非侵入(?:性)?电针/.test(summary)&&!/non[ -]?invasive electro[ -]?acupuncture|非侵入(?:性)?电针/i.test(quote))return '';
  return summary;
 }
+// Use only an explicit allocation within this study. Never infer a drug
+// comparator from a drug mentioned elsewhere (e.g. in the introduction).
+function medicationWording(source,summary){
+ if(!summary||!/(?:常规|常规性|一般)(?:治疗|照护|护理)/.test(summary))return summary;
+ const methods=(source?.text||'').split(/\b(?:Results|Conclusions?)\b|结果[：:]/i)[0];
+ if(/usual care|routine (?:care|treatment)|standard (?:care|treatment)|conventional (?:care|treatment)|常规(?:治疗|护理)/i.test(methods))return summary;
+ const assignment=methods.split(/(?<=[.!?])\s+|[。！？]/u).find(s=>
+  /(?:randomly (?:divided|assigned|allocated)|randomi[sz]ed) (?:into|to) (?:an? )?(?:[a-z-]+ ){0,3}acupuncture group and (?:an? )?(?:western )?medication group\b/i.test(s)&&
+  !/(?:previous|prior) (?:study|trial)|another group|plus|combined with|third arm|neither|not random/i.test(s));
+ if(!assignment)return summary;
+ // Only normalize an explicit comparison, never edit an adjunct or outcome.
+ return summary.replace(/(针(?:刺|灸|疗法)?(?:组)?(?:与|和|对比|相比于|比较))常规治疗(?=组|对|在|的|。|$)/g,'$1药物治疗');
+}
 function armTermsMatch(quote,summary){
  if(namedArms(quote)&&/疗效|有效|改善|显著|更好|优于/.test(summary))return false;
  const adjunct=/\b(?:plus|combined with|in combination with|in addition to|adjunctive to)\b|联合|加用|基础上加/i;
  if(adjunct.test(quote)!==/联合|合用|联用|加用|基础上|配合|结合|合并|辅助|\+/.test(summary))return false;
  return !arms.some(([word,pattern])=>summary.includes(word)&&!pattern.test(quote));
 }
-function acceptItems(raw,submitted,filter,measures,trials){
+function acceptItems(raw,submitted,filter,measures,trials,screened){
  let v;
  try{v=JSON.parse(raw);}catch{fail('SMART_OUTPUT_INVALID');}
  if(!Array.isArray(v?.items))fail('SMART_OUTPUT_INVALID');
@@ -328,7 +341,7 @@ function acceptItems(raw,submitted,filter,measures,trials){
    continue;
   }
   const candidate=modelText(c.summary,filter);
-  const summary=controlWording(quote,candidate);
+  const summary=medicationWording(screened?.find(s=>s.id===source.id),controlWording(quote,candidate));
   if(!summary||!quote||quote.length<12||quote.length>500||(!trials&&!source.text.includes(quote)))continue;
   // A keyword elsewhere in the abstract cannot substantiate this quoted comparison.
   const verified=trials?trialComparison(trials.find(s=>s.id===source.id),quote,summary):supportedComparison(source,quote,summary);
@@ -479,7 +492,7 @@ function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query
  const direction=accepted.direction&&analysisDirection(basisRows,{focus:discrimination?'external':accepted.direction.focus,ids:basisRows.map(r=>r.id)});
  const linkRegistry=plan.evidenceFocus!==syndromeFocus&&plan.indexes?.includes('trials')&&plan.indexes.some(index=>index!=='trials');
  // Store the presentation choice on new snapshots so historical text hashes stay valid.
- return {...(trialEvidence||plan.trialQuality)&&{screenVersion:3},...trialEvidence&&{trialEvidence:true},...plan.trialQuality&&{trialQuality:true},...linkRegistry&&{crosswalk:trialCrosswalk(selected)},...plan.evidenceFocus===syndromeFocus&&{evidenceFocus:syndromeFocus,linked:true,groupBindingVersion:2,direction,...discrimination&&{discrimination},
+ return {...(trialEvidence||plan.trialQuality)&&{screenVersion:4},...trialEvidence&&{trialEvidence:true},...plan.trialQuality&&{trialQuality:true},...linkRegistry&&{crosswalk:trialCrosswalk(selected)},...plan.evidenceFocus===syndromeFocus&&{evidenceFocus:syndromeFocus,linked:true,groupBindingVersion:2,direction,...discrimination&&{discrimination},
   ...comparisonRequested(query)&&{matrix:true},...prior&&{similar:similarities(rows,selected,prior)}},topic:plan.topic,date:plan.date??null,requestedFields:requestedFields(query),counts,exclusions,excluded:omitted.length,frozen,device,compareNeedling:/电针.{0,10}(?:普通针|手针)/.test(query),partial,rows,hypothesis:accepted.hypothesis};
 }
 
@@ -730,9 +743,10 @@ export function assertReviewOutput(out,evidence){
   if(!src)fail('HUB_WEB_CONTEXT_CHANGED');
   const expected=evidenceRow(src,{legacy,screenV2:data.screenVersion>=2});
   if(data.screenVersion!==undefined){
-   if(![1,2,3].includes(data.screenVersion)||!(data.trialEvidence||data.trialQuality))fail('HUB_WEB_CONTEXT_CHANGED');
+   if(![1,2,3,4].includes(data.screenVersion)||!(data.trialEvidence||data.trialQuality))fail('HUB_WEB_CONTEXT_CHANGED');
    expected.fit=trialFit(src,data,data.screenVersion);
-   if(data.screenVersion===3&&r.summary&&controlWording(r.quote,r.summary)!==r.summary)fail('HUB_WEB_CONTEXT_CHANGED');
+   if(data.screenVersion>=4&&r.summary&&medicationWording(src,r.summary)!==r.summary)fail('HUB_WEB_CONTEXT_CHANGED');
+   if(data.screenVersion>=3&&r.summary&&controlWording(r.quote,r.summary)!==r.summary)fail('HUB_WEB_CONTEXT_CHANGED');
   }else if(r.fit)fail('HUB_WEB_CONTEXT_CHANGED');
   const indirect=expected.fit?expected.fit.tier==='indirect':!!data.trialEvidence&&!directTrial(src,data);
   if(indirect!==!!r.indirect||indirect&&(r.summary||r.quote))fail('HUB_WEB_CONTEXT_CHANGED');
@@ -901,7 +915,7 @@ async function executeReview({root,tenantId,query,taskPlan,networkEnabled,source
  await check();
  // The numeric guard needs only the source text actually shown to the model.
  const sent=measures||plan.trialQuality?submitted.map(s=>({id:s.id,text:[s.population,...s.choices.map(c=>c.quote)].filter(Boolean).join('\n')})):submitted;
- const accepted=acceptItems(result.text,submitted,t=>filterText?filterText(t,sent):t,measures?{eligible,topic:plan.topic}:null,plan.trialQuality?eligible:null);
+ const accepted=acceptItems(result.text,submitted,t=>filterText?filterText(t,sent):t,measures?{eligible,topic:plan.topic}:null,plan.trialQuality?eligible:null,screen?eligible:null);
  const original=measures&&(prior?.basis??(frozen&&comparisonRequested(query)?previous?.basis:null));
  const review=resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query,prior);
  if(plan.trialQuality&&networkEnabled&&returnedAt!==undefined){
