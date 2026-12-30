@@ -59,6 +59,9 @@ export function routeRegisteredAnalysis({admission,ordinary,archive,studies}){
   read:readonly(runs.read),capabilities:readonly(runs.capabilities)
  });
  const out=select(ordinary.reports,{
+  // Historical receipts still verify actor, action, target, permissions and
+  // the full bundle in the original transaction. Never route a write here.
+  receipt:reports.receipt,
   list:readonly(reports.list),read:readonly(reports.read),readExport:reports.readExport,
   readForAssetInTransaction:reports.readForAssetInTransaction,download:reports.download
  });

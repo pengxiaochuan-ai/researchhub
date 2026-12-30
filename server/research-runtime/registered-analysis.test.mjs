@@ -22,16 +22,19 @@ test('deployment targets use the existing scope and registration verifier',async
 });
 function setup(){
  const normal=()=> 'ordinary',read=()=>({capabilities:{canExport:true,canReview:true,canCreate:true}});
- const ordinary={analysis:{list:normal,release:normal,featureFlow:{command:normal}},runs:{list:normal,create:normal},jobs:{create:normal},reports:{review:normal,readForAssetInTransaction:normal,read:normal}};
- const archive={analysis:{configuration:read,list:read},runs:{list:()=>({items:[]})},reports:{read,readForAssetInTransaction:()=> 'archive',list:()=>({deliveries:[{runGroupId:'run',artifactId:'report'}]})}};
+ const ordinary={analysis:{list:normal,release:normal,featureFlow:{command:normal}},runs:{list:normal,create:normal},jobs:{create:normal},reports:{receipt:normal,create:normal,release:normal,export:normal,review:normal,readForAssetInTransaction:normal,read:normal}};
+ const archive={analysis:{configuration:read,list:read},runs:{list:()=>({items:[]})},reports:{read,receipt:(actor,id,key,q)=>({actor,id,key,q}),readForAssetInTransaction:()=> 'archive',list:()=>({deliveries:[{runGroupId:'run',artifactId:'report'}]})}};
  return {archive,services:routeRegisteredAnalysis({admission:registration(),ordinary,archive,studies:{}})};
 }
 test('explicit archive rejects writes, keeps existing export permissions and routes by study',async()=>{
  const {services:s}=setup();
- for(const mutate of [s.analysis.release,s.analysis.featureFlow.command,s.runs.create,s.jobs.create,s.reports.review]){
+ for(const mutate of [s.analysis.release,s.analysis.featureFlow.command,s.runs.create,s.jobs.create,s.reports.create,s.reports.review,s.reports.release,s.reports.export]){
   assert.throws(()=>mutate(user,'study'),{code:'FULL_STUDY_ARCHIVE_ONLY'});
   assert.equal(mutate(user,'different'),'ordinary');
  }
+ const q={action:'analysis.report.create',targetId:'group-run'};
+ assert.deepEqual(await s.reports.receipt(user,'study','original',q),{actor:user,id:'study',key:'original',q});
+ assert.equal(s.reports.receipt(user,'different','original',q),'ordinary');
  assert.deepEqual(await s.reports.read(user,'study'),{archiveOnly:true,capabilities:{canCreate:false,canReview:false,canExport:true}});
  assert.equal(s.reports.readForAssetInTransaction({},user,scope,'study'),'archive');
  assert.equal(s.reports.readForAssetInTransaction({},user,scope,'different'),'ordinary');

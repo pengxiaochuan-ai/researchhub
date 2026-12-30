@@ -34,7 +34,7 @@ function docxContent(input,docx){
 export function createFullStudyRenderer({require:providedRequire}={}){
  const require=providedRequire??coreDependencyRequire();
  const exportPath=coreSourcePath('research-artifacts/research-artifact-export');
- const formalPath=coreSourcePath('research-artifacts/formal-report-docx');
+ const formalPath=require.resolve(coreSourcePath('research-artifacts/formal-report-docx'));
  const legacy=require(formalPath),docx=require('docx'),compile=require.extensions?.['.ts'];
  if(typeof compile!=='function')throw new Error('FULL_STUDY_RENDERER_RUNTIME_REQUIRED');
  const injected={...legacy,formalReportDocxContent:input=>input.contentBlocks?.[0]?.schemaVersion===FULL_STUDY_REPORT_SCHEMA?docxContent(input,docx):legacy.formalReportDocxContent(input)};

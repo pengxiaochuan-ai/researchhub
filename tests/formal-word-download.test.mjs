@@ -16,3 +16,52 @@ test('WF10 a full hook stores the same opaque export marker that artifact refres
 test('WF10 settling one of two stored unknown operations preserves the other and blocks a new export',async()=>{const common={actor:'actor',authVersion:0,studyId:'study',action:'export',targetId:artifactId,requestKey:'common-key'},legacy={...common,requestKey:'legacy-key'},h=await mountWord({jobStatus:'ready',storedEntries:[['rh-reports-pending:actor:study',JSON.stringify(common)],['rh-full-reports-pending:actor:study',JSON.stringify(legacy)]]});h.seedReceipt({studyId:'study',artifactId,jobId:'job',versionNo:1,status:'queued',receipt:{action:'analysis.report.export',requestKey:'common-key',targetId:artifactId}});await h.session.recover();h.render();assert.equal(h.stored.has('rh-reports-pending:actor:study'),false);assert(h.stored.has('rh-full-reports-pending:actor:study'));assert.equal(await h.session.downloadWord(),false);h.render();assert.equal(h.session.pending.requestKey,'legacy-key');assert.equal(posts(h).length,0);assert.equal(h.downloads.length,0);});
 test('WF10 old full creation marker can be checked from an artifact route without recreating or confusing the source contract',async()=>{const marker={actor:'actor',authVersion:0,studyId:'study',action:'create',targetId:'group-run',requestKey:'old-full-create'},h=await mountWord({fullStudy:false,reportGroup:true,storedEntries:[['rh-full-reports-pending:actor:study',JSON.stringify(marker)]]});h.seedReceipt({studyId:'study',artifactId,runGroupId:'group-run',snapshotId:'snapshot',versionNo:1,status:'in_review',receipt:{action:'analysis.report.create',targetId:'group-run',requestKey:marker.requestKey}});assert(await h.session.recover());h.render();assert.equal(h.stored.size,0);assert.equal(h.session.view.report.runGroupId,'group-run');assert.equal(posts(h).length,0);assert.equal(files(h).length,0);});
 test('WF10 legacy full recovery still rejects mixed source fields, different group and different Study',async()=>{for(const change of [{runId:'run'},{runGroupId:'other-group'},{studyId:'other-study'}]){const marker={actor:'actor',authVersion:0,studyId:'study',action:'create',targetId:'group-run',requestKey:'old-full-create'},h=await mountWord({reportGroup:true,storedEntries:[['rh-full-reports-pending:actor:study',JSON.stringify(marker)]]});h.seedReceipt({studyId:'study',artifactId,runGroupId:'group-run',snapshotId:'snapshot',versionNo:1,status:'in_review',receipt:{action:'analysis.report.create',targetId:'group-run',requestKey:marker.requestKey},...change});assert.equal(await h.session.recover(),false);h.render();assert.equal(h.session.pending.requestKey,marker.requestKey);assert.equal(posts(h).length,0);assert.equal(files(h).length,0);}});
+
+test('S10 rendering becomes ready without another click, export, or recent-list request',async()=>{
+ let reads=0;
+ const h=await mountWord({post:'queued',jobRead:(job,make)=>++reads>=3?make('ready'):job});
+ assert.equal(await h.session.downloadWord(),true);
+ assert.equal(posts(h).length,1);
+ assert.equal(h.downloads.length,1);
+ assert.equal(files(h).length,1);
+ assert.equal(h.requests.filter(r=>r.path.endsWith('/reports')).length,0);
+});
+test('S10 revoking identity during the wait stops polling and delivery',async()=>{
+ const h=await mountWord({post:'queued',onPause:()=>h.window.dispatchEvent(new CustomEvent('qiyan:user-change',{detail:{authenticated:false}}))});
+ assert.equal(await h.session.downloadWord(),false);
+ assert.equal(h.requests.filter(r=>r.path.endsWith('/report-exports/job')).length,1);
+ assert.equal(files(h).length,0);
+});
+test('S10 the matching release resumes on reload without a second write or implicit file transfer',async()=>{
+ const p={actor:'actor',authVersion:0,studyId:'study',action:'release',targetId:artifactId,requestKey:'original-release'};
+ for(const reportGroup of [true,false]){
+  const h=await mountWord({reportGroup,storedEntries:[['rh-reports-pending:actor:study',JSON.stringify(p)]],
+   initialReceipt:{studyId:'study',artifactId,versionNo:1,status:'released',receipt:{action:'analysis.report.release',requestKey:p.requestKey,targetId:artifactId}}});
+  assert.equal(h.session.view.report.status,'released');
+  assert.equal(h.session.pending,null);
+  assert.equal(h.stored.size,0);
+  assert.equal(posts(h).length+files(h).length,0);
+  assert.equal(h.requests.filter(r=>r.path.includes('/report-receipts/')).length,1);
+ }
+});
+test('S10 a failed delivery, substituted job, or another selected artifact never causes an implicit new job',async()=>{
+ const h=await mountWord({post:'queued',jobRead:(_job,make)=>({...make('ready'),artifactId:'rh-formal-report-other'})});
+ assert.equal(await h.session.downloadWord(),false);
+ assert.equal(files(h).length,0);assert.equal(posts(h).length,1);
+ const p={actor:'actor',authVersion:0,studyId:'study',action:'release',targetId:'rh-formal-report-other',requestKey:'other-report'};
+ const other=await mountWord({storedEntries:[['rh-reports-pending:actor:study',JSON.stringify(p)]]});
+ assert.equal(other.session.view.report.artifactId,artifactId);
+ assert.equal(other.requests.filter(r=>r.path.includes('/report-receipts/')).length,0);
+ assert.equal(other.session.pending.requestKey,p.requestKey);
+});
+
+test('S10 coming back online reconciles an unconfirmed release via GET only',async()=>{
+ const marker={actor:'actor',authVersion:0,studyId:'study',action:'release',targetId:artifactId,requestKey:'interrupted-release'};
+ const h=await mountWord({storedEntries:[['rh-reports-pending:actor:study',JSON.stringify(marker)]]});
+ assert.equal(h.session.pending.requestKey,marker.requestKey);
+ h.seedReceipt({studyId:'study',artifactId,versionNo:1,status:'released',receipt:{action:'analysis.report.release',requestKey:marker.requestKey,targetId:artifactId}});
+ h.window.dispatchEvent(new Event('online'));
+ for(let i=0;i<50&&h.session.pending;i++){await tick();h.render();}
+ assert.equal(h.session.pending,null);assert.equal(h.session.view.report.status,'released');
+ assert.equal(posts(h).length+files(h).length,0);
+});
