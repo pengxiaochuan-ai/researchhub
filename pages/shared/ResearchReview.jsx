@@ -142,7 +142,7 @@ export function ResearchReview({message,context}){
        <div>{[row.design,row.population,row.preprint?'预印本':''].filter(Boolean).join(' · ')} · {s.coverage==='registry'?'仅登记':s.coverage==='metadata'?'仅题录':'摘要选段'}</div>
       </td><td>{excluded?<><strong>未纳入综述</strong> · {excluded.slice(row.id.length+2)}</>:fields.length>0&&s.coverage==='abstract'
         ?<RequestedConditions row={row} fields={fields}/>
-        :(review.trialEvidence||review.screenVersion===1)&&!row.summary?<TrialExcerpt row={row}/>:row.summary||observation?.summary||(measurements?'仅作候选，未核实目标证候的测量方法。':'仅作候选，尚不能据此比较干预结果。')}
+        :(review.trialEvidence||review.screenVersion>=1)&&!row.summary?<TrialExcerpt row={row}/>:row.summary||observation?.summary||(measurements?'仅作候选，未核实目标证候的测量方法。':'仅作候选，尚不能据此比较干预结果。')}
        {s.coverage==='abstract'&&<SourceFields row={row} observation={observation}/>}
       </td></tr>;
      })}</tbody>

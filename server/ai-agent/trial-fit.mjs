@@ -48,3 +48,46 @@ export function assessTrialFit(source,topic,design,eligible) {
  if((special.test(title)||sentences.some(s=>special.test(s)&&/enrolled|recruited|eligible|入组|纳入/i.test(s)))&&!(condition&&special.test(condition)))return {tier:'subgroup',reason:'特定人群，需与一般人群分开核对'};
  return {tier:'matched',reason:'人群、干预与试验设计初筛匹配'};
 }
+
+// V2 is deliberately additive. Replay of a signed v1 answer must never
+// substitute today's judgement for the original one.
+const populations=[
+ ['卒中后',/post[ -]?(?:(?:isch[a]?emic|haemorrhagic|hemorrhagic)[ -])?stroke|after (?:an? )?(?:isch[a]?emic )?stroke|stroke (?:patients?|survivors?)|卒中后/i],
+ ['药物依赖',/benzodiazepine[ -]dependen|dependen(?:ce|t) (?:on|to) benzodiazepine|药物依赖|苯二氮[䓬卓]类?依赖/i],
+ ['合并其他疾病或症状',/complicated (?:with|by)|comorbid|co-morbid|共病|合并症/i],
+ ['限定证型',/heart[- ]kidney disharmony|syndrome of|证型|心肾不交/i],
+ ['围产期',/post[ -]?partum|perinatal|围产期|产后/i],
+];
+export function screenTrial(source,topic,design,eligible){
+ const fit=assessTrialFit(source,topic,design,eligible);
+ if(fit.tier==='indirect')return fit;
+ const title=source.title||'';
+ const methods=(source.text||'').split(/\b(?:Results|Conclusions?)\b|结果[：:]/i)[0];
+ const lines=methods.split(/(?<=[.?!])\s+|[。！？]/u);
+ if(source.truncated&&methods===source.text)lines.pop();
+ const enrollment=lines.filter(s=>/enrolled|included|recruited|randomi[sz]ed (?:to|into)|纳入|入组/i.test(s)&&
+   !/exclu|without|排除|既往研究|previous studies/i.test(s));
+ const population=populations.find(([,re])=>!re.test(topic)&&(re.test(title)||enrollment.some(s=>re.test(s))))?.[0];
+ const subgroup=population||fit.tier==='subgroup';
+ const allocationLines=lines.filter(s=>/assign|allocat|randomi[sz]ed (?:to|into)|divided into|随机分为/i.test(s));
+ // Read only intervention sentences from this abstract. Do not infer that
+ // independently mentioned treatments constitute a head-to-head comparison.
+ const evidence=lines.filter(s=>!/(?:previous|prior) (?:studies|trials)|既往研究/i.test(s)&&
+  /assign|allocat|divided into|randomi[sz]ed (?:to|into)|(?:patients?|group) (?:received|were treated|was treated)|(?:treatment|control|observation|medication) group|随机分为|对照组|治疗组/i.test(s)).join(' ');
+ const combination=/combined with|in combination with|adjunctive|add[ -]on|联合|加用/i.test(title)||
+  /combined with|in combination with|acupuncture plus|adjunctive|联合|加用/i.test(evidence);
+ const mechanism=/functional connectivity|functional magnetic resonance|\bfMRI\b|neural mechanisms?|功能连接|脑机制/i.test(title);
+ const cues=[];
+ if(subgroup)cues.push(population?'特定人群（'+population+'）':'特定人群');
+ if(combination)cues.push('联合干预');
+ if(mechanism)cues.push('脑影像或机制研究');
+ if(/different acupuncture courses|不同疗程/i.test(title)&&allocationLines.some(s=>/weeks of acupuncture|疗程/i.test(s)))cues.push('比较针刺疗程');
+ if(/(?:sham|placebo)[ -](?:electro[ -]?)?acupuncture|假针/i.test(evidence))cues.push('涉及假针');
+ if(/(?:treatment|intervention) group,? (?:received |was treated with )?electro[ -]?acupuncture[^.]{0,100}control group/i.test(evidence))cues.push('电针与对照组分别描述');
+ if(/noninvasive electroacupuncture/i.test(evidence))cues.push('涉及非侵入性电针');
+ if(/medication group|药物组/i.test(evidence))cues.push('设药物组');
+ for(const [term,name] of [[/paroxetine/i,'帕罗西汀'],[/fluoxetine/i,'氟西汀'],[/\bSSRIs?\b/i,'SSRI'],[/estazolam/i,'艾司唑仑'],[/benzodiazepine reduction/i,'苯二氮䓬类减量']]){
+  if(term.test(evidence)&&!cues.some(c=>c.includes(name)))cues.push('涉及'+name);
+ }
+ return {tier:subgroup?'subgroup':'matched',reason:cues.join('、')||fit.reason,combination,mechanism};
+}

@@ -1,4 +1,4 @@
-import {assessTrialFit} from './trial-fit.mjs';
+import {assessTrialFit,screenTrial} from './trial-fit.mjs';
 import {isNarrativeReview} from './interpretation-plan.mjs';
 import {NARRATIVE_INSTRUCTION,NARRATIVE_POLICY,narrativeSources,narrativeInput,acceptNarrative,renderNarrative} from './narrative-review.mjs';
 import {adjacentEvidence} from './adjacent-methods.mjs';
@@ -142,19 +142,26 @@ function trialCandidate(s,plan){
  if(!target.test(s.title)&&!/(?:diagnosed with|patients with) (?:major )?(?:depression|depressive disorder)\b/i.test(text))return false;
  return !incidentalMoodOutcome(s,plan)&&/\b(?:depression|depressive disorder|mdd|depressed patients?)\b|抑郁(?:症|障碍)/i.test(text.replace(/\bliver (?:qi )?depression\b/gi,''));
 }
+// Explicit named arms in a complete methods sentence. A generic "and" or a
+// result comparing two groups does not establish what the trial assigned.
+function namedArms(text){
+ if(!/[.!?。！？]$/.test(text)||/\b(?:results?|p\s*[<=>]|improved|greater)\b|结果|显著/i.test(text))return false;
+ return /\b(?:randomly )?(?:assigned|allocated|divided|randomi[sz]ed) (?:to|into) (?:an? )?(?:real and sham acupuncture groups|acupuncture group.{0,170}\band (?:an? )?(?:sham[- ]acupuncture|(?:western )?medication) group)\b/i.test(text)||
+  /in the (?:treatment|intervention) group, (?:electro[ -]?)?acupuncture treatment was used, and [a-z-]+ treatment was used in the control group\./i.test(text);
+}
 function trialPassages(s){
  return evidenceRow(s).fields.filter(f=>f.field==='分组与对照'&&
-  /assign|allocat|divid|randomi[sz]ed (?:to|into)|随机分为/i.test(f.quote)&&
+  (/assign|allocat|divid|randomi[sz]ed (?:to|into)|随机分为/i.test(f.quote)||namedArms(f.quote))&&
   /\b(?:or|vs|versus|and|control group)\b|对照组|随机分为/i.test(f.quote)&&
   /acupuncture|needling|\b(?:EA|DCEAS)\b|电针|针刺|针灸/i.test(f.quote))
   .map(({quote},i)=>({key:'S'+(i+1),quote}));
 }
-function trialFit(source,plan){
- return assessTrialFit(source,plan.topic||'',classify(source),plan.trialQuality?trialCandidate(source,plan):directTrial(source,plan));
+function trialFit(source,plan,version=2){
+ return (version===1?assessTrialFit:screenTrial)(source,plan.topic||'',classify(source),plan.trialQuality?trialCandidate(source,plan):directTrial(source,plan));
 }
 function screenRank(source,plan){
- const {tier}=trialFit(source,plan);
- return ({matched:40,subgroup:20,indirect:0})[tier]+trialPriority(source);
+ const {tier,combination,mechanism}=trialFit(source,plan);
+ return ({matched:80,subgroup:40,indirect:0})[tier]+trialPriority(source)-(combination?12:0)-(mechanism?5:0);
 }
 function trialPriority(s){
  return Number(trialPassages(s).length>0)*10+priority(s);
@@ -205,13 +212,15 @@ function requestedFields(query){
  return fields;
 }
 
-export function evidenceRow(s,{legacy=false}={}){
+export function evidenceRow(s,{legacy=false,screenV2=false}={}){
  const design=classify(s), fields=[];
  if(s.coverage==='abstract'){
   // Preserve the entire sentence. No bare number detached from its unit or arm.
-  for(const [field,pattern] of anchors){
+  for(const [field,base] of anchors){
+   const extra=screenV2&&field==='分组与对照';
+   const pattern=extra?new RegExp(base.source+'|divided into|medication group|patients were treated with|observation group|study group received|药物组|观察组','i'):base;
    const pieces=[...s.text.matchAll(/.*?(?:[.!?。！？](?:\s+|$)|$)/gu)].filter(m=>m[0]&&m[0].length<=500&&(!legacy&&field==='治疗频次与疗程'?treatmentTiming(m[0]):pattern.test(m[0])));
-   for(const m of pieces.slice(0,2)){
+   for(const m of pieces.slice(0,extra?5:2)){
     if(s.truncated&&m.index+m[0].length===s.text.length)continue;
     const quote=m[0].trim();
     const mentions=arms.filter(([,pattern])=>pattern.test(quote)).map(([name])=>name);
@@ -252,7 +261,7 @@ function promptExcerpt(s,width){
  if(text.length<=width)return text;
  // Prefer one contiguous window near the study methods, never join distant clauses.
  const match=[...text.matchAll(/.*?(?:[.!?。！？](?:\s+|$)|$)/gu)]
-  .find(m=>m[0].length<=width&&comparisonSentence(m[0]));
+  .find(m=>m[0].length<=width&&(comparisonSentence(m[0])||namedArms(m[0].trim())));
  if(!match)return text.slice(0,width);
  const start=Math.min(match.index,text.length-width);
  return text.slice(start,start+width);
@@ -269,15 +278,16 @@ function trialComparison(source,quote,summary){
   if(pattern.test(source.title+' '+source.text))normalized=normalized.replace(new RegExp('\\b'+key+'\\b','g'),term);
  }
  if(/\b(?:EA|MA|DCEAS)\b/.test(normalized))return false;
- return /[.!?。！？]$/.test(quote)&&comparisonSentence(normalized,true)&&armTermsMatch(normalized,summary);
+ return /[.!?。！？]$/.test(quote)&&(comparisonSentence(normalized,true)||namedArms(normalized))&&armTermsMatch(normalized,summary);
 }
 export function supportedComparison(source,quote,summary){
- if(!quote||!summary||!source?.text.includes(quote)||!comparisonSentence(quote))return false;
+ if(!quote||!summary||!source?.text.includes(quote)||(!comparisonSentence(quote)&&!namedArms(quote)))return false;
  // The model cannot quote a prefix ending immediately before "plus <drug>".
  if(!/[.!?。！？]$/.test(quote)&&!source.text.includes(quote+'.')&&!source.text.includes(quote+'。'))return false;
  return armTermsMatch(quote,summary);
 }
 function armTermsMatch(quote,summary){
+ if(namedArms(quote)&&/疗效|有效|改善|显著|更好|优于/.test(summary))return false;
  const adjunct=/\b(?:plus|combined with|in combination with|in addition to|adjunctive to)\b|联合|加用|基础上加/i;
  if(adjunct.test(quote)!==/联合|合用|联用|加用|基础上|配合|结合|合并|辅助|\+/.test(summary))return false;
  return !arms.some(([word,pattern])=>summary.includes(word)&&!pattern.test(quote));
@@ -328,12 +338,20 @@ function trialCoverage(view){
   }
   const reason=row.indirect?row.fit.reason:row.summary?'已核对分组原句':
    row.fields.some(f=>f.field==='分组与对照')?'有分组原句，干预和对照需人工核对':'缺少可核对的分组原句';
-  const key=(!row.indirect&&row.fit.tier==='subgroup'?'特定人群 · ':'')+reason;
+  const key=view.screenVersion===2&&!row.indirect
+   ?row.fit.reason+' · '+(row.summary?'已核对分组原句':'须核对完整分组')
+   :(!row.indirect&&row.fit.tier==='subgroup'?'特定人群 · ':'')+reason;
   if(!buckets.has(key))buckets.set(key,[]);
   buckets.get(key).push(row.id);
  }
  const describe=([k,ids])=>k+'〔'+ids.join('、')+'〕';
  const arms=controls.size?'分组原句涉及'+[...controls].map(describe).join('，')+'。不同对照回答的研究问题不同，不宜直接合并。\n\n':'';
+ if(view.screenVersion===2){
+  const cautions=[];
+  if(view.rows.some(r=>r.fit.combination))cautions.push('联合治疗需核对两组共同用药，不能将组间差异直接归因于单一干预。');
+  if(view.rows.some(r=>r.fit.mechanism))cautions.push('影像指标不能代替临床结局。');
+  return [arms.trim(),'**逐篇筛选依据**',...[...buckets].map(b=>'- '+describe(b)),...cautions].filter(Boolean).join('\n\n');
+ }
  return arms+[...buckets].map(describe).join('。');
 }
 function renderReview(view){
@@ -350,12 +368,12 @@ function renderReview(view){
   if(view.frozen)lines.push('沿用上轮文献，没有重新联网。');
   if(view.date)lines.push('论文发表范围 '+view.date.start+' 至 '+view.date.end+'。');
   for(const r of view.rows){
-   if(view.screenVersion===1&&r.indirect)continue;
+   if(view.screenVersion>=1&&r.indirect)continue;
    const clues=r.clues.length?'摘要提及'+r.clues.join('、')+'。':'';
    const summary=r.summary?label(r.summary).replace(/[。.]?$/u,'。'):'干预和对照需核对原文。';
    lines.push('- 〔'+r.id+'〕'+(r.population?label(r.population)+'。':'')+summary+clues);
   }
-  if(view.screenVersion===1)lines.push(trialCoverage(view));
+  if(view.screenVersion>=1)lines.push(trialCoverage(view));
   if(view.partial)lines.push('仅列出本批筛查结果，未覆盖全部命中记录。');
   lines.push('可按编号在下方核对题名、原文和来源链接。');
   return lines.join('\n\n');
@@ -389,11 +407,11 @@ function renderReview(view){
    lines.push(paired.length?'分组原句同时提及电针和手针，需核对是否为独立对照组。〔'+paired.map(r=>r.id).join('、')+'〕':'本批可核对的分组原句未同时标明电针和手针，无法确认直接比较。假针不能当作手针。');
   }
   for(const row of supported)lines.push('- **'+label([row.design,row.population,row.preprint?'预印本':''].filter(Boolean).join(' · '))+'** · '+label(row.summary)+' 〔'+row.id+'〕');
-  if(supported.length<2)lines.push('目前只有一条可定位的摘要，不足以进行跨研究比较。');
+  if(supported.length<2)lines.push(view.screenVersion===2?'目前仅一篇的分组解读通过核对，其他文献请结合下方线索查看原文。':'目前只有一条可定位的摘要，不足以进行跨研究比较。');
   else lines.push('以上为不同论文的描述性并列。请核对同一研究的分组与对照，不能据此给干预效果排名。');
   if(view.hypothesis)lines.push('**待验证的研究设想**　'+label(view.hypothesis.text)+' 〔'+view.hypothesis.ids.join('、')+'〕');
  }
- if(view.screenVersion===1)lines.push(trialCoverage(view));
+ if(view.screenVersion>=1)lines.push(trialCoverage(view));
  if(view.partial)lines.push('本次仅比较有依据的选段，未覆盖所有命中记录。');
  if(view.crosswalk)lines.push(renderTrialCrosswalk(view.crosswalk));
  lines.push('题录与试验登记不代表疗效。摘要未见的内容仍需核对全文。');
@@ -411,7 +429,7 @@ function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query
  const trialEvidence=!frozen&&isTrialSearch(plan);
  const rows=selected.map(s=>{
   if(s.comparisonOnly&&prior?.methodSearch)return methodRow(s,prior);
-  const row={...evidenceRow(s),...accepted.items.find(c=>c.id===s.id)};
+  const row={...evidenceRow(s,{screenV2:trialEvidence||!!plan.trialQuality}),...accepted.items.find(c=>c.id===s.id)};
   if(trialEvidence||plan.trialQuality){
    row.fit=trialFit(s,plan);
    if(row.fit.tier==='indirect')row.indirect=true;
@@ -442,7 +460,7 @@ function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query
  const direction=accepted.direction&&analysisDirection(basisRows,{focus:discrimination?'external':accepted.direction.focus,ids:basisRows.map(r=>r.id)});
  const linkRegistry=plan.evidenceFocus!==syndromeFocus&&plan.indexes?.includes('trials')&&plan.indexes.some(index=>index!=='trials');
  // Store the presentation choice on new snapshots so historical text hashes stay valid.
- return {...(trialEvidence||plan.trialQuality)&&{screenVersion:1},...trialEvidence&&{trialEvidence:true},...plan.trialQuality&&{trialQuality:true},...linkRegistry&&{crosswalk:trialCrosswalk(selected)},...plan.evidenceFocus===syndromeFocus&&{evidenceFocus:syndromeFocus,linked:true,groupBindingVersion:2,direction,...discrimination&&{discrimination},
+ return {...(trialEvidence||plan.trialQuality)&&{screenVersion:2},...trialEvidence&&{trialEvidence:true},...plan.trialQuality&&{trialQuality:true},...linkRegistry&&{crosswalk:trialCrosswalk(selected)},...plan.evidenceFocus===syndromeFocus&&{evidenceFocus:syndromeFocus,linked:true,groupBindingVersion:2,direction,...discrimination&&{discrimination},
   ...comparisonRequested(query)&&{matrix:true},...prior&&{similar:similarities(rows,selected,prior)}},topic:plan.topic,date:plan.date??null,requestedFields:requestedFields(query),counts,exclusions,excluded:omitted.length,frozen,device,compareNeedling:/电针.{0,10}(?:普通针|手针)/.test(query),partial,rows,hypothesis:accepted.hypothesis};
 }
 
@@ -691,10 +709,10 @@ export function assertReviewOutput(out,evidence){
    if(!item||expanded&&!actualMeasurement(r.quote)||enhanced&&!measured(r.quote)||item.summary!==r.summary||routeDigest(item.methods)!==routeDigest(r.methods??null))fail('HUB_WEB_CONTEXT_CHANGED');
   }
   if(!src)fail('HUB_WEB_CONTEXT_CHANGED');
-  const expected=evidenceRow(src,{legacy});
+  const expected=evidenceRow(src,{legacy,screenV2:data.screenVersion===2});
   if(data.screenVersion!==undefined){
-   if(data.screenVersion!==1||!(data.trialEvidence||data.trialQuality))fail('HUB_WEB_CONTEXT_CHANGED');
-   expected.fit=trialFit(src,data);
+   if(![1,2].includes(data.screenVersion)||!(data.trialEvidence||data.trialQuality))fail('HUB_WEB_CONTEXT_CHANGED');
+   expected.fit=trialFit(src,data,data.screenVersion);
   }else if(r.fit)fail('HUB_WEB_CONTEXT_CHANGED');
   const indirect=expected.fit?expected.fit.tier==='indirect':!!data.trialEvidence&&!directTrial(src,data);
   if(indirect!==!!r.indirect||indirect&&(r.summary||r.quote))fail('HUB_WEB_CONTEXT_CHANGED');
