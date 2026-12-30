@@ -27,4 +27,8 @@ export function validDescriptiveOutputs(r,source){
 export const canReviewMethods=(caps,run,sourceCurrent)=>caps?.capabilities?.canReview===true&&sourceCurrent===true&&caps.status==='needs_review'&&run?.status==='needs_review'&&run.reviewStatus===caps.reviewStatus&&run.analysisState!=='blocked';
 export const canCancelMethods=caps=>caps?.capabilities?.canCancel===true&&['queued','running','needs_review','needs_input'].includes(caps.status);
 const measures=new Set(['min','max','mean','median','sampleStdDev']);
+export function displayPairedMean(value){
+ const text=Number.isInteger(value)?String(value):measurement(String(value));
+ return value>0?'+'+text:text;
+}
 export const displayMethodNumber=(v,key)=>v===null?'未定义':measures.has(key)?measurement(String(v)):String(v);

@@ -14,7 +14,7 @@ export default function CaptureVisitList({studyId,session}){
   id:v.id,
   title:v.subject.subjectId+' · '+v.visitPlan.name,
   summary:[
-   surveyReceipt(v)||visitStatus[v.status]||'状态待核对',
+   surveyReceipt(v,null,visitStatus[v.status])||visitStatus[v.status]||'状态待核对',
    visitCompletionNotice(v.completionIntegrity),
    v.scheduleState==='pending_anchor'?'等待安排':date(v.targetDate)
   ].filter(Boolean).join(' · ')

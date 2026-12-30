@@ -45,3 +45,18 @@ test('blocked or unknown sources cannot show available delivery just because rel
  assert.doesNotMatch(reportDeliveryLabel({status:'released'}),/当前可交付/);
  assert.match(reportDeliveryLabel({status:'released',analysisState:'current'}),/当前可交付/);
 });
+
+import {displayPairedMean} from '../src/formal-methods-session.js';
+import {reportsUrl,readReportsRoute} from '../src/formal-reports-session.js';
+test('paired mean keeps signed differences and the reading precision of the numeric summary',()=>{
+ assert.equal(displayPairedMean(2/3),'+0.67');
+ assert.equal(displayPairedMean(-1/3),'-0.33');
+ assert.equal(displayPairedMean(1),'+1');
+ assert.equal(displayPairedMean(-0),'0');
+ assert.equal(displayPairedMean(0.0001),'+1.00e-4');
+});
+test('report recovery link stays in the same study without reopening an invalid artifact',()=>{
+ const link=new URL(reportsUrl('rh-study-original'),'https://example.org');
+ assert.equal(readReportsRoute(link.search).studyId,'rh-study-original');
+ assert.equal(link.searchParams.has('artifactId'),false);
+});

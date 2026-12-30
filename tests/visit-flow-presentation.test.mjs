@@ -136,3 +136,26 @@ test('H5 receipt takes precedence over planned status without bypassing start or
   assert.equal(surveyReceipt(h5,summary({items:[item({response:{...response,review:'review_returned'}})]})),'问卷已回收 · 已退回');
  }finally{h.cleanup();}
 });
+
+test('submitted on-site and imported entries return to records instead of prompting recapture',async()=>{
+ const signed={...visit,status:'planned',assignments:[{id:'assignment',formVersionId:'form',mode:'researcher',response:{status:'submitted'}}],capabilities:{canStart:true,canAssign:true}};
+ const mountVisit=v=>mount('CaptureVisit',{route,session:makeSession({view:{visit:v}}),onDirty:()=>{}},{useVisitWorkflow:()=>({scope,blocked:false,summary:summary()})});
+ const h=await mountVisit(signed);
+ try{
+  const tree=h.render();
+  assert.match(text(tree),/表单已提交 · 待审阅/);
+  assert(button(tree,'开始访视并核对记录'));
+  assert.equal(button(tree,'开始采集'),undefined);
+  assert.equal(surveyReceipt(signed),'表单已提交');
+  for(const status of ['completed','cancelled'])assert.equal(surveyReceipt({...signed,status}),'');
+  assert.equal(surveyReceipt({...signed,assignments:[{mode:'researcher',response:{status:'draft'}}]}),'');
+  assert.equal(surveyReceipt({...signed,status:'overdue'},null,'已逾期'),'已逾期 · 表单已提交');
+  assert.equal(surveyReceipt({...signed,status:'deviation'},null,'有偏差'),'有偏差 · 表单已提交');
+  assert.equal(surveyReceipt(signed,summary({items:[item({response:{...response,review:'review_returned'}})]})),'表单已提交 · 已退回');
+ }finally{h.cleanup();}
+ const other={id:'missing-form',name:'另一表单',kind:'form_response',required:true,config:{formVersionId:'missing'}};
+ const partial=await mountVisit({...signed,visitPlan:{...signed.visitPlan,requirements:[other]}});
+ try{assert(button(partial.render(),'开始访视并补齐采集'));}finally{partial.cleanup();}
+ const denied=await mountVisit({...signed,capabilities:{canStart:false,canAssign:false}});
+ try{assert.doesNotMatch(text(denied.render()),/开始采集|开始访视/);}finally{denied.cleanup();}
+});

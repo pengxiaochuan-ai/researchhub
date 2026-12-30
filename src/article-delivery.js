@@ -46,6 +46,16 @@ export function articleReadout(message){
  return {text:text.slice(0,index),rows,appendix:text.slice(index+marker.length)};
 }
 
+// Older projections carry comma-separated JSON rows from an exact field
+// slice. Do not infer a header, repair a partial row or coerce numbers.
+export function articleSourceGrid(fragment){
+ if(fragment?.field!=='table'||fragment.locator?.kind!=='field-offset'||fragment.complete!==true||typeof fragment.text!=='string')return null;
+ let rows;
+ try{rows=JSON.parse('['+fragment.text+']');}catch{return null;}
+ if(!Array.isArray(rows[0])||!rows[0].length)return null;
+ return rows.every(row=>Array.isArray(row)&&row.length===rows[0].length&&row.every(cell=>typeof cell==='string'))?rows:null;
+}
+
 // Preserve every source cell verbatim. Unequal/merged headers cannot label
 // a row reliably, so only present positional cells in that case.
 export function articleSourceCells(fragment){

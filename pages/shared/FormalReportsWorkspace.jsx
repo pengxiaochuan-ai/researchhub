@@ -78,7 +78,7 @@ export function FormalReportsView({route,invalid,session,fullStudy=false}){
    {!run&&!report&&session.verified&&<p>{view?.list?.archiveOnly?'请选择下方可核对的报告。':'尚未选择可阅读的报告。生成新报告请先打开本研究已确认的分析。'}</p>}
    <section className="fr-section" id="recent-reports" ref={recentSection}><h3>近期报告</h3><p>按创建时间列出最近 50 份报告。每份独立编号，重新生成的报告请按日期与分析来源核对。</p>
     {!recentList?session.recent?.error?<div role="alert">{session.recent.error} <Button disabled={session.busy} onClick={()=>void session.showRecent(true)}>重试近期报告</Button></div>
-     :<p role="status">{session.verified?'正在核对近期报告…':'近期报告尚未核对。'}</p>
+     :route.artifactId&&session.error&&!session.verified?<a href={reportsUrl(route.studyId)}>返回本研究报告列表</a>:<p role="status">{session.verified?'正在核对近期报告…':'近期报告尚未核对。'}</p>
      :recentList.items.length?<ul className="wf-list fr-list">{recentList.items.map(item=><li key={item.artifactId}><div><a href={reportsUrl(route.studyId,{artifactId:item.artifactId})}>{item.title}</a><p><strong>{reportDeliveryLabel(item)}</strong> · {date(item.createdAt)}</p></div></li>)}</ul>:<p>当前没有可展示的报告。</p>}</section>
    <div className="fr-actions"><a href={route.runId||route.runGroupId?sourceUrl(route.runGroupId??route.runId):fullStudy?analysisUrl(route.studyId):methodsUrl(route.studyId)}>{route.runId||route.runGroupId?'返回本次分析':'选择已确认的分析'}</a><a href={reportsNavUrl('概览',route.studyId)}>返回本研究概览</a></div>
   </section>

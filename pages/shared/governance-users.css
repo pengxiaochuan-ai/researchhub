@@ -157,3 +157,5 @@ body:has(.gu-page){margin:0;background:var(--canvas,#f6f8fc);font-family:var(--f
   cursor: not-allowed;
   opacity: .6;
 }
+
+.gu-content .gu-members-action button { white-space: nowrap; }

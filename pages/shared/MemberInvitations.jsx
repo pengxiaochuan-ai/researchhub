@@ -29,7 +29,7 @@ function Management(){
  const options=[...new Map([...(user?.studyGroups.flatMap(g=>g.researchProjects.map(p=>({value:g.id+'|'+p.id,label:g.name+' / '+p.name})))??[]),...managed.map(s=>({value:s.studyGroupId+'|'+s.researchProjectId,label:s.groupName+' / '+s.name}))].map(v=>[v.value,v])).values()];
  const scope=value=>{const[groupId,projectId]=value.split('|');return{groupId,projectId};};
  async function readScope(value,token){
-  if(!value)return;readController.current?.abort();const controller=new AbortController();readController.current=controller;const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]);
+  if(!value)return;setItems(null);setCursor(null);readController.current?.abort();const controller=new AbortController();readController.current=controller;const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]);
   const details=await account.invitationContext(scope(value),{signal});if(!alive.current||seq.current!==token)return;setScopeInfo(details);
   if(details.canInvite){const target=locationInfo.target,requested=target&&target.groupId+'|'+target.projectId===value?target.invitationId:undefined;
    const result=requested?await readInvitationTarget((q,options)=>account.listInvitations(scope(value),q,options),requested,{signal}):await account.listInvitations(scope(value),{},{signal});
@@ -46,7 +46,7 @@ function Management(){
   void initialize();
  },[directory.identityKey,directory.checking,directory.unavailable]);
  useEffect(()=>{
-  const target=locationInfo.target;if(busy||directory.checking||directory.unavailable||!target||selection!==target.groupId+'|'+target.projectId||!items.some(x=>x.id===target.invitationId))return;
+  const target=locationInfo.target;if(busy||directory.checking||directory.unavailable||!target||selection!==target.groupId+'|'+target.projectId||!items?.some(x=>x.id===target.invitationId))return;
   const focusKey=directory.identityKey+':'+selection+':'+target.invitationId;if(focused.current===focusKey)return;
   const row=document.getElementById('invitation-'+target.invitationId);if(row){focused.current=focusKey;row.scrollIntoView({block:'center'});row.focus({preventScroll:true});}
  },[items,selection,busy,directory.identityKey,directory.checking,directory.unavailable]);
@@ -86,7 +86,7 @@ function Management(){
     </select></label>}
     <Button primary type="submit" loading={busy} disabled={smtp&&!readerRole}>{smtp?'发送研究邀请':'发送Study邀请'}</Button></form><p>{smtp?'受邀人须通过加入审核，使用匹配的已验证邮箱登录并确认加入。':'体验邮件不向外发送。受邀人须使用匹配的已验证邮箱登录，并明确接受邀请。'}</p></>}
    <div className="member-toolbar"><h3>研究成员邀请记录</h3><Button disabled={busy} onClick={()=>action(refreshList)}>刷新邀请状态</Button></div>
-   {items.length?<ul className="member-list">{items.map(inv=><li key={inv.id} id={'invitation-'+inv.id} tabIndex={-1} data-invitation-selected={locationInfo.target?.invitationId===inv.id&&locationInfo.target.groupId+'|'+locationInfo.target.projectId===selection?'true':undefined}><strong>{inv.email}</strong><p>{smtp&&inv.status==='captured'?'邮件服务已接受 · 待确认加入':labels[inv.status]} · 有效期至 {new Date(inv.expiresAt).toLocaleString()}</p>{(smtp||scopeInfo.deliveryEnabled!==false)&&!['accepted','revoked'].includes(inv.status)&&<div className="member-actions">{scopeInfo.deliveryEnabled!==false&&<Button disabled={busy||clock<Date.parse(inv.resendAfter)} onClick={()=>changeInvitation(inv,true)}>显式重发</Button>}<Button danger disabled={busy} onClick={()=>changeInvitation(inv,false)}>撤销邀请</Button>{clock<Date.parse(inv.resendAfter)&&<span>重发还需 {Math.ceil((Date.parse(inv.resendAfter)-clock)/1000)} 秒</span>}</div>}</li>)}</ul>:<p>当前Study暂无邀请记录。</p>}
+   {items===null?<p role="status">{busy?'正在读取邀请记录…':'邀请记录未核实，请刷新邀请状态。'}</p>:items.length?<ul className="member-list">{items.map(inv=><li key={inv.id} id={'invitation-'+inv.id} tabIndex={-1} data-invitation-selected={locationInfo.target?.invitationId===inv.id&&locationInfo.target.groupId+'|'+locationInfo.target.projectId===selection?'true':undefined}><strong>{inv.email}</strong><p>{smtp&&inv.status==='captured'?'邮件服务已接受 · 待确认加入':labels[inv.status]} · 有效期至 {new Date(inv.expiresAt).toLocaleString()}</p>{(smtp||scopeInfo.deliveryEnabled!==false)&&!['accepted','revoked'].includes(inv.status)&&<div className="member-actions">{scopeInfo.deliveryEnabled!==false&&<Button disabled={busy||clock<Date.parse(inv.resendAfter)} onClick={()=>changeInvitation(inv,true)}>显式重发</Button>}<Button danger disabled={busy} onClick={()=>changeInvitation(inv,false)}>撤销邀请</Button>{clock<Date.parse(inv.resendAfter)&&<span>重发还需 {Math.ceil((Date.parse(inv.resendAfter)-clock)/1000)} 秒</span>}</div>}</li>)}</ul>:<p>当前Study暂无邀请记录。</p>}
    {cursor&&<Button disabled={busy} onClick={()=>action(async token=>{const next=await account.listInvitations(scope(selection),{cursor});if(alive.current&&seq.current===token){setItems(list=>[...list,...next.items]);setCursor(next.nextCursor);}})}>加载更多邀请</Button>}</>:<p>当前为该Study最小只读身份，没有邀请或成员管理权限。</p>}
   </section>}
  {currentUser&&smtp&&scopeInfo.canInvite&&confirmMail&&<ConfirmDialog title={confirmMail.inv?'确认重发研究邀请':'确认发送研究邀请'} confirmLabel="已获同意，发送邀请" onCancel={()=>setConfirmMail(null)} onConfirm={()=>{

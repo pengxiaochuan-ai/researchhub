@@ -1,0 +1,18 @@
+.article-evidence-grid {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+.article-evidence-grid table {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+}
+.article-evidence-grid td {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  vertical-align: top;
+  max-width: 14rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -98,3 +98,15 @@ test('article context shows aligned values and preserves uncertain headers witho
  assert.equal(articleGaps({meta}),'研究观察需核对、研究局限未交付');
  assert.equal(articleGaps({meta:{...meta,sourceStatus:'restricted'}}),'');
 });
+
+test('legacy field-offset table rows keep exact values and order without inferring headers',async()=>{
+ const {articleSourceGrid}=await import('../src/article-delivery.js');
+ const rows=[['列一','列二','列三'],['  ', '1.00', ''], ['[a],["b"]','<code>', '多\n行']];
+ const f={field:'table',locator:{kind:'field-offset'},complete:true,text:rows.map(r=>JSON.stringify(r)).join(',')};
+ assert.deepEqual(articleSourceGrid(f),rows);
+ assert.deepEqual(articleSourceGrid({...f,text:'["0.0"]'}),[['0.0']]);
+ for(const change of [{complete:false},{complete:undefined},{locator:{kind:'table'}},{field:'body'},
+  {text:'["a"],["b","c"]'},{text:'[null]'},{text:'[2]'},{text:'["a"],'},{text:'[]'},{text:'["a"'},{text:'[[1]]'},{text:null}]){
+  assert.equal(articleSourceGrid({...f,...change}),null);
+ }
+});

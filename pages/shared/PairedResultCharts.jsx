@@ -1,5 +1,6 @@
 import React,{useState} from 'react';
 import {displayAnalysisCell} from '../../src/formal-analysis-session.js';
+import {displayPairedMean} from '../../src/formal-methods-session.js';
 import './paired-result-charts.css';
 
 const signed=value=>value>0?'+'+value:String(value);
@@ -81,7 +82,7 @@ export default function PairedResultCharts({plots,label}){
   <div key={variable.key}>
    <p role="status">{plots.length===1&&<strong>{label(variable)} · </strong>}基线至复查（{visitCode}）</p>
    <p>{change.observed} 人完成配对，{change.missing} 人未配对。{change.observed>0?
-    <>平均差值 <strong>{signed(change.mean)}{variable.unit??''}</strong>。</>:'没有可计算的配对差值。'}</p>
+    <>平均差值 <strong>{displayPairedMean(change.mean)}{variable.unit??''}</strong>。</>:'没有可计算的配对差值。'}</p>
    {skipped.map(r=><p key={r.row}>行 {r.row} 未配对，{[r.baseline.missing&&'基线'+displayAnalysisCell(r.baseline),r.followup.missing&&'复查'+displayAnalysisCell(r.followup)].filter(Boolean).join('，')}。</p>)}
    {included.length>0&&<>
     <Plot rows={included} unit={unit}/>

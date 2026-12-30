@@ -1,5 +1,6 @@
 import {isTranslationPolicy} from '../../src/article-translation-policy.js';
-import{articleDeliveryStatus,articleReadingText,articleSourceCells}from'../../src/article-delivery.js';
+import{articleDeliveryStatus,articleReadingText,articleSourceCells,articleSourceGrid}from'../../src/article-delivery.js';
+import './article-evidence-grid.css';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Button} from './Components.jsx';
 import {createKnowledgeClient} from '../../src/knowledge-session.js';
@@ -46,8 +47,14 @@ export function revealArticleEvidence(root,fragmentIds=[]){
   else target.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:'auto'});
 }
 function SourceFragment({fragment}){
+  const rows=articleSourceGrid(fragment);
+  if(rows)return <div className="article-evidence-grid" tabIndex={0} role="region" aria-label="原文表格，可横向滚动">
+    <table aria-label="原文表格选段"><tbody>{rows.map((row,index)=><tr key={index}>
+      {row.map((value,column)=><td key={column}>{value}</td>)}
+    </tr>)}</tbody></table>
+  </div>;
   const cells=articleSourceCells(fragment);
-  if(!cells)return <p className="article-reading">{fragment.text}</p>;
+  if(!cells)return <>{fragment.field==='table'&&<p>此处仅显示原始片段，请对照原文核对行列。</p>}<p className="article-reading">{fragment.text}</p></>;
   return <dl className="article-reading">{cells.map(({heading,value},index)=><React.Fragment key={index}>
     <dt>{heading}</dt><dd>{value||'（原格为空）'}</dd>
   </React.Fragment>)}</dl>;
