@@ -1,5 +1,5 @@
 import test,{after} from 'node:test';import assert from 'node:assert/strict';import {readFileSync,mkdirSync} from 'node:fs';
-const root='/Users/mac/aisciencesys/',base='http://127.0.0.1:19501',out='.tmp/smart-search-2026-11-12';mkdirSync(out+'/video',{recursive:true});
+const root='/Users/mac/aisciencesys/',base='http://127.0.0.1:19501',out=process.env.RH_SMART_SEARCH_TEST_OUTPUT||'.tmp/smart-search-2026-11-12';mkdirSync(out+'/video',{recursive:true});
 const {ids,password}=JSON.parse(readFileSync(root+'.tmp/researchhub-knowledge-local/runtime.json'));
 const pw=await import(root+'app/node_modules/.pnpm/playwright@1.63.0/node_modules/playwright/index.js');
 const browser=await(pw.chromium??pw.default.chromium).launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});after(()=>browser.close());
@@ -48,7 +48,9 @@ test('smart search defaults off, freezes queued intent, keeps it on text edit an
 test('unknown submission explicit retry reuses original network flag and key after toggle changes',async()=>{
  const h=await setup();try{
   const toggle=h.page.getByRole('button',{name:'智能搜索',exact:true}),input=h.page.getByLabel('研究问题',{exact:true});await toggle.click();h.setFail(true);await input.fill('查询世界卫生组织抑郁资料');await input.press('Enter');
-  await h.page.getByRole('button',{name:'用原编号重试',exact:true}).waitFor();await toggle.click();h.setFail(false);await h.page.getByRole('button',{name:'用原编号重试',exact:true}).click();await h.page.getByRole('button',{name:'编辑',exact:true}).waitFor();
+  await h.page.getByRole('button',{name:'用原编号重试',exact:true}).waitFor();
+  assert.equal(h.posts.length,1);assert.equal(await h.page.getByRole('button',{name:'重新获取状态',exact:true}).count(),0);
+  await toggle.click();h.setFail(false);await h.page.getByRole('button',{name:'用原编号重试',exact:true}).click();await h.page.getByRole('button',{name:'编辑',exact:true}).waitFor();
   assert.equal(h.posts.length,2);assert.deepEqual(h.posts[0],h.posts[1]);assert.equal(h.posts[1].networkIntent.enabled,true);assert.deepEqual(h.errors,[]);
  }finally{await h.ctx.close();}
 });

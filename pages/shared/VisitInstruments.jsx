@@ -50,6 +50,8 @@ export default function VisitInstruments({data,visit,visits,onAdd}){
  const matches=f=>!f.simulationOnly&&matchesInstrument(f,query,data.instrumentIndex);
  const forms=data.forms.filter(matches);
  const scales=data.scales.filter(matches);
+ if(!data.forms.some(f=>!f.simulationOnly)&&!data.scales.some(s=>!s.simulationOnly))
+  return <p>暂无可分配的表单或量表。可从已审核方案带入，或先将个人表单提交审核，发布后再分配。</p>;
  const options=new Map();
  for(const f of forms){
   const group=instrumentMeta(f)?.category??'研究已发布表单';

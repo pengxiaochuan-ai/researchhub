@@ -61,12 +61,12 @@ export default function FormalCaptureWorkspace({pageId}){
   {(!session.verified||session.pending||!view)&&<div className="ep-actions">
    {setup&&view&&!here?<a href={captureUrl('s09',route.studyId,{visitId:setup.visitId})}>返回原访视核对结果</a>:
     mismatched?<p role="alert">本次访视的入组或方案已变化，请联系研究负责人核对原操作。</p>:
-    setup&&view?(!session.busy&&<>
+    setup&&view?(!session.busy&&!session.checking&&<>
      <Button disabled={session.checking} onClick={()=>void session.recover()}>核对上次操作结果</Button>
      {session.canRetry&&<Button disabled={session.checking||!session.verified} onClick={()=>void session.recover(true)}>按原请求重试</Button>}
     </>):<>
      {!session.verified&&!checkAssignment&&<Button disabled={session.busy} onClick={()=>void session.load()}>重新核对当前状态</Button>}
-     {session.pending&&!setup&&<><Button disabled={(!session.verified&&!checkAssignment)||session.busy||session.checking} onClick={()=>void session.recover()}>核对上次操作结果</Button>{!checkAssignment&&session.canRetry&&<Button disabled={!session.verified||session.busy} onClick={()=>void session.recover(true)}>以原内容重试</Button>}</>}
+     {session.pending&&!setup&&!session.busy&&!session.checking&&<><Button disabled={(!session.verified&&!checkAssignment)||session.busy||session.checking} onClick={()=>void session.recover()}>核对上次操作结果</Button>{!checkAssignment&&session.canRetry&&<Button disabled={!session.verified||session.busy} onClick={()=>void session.recover(true)}>以原内容重试</Button>}</>}
     </>}
    {!view&&!session.error&&!session.notice&&<p role="status">{route.assignmentId&&pageId==='s09'?'正在读取已分配的表单…':'正在读取当前研究…'}</p>}
   </div>}

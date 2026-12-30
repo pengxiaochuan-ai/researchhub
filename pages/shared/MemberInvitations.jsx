@@ -85,7 +85,7 @@ function Management(){
      <option value="">请选择只读角色</option>{scopeInfo.readerRoles.map(role=><option key={role.id} value={role.id}>{role.name} · {role.knowledge?'含知识库入口':'仅成员身份'}</option>)}
     </select></label>}
     <Button primary type="submit" loading={busy} disabled={smtp&&!readerRole}>{smtp?'发送研究邀请':'发送Study邀请'}</Button></form><p>{smtp?'受邀人须通过加入审核，使用匹配的已验证邮箱登录并确认加入。':'体验邮件不向外发送。受邀人须使用匹配的已验证邮箱登录，并明确接受邀请。'}</p></>}
-   <div className="member-toolbar"><h3>邀请记录</h3><Button disabled={busy} onClick={()=>action(refreshList)}>刷新邀请状态</Button></div>
+   <div className="member-toolbar"><h3>研究成员邀请记录</h3><Button disabled={busy} onClick={()=>action(refreshList)}>刷新邀请状态</Button></div>
    {items.length?<ul className="member-list">{items.map(inv=><li key={inv.id} id={'invitation-'+inv.id} tabIndex={-1} data-invitation-selected={locationInfo.target?.invitationId===inv.id&&locationInfo.target.groupId+'|'+locationInfo.target.projectId===selection?'true':undefined}><strong>{inv.email}</strong><p>{smtp&&inv.status==='captured'?'邮件服务已接受 · 待确认加入':labels[inv.status]} · 有效期至 {new Date(inv.expiresAt).toLocaleString()}</p>{(smtp||scopeInfo.deliveryEnabled!==false)&&!['accepted','revoked'].includes(inv.status)&&<div className="member-actions">{scopeInfo.deliveryEnabled!==false&&<Button disabled={busy||clock<Date.parse(inv.resendAfter)} onClick={()=>changeInvitation(inv,true)}>显式重发</Button>}<Button danger disabled={busy} onClick={()=>changeInvitation(inv,false)}>撤销邀请</Button>{clock<Date.parse(inv.resendAfter)&&<span>重发还需 {Math.ceil((Date.parse(inv.resendAfter)-clock)/1000)} 秒</span>}</div>}</li>)}</ul>:<p>当前Study暂无邀请记录。</p>}
    {cursor&&<Button disabled={busy} onClick={()=>action(async token=>{const next=await account.listInvitations(scope(selection),{cursor});if(alive.current&&seq.current===token){setItems(list=>[...list,...next.items]);setCursor(next.nextCursor);}})}>加载更多邀请</Button>}</>:<p>当前为该Study最小只读身份，没有邀请或成员管理权限。</p>}
   </section>}
@@ -119,7 +119,7 @@ function Acceptance(){
     if(!isCurrent(current))return;
     setResult({studyGroupId:saved.groupId,researchProjectId:saved.projectId,name:scope.researchProject.name});return;
    }
-   if(!identity){setError('请先登录，再重新打开原邀请邮件。');return;}
+   if(!identity){setError('请用受邀邮箱登录，完成后返回本页核对邀请。');return;}
    if(!requestToken){setError('链接凭证未提供或已从地址栏移除。请重新从原邮件打开，不会自动接受。');return;}
    const details=await account.previewInvitation({token:requestToken});if(!isCurrent(current))return;
    if(details.alreadyAccepted)keepReceipt(identity,details);else previewToken.current=requestToken;setPreview(details);
@@ -157,6 +157,6 @@ function Acceptance(){
   {preview&&<><h2>{preview.researchProject.name}</h2><p>课题组：{preview.studyGroup.name}</p><p>将获得：{preview.targetRoleName}。{preview.targetRoleName.includes('研究成员')?'本邀请不授予研究概览、执行、数据查阅、审核或导出权限。':'不包括其他Study、Agent、审批、锁库、发布、共享或导出。'}</p><p>有效期至 {new Date(preview.expiresAt).toLocaleString()}</p>{accepted?<p role="status">已确认加入研究。</p>:<Button type="button" className="ls-primary" loading={busy} onClick={accept}>{preview.targetRoleName==='科研资产成员'?'确认接受科研资产邀请':preview.targetRoleName.includes('研究成员')?'确认加入研究':'确认接受最小只读邀请'}</Button>}</>}
   {accepted&&!preview&&result?.name&&<><h2>{result.name}</h2><p role="status">已确认加入研究。</p></>}
   {accepted&&scope&&<a className="ls-primary" href={'/pages/s11/?'+new URLSearchParams({members:'1',studyGroupId:scope.studyGroupId,researchProjectId:scope.researchProjectId})}>查看本研究授权范围</a>}
-  <div className="ls-auth-links"><a href="/pages/p003/">登录或切换账号</a><a href="/pages/p004/">尚无账号，先注册</a>{!accepted&&<Button disabled={busy||(!token&&!receipt.current)} className="ls-secondary" onClick={load}>重新核对邀请</Button>}</div><p className="wp02-help">若刷新清除了凭证，或需先登录/注册，请完成后重新打开原邮件；凭证不保存在本机草稿中。</p>
+  <div className="ls-auth-links"><a href="/pages/p003/" target="_blank" rel="noopener noreferrer">登录或切换账号</a><a href="/pages/p004/" target="_blank" rel="noopener noreferrer">尚无账号，先注册</a>{!accepted&&<Button disabled={busy||(!token&&!receipt.current)} className="ls-secondary" onClick={load}>重新核对邀请</Button>}</div><p className="wp02-help">登录或注册会在新标签页打开。返回本页自动核对，刷新或关闭后需从原邮件重新打开。</p>
  </section>;
 }

@@ -22,6 +22,11 @@ test('current tenant admin manages true new Study without fake membership; ordin
   assert((await s.studies(p)).items.some(x=>x.researchProjectId===pid));
   assert.equal(await tx.studyGroupMembership.count({where:{studyGroupId:gid,accountId:p.accountId}}),0);
   const before=await s.members(p,gid,pid);assert.equal(before.items.length,2);
+  const managerRow=before.items.find(x=>x.accountId===manager);
+  assert.equal(managerRow.groupRoleName,role.name);
+  assert.equal(managerRow.reviewCondition,'group');
+  assert.equal(before.items.find(x=>x.accountId===member).reviewCondition,'inactive');
+  assert(!JSON.stringify(before).includes('buttonPermissions'));
   await assert.rejects(s.accounts({...p,accountId:member,authVersion:0},{}),{status:403});
   await assert.rejects(s.members({...p,accountId:member,authVersion:0},gid,pid),{status:403});
   const input={expectedVersion:null,requestKey:randomUUID(),roleKey:'researcher',status:'active',reason:'P2合成成员验证'};

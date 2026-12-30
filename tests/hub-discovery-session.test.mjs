@@ -7,3 +7,12 @@ test('unsafe source links and invalid routes are rejected',()=>{assert.equal(saf
 test('server denials never become empty successful lists',async()=>{const client=createHubDiscoveryClient({fetchImpl:async()=>Response.json({message:'已撤回'},{status:404})});await assert.rejects(client.list('related-studies'),{status:404,message:'已撤回'});});
 test('uncertain mutation recovery performs only a read of the fixed original identifier',async()=>{const {recoverDiscoveryWrite}=await import('../src/hub-discovery-session.js');const calls=[];const result=await recoverDiscoveryWrite({detail:async(...args)=>{calls.push(args);return{id:'original',version:1}}},'opportunities',{id:'original',expectedVersion:0});assert.equal(result.state,'changed');assert.deepEqual(calls,[['opportunities','original',{admin:true}]]);const missing=await recoverDiscoveryWrite({detail:async()=>{throw Object.assign(Error('missing'),{status:404})}},'opportunities',{id:'same-id',expectedVersion:0});assert.equal(missing.state,'not-found');assert.equal(missing.id,'same-id');});
 test('a successful write with an invalid acknowledgement remains uncertain',async()=>{const client=createHubDiscoveryClient({fetchImpl:async()=>Response.json({})});await assert.rejects(client.save('opportunities','same-id',{expectedVersion:0,action:'save'}),{unknown:true});});
+test('the related study picker searches the current hub and rejects invalid identifiers',async()=>{
+ const seen=[];
+ const client=createHubDiscoveryClient({hubKey:'hub',fetchImpl:async path=>{
+  seen.push(path);return Response.json({items:[{id:seen.length===1?'study-id':'../bad',title:'研究'}]});
+ }});
+ assert.equal((await client.studyOptions(' 研究 '))[0].id,'study-id');
+ assert.equal(seen[0],'/api/hubs/hub/discovery-admin/study-options?q='+encodeURIComponent('研究'));
+ await assert.rejects(client.studyOptions('研究'),/无法核对/);
+});

@@ -12,6 +12,18 @@ const admin=a=>a?.role==='tenant_admin'&&a.isTenantAdmin===true;
 const key=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{8,128}$/.test(x);
 const digest=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const columns={id:true,displayName:true,username:true,status:true,role:true,isTenantAdmin:true,updatedAt:true,authVersion:true};
+// Mirror the study.review role prerequisites for display only. The review
+// endpoint still checks caller, independence, visit and current revision.
+export function memberReviewCondition(group,member,enabled){
+ if(!enabled)return 'unavailable';
+ if(admin(group.account))return 'eligible';
+ if(group.account.role!=='researcher'||group.account.isTenantAdmin!==false)return 'unavailable';
+ if(member?.status!=='active')return 'inactive';
+ if(member.roleKey!=='project_manager')return 'project';
+ const role=group.role;
+ return Array.isArray(role.menuPermissions)&&role.menuPermissions.includes('workbench')&&
+  Array.isArray(role.buttonPermissions)&&role.buttonPermissions.includes('study.review')?'eligible':'group';
+}
 export function createGovernanceUsers({transact,legacyUpdate,legacyChangeMember,assertMutationScope=()=>{},canMutate=()=>true}){
  async function current(tx,p,requireAdmin=false){
   await setContext(tx,p);
@@ -62,9 +74,10 @@ export function createGovernanceUsers({transact,legacyUpdate,legacyChangeMember,
   }),
   members:(p,gid,pid)=>transact(p,async tx=>{
    const b=await boundary(tx,p,gid,pid);
-   const groups=await tx.studyGroupMembership.findMany({where:{tenantId:p.tenantId,studyGroupId:gid,status:'active',account:{status:'active',...withoutPlatformOperators},role:{status:'active'}},select:{accountId:true,account:{select:{displayName:true,username:true}}},take:1001});if(groups.length>1000)throw Error('HUB_USERS_SCOPE_LIMIT');
+   const groups=await tx.studyGroupMembership.findMany({where:{tenantId:p.tenantId,studyGroupId:gid,status:'active',account:{status:'active',...withoutPlatformOperators},role:{status:'active',tenantId:p.tenantId}},select:{accountId:true,account:{select:{displayName:true,username:true,role:true,isTenantAdmin:true}},role:{select:{name:true,menuPermissions:true,buttonPermissions:true}}},take:1001});if(groups.length>1000)throw Error('HUB_USERS_SCOPE_LIMIT');
    const rows=await tx.researchProjectMembership.findMany({where:{tenantId:p.tenantId,studyGroupId:gid,researchProjectId:pid},take:1001});if(rows.length>1000)throw Error('HUB_USERS_SCOPE_LIMIT');const byId=new Map(rows.map(r=>[r.accountId,r]));
-   return{group:b.group,project:b.project,canMaintain:canMutate('member',pid),items:groups.map(g=>{const m=byId.get(g.accountId);return{accountId:g.accountId,displayName:g.account.displayName,email:g.account.username,roleKey:m?.roleKey??'researcher',status:m?.status??'not_assigned',version:m?.updatedAt.toISOString()??null};}),roleOptions:['project_manager','researcher','data_manager']};
+   const studyOperations=await tx.tenantFeatureEntitlement.findFirst({where:{tenantId:p.tenantId,featureKey:'study_operations',enabled:true},select:{featureKey:true}});
+   return{group:b.group,project:b.project,canMaintain:canMutate('member',pid),items:groups.map(g=>{const m=byId.get(g.accountId);return{accountId:g.accountId,displayName:g.account.displayName,email:g.account.username,groupRoleName:g.role.name,reviewCondition:memberReviewCondition(g,m,studyOperations),roleKey:m?.roleKey??'researcher',status:m?.status??'not_assigned',version:m?.updatedAt.toISOString()??null};}),roleOptions:['project_manager','researcher','data_manager']};
   }),
   memberReceipt:(p,gid,pid,requestKey)=>transact(p,async tx=>{
    await boundary(tx,p,gid,pid);if(!key(requestKey))fail(400,'HUB_MEMBERS_INPUT_INVALID','操作标识无效。');

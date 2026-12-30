@@ -17,3 +17,18 @@ test('real workbench header removes sample creation actions without mutating the
 test('real research context keeps authenticated presentation despite prior explicit demo, without changing unconfigured or demo pages',()=>{assert.equal(designIdentityMode(true,true,'q02',search),true);assert.equal(designIdentityMode(true,true,'q01','?researchPlanId=plan-a'),true);assert.equal(designIdentityMode(true,true,'k01',''),true);assert.equal(designIdentityMode(true,true,'q02',''),false);assert.equal(designIdentityMode(false,true,'q02',search),false);assert.equal(designIdentityMode(true,false,'p003',''),true);});
 test('evidence changes preserve unchanged rows and locate reason errors without showing initial errors',()=>{const rows=[{rowId:'ev-a',decision:'needs_verification',reason:''},{rowId:'ev-b',decision:'include',reason:''}],drafts=Object.fromEntries(rows.map(r=>[r.rowId,{decision:r.decision,reason:r.reason}]));assert.deepEqual(validateEvidenceEdits(rows,drafts),{valid:true,changes:[],errors:{}});const bad=validateEvidenceEdits(rows,{...drafts,'ev-a':{decision:'exclude',reason:''}});assert.equal(bad.valid,false);assert.equal(typeof bad.errors['ev-a'],'string');const good=validateEvidenceEdits(rows,{...drafts,'ev-a':{decision:'background',reason:'仅作为合成背景'}});assert.deepEqual(good.changes,[{rowId:'ev-a',decision:'background',reason:'仅作为合成背景'}]);assert.equal(good.valid,true);assert.equal(validateEvidenceEdits(rows,{...drafts,'ev-a':{decision:'include',reason:''}}).valid,true);});
 test('transport allows only scoped design reads and explicit job/evidence mutations, not generic governance',async()=>{const calls=[],client=createKnowledgeClient({scope:()=>({studyGroupId:'g',researchProjectId:'p'}),fetchImpl:async(url,init)=>{calls.push({url,method:init.method});return new Response('{"id":"own"}',{headers:{'Content-Type':'application/json'}});}});assert.deepEqual(await client.get('/research-plan-drafts/own/design'),{id:'own'});await client.post('/research-plan-drafts/own/design/evidence-decisions',{baseVersionNo:1});await client.post('/research-plan-drafts/own/design/jobs',{kind:'evidence'});assert.equal(calls.length,3);for(const path of ['/research-artifacts/own','/research-plan-drafts/own/design/approve','/research-plan-drafts/own/design/export'])await assert.rejects(client.post(path,{}));assert.equal(calls.length,3);});
+
+test('design preparation explains the first missing prerequisite for each AI action',async()=>{
+ const {designBlocker}=await import('../src/research-design-session.js');
+ const view={sourceStatus:'current',confirmation:true,contentMd:'已保存方案'};
+ assert.equal(designBlocker(view),'');
+ assert.match(designBlocker({...view,confirmation:false}),/PICO/);
+ assert.match(designBlocker({...view,contentMd:' '}),/保存研究方案/);
+ assert.match(designBlocker(view,{dirty:true}),/当前修改/);
+ assert.match(designBlocker(view,{},'refine'),/整理/);
+ view.evidence={status:'current',rows:[{decision:'exclude'}]};
+ assert.match(designBlocker(view,{},'refine'),/纳入/);
+ view.evidence.rows[0].decision='include';
+ assert.equal(designBlocker(view,{},'refine'),'');
+ assert.match(designBlocker({...view,quota:{blocked:true}}, {},'refine'),/额度/);
+});

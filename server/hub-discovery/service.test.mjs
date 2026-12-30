@@ -13,3 +13,16 @@ test('following a published entry never requests row UPDATE permission',async()=
 test('public listing exposes fresh manage capability without probing or granting administration',async()=>{const f=fixture();assert.equal((await f.api.list('hub','opportunities',{})).capabilities.manage,false);assert.equal((await f.api.list('hub','opportunities',{},user)).capabilities.manage,true);f.state.admin=false;assert.equal((await f.api.list('hub','opportunities',{},user)).capabilities.manage,false);await assert.rejects(f.api.list('hub','opportunities',{},user,{admin:true}),{status:403});});
 
 test('public visibility requires an actual JSON boolean true, never truthy or missing authorization values',async()=>{const f=fixture();await f.api.mutate('hub','opportunities','strict',user,{expectedVersion:0,action:'publish',payload,authorizationRef:auth});const row=f.data.get('opportunitiesstrict');for(const invalid of [null,{}, {confirmed:null},{confirmed:false},{confirmed:'true'},{confirmed:1},{confirmed:[]}]){row.authorization_ref=invalid;assert.equal((await f.api.list('hub','opportunities',{})).total,0);await assert.rejects(f.api.detail('hub','opportunities','strict'),{status:404});await assert.rejects(f.api.follow('hub','strict',user,{followed:true}),{status:404});}row.authorization_ref={confirmed:true};assert.equal((await f.api.list('hub','opportunities',{})).total,1);});
+test('an authorization draft retains allowed text, never grants public visibility and needs new explicit confirmation',async()=>{
+ const f=fixture(),kind='related-studies',data={title:'合成测试',summary:'研究简介',tags:[],evidence:payload.evidence};
+ const write=(action,expectedVersion,authorizationRef)=>f.api.mutate('hub',kind,'demo',user,{expectedVersion,action,payload:data,studyId:'study',authorizationRef});
+ const saved=await write('save',0,auth);
+ assert.deepEqual(saved.item.authorizationRef,{...auth,confirmed:false});
+ assert.equal((await f.api.list('hub',kind,{})).total,0);
+ await assert.rejects(write('publish',1,saved.item.authorizationRef),{code:'DISCOVERY_AUTHORIZATION_REQUIRED'});
+ await assert.rejects(write('publish',1,{...auth,referenceUrl:''}),{code:'DISCOVERY_AUTHORIZATION_URL_REQUIRED'});
+ await assert.rejects(write('publish',1,{...auth,referenceUrl:'javascript:a'}),{code:'DISCOVERY_AUTHORIZATION_URL_INVALID'});
+ const result=await write('publish',1,auth);assert.equal(result.item.authorizationRef.confirmed,true);
+ const again=await write('save',2,{...auth,referenceUrl:''});assert.equal(again.item.authorizationRef.confirmed,false);
+ assert.equal(again.item.authorizationRef.statement,auth.statement);
+});

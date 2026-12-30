@@ -37,7 +37,7 @@ function AccountAccessForm({page}){
   client[register?'checkRegistration':'checkReset'](token,{signal:abort.signal}).then(()=>{
    if(!abort.signal.aborted)setLinkCheck({token,status:'valid'});
   }).catch(error=>{
-   if(!abort.signal.aborted)setLinkCheck({token,status:error.code==='WP02_INVALID_TOKEN'?'invalid':'failed'});
+   if(!abort.signal.aborted)setLinkCheck({token,status:error.code==='WP02_SEATS_FULL'?'full':error.code==='WP02_INVALID_TOKEN'?'invalid':'failed'});
   });
   return()=>abort.abort();
  },[client,register,token,checkVersion]);
@@ -52,9 +52,9 @@ function AccountAccessForm({page}){
   if(Object.keys(fieldErrors).length){setNotice({error:true,text:'请核对下列字段。'});requestAnimationFrame(()=>refs.current[Object.keys(fieldErrors)[0]]?.focus());return;}
   const current=generation.current;pending.current=true;setBusy(true);setNotice(null);
   try{
-   if(!token){await client[register?'requestRegistration':'requestReset']({email:values.email,requestKey:key.current});if(!alive.current||generation.current!==current)return;setUntil(Date.now()+60000);setSeconds(60);key.current=crypto.randomUUID();setNotice({text:register?'请求已受理。如邮箱符合条件，请查收验证邮件。':'请求已受理。如邮箱符合条件，请查收密码重置邮件。'});}
+   if(!token){await client[register?'requestRegistration':'requestReset']({email:values.email,requestKey:key.current});if(!alive.current||generation.current!==current)return;setUntil(Date.now()+60000);setSeconds(60);key.current=crypto.randomUUID();setNotice({text:register?'请查收验证邮件并检查垃圾邮件。已注册邮箱不会再收到注册邮件，请直接登录或找回密码。':'请求已受理。如邮箱符合条件，请查收密码重置邮件。'});}
    else{await client[register?'confirmRegistration':'confirmReset']({token,password:values.password,requestKey:key.current,...(register?{displayName:values.displayName}:{})});if(!alive.current||generation.current!==current)return;setDone(true);setToken('');setNotice({text:register?'邮箱已验证，账号已创建；加入申请待审核，请登录查看结果。':'密码已重置，原登录状态已失效，请使用新密码登录。'});}
-  }catch(e){if(alive.current&&generation.current===current){const uncertain=register&&!!token&&uncertainRegistration(e);if(uncertain)setUnknown(true);if(token&&e.code==='WP02_INVALID_TOKEN')setLinkCheck({token,status:'invalid'});else setNotice({error:true,text:uncertain?'账号创建结果尚未确认。请使用刚设置的密码登录并查看加入状态，暂不重复创建。':e.message});requestAnimationFrame(()=>generation.current===current&&summary.current?.focus());}}
+  }catch(e){if(alive.current&&generation.current===current){if(!token&&e.retryAfterSeconds){setUntil(Date.now()+e.retryAfterSeconds*1000);setSeconds(e.retryAfterSeconds);}const uncertain=register&&!!token&&uncertainRegistration(e);if(uncertain)setUnknown(true);if(token&&e.code==='WP02_INVALID_TOKEN')setLinkCheck({token,status:'invalid'});else setNotice({error:true,text:uncertain?'账号创建结果尚未确认。请使用刚设置的密码登录并查看加入状态，暂不重复创建。':e.message});requestAnimationFrame(()=>generation.current===current&&summary.current?.focus());}}
   finally{if(alive.current&&generation.current===current){pending.current=false;setBusy(false);setValues(v=>({...v,password:''}));}}
  }
  function field(name,label,type='text',extra={}){return <div><label htmlFor={'wp02-'+name}>{label}<input {...extra} id={'wp02-'+name} name={name} type={type} value={values[name]} onChange={e=>change(name,e.target.value)} ref={node=>{refs.current[name]=node;}} disabled={busy} aria-invalid={Boolean(errors[name])} aria-describedby={errors[name]?'wp02-error-'+name:undefined}/></label>{errors[name]&&<p className="wp02-field-error" id={'wp02-error-'+name}>{errors[name]}</p>}</div>;}
@@ -64,7 +64,7 @@ function AccountAccessForm({page}){
   {!client.configured&&<p role="alert">账号注册与密码找回暂不可用，请联系管理员。</p>}
   {linkStatus==='checking'&&<p role="status">正在核对验证链接…</p>}
   {linkStatus==='invalid'&&<div role="alert"><p>链接已失效或已使用，请重新申请邮件。</p><Button onClick={restartRequest}>{register?'重新申请验证邮件':'重新申请找回邮件'}</Button><p><a href="/pages/p003/">{register?'已创建账号？去登录':'返回登录'}</a></p></div>}
-  {linkStatus==='failed'&&<div role="alert"><p>暂时无法核对验证链接。</p><Button onClick={()=>{setLinkCheck(null);recheck(n=>n+1);}}>重新核对</Button></div>}
+  {(linkStatus==='failed'||linkStatus==='full')&&<div role="alert"><p>{linkStatus==='full'?'当前席位已满，请联系管理员增加席位后重新核对。':'暂时无法核对验证链接。'}</p><Button onClick={()=>{setLinkCheck(null);recheck(n=>n+1);}}>重新核对</Button></div>}
   {linkStatus==='valid'&&!done&&!unknown&&<form noValidate onSubmit={submit}>
    {!token?field('email','邮箱','email',{autoComplete:'email',placeholder:'name@example.com'}):<>
     {register&&field('displayName','展示名称','text',{autoComplete:'name',maxLength:40})}

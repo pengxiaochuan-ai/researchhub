@@ -34,3 +34,14 @@ test('blocked tasks distinguish an actionable native identity decision from perm
  const discarded=api.projectSessionMaterial(row,{...parents,task:{...parents.task,stage:'discarded',errorCode:'DIRECT_IDENTIFIER_DISCARDED'}});
  assert.equal(discarded.decisionRequired,false);assert.equal(discarded.importTaskId,null);
 });
+
+test('library selection is bound to the upload receipt and exposes only verified personal scope',()=>{
+ const file={extension:'txt',sha256:'b'.repeat(64),contentType:'text/plain'};
+ assert.notEqual(api.materialUploadIdentity(file,2,'one'),api.materialUploadIdentity(file,2,'two'));
+ assert.throws(()=>api.materialUploadIdentity(file,2,'../other'));
+ const row={id:'m',version:3,state:'ready',kb_id:'b',doc_id:'d',tenant_id:'t',study_group_id:'g',research_project_id:'p',account_id:'a',deleted_at:null,created_at:new Date()};
+ const base={id:'b',name:'本课题文献',visibility:'private',ownerAccountId:'a',tenantId:'t',studyGroupId:'g',researchProjectId:'p'};
+ const view=changes=>api.projectSessionMaterial(row,{base:{...base,...changes},doc:{id:'d',title:'题名',reviewed:false}});
+ assert.equal(view().libraryName,base.name);assert.equal(view().reviewed,false);
+ for(const patch of [{visibility:'tenant'},{ownerAccountId:'other'},{researchProjectId:'other'},{studyGroupId:'other'},{tenantId:'other'}])assert.equal(view(patch).libraryName,undefined);
+});

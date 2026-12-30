@@ -29,7 +29,10 @@ export function createAccountAccess({config,db,mailer,bcrypt,secret,registerAdmi
    if(prior.length){if(prior[0].requestHash!==requestHash)throw fault('WP02_REQUEST_CONFLICT','请求标识已用于不同内容。',409);return null;}
    await rate(tx,ctx,purpose,email);
    const old=await tx.$queryRawUnsafe('SELECT "createdAt" FROM account_action_challenge WHERE "tenantId"=$1 AND purpose=$2 AND email=$3 ORDER BY "createdAt" DESC LIMIT 1',tenantId,purpose,email);
-   if(old[0]&&date.getTime()-old[0].createdAt.getTime()<60000)throw fault('WP02_RESEND_TOO_SOON','请至少等待60秒后再申请。',429);
+   if(old[0]){
+    const remaining=60000-(date.getTime()-old[0].createdAt.getTime());
+    if(remaining>0)throw Object.assign(fault('WP02_RESEND_TOO_SOON','请稍后再申请。',429),{retryAfterSeconds:Math.min(60,Math.ceil(remaining/1000))});
+   }
    const accounts=await tx.$queryRawUnsafe('SELECT id,status,"authVersion","emailNormalized","emailVerifiedAt" FROM account WHERE "tenantId"=$1 AND (lower(username)=$2 OR "emailNormalized"=$2)',tenantId,email);
    const account=accounts.find(a=>a.emailNormalized===email&&a.emailVerifiedAt&&a.status==='active');
    const canSend=purpose==='register'?accounts.length===0:Boolean(account);
@@ -45,6 +48,11 @@ export function createAccountAccess({config,db,mailer,bcrypt,secret,registerAdmi
   }
   return {...accepted};
  }
+ async function checkSeats(tx){
+  const tenant=await tx.tenant.findUnique({where:{id:tenantId},select:{quotaSeats:true}});
+  const used=await tx.account.count({where:{tenantId,...withoutPlatformOperators,...withoutDeletedAccounts(tenantId)}});
+  if(used>=tenant.quotaSeats)throw fault('WP02_SEATS_FULL','当前租户席位已满，请联系管理员。',409);
+ }
  async function checkLink(input,purpose){
   strictInput(input,['token']);
   let hash;
@@ -52,6 +60,7 @@ export function createAccountAccess({config,db,mailer,bcrypt,secret,registerAdmi
   return db.transaction(async tx=>{
    const [challenge]=await tx.$queryRawUnsafe('SELECT "expiresAt","revokedAt","consumedAt","deliveryStatus" FROM account_action_challenge WHERE "tenantId"=$1 AND purpose=$2 AND "tokenHash"=$3',tenantId,purpose,hash);
    if(!challenge||challenge.revokedAt||challenge.consumedAt||challenge.expiresAt<=now()||challenge.deliveryStatus!=='captured')throw invalid();
+   if(purpose==='register')await checkSeats(tx);
    return {valid:true};
   });
  }
@@ -67,8 +76,7 @@ export function createAccountAccess({config,db,mailer,bcrypt,secret,registerAdmi
    if(c.consumedAt){if(c.confirmationKey===key&&c.confirmationHash===confirmationHash)return c.result;return bad(tx,ctx);}
    let accountId;
    if(purpose==='register'){
-    const tenant=await tx.tenant.findUnique({where:{id:tenantId},select:{quotaSeats:true}}),used=await tx.account.count({where:{tenantId,...withoutPlatformOperators,...withoutDeletedAccounts(tenantId)}});
-    if(used>=tenant.quotaSeats)throw fault('WP02_SEATS_FULL','当前租户席位已满，请联系管理员。',409);
+    await checkSeats(tx);
     const conflict=await tx.$queryRawUnsafe('SELECT id FROM account WHERE "tenantId"=$1 AND (lower(username)=$2 OR "emailNormalized"=$2)',tenantId,c.email);if(conflict.length)return bad(tx,ctx);
     accountId=randomUUID();
     await tx.$executeRawUnsafe('INSERT INTO account (id,"tenantId",username,"passwordHash","displayName",role,"isTenantAdmin","authVersion",status,"emailNormalized","emailVerifiedAt","createdAt","updatedAt") VALUES ($1,$2,$3,$4,$5,\'researcher\',false,0,\'active\',$3,$6,$6,$6)',accountId,tenantId,c.email,passwordHash,name,date);

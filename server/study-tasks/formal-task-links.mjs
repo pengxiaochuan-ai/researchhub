@@ -2,6 +2,14 @@ const names={
  enrollment_check:'入组核对',scale_entry:'量表录入',data_capture:'访视数据采集',file_upload:'文件上传',
  quality_review:'质量审阅',data_query:'数据质疑',deviation_handling:'偏离处理',custom:'研究任务'
 };
+export function taskSearchFilter(text,projects){
+ if(!text)return {};
+ const literal=text.replace(/[\\%_]/g,'\\$&');
+ const types=Object.keys(names).filter(key=>names[key].includes(text));
+ const ids=projects.filter(p=>p.name?.toLowerCase().includes(text.toLowerCase())).map(p=>p.id);
+ return {AND:[{OR:[{name:{contains:literal,mode:'insensitive'}},{id:text},
+  ...(types.length?[{taskType:{in:types}}]:[]),...(ids.length?[{researchProjectId:{in:ids}}]:[])]}]};
+}
 export function taskTitle({name,taskType}){
  if(name&&name!==taskType)return name;
  if(Object.hasOwn(names,taskType))return names[taskType];

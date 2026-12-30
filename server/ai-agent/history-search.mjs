@@ -91,9 +91,10 @@ async function hydrate(db,entries,agentId,keyword){
   const {where,select}=hubHistoryQuery(scope,agentId);
   const rows=await db.session.findMany({where:{...where,id:{in:list.map(e=>e.id)}},select});
   const items=await projectHubHistoryPage(rows,scope,db,rows.length);
-  for(const [i,item] of items.entries()){
+  const sessions=new Map(rows.map(row=>[row.id,row]));
+  for(const item of items){
    const {studyGroupId,researchProjectId}=scope;
-   const entry={item:{...item,studyGroupId,researchProjectId},session:rows[i],scope};
+   const entry={item:{...item,studyGroupId,researchProjectId},session:sessions.get(item.id),scope};
    if(keyword&&!list.find(e=>e.id===item.id)?.asked&&!matches(item.title,keyword)){
     entry.answers=await db.message.findMany({where:{tenantId:scope.tenantId,sessionId:item.id,role:'assistant',content:contentFilter(keyword)},orderBy:[{createdAt:'desc'},{id:'desc'}]});
    }
@@ -112,8 +113,9 @@ export async function searchHubHistory({user,agentId,input,read,permissions,proj
   const scopes=await authorizedScopes(db,user,query,permissions);
   const rows=await candidates(db,scopes,agentId,query);
   if(keyword)return rows;
-  const batch=await hydrate(db,rows.slice(skip,skip+limit),agentId);
-  return{items:batch.map(e=>e.item),hasMore:rows.length>skip+limit,page};
+  const selected=rows.slice(skip,skip+limit);
+  const batch=await hydrate(db,selected,agentId);
+  return{items:batch.map(e=>e.item),hasMore:rows.length>skip+limit,page,...(batch.length<selected.length?{unavailable:true}:{})};
  });
  if(!keyword)return result;
  const items=[];

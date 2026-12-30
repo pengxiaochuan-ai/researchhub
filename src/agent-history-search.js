@@ -36,7 +36,7 @@ export function historyPage(result,projects,page,filter){
     if(!project||(filter&&historyKey(filter)!==historyKey(row)))throw Object.assign(Error('课题权限已变更'),{status:403});
     historyHref(row);
   }
-  return {items:result.items,hasMore:result.hasMore,page};
+  return {items:result.items,hasMore:result.hasMore,page,...(result.unavailable===true?{unavailable:true}:{})};
 }
 export function historyActionClient(row,fetchImpl){
   return createKnowledgeClient({scope:()=>pair(row),fetchImpl});

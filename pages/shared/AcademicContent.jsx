@@ -72,9 +72,9 @@ function ContentManager({actor,principal}){
  async function send(original){if(flight.current)return null;const op={...original,displayTitle:original.displayTitle??original.body?.draft?.title??selected?.draft?.title??''};flight.current=true;setBusy(true);setError('');try{sessionStorage.setItem(key,JSON.stringify({actor,operation:op}));const v=await api.mutate(op);if(!alive.current)return null;sessionStorage.removeItem(key);setUnknown(null);setRetry(false);complete(op,v.content);await load();return v.content;
   }catch(e){if(alive.current){deny(e);if(e.unknown){setUnknown(op);setRetry(false);}else{
    sessionStorage.removeItem(key);
-   if(op.action==='delete'&&[404,409].includes(e.status)){
+   if((op.action==='delete'||op.fromList)&&[404,409].includes(e.status)){
     setDialog(null);setList(null);setConflict(false);
-    setNotice(e.status===409?'内容已更新，本次未删除。请重新核对后再操作。':'内容已不存在，列表已刷新。');
+    setNotice(e.status===409?'内容已更新，本次未'+(op.fromList?'撤下':'删除')+'。请重新核对后再操作。':'内容已不存在，列表已刷新。');
     await load();
    }
   }}return null;}finally{flight.current=false;if(alive.current)setBusy(false);}}
@@ -83,6 +83,10 @@ function ContentManager({actor,principal}){
   if(op.action==='delete'){
    setList(null);setConflict(false);setNotice('已删除“'+item.draft.title+'”。');
    pendingListFocus.current={id:null,top:0};
+  }
+  else if(op.action==='withdraw'&&op.fromList){
+   setList(null);setConflict(false);setReason('');setNotice('已撤下“'+item.draft.title+'”，平台不再展示。');
+   pendingListFocus.current={id:item.id,top:scroll.current};
   }
   else if(op.action==='publish'){leave(false);setList(null);setPublicationSuccess({id:item.id,title:op.wasPublished?'更新发布成功':'发布成功'});setNotice('');}
   else{apply(item);setNotice(op.action==='withdraw'?'已撤下，平台不再交付此内容。':'草稿已保存。');}
@@ -95,7 +99,7 @@ function ContentManager({actor,principal}){
    setPreview(false);setError('请选择内容来源。');
    requestAnimationFrame(()=>head.current?.closest('.academic-content')?.querySelector('[name="academic-source"]')?.focus());return;
   }
-  const item=dirty||!selected?await save():selected;if(!item)return;try{validatePublication(item.draft);}catch(e){setPreview(false);setError(e.message);const d=item.draft;focusField(!d.body?'正文':!d.source?'来源说明':!d.rights?'内容使用依据':d.resources.some(r=>!r.rights)?'该资料使用依据':!d.event?.startAt?'开始时间':!d.event?.endAt?'结束时间':!d.event?.speaker&&!d.event?.organizer?'讲者':!d.event?.mode?'举办方式':!d.event?.place?'地点或参与说明':'取消说明');return;}setDialog({kind:'publish',item,trigger:document.activeElement});}
+  const item=dirty||!selected?await save():selected;if(!item)return;try{validatePublication(item.draft);}catch(e){setPreview(false);setError(e.message);const d=item.draft;focusField(e.code==='CONTENT_AUDIENCE_CONFLICT'?'简要说明':e.code?.startsWith('CONTENT_EVENT_')&&e.code!=='CONTENT_EVENT_INCOMPLETE'?'正文':!d.body?'正文':!d.source?'来源说明':!d.rights?'内容使用依据':d.resources.some(r=>!r.rights)?'该资料使用依据':!d.event?.startAt?'开始时间':!d.event?.endAt?'结束时间':!d.event?.speaker&&!d.event?.organizer?'讲者':!d.event?.mode?'举办方式':!d.event?.place?'地点或参与说明':'取消说明');return;}setDialog({kind:'publish',item,trigger:document.activeElement});}
  function close(){if(blocked)return;if(dirty){setDialog({kind:'leave',trigger:document.activeElement});return;}leave();}
  function leave(restoreFocus=true){resetSource();setNotice('');detailSeq.current++;historySeq.current++;selectedId.current=null;selectedValue.current=null;setEditing(false);setSelected(null);setDraft(blank());base.current=canonicalContent(blank());setPreview(false);setError('');window.history.replaceState(null,'',academicHref({...filter,management:true}));if(restoreFocus)requestAnimationFrame(()=>{if(returnFocus.current?.isConnected)returnFocus.current.focus({preventScroll:true});document.querySelector('.platform-main')?.scrollTo({top:scroll.current});});}
  function dismissPublicationSuccess(){pendingListFocus.current={id:publicationSuccess.id,top:scroll.current};setPublicationSuccess(null);}
@@ -111,6 +115,10 @@ function ContentManager({actor,principal}){
   {unknown&&<div className="academic-card"><p>原{({create:'创建',save:'保存',publish:'发布',withdraw:'撤下',delete:'删除'})[unknown.action]}结果待核对，暂不能重复提交。{unknown.displayTitle??unknown.body?.draft?.title??''}</p><Button disabled={busy} onClick={()=>recover()}>核对原操作结果</Button>{retry&&<Button disabled={busy} onClick={()=>send(unknown)}>使用原内容重试</Button>}</div>}
   {!editing?<><form className="academic-toolbar academic-filters" onSubmit={e=>{e.preventDefault();setFilter(f=>({...f,q:search,page:1}));}}><label>发布状态<select aria-label="发布状态" value={filter.status} onChange={e=>setFilter(f=>({...f,status:e.target.value,page:1}))}>{[['all','全部状态'],...Object.entries(states)].map(([v,l])=><option value={v} key={v}>{l}</option>)}</select></label><label>类型<select aria-label="类型" value={filter.type} onChange={e=>setFilter(f=>({...f,type:e.target.value,page:1}))}><option value="all">全部类型</option>{Object.entries(types).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select></label><label>标题或摘要<input value={search} maxLength={200} onChange={e=>setSearch(e.target.value)}/></label><Button type="submit" disabled={blocked}>查询</Button><Button primary className="academic-new-content" disabled={blocked||!list} onClick={()=>{resetSource();setNotice('');historySeq.current++;selectedId.current=null;selectedValue.current=null;setSelected(null);setDraft(blank());base.current=canonicalContent(blank());setEditing(true);setPreview(false);setError('');}}>新建内容</Button></form>
    {!list&&!error&&<p role="status">正在读取内容…</p>}{list?.items.length===0&&<p>暂无符合条件的内容。可清空筛选或新建内容。</p>}<div className="academic-table"><table><thead><tr>{['标题','类型','状态／范围','最近修改','操作'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{list?.items.map(item=><tr key={item.id} data-content-id={item.id}><td>{item.draft.title}</td><td>{types[item.draft.type]}</td><td>{states[item.status]}{item.hasUnpublishedChanges?' · 有未发布修改':''}<br/>{item.draft.audience==='public'?'公开':'hub内部成员可见'}</td><td>{date(item.updatedAt)}</td><td><div className="academic-toolbar"><Button disabled={blocked} onClick={()=>open(item.id)}>编辑</Button>
+    {item.status==='published'&&<Button disabled={blocked} onClick={e=>{
+     scroll.current=document.querySelector('.platform-main')?.scrollTop??0;setReason('');setError('');setNotice('');
+     setDialog({kind:'withdraw',fromList:true,item,trigger:e.currentTarget});
+    }}>撤下</Button>}
     {list.canDelete===true&&<Button danger disabled={blocked} onClick={e=>{setError('');setNotice('');setDialog({kind:'delete',item,trigger:e.currentTarget});}}>删除</Button>}
    </div></td></tr>)}</tbody></table></div>{list&&<div className="academic-toolbar"><span>共{list.total}项 · 第{list.page}页</span><Button disabled={blocked||filter.page===1} onClick={()=>setFilter(f=>({...f,page:f.page-1}))}>上一页</Button><Button disabled={blocked||list.page*20>=list.total} onClick={()=>setFilter(f=>({...f,page:f.page+1}))}>下一页</Button></div>}
   </>:<><div className="academic-toolbar"><Button disabled={blocked} onClick={()=>setPreview(v=>!v)}>{preview?'继续编辑':'预览'}</Button><span>{dirty?'有未保存修改':selected?'已保存':'新草稿'}</span></div>
@@ -134,11 +142,11 @@ function ContentManager({actor,principal}){
    {selected&&<details open={historyOpen} onToggle={async e=>{setHistoryOpen(e.currentTarget.open);if(e.currentTarget.open&&!auditHistory){const n=historySeq.current,id=selected.id;try{const v=await api.history(id);if(alive.current&&n===historySeq.current&&selectedId.current===id)setHistory(v);}catch(e){if(alive.current&&n===historySeq.current&&selectedId.current===id)deny(e);}}}}><summary>管理历史</summary>{auditHistory?.items.map(x=><p key={x.revision}>{({create:'新建草稿',save:'保存草稿',publish:'发布',withdraw:'撤下'})[x.action]} · {date(x.createdAt)} {x.reason}</p>)}</details>}
   </>}
   {publicationSuccess&&<ConfirmDialog title={publicationSuccess.title} acknowledgeOnly confirmLabel="知道了" danger={false} returnFocus={head.current} fallbackFocus={head.current} onConfirm={dismissPublicationSuccess} onCancel={dismissPublicationSuccess}/>}
-  {dialog&&<ConfirmDialog title={dialog.kind==='delete'?'删除这份内容？':dialog.kind==='publish'?'发布这份内容？':dialog.kind==='withdraw'?'撤下这份内容？':'放弃未保存修改？'} confirmLabel={dialog.kind==='delete'?'确认删除':dialog.kind==='publish'?'确认发布':dialog.kind==='withdraw'?'确认撤下':'放弃修改并返回'} danger={dialog.kind!=='publish'} returnFocus={dialog.trigger} busy={busy} confirmDisabled={!!unknown||dialog.kind==='withdraw'&&!reason.trim()} onCancel={()=>setDialog(null)} onConfirm={async()=>{if(dialog.kind==='leave'){setDialog(null);leave();return;}const op={action:dialog.kind,wasPublished:dialog.item.status==='published',id:dialog.item.id,body:{requestKey:crypto.randomUUID(),baseRevision:dialog.item.revision,...(dialog.kind==='withdraw'?{reason:reason.trim()}:{})}};await send(op);}}>
+  {dialog&&<ConfirmDialog title={dialog.kind==='delete'?'删除这份内容？':dialog.kind==='publish'?'发布这份内容？':dialog.kind==='withdraw'?'撤下这份内容？':'放弃未保存修改？'} confirmLabel={dialog.kind==='delete'?'确认删除':dialog.kind==='publish'?'确认发布':dialog.kind==='withdraw'?'确认撤下':'放弃修改并返回'} danger={dialog.kind!=='publish'} returnFocus={dialog.trigger} busy={busy} confirmDisabled={!!unknown||dialog.kind==='withdraw'&&!reason.trim()} onCancel={()=>setDialog(null)} onConfirm={async()=>{if(dialog.kind==='leave'){setDialog(null);leave();return;}const op={action:dialog.kind,...(dialog.fromList?{fromList:true,displayTitle:dialog.item.draft.title}:{}),wasPublished:dialog.item.status==='published',id:dialog.item.id,body:{requestKey:crypto.randomUUID(),baseRevision:dialog.item.revision,...(dialog.kind==='withdraw'?{reason:reason.trim()}:{})}};await send(op);}}>
    {dialog.kind==='delete'?<>
     <p>将删除“{dialog.item.draft.title}”。{dialog.item.status==='published'?'已发布内容和资料链接将同时下线。':''}</p>
-    <p>删除后无法编辑或重新发布，历史记录保留。{dialog.item.status==='published'?'如需暂时下线，请取消并在编辑页选择“撤下”。':''}</p>
-   </>:dialog.kind==='leave'?<p>未保存的输入将被放弃，可取消后先保存草稿。</p>:<><p>{dialog.item.draft.title}</p><p>可见范围：{dialog.item.draft.audience==='public'?'公开':'hub内部成员可见'}；来源：{dialog.item.draft.source||'未填写'}</p>{dialog.kind==='publish'?<><p>确认来源、正文及各项资料已取得对应展示范围的使用依据。更新发布将替换前台当前版本。</p><p>公众可见资料{dialog.item.draft.resources.filter(r=>r.audience==='public').length}项；仅成员资料{dialog.item.draft.resources.filter(r=>r.audience==='members').length}项，公众不会看到其信息。</p></>:<><p>平台将停止交付该内容及资料链接，管理记录保留。</p><label>撤下原因<textarea value={reason} maxLength={1000} disabled={busy} onChange={e=>setReason(e.target.value)}/></label></>}</>}
+    <p>删除后无法编辑或重新发布，历史记录保留。{dialog.item.status==='published'?'如需暂时下线，请取消并选择“撤下”。':''}</p>
+   </>:dialog.kind==='leave'?<p>未保存的输入将被放弃，可取消后先保存草稿。</p>:<><p>{dialog.item.draft.title}</p>{dialog.kind==='withdraw'&&dialog.item.hasUnpublishedChanges?<p>本条还有未发布的修改，撤下将停止展示当前已发布版本，草稿保留。</p>:<p>可见范围：{dialog.item.draft.audience==='public'?'公开':'hub内部成员可见'}；来源：{dialog.item.draft.source||'未填写'}</p>}{dialog.kind==='publish'?<><p>确认来源、正文及各项资料已取得对应展示范围的使用依据。更新发布将替换前台当前版本。</p><p>公众可见资料{dialog.item.draft.resources.filter(r=>r.audience==='public').length}项；仅成员资料{dialog.item.draft.resources.filter(r=>r.audience==='members').length}项，公众不会看到其信息。</p></>:<><p>平台将停止交付该内容及资料链接，管理记录保留。</p><label>撤下原因<textarea value={reason} maxLength={1000} disabled={busy} onChange={e=>setReason(e.target.value)}/></label></>}</>}
    {error&&<p role="alert">{error}</p>}{unknown&&<div><p>原操作结果待核对，不会重复提交。</p><Button disabled={busy} onClick={()=>recover()}>核对原操作结果</Button>{retry&&<Button disabled={busy} onClick={()=>send(unknown)}>使用原内容重试</Button>}</div>}
   </ConfirmDialog>}
  </section>;

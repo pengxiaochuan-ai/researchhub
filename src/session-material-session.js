@@ -7,6 +7,12 @@ export function readMaterialKnowledgeTarget(search){
   if([...params.keys()].some(k=>k!=='mode'&&!keys.includes(k))||keys.some(k=>params.getAll(k).length!==1)||![params.get('studyGroupId'),params.get('researchProjectId')].every(id)||!/^[\w-]{64,2048}$/.test(params.get('sourceAgentResult')))return {kind:'invalid'};
   return {kind:'valid',...Object.fromEntries(keys.map(k=>[k,params.get(k)]))};
  }
+ if(params.has('libraryId')){
+  const keys=['studyGroupId','researchProjectId','libraryId'];
+  if([...params.keys()].some(k=>k!=='mode'&&!keys.includes(k))||params.getAll('mode').length>1||
+     keys.some(k=>params.getAll(k).length!==1||!id(params.get(k))))return {kind:'invalid'};
+  return {kind:'valid',...Object.fromEntries(keys.map(k=>[k,params.get(k)]))};
+ }
  if(!params.has('kbId')&&!params.has('docId')&&!params.has('importTaskId'))return {kind:'none'};
  const selected=[...fields.slice(0,3),params.has('importTaskId')?'importTaskId':'docId'];
  const fixed=params.has('docVersion')||params.has('contentSha256'),version=Number(params.get('docVersion'));
@@ -36,6 +42,8 @@ export function materialStateLabel(item){
   if(item.stage==='indexing'||item.stage==='creating_draft')return '正在建立索引';
  }
 
+ if(item.state==='ready'&&item.reviewed===false)return '待审核 · 仅本会话可用，暂未纳入知识库问答';
+ if(item.state==='ready'&&item.reviewed===true)return '已审核 · 可核对知识库检索范围';
  return item.state==='ready'?'已保存，可查看':item.state==='blocked'?(item.decisionRequired?'需要确认保存':item.stage==='discarded'?'未保存':item.canReviewDoc?'已保存，需核对':'安全检查未通过'):item.state==='failed'?'无法使用':item.state==='removed'?'已移除':item.stage==='parsing'?'正在解析':'正在整理';
 }
 export function assertMaterialPage(value){
@@ -45,4 +53,11 @@ export function assertMaterialPage(value){
 export function materialAnalysisState({enabled,analysisReady=false,checking=false,error='',uploading=false,pending=[],items=[]}){
  const usable=items.some(item=>item.available||['staged','importing'].includes(item.state));
  return {hasMaterials:items.length>0,blocksAnalysis:Boolean(enabled&&(checking||error||uploading||pending.length||items.length&&(!analysisReady||!usable)))};
+}
+
+// Bookmarks for library selection and fixed evidence are intentionally distinct.
+export function librarySelectionSearch(scope,kbId,management=false){
+ const {studyGroupId,researchProjectId}=scope??{};
+ if(![studyGroupId,researchProjectId,kbId].every(id))return null;
+ return '?'+new URLSearchParams({studyGroupId,researchProjectId,libraryId:kbId,...(management?{mode:'manage'}:{})});
 }

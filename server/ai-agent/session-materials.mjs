@@ -9,12 +9,13 @@ export async function assertNoLegacyMaterialQuestion(tx,user,sessionId){
   const found=await tx.$queryRawUnsafe(`SELECT id FROM rh_ai.session_materials WHERE tenant_id=$1 AND study_group_id=$2 AND research_project_id=$3 AND account_id=$4 AND session_id=$5 AND deleted_at IS NULL LIMIT 1 FOR SHARE`,user.tenantId,user.studyGroupId,user.researchProjectId,user.accountId,sessionId);
   if(found.length)throw Object.assign(Error('资料提问暂不可用。可在知识资料查看，或新建无附件会话提问。'),{code:'HUB_MATERIAL_ANALYSIS_UNAVAILABLE',status:409,publicMessage:'资料提问暂不可用。可在知识资料查看，或新建无附件会话提问。'});
 }
-export function materialUploadIdentity(inspected,size){
+export function materialUploadIdentity(inspected,size,kbId){
+  if(kbId!==undefined&&!id(kbId))fail('HUB_MATERIAL_INPUT_INVALID',400);
   if(!['pdf','docx','txt','md'].includes(inspected?.extension))fail('HUB_MATERIAL_FORMAT_UNAVAILABLE',400);
   if(!Number.isSafeInteger(size)||size<1||size>MATERIAL_MAX_BYTES||!/^[a-f0-9]{64}$/.test(inspected.sha256??''))fail('HUB_MATERIAL_FILE_INVALID',400);
-  return createHash('sha256').update(JSON.stringify({purpose:'knowledge',sha256:inspected.sha256,size,extension:inspected.extension,contentType:inspected.contentType})).digest('hex');
+  return createHash('sha256').update(JSON.stringify({purpose:'knowledge',sha256:inspected.sha256,size,extension:inspected.extension,contentType:inspected.contentType,...(kbId?{kbId}:{})})).digest('hex');
 }
-export function projectSessionMaterial(row,{source,task,doc}){
+export function projectSessionMaterial(row,{source,task,doc,base}){
   const removed=row.deleted_at!==null;
   const missing=row.source_file_id&&(!source||!task);
   const state=removed?'removed':missing?'failed':row.state;
@@ -26,6 +27,8 @@ export function projectSessionMaterial(row,{source,task,doc}){
   const hasPageProgress=parsedPages>0&&parsedPages<=totalPages;
   return {id:row.id,version:row.version,state,stage:removed?'removed':unavailable?'unavailable':hasPageProgress?'parsing':task?.stage??'uploaded',
     ...(hasPageProgress?{parsedPages,totalPages}:{}),
+    ...(!unavailable&&base?.id===row.kb_id&&base.visibility==='private'&&base.ownerAccountId===row.account_id&&base.tenantId===row.tenant_id&&base.studyGroupId===row.study_group_id&&base.researchProjectId===row.research_project_id?
+      {libraryName:base.name,...(state==='ready'&&typeof doc?.reviewed==='boolean'?{reviewed:doc.reviewed}:{})}:{}),
     name:unavailable?'资料不可用':doc?.title||source?.filename||'上传资料',progress:unavailable?0:Math.min(100,Math.max(0,Number(task?.progress??0))),
     kbId:unavailable?null:row.kb_id,docId:state==='ready'?row.doc_id:reviewDoc,available:state==='ready',createdAt:row.created_at.toISOString(),
     ...(state==='blocked'?{decisionRequired,importTaskId:decisionRequired?row.import_task_id:null,canReviewDoc:Boolean(reviewDoc)}:{})};
@@ -83,11 +86,11 @@ export function createSessionMaterials({access,inspectFile,createOperations,star
   return {
     // Internal only: caller already owns current access and the enclosing tx.
     refreshInTx:refresh,
-    async upload(user,sessionId,{requestKey,file}){
+    async upload(user,sessionId,{requestKey,file,kbId}){
       if(!id(sessionId)||!id(requestKey)||!file?.path)fail('HUB_MATERIAL_INPUT_INVALID',400);
       await access.transaction(user,sessionId,async()=>undefined);
       const inspected=await inspectFile({path:file.path,filename:file.originalname,declaredMimetype:file.mimetype,size:file.size});
-      const fingerprint=materialUploadIdentity(inspected,file.size);
+      const fingerprint=materialUploadIdentity(inspected,file.size,kbId);
       const result=await access.transaction(user,sessionId,async(tx,current)=>{
         await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtextextended($1,0))','hub-material:'+current.accountId+':'+sessionId+':'+requestKey);
         const existing=await ownRow(tx,sessionId,requestKey);
@@ -95,7 +98,7 @@ export function createSessionMaterials({access,inspectFile,createOperations,star
         const materialId='rh-material-'+randomUUID();
         await tx.$executeRawUnsafe(`INSERT INTO rh_ai.session_materials(id,tenant_id,study_group_id,research_project_id,account_id,session_id,request_key,request_fingerprint,source_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,materialId,current.tenantId,current.studyGroupId,current.researchProjectId,current.accountId,sessionId,requestKey,fingerprint,inspected.sha256);
         const ops=createOperations(tx,current);
-        const base=await ops.privateBase();
+        const base=await ops.privateBase(kbId);
         const queued=await ops.enqueue(base.id,file);
         const task=await tx.knowledgeImportTask.findUnique({where:{id:queued.taskId}});
         if(!task)fail('HUB_MATERIAL_IMPORT_UNAVAILABLE');

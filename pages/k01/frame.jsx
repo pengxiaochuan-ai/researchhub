@@ -70,7 +70,9 @@ function KnowledgeFrame() {
       <label>研究项目<select aria-label="研究项目" value={scope.researchProjectId} onChange={event => change(resolveKnowledgeScope(profile, scope.studyGroupId, event.target.value), event.target)}>{group.researchProjects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
     </header>
     {accessError && <div role="alert" className="knowledge-access-error">{accessError} <a target="_top" href="/pages/p003/">查看会话</a>；草稿保留，请先复制保存。</div>}
-    <section className="knowledge-island" key={scope.studyGroupId + scope.researchProjectId}><KnowledgeBasePage embedded managementMode={management} initialKbId={locatedTarget?.kbId} initialDocId={locatedTarget?.docId} initialImportTaskId={locatedTarget?.importTaskId} initialDocVersion={locatedTarget?.docVersion} initialContentSha256={locatedTarget?.contentSha256}/></section>
+    <section className="knowledge-island" key={scope.studyGroupId + scope.researchProjectId}><KnowledgeBasePage embedded managementMode={management} onRouteChange={({kbId})=>{
+      if(kbId&&!locatedTarget?.sourceAgentResult)window.parent.postMessage({type:'knowledge-library',scope,kbId,management},location.origin);
+    }} initialKbId={locatedTarget?.kbId??locatedTarget?.libraryId} initialDocId={locatedTarget?.docId} initialImportTaskId={locatedTarget?.importTaskId} initialDocVersion={locatedTarget?.docVersion} initialContentSha256={locatedTarget?.contentSha256}/></section>
     <dialog ref={dialog} onCancel={() => decide(false)} aria-labelledby="scope-change-title"><h2 id="scope-change-title">切换研究上下文？</h2><p>当前有未保存或进行中的操作。切换后本地草稿将离开，已提交的导入任务不会因此自动取消。</p><button className="btn-primary" onClick={() => decide(false)} autoFocus>继续编辑</button><button className="btn-outline" onClick={() => decide(true)}>放弃本地修改并切换</button></dialog>
   </div></SystemDialogProvider>;
 }

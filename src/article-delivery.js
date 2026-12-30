@@ -45,3 +45,22 @@ export function articleReadout(message){
   return {text,rows};
  return {text:text.slice(0,index),rows,appendix:text.slice(index+marker.length)};
 }
+
+// Preserve every source cell verbatim. Unequal/merged headers cannot label
+// a row reliably, so only present positional cells in that case.
+export function articleSourceCells(fragment){
+ if(fragment?.field!=='table'||fragment?.locator?.kind!=='table'||fragment.complete===false)return null;
+ let cells;
+ try{cells=JSON.parse(fragment.text);}catch{return null;}
+ if(!Array.isArray(cells)||!cells.length||!cells.every(value=>typeof value==='string'))return null;
+ const columns=fragment.locator.columns;
+ const headers=columns?.length===1&&Array.isArray(columns[0])&&columns[0].length===cells.length?columns[0]:[];
+ return cells.map((value,index)=>({value,heading:typeof headers[index]==='string'&&headers[index].trim()?headers[index]:'第 '+(index+1)+' 列'}));
+}
+export function articleGaps(message){
+ if(articleDeliveryStatus(message)!=='partial')return '';
+ const labels={researchType:'研究类型',observations:'研究观察',limitations:'研究局限',relevance:'研究关联'};
+ return message.meta.provenance.articleResponseValidation.sections
+  .filter(s=>s.action==='withheld'||s.action==='annotated')
+  .map(s=>labels[s.key]+(s.action==='withheld'?'未交付':'需核对')).join('、');
+}

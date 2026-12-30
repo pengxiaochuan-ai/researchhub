@@ -17,3 +17,11 @@
 @media(max-width:900px){html:has(.rh-formal-methods),body:has(.rh-formal-methods),body:has(.rh-formal-methods) #root{min-width:0!important;width:100%!important}body:has(.rh-formal-methods) .platform-main{min-width:0!important;max-width:100%;width:100%;margin-left:0!important}}
 @media(min-width:701px) and (max-width:900px){body:has(.rh-formal-methods) .platform-main{margin-left:var(--layout-sidebar)!important;width:calc(100% - var(--layout-sidebar))!important}}
 .rh-formal-methods .fm-table-scroll td{white-space:nowrap;word-break:normal;overflow-wrap:normal}
+
+.rh-formal-methods .analysis-grid.fm-results-grid{grid-template-columns:minmax(0,1fr)}
+.rh-formal-methods .fm-all-metrics{margin-top:12px;min-width:0}
+.rh-formal-methods .fm-all-metrics summary{cursor:pointer;color:var(--primary,#4145ba);padding:6px 0}
+.rh-formal-methods .fm-table-scroll .fm-key-metrics{table-layout:fixed;min-width:0;width:100%}
+.rh-formal-methods .fm-key-metrics :is(td,th){white-space:normal;overflow-wrap:anywhere;padding:8px;font-variant-numeric:tabular-nums}
+.rh-formal-methods .fm-key-metrics th:first-child{width:32%}
+@media(max-width:650px){.rh-formal-methods .fm-key-metrics :is(td,th){padding:5px 2px;font-size:13px}}

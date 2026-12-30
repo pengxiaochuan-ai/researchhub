@@ -6,3 +6,8 @@
 @media(max-width:640px){.hub-asset-copy{padding:16px}}
 
 .hub-asset-catalog .ui-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;min-height:40px;max-width:100%;padding:8px 12px;border:1px solid var(--border,#e3e8f1);border-radius:var(--radius-button,6px);background:var(--surface,#fff);color:var(--text-primary,#0f2347);font:500 14px/22px var(--font-zh,"PingFang SC","Microsoft YaHei",sans-serif);white-space:normal;cursor:pointer}.hub-asset-catalog .ui-button:hover:not(:disabled){background:var(--surface-muted,#f7f9fd)}.hub-asset-catalog .ui-button.primary,.hub-asset-catalog .ui-button.primary:hover:not(:disabled){background:var(--brand-primary,#5948ff);border-color:var(--brand-primary,#5948ff);color:#fff}.hub-asset-catalog .ui-button.danger{color:var(--danger,#b42332);border-color:var(--danger,#b42332)}.hub-asset-catalog .ui-button:disabled{opacity:.55;cursor:not-allowed}.hub-asset-catalog .ui-confirm-dialog .ui-button{min-height:44px}@media(max-width:640px){.hub-asset-catalog .ui-button{min-height:44px}}
+
+.hub-submit-picker{margin:12px 0;min-width:0}
+.hub-submit-picker summary{cursor:pointer;font-weight:600;color:var(--primary,#4145ba)}
+.hub-submit-picker select{width:100%;max-width:min(490px,100%);text-overflow:ellipsis}
+.hub-submit-picker .hub-asset-filters label{min-width:0;max-width:100%}

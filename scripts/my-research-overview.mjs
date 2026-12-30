@@ -1,5 +1,5 @@
 // Read-only, local ResearchHub P01 projection over the existing shared schema.
-import {taskTitle} from '../server/study-tasks/formal-task-links.mjs';
+import {taskTitle,taskSearchFilter} from '../server/study-tasks/formal-task-links.mjs';
 import {withoutLegacyTaskFixtures} from './my-research-task-fixtures.mjs';
 import {setContext} from '../server/research-studies/repository.mjs';
 import {readMyResearchEnrollment} from './my-research-enrollment.mjs';
@@ -8,8 +8,17 @@ import {FORMAL_REPORT_PREFIX} from '../server/research-analysis/t17-report-conte
 import {RESEARCH_ASSET_PREFIX} from './research-assets-read-contract.mjs';
 const openTaskStatuses=['open','in_progress','blocked'];
 export function readOverviewPages(query={}){
- if(!query||typeof query!=='object'||Array.isArray(query)||Object.keys(query).some(k=>!['draftPage','taskPage'].includes(k)))throw new Error('OVERVIEW_QUERY_INVALID');
- const result={};for(const key of ['draftPage','taskPage']){const value=query[key]??'1';if(typeof value!=='string'||!/^[1-9][0-9]{0,5}$/.test(value)||Number(value)>100000)throw new Error('OVERVIEW_QUERY_INVALID');result[key]=Number(value);}return result;
+ if(!query||typeof query!=='object'||Array.isArray(query)||Object.keys(query).some(k=>!['draftPage','taskPage','taskSearch','hubCopies'].includes(k)))throw new Error('OVERVIEW_QUERY_INVALID');
+ const result={};
+ if(query.hubCopies!==undefined){
+  if(query.hubCopies!=='1'||query.draftPage===undefined||query.taskPage!==undefined)throw new Error('OVERVIEW_QUERY_INVALID');
+  result.hubCopies=true;
+ }
+ if(query.taskSearch!==undefined){
+  if(query.taskPage===undefined||typeof query.taskSearch!=='string'||query.taskSearch.length>100||/[\x00-\x1f\x7f]/.test(query.taskSearch))throw new Error('OVERVIEW_QUERY_INVALID');
+  result.taskSearch=query.taskSearch.trim();
+ }
+ for(const key of ['draftPage','taskPage']){const value=query[key]??'1';if(typeof value!=='string'||!/^[1-9][0-9]{0,5}$/.test(value)||Number(value)>100000)throw new Error('OVERVIEW_QUERY_INVALID');result[key]=Number(value);}return result;
 }
 
 export function visibleProjects(groups,memberships,tenantId){
@@ -29,7 +38,7 @@ export function canOpenPlanFlow(draft,accountId,designAllowed){return designAllo
 
 export function createMyResearchOverview({prisma,lockAuthorization,tenantId,ids,canOpenApplicability,canOpenHubCopy,runtime=false}){
  return async (user,query={})=>{
-  const {draftPage,taskPage}=readOverviewPages(query),pageSize=5;
+  const {draftPage,taskPage,taskSearch,hubCopies}=readOverviewPages(query),pageSize=5;
   if(user.tenantId!==tenantId)throw new Error('OVERVIEW_TENANT_REJECTED');
   return prisma.elevated.$transaction(async tx=>{
    await lockAuthorization(tx,tenantId);
@@ -49,8 +58,8 @@ export function createMyResearchOverview({prisma,lockAuthorization,tenantId,ids,
    const draftProjects=projects.filter(p=>projectPermits(p,'artifacts','artifact.read'));
    const taskProjects=projects.filter(p=>projectPermits(p,'workbench'));
    // A01 registrations are not research-workflow drafts; the shared request key is non-nullable.
-   const draftWhere=draftProjects.length?{...scoped(draftProjects),id:{not:{startsWith:FORMAL_REPORT_PREFIX}},idempotencyKey:{not:{startsWith:RESEARCH_ASSET_PREFIX}},ownerAccountId:user.accountId,status:'draft',deletedAt:null}:null;
-   const taskWhere=taskProjects.length?{...scoped(taskProjects),...withoutLegacyTaskFixtures(taskProjects),assigneeAccountId:user.accountId,acceptanceFixture:false,status:{in:openTaskStatuses}}:null;
+   const draftWhere=draftProjects.length?{...scoped(draftProjects),id:{not:{startsWith:FORMAL_REPORT_PREFIX}},idempotencyKey:hubCopies?{startsWith:'hub-asset-copy:'}:{not:{startsWith:RESEARCH_ASSET_PREFIX}},ownerAccountId:user.accountId,status:'draft',deletedAt:null}:null;
+   const taskWhere=taskProjects.length?{...scoped(taskProjects),...taskSearchFilter(taskSearch,taskProjects),...withoutLegacyTaskFixtures(taskProjects),assigneeAccountId:user.accountId,acceptanceFixture:false,status:{in:openTaskStatuses}}:null;
    const [ownDraftCount,drafts,myOpenTaskCount,tasks,enrollment]=await Promise.all([
     draftWhere?tx.researchArtifact.count({where:draftWhere}):0,
     draftWhere?tx.researchArtifact.findMany({where:draftWhere,select:{id:true,studyGroupId:true,researchProjectId:true,typeKey:true,title:true,updatedAt:true,currentVersionNo:true,ownerAccountId:true,createdBy:true,idempotencyKey:true},orderBy:[{updatedAt:'desc'},{id:'desc'}],take:pageSize,skip:(draftPage-1)*pageSize}):[],

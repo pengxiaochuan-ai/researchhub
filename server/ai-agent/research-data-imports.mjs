@@ -106,10 +106,23 @@ export function createResearchDataImports({studies,sourceAccess,authority,native
  async function getInTx(tx,u,t,source,{planId,key,lock=false}){const [row]=await tx.$queryRawUnsafe(`SELECT * FROM rh_ai.research_data_imports WHERE ${rowScope} AND scope_key=$4 AND study_id=$5 AND ${planId?'id':'request_key'}=$6${lock?' FOR UPDATE':''}`,u.tenantId,u.accountId,source.sessionId,scopeKey,t.studyId,planId??key);if(!row||row.study_group_id!==t.studyGroupId||row.research_project_id!==t.executionProjectId||row.source_study_group_id!==source.studyGroupId||row.source_research_project_id!==source.researchProjectId)fail('DATA_IMPORT_NOT_FOUND',404);return row;}
  async function read(user,sid,query){const old=await meta(user,sid,query);if(!old)return null;return run(user,sid,old.study_id,async(tx,u,t,source)=>{const row=await getInTx(tx,u,t,source,{planId:old.id});await sourceInTx(tx,u,t,source,row.source_preflight_id,row.source_preflight_version);return view(tx,u,t,source,row);});}
  return{
-  async targets(user,sid){
+  async targets(user,sid,captureTarget){
+   if(captureTarget!==undefined){
+    if(!id(captureTarget?.studyId))fail('DATA_IMPORT_INPUT_INVALID',400);
+    checkCaptureTarget(captureTarget,captureTarget.studyId);
+   }
    const items=[],ids=dynamic?await resolveTargetIds(user,sid):allowedStudyIds;
    if(!Array.isArray(ids)||ids.length>10000||!ids.every(id))fail('DATA_IMPORT_TARGET_UNAVAILABLE',403);
-   for(const studyId of ids){try{const value=await run(user,sid,studyId,async(tx,u,t,source)=>{await authority.currentInTx(tx,u,t,source,{scopeKey,capability:'profile.create'});const info=await native.targetInTx(tx,u,t),[title]=await tx.$queryRawUnsafe('SELECT title FROM rh_research.project_intent WHERE tenant_id=$1 AND id=$2',u.tenantId,t.projectIntentId);return{id:studyId,name:title?.title??'当前研究',protocolVersion:info.protocol.versionNumber};});items.push(value);}catch(e){if((e.status??e.getStatus?.())!==403&&e.status!==404&&!(dynamic&&['DATA_IMPORT_PROTOCOL_UNAVAILABLE','DATA_IMPORT_FORM_SELECTION_REQUIRED','DATA_IMPORT_FORM_CHANGED','DATA_IMPORT_POLICY_CHANGED'].includes(e.code)))throw e;}}return{items};},
+   // A visit upload is permitted only for the exact current object. Do not
+   // silently choose another study if the link is stale or the grant changed.
+   for(const studyId of ids){
+    if(captureTarget&&studyId!==captureTarget.studyId)continue;
+    try{const value=await run(user,sid,studyId,async(tx,u,t,source)=>{
+     const capability=captureTarget?'visit.import':'profile.create';
+     const access=await authority.currentInTx(tx,u,t,source,{scopeKey,capability,captureTarget});
+     const info=await native.targetInTx(tx,u,t);
+     if(captureTarget)await native.checkVisitUploadInTx(tx,u,t,source,{scopeKey,info,captureTarget,permissionRef:access.permissionRef});
+     const [title]=await tx.$queryRawUnsafe('SELECT title FROM rh_research.project_intent WHERE tenant_id=$1 AND id=$2',u.tenantId,t.projectIntentId);return{id:studyId,name:title?.title??'当前研究',protocolVersion:info.protocol.versionNumber};});items.push(value);}catch(e){if((e.status??e.getStatus?.())!==403&&e.status!==404&&!(dynamic&&['DATA_IMPORT_PROTOCOL_UNAVAILABLE','DATA_IMPORT_FORM_SELECTION_REQUIRED','DATA_IMPORT_FORM_CHANGED','DATA_IMPORT_POLICY_CHANGED'].includes(e.code)))throw e;}}return{items};},
   prepare(user,sid,body){
    only(body,['requestKey','studyId','preflightId','preflightVersion','mapping','mappingHash','captureTarget']);
    checkCaptureTarget(body.captureTarget,body.studyId);

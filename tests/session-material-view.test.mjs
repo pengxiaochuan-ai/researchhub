@@ -38,3 +38,11 @@ test('native import decision link has one exact task, library and scope, never a
  assert.equal(view.materialStateLabel({state:'blocked',stage:'discarded'}),'未保存');
  assert.equal(view.materialStateLabel({state:'blocked',decisionRequired:true}),'需要确认保存');
 });
+test('a library bookmark never degrades a fixed evidence link or accepts a mixed target',()=>{
+ const scope={studyGroupId:'g',researchProjectId:'p'};
+ const search=view.librarySelectionSearch(scope,'kb',true);
+ assert.deepEqual(view.readMaterialKnowledgeTarget(search),{kind:'valid',...scope,libraryId:'kb'});
+ for(const extra of ['&kbId=k','&docId=d','&libraryId=other','&docVersion=1','&importTaskId=t','&sourceAgentResult='+'a'.repeat(65)])
+  assert.equal(view.readMaterialKnowledgeTarget(search+extra).kind,'invalid');
+ assert.equal(view.librarySelectionSearch(scope,'../kb'),null);
+});

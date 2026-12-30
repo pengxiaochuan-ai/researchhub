@@ -37,8 +37,10 @@ export function validateMyResearchOverview(value){
  return value;
 }
 
-export async function fetchMyResearchOverview({fetchImpl=globalThis.fetch,signal,timeoutMs=15000,draftPage,taskPage}={}){
+export async function fetchMyResearchOverview({fetchImpl=globalThis.fetch,signal,timeoutMs=15000,draftPage,taskPage,taskSearch,hubCopies}={}){
  const query=new URLSearchParams();for(const [key,value] of Object.entries({draftPage,taskPage})){if(value===undefined)continue;if(!Number.isSafeInteger(value)||value<1||value>100000)invalid();query.set(key,String(value));}
+ if(hubCopies){if(!draftPage||taskPage)invalid();query.set('hubCopies','1');}
+ if(taskSearch){if(!taskPage||typeof taskSearch!=='string'||taskSearch.length>100)invalid();query.set('taskSearch',taskSearch.trim());}
  const timeout=AbortSignal.timeout(timeoutMs),combined=signal?AbortSignal.any([signal,timeout]):timeout;
  let response;
  try{

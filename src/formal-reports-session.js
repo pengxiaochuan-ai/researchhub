@@ -8,6 +8,11 @@ const statuses=['in_review','approved','changes_requested','released','archived'
 const sourceLossCodes=new Set(['PARTICIPATION_CAPTURE_BLOCKED','PROTOCOL_BINDING_CHANGED','FORM_ASSIGNMENT_CHANGED','ANALYSIS_USE_POLICY_UNAVAILABLE','REPORT_AUTHORIZATION_REVOKED','RESEARCH_NOT_FOUND','ANALYSIS_VISIT_CHANGED','ANALYSIS_PLAN_NOT_APPROVED','ANALYSIS_PLAN_CHANGED','ANALYSIS_ENROLLMENT_UNAVAILABLE','ANALYSIS_FORM_UNAVAILABLE','ANALYSIS_SUBJECT_UNAVAILABLE','ANALYSIS_VISIT_UNAVAILABLE','ANALYSIS_FIELD_MAPPING_INVALID','ANALYSIS_VALUE_INVALID','ANALYSIS_VARIABLE_MAP_INVALID','REPORT_METHOD_REVIEW_REQUIRED']);
 export const isReportAccessLoss=e=>[401,403].includes(e.status)||sourceLossCodes.has(e.code)||e.status===409&&/SOURCE|BASIS|CONSENT|POLICY|INTEGRITY|BINDING/.test(e.code??'');
 export const DOCX_MIME='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+export function reportDeliveryLabel(item){
+ if(item.status==='archived')return '已归档';
+ if(item.analysisState==='blocked')return '来源或使用条件已变化，当前不可交付';
+ return item.status==='released'&&item.analysisState==='current'?'已发布固定版 · 当前可交付':reportStatus[item.status];
+}
 export const reportStatus={in_review:'待审核',approved:'已审核，待发布',changes_requested:'需修改分析来源',released:'已发布固定版',archived:'已归档'};
 export const reportJobStatus={queued:'等待生成',rendering:'正在生成',ready:'文件已就绪',failed:'生成失败'};
 export const isReportsRoute=(page,search='')=>page==='s10'&&new URLSearchParams(search).has('formalReports');

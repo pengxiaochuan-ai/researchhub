@@ -27,10 +27,10 @@ export function filterClinicalRegistries(items,{query='',studyType='',disease=''
 // Keep one same-tab trip, never the result rows or search terms in URLs.
 // Failure to use browser storage must not block opening the source.
 const tripKey='rh.clinicalRegistry.trip.v1';
-export function rememberClinicalTrip(browser,{identity,detail,query,filters}){
+export function rememberClinicalTrip(browser,{identity,detail,query,filters,position}){
   if(!identity)return;
   try{
-    browser.sessionStorage.setItem(tripKey,JSON.stringify({identity,detail,query,filters,at:Date.now()}));
+    browser.sessionStorage.setItem(tripKey,JSON.stringify({identity,detail,query,filters,position,at:Date.now()}));
   }catch{}
 }
 export function takeClinicalTrip(browser,identity){
@@ -48,6 +48,10 @@ export function takeClinicalTrip(browser,identity){
     for(const key of Object.keys(filters)){
       if(typeof trip.filters[key]!=='string')return null;
       filters[key]=trip.filters[key];
+    }
+    const position=trip.position;
+    if(position&&Number.isFinite(position.top)&&Number.isFinite(position.left)&&Number.isFinite(position.main)){
+      return {query:trip.query,filters,position:{top:position.top,left:position.left,main:position.main,detail:trip.detail}};
     }
     return {query:trip.query,filters};
   }catch{return null;}

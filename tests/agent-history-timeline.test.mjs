@@ -23,3 +23,10 @@ test('an accepted first command updates only its own row and cannot replace an e
  assert.equal(api.applyHistoryCommand(next,{...first,text:'第二条问题'})[0].title,first.text);
  assert.equal(api.applyHistoryCommand(items,{...first,sessionId:'unknown'}).length,2);
 });
+test('unnamed conversations are distinguished without renaming or exposing identifiers',async()=>{
+ const {historyRowTitle}=await import('../src/agent-history-timeline.js');
+ const row={title:'新对话',updatedAt:new Date(2026,11,30,9,12,35)};
+ assert.equal(historyRowTitle(row),'新对话 09:12:35');
+ assert.equal(historyRowTitle({...row,manuallyNamed:true}),'新对话');
+ assert.equal(historyRowTitle({...row,title:'原问题'}),'原问题');
+});

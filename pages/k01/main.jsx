@@ -4,12 +4,14 @@ import { Shell } from '../shared/Shell.jsx';
 import '../../src/page-linking.js';
 import './host.css';
 import {attachSessionActivityDocument} from '../../src/platform-user.js';
-import {readMaterialKnowledgeTarget} from '../../src/session-material-session.js';
+import {readMaterialKnowledgeTarget,librarySelectionSearch} from '../../src/session-material-session.js';
 
 function KnowledgeHost() {
-  const target=readMaterialKnowledgeTarget(location.search),frameQuery=new URLSearchParams(target.kind==='valid'?Object.fromEntries(Object.entries(target).filter(([key])=>key!=='kind')):{});
   const frame = useRef(null), dialog = useRef(null), returnFocus = useRef(null);
   const [busy, setBusy] = useState(false), [management, setManagement] = useState(() => new URLSearchParams(location.search).get('mode') === 'manage'), [admin, setAdmin] = useState(false);
+  // A bookmark update must not remount the active document editor.
+  const target=React.useMemo(()=>readMaterialKnowledgeTarget(location.search),[management]);
+  const frameQuery=new URLSearchParams(target.kind==='valid'?Object.fromEntries(Object.entries(target).filter(([key])=>key!=='kind')):{});
   const inFlight = useRef(false);
   const navButton = useRef(null);
   const [navigation, setNavigation] = useState(false);
@@ -32,6 +34,10 @@ function KnowledgeHost() {
     const message = event => {
       if (event.origin !== location.origin || event.source !== frame.current?.contentWindow) return;
       if (event.data?.type === 'knowledge-busy') { setBusy(event.data.busy === true); inFlight.current = event.data.inFlight === true; }
+      if (event.data?.type === 'knowledge-library') {
+        const query=librarySelectionSearch(event.data.scope,event.data.kbId,event.data.management===true);
+        if(query&&query!==location.search)history.replaceState(history.state,'',location.pathname+query);
+      }
       if (event.data?.type === 'knowledge-role') setAdmin(event.data.admin === true);
       if (event.data?.type === 'knowledge-identity') window.dispatchEvent(new CustomEvent('qiyan:auth-scope',{detail:event.data.scope??{}}));
       if (event.data?.type === 'knowledge-dialog-open') {

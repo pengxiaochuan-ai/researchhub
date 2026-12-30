@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {transformWithEsbuild} from 'vite';
 import * as capture from '../src/formal-capture-session.js';
-import {visitCompletionNotice} from '../src/capture-visit-list.js';
+import {surveyReceipt,visitCompletionNotice} from '../src/capture-visit-list.js';
 import * as flow from '../src/visit-workflow-session.js';
 
 const ref={assignmentId:'assignment',responseId:'response',revisionNo:1,contentHash:'a'.repeat(64)};
@@ -30,7 +30,7 @@ async function mount(name,initialProps,extra={}){
  const useState=value=>{const i=cursor++;if(!(i in slots))slots[i]=typeof value==='function'?value():value;return[slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next;}];};
  const useEffect=(fn,deps)=>{const i=cursor++,old=slots[i];if(!old||deps?.some((value,n)=>!Object.is(value,old.deps?.[n]))){effects.push(()=>{old?.cleanup?.();slots[i]={deps,cleanup:fn()};});}};
  const React={Fragment:'Fragment',createElement:(type,props,...children)=>({type,props:{...props,children}})};
- const deps={React,visitCompletionNotice,useState,useRef,useEffect,useCallback:fn=>fn,...capture,...flow,Button:'Button',CaptureConfirmation:'CaptureConfirmation',ConfirmDialog:'ConfirmDialog',CaptureFiles:'CaptureFiles',CaptureAssignment:'CaptureAssignment',CaptureEmailInvitation:'CaptureEmailInvitation',VisitReviewPanel:'VisitReviewPanel',CaptureFields:'CaptureFields',ReadAnswers:'ReadAnswers',FormPresentation:'FormPresentation',CaptureHistory:'CaptureHistory',CaptureQueries:'CaptureQueries',CorrectionImpactPanel:'CorrectionImpactPanel',useVisitWorkflow:()=>({scope,load:async()=>true,blocked:false}),getPlatformUser:()=>({id:'actor',authVersion:2}),formalTasksUrl:()=>'/tasks',subjectUrl:()=>'/subject',captureModes:()=>[],location:{pathname:'/pages/s09/',hash:'',search:'?formalCapture=1&studyId=study&visitId=visit&assignmentId=assignment'},document:{activeElement:null,getElementById:id=>id==='fc-assignment-title'?target:null},requestAnimationFrame:fn=>{frames.set(++frame,fn);return frame;},cancelAnimationFrame:id=>frames.delete(id),...extra};
+ const deps={React,surveyReceipt,visitCompletionNotice,useState,useRef,useEffect,useCallback:fn=>fn,...capture,...flow,Button:'Button',CaptureConfirmation:'CaptureConfirmation',ConfirmDialog:'ConfirmDialog',CaptureFiles:'CaptureFiles',CaptureAssignment:'CaptureAssignment',CaptureEmailInvitation:'CaptureEmailInvitation',VisitReviewPanel:'VisitReviewPanel',CaptureFields:'CaptureFields',ReadAnswers:'ReadAnswers',FormPresentation:'FormPresentation',CaptureHistory:'CaptureHistory',CaptureQueries:'CaptureQueries',CorrectionImpactPanel:'CorrectionImpactPanel',useVisitWorkflow:()=>({scope,load:async()=>true,blocked:false}),getPlatformUser:()=>({id:'actor',authVersion:2}),formalTasksUrl:()=>'/tasks',subjectUrl:()=>'/subject',captureModes:()=>[],location:{pathname:'/pages/s09/',hash:'',search:'?formalCapture=1&studyId=study&visitId=visit&assignmentId=assignment'},document:{activeElement:null,getElementById:id=>id==='fc-assignment-title'?target:null},requestAnimationFrame:fn=>{frames.set(++frame,fn);return frame;},cancelAnimationFrame:id=>frames.delete(id),...extra};
  const body=code.replace(/^export const /gm,'const ').replace('export default function '+name,'return function '+name);
  const Component=new Function(...Object.keys(deps),body)(...Object.values(deps));
  return{render(next=props){props=next;cursor=0;const tree=Component(props);for(const effect of effects.splice(0))effect();return tree;},flushFrames(){for(const[id,fn]of [...frames]){frames.delete(id);fn();}},focuses,scrolls,target,cleanup(){for(const slot of slots)slot?.cleanup?.();}};
@@ -123,4 +123,16 @@ test('changed revision, mismatched answer content and concurrent draft updates r
  for(const [base,next]of[[response,{...response,version:2,ref:{...ref,revisionNo:2,contentHash:'c'.repeat(64)}}],[response,{...response,version:2,answers:{value:1,completed:false}}],[{...response,status:'draft',ref:null},{...response,status:'draft',ref:null,version:2}]]){
   const s=makeSession({view:{visit,capture:{studyId:'study',assignment,response:base,capabilities:{...capabilities,canSubmit:true,canSaveDraft:true}}}}),props={route,session:s,onDirty:()=>{}},h=await mount('CaptureAssignment',props);h.render();let tree=h.render({...props,session:{...s,view:{...s.view,capture:{...s.view.capture,response:next}}}});tree=h.render();assert.match(text(tree),/当前记录已有变化|当前答卷已有更新/);const action=button(tree,'审核通过')??button(tree,'提交表单');assert(action?.props.disabled);h.cleanup();
  }
+});
+test('H5 receipt takes precedence over planned status without bypassing start or review',async()=>{
+ const h5={...visit,status:'planned',assignments:[{id:'assignment',mode:'patient_h5',response:{status:'submitted'}}],capabilities:{canStart:true,canAssign:true}};
+ const h=await mount('CaptureVisit',{route,session:makeSession({view:{visit:h5}}),onDirty:()=>{}},{useVisitWorkflow:()=>({scope,blocked:false,summary:summary()})});
+ try{
+  const tree=h.render();
+  assert.match(text(tree),/问卷已回收 · 待审阅/);
+  assert(button(tree,'开始访视并核对答卷'));
+  assert.equal(button(tree,'开始采集'),undefined);
+  assert.equal(surveyReceipt({...h5,status:'completed'}),'');
+  assert.equal(surveyReceipt(h5,summary({items:[item({response:{...response,review:'review_returned'}})]})),'问卷已回收 · 已退回');
+ }finally{h.cleanup();}
 });

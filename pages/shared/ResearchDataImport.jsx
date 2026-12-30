@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';import {Button} from './Components.jsx';import {assertResearchDataImport,assertResearchDataMapping,researchDataMappingSelection,researchDataColumnKey} from '../../src/research-data-import-session.js';import {subjectUrl} from '../../src/research-subjects-session.js';import {captureUrl} from '../../src/formal-capture-session.js';
+import React,{useEffect,useRef,useState} from 'react';import {Button} from './Components.jsx';import {visitImportTargetsPath,assertResearchDataImport,assertResearchDataMapping,researchDataMappingSelection,researchDataColumnKey} from '../../src/research-data-import-session.js';import {subjectUrl} from '../../src/research-subjects-session.js';import {captureUrl} from '../../src/formal-capture-session.js';
 import {researchDataMappingDescription} from '../../src/research-data-session.js';
 export function useResearchDataImports({client,identity,sessionId,preflight,enabled,preferredStudyId,captureTarget,activeVisit}){
  const alive=useRef(true),context=useRef(''),busy=useRef(false),epoch=useRef(0);
@@ -45,14 +45,14 @@ export function useResearchDataImports({client,identity,sessionId,preflight,enab
  async function refresh({autoPrepare=false,studyId}={}){
   if(!enabled||!sessionId||preflight?.state!=='previewed'||busy.current)return;const t=token();busy.current=true;put(t,{loading:true,error:'',checked:false,retryable:false,sourceIssue:false});
   try{
-   const [available,current]=await Promise.all([client.get(`/sessions/${sessionId}/research-data-import-targets`),client.get(`/sessions/${sessionId}/research-data-imports`)]);if(!valid(t))return;
+   const [available,current]=await Promise.all([client.get(visitImportTargetsPath(sessionId,captureTarget)),client.get(`/sessions/${sessionId}/research-data-imports`)]);if(!valid(t))return;
    if(!Array.isArray(available.items)||available.items.some(x=>typeof x.id!=='string'||typeof x.name!=='string'))throw Error('关联研究无法核对，请重新获取。');
    const targets=available.items,selected=studyId??preferredStudyId??(targets.length===1?targets[0].id:state.studyId);put(t,{targets,studyId:selected??'',unavailable:false});
-   if(preferredStudyId&&(!targets.some(s=>s.id===preferredStudyId)||current.item?.preflight?.id===preflight.id&&current.item.study.id!==preferredStudyId))throw Error('本次上传选择的研究当前不能接收这类表单，请核对研究与表单权限；文件已保留。');
    const marker=readMarker(),matches=marker&&(!selected||marker.studyId===selected);
    // An unknown write is resolved by its original key before any newer item.
    if(matches&&['preparing','confirming'].includes(marker.phase)){await original(t,marker,selected);return;}
    if(current.item?.preflight?.id===preflight.id&&(!selected||current.item.study.id===selected)){const item=accept(current.item,selected);put(t,{item,choice:null,pending:false,checked:true,retryable:false});return;}
+   if(preferredStudyId&&(!targets.some(s=>s.id===preferredStudyId)||current.item?.preflight?.id===preflight.id&&current.item.study.id!==preferredStudyId))throw Error('本次上传选择的研究当前不能接收这类表单，请核对研究与表单权限；文件已保留。');
    put(t,{item:null,choice:null,choices:{},checked:true,pending:false});if(!selected||!targets.some(s=>s.id===selected))return;
    if(matches&&marker.phase==='mapping'&&marker.draft){const choice=assertResearchDataMapping(marker.draft,{preflightId:preflight.id,version:preflight.version,studyId:selected});put(t,{choice,choices:marker.choices??{}});return;}
    if(matches){await original(t,marker,selected);return;}

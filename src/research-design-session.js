@@ -55,3 +55,25 @@ export function researchDesignHeader(config,pageId,search){
  return{...config,title:pageId==='q02'?'我的研究方案草稿':pageId==='s02'?'Study研究设计':'完善研究设计',description:"当前已授权合成Study内的本人已保存草稿；不是正式立项或方案审批。",meta:"合成数据演练 · 私有本人草稿",actions:[],nav:undefined,crumbs:pageId==='q02'?[['我的工作台','p01'],['我的课题','q02',{researchProjects:'1'}],['研究方案草稿']]:pageId==='s02'?[['我的工作台','p01'],['Study概览'],['研究设计']]:[['科研资产','a01'],['知识资料','k01'],['研究设计草稿']]};
 }
 export function designIdentityMode(configured,explicitDemo,pageId,search){return ['p01','k01'].includes(pageId)||Boolean(configured)&&(!explicitDemo||isCatalogAssetRoute(pageId,search)||isResearchAssetRoute(pageId,search)||isReportsRoute(pageId,search)||isAssetApplicabilityRoute(pageId,search)||isCrfMethodAssetsRoute(pageId,search)||isCrfMethodsRoute(pageId,search)||isSyntheticEdcRoute(pageId,search)||isPreparationRoute(pageId,search)||isResearchProjectRoute(pageId,search)||isFormalRoute(pageId,search)||isSubjectRoute(pageId,search)||isResearchDesignRoute(pageId,search)||pageId==='q01'&&new URLSearchParams(search).has('researchPlanId'));}
+
+// The explanation and the disabled action use the same, current saved version.
+export function designBlocker(view,{busy=false,dirty=false,running=false}={},kind='evidence'){
+ if(busy||running)return '正在处理当前任务，请等待结果。';
+ if(!view||view.sourceStatus!=='current')return '当前依据无法核对，请刷新设计或重新选择资料。';
+ if(dirty)return '请先保存或放弃当前修改。';
+ if(!view.confirmation)return '请先在方案草稿中确认 PICO。';
+ if(!view.contentMd?.trim())return '请先在方案草稿中保存研究方案。';
+ if(view.quota?.blocked)return view.quota.message||'请先核对本人 AI 额度。';
+ if(kind==='refine'){
+  if(view.evidence?.status!=='current')return '请先整理当前版本的固定资料证据。';
+  if(!view.evidence.rows?.some(row=>row.decision==='include'))return '请先在上方证据清单中纳入至少一项依据并保存。';
+ }
+ return '';
+}
+
+export function designFailureMessage(error){
+ if(error.code==='FEATURE_NOT_ENABLED')return '研究设计功能尚未开放，请联系租户管理员核对。';
+ if(error.status===403)return '当前账号无权进行这项研究设计操作，请核对当前课题，并联系管理员核对研究组的 AI 和研究成果权限。';
+ if(error.status>=500)return '研究设计服务暂不可用。请稍后刷新核对原操作结果，避免重复提交。';
+ return error.message;
+}

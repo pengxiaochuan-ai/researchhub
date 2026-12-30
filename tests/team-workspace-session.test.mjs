@@ -30,3 +30,9 @@ test('fixture capacity errors distinguish a full directory from a stale version'
  await assert.rejects(c.createTeamWorkspace({data:{name:'团队'},requestKey:'key'}),e=>
    e.status===409&&e.code==='DIRECTORY_FIXTURE_BUDGET'&&/上限/.test(e.message)&&!/版本|来源/.test(e.message));
 });
+test('explicit synthetic provenance is flagged without classifying real synthesis research as a test',async()=>{
+ const {teamFixtureNotice}=await import('../src/directory-presentation.js');
+ assert.match(teamFixtureNotice({name:'仅本机合成团队'}),/核对来源/);
+ assert.match(teamFixtureNotice({name:'真实研究团队',relevance:{reason:'合成清单'}}),/核对来源/);
+ assert.equal(teamFixtureNotice({name:'合成生物学团队',summary:'药物合成研究'}),'');
+});

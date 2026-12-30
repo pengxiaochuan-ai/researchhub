@@ -109,6 +109,9 @@ export default function AgentCommandComposer({children,guideContext=false,offerP
     </Button>
    </div>
   </form>
-  {commands.uncertain&&!commands.restricted&&<p role="status">发送结果尚未确认，问题已保留，不会自动重发。<Button onClick={commands.refresh} disabled={paused||unavailable}>重新获取状态</Button><Button onClick={commands.retryOriginal} disabled={paused||unavailable||commands.sending||quota?.blocked}>用原编号重试</Button></p>}
+  {commands.uncertain&&!commands.restricted&&!commands.sending&&<p role="status">
+   {commands.retryReady?<>暂未查到受理记录。原问题已保留，重试沿用原编号，不会重复提交。<Button onClick={commands.retryOriginal} disabled={paused||unavailable||quota?.blocked}>用原编号重试</Button></>:
+    <>正在核对发送结果。原问题已保留，不会自动重发。<Button onClick={commands.refresh} disabled={paused||unavailable}>重新获取状态</Button></>}
+  </p>}
  </>;
 }

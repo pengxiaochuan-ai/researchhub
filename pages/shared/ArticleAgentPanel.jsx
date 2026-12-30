@@ -1,5 +1,5 @@
 import {isTranslationPolicy} from '../../src/article-translation-policy.js';
-import{articleDeliveryStatus,articleReadingText}from'../../src/article-delivery.js';
+import{articleDeliveryStatus,articleReadingText,articleSourceCells}from'../../src/article-delivery.js';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Button} from './Components.jsx';
 import {createKnowledgeClient} from '../../src/knowledge-session.js';
@@ -45,6 +45,13 @@ export function revealArticleEvidence(root,fragmentIds=[]){
   if(container)container.scrollTop+=target.getBoundingClientRect().top-container.getBoundingClientRect().top-8;
   else target.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:'auto'});
 }
+function SourceFragment({fragment}){
+  const cells=articleSourceCells(fragment);
+  if(!cells)return <p className="article-reading">{fragment.text}</p>;
+  return <dl className="article-reading">{cells.map(({heading,value},index)=><React.Fragment key={index}>
+    <dt>{heading}</dt><dd>{value||'（原格为空）'}</dd>
+  </React.Fragment>)}</dl>;
+}
 function ArticleContext({article,revealRequest}){
   const root=useRef(null),active=revealRequest&&revealRequest.packHash===article.evidence.packHash;
   const referenced=new Set(active?revealRequest.fragmentIds:[]);
@@ -61,8 +68,8 @@ function ArticleContext({article,revealRequest}){
           <b>{fields[f.field]} · {f.id}</b><p>{f.locator?.kind==='jats'?'原文章节／段落定位：'+(f.locator.section||'未命名章节'):'原文字段定位'} · 偏移 {f.offset}，长度 {f.length}（字符）</p>
           {f.locator?.kind==='table-footnote'&&<p>{f.locator.label} · 表格脚注</p>}
           {f.locator?.kind==='table'&&<p>{[f.locator.label,f.locator.caption||f.locator.tableId].filter(Boolean).join(' · ')} · 第 {f.locator.rowIndex+1} 行（含列头）</p>}
-          {f.locator?.kind==='table'&&f.locator.columns?.length===1&&f.locator.columns[0].every(x=>typeof x==='string')&&<p>列名：{f.locator.columns[0].join(' · ')}</p>}
-          <p className="article-reading">{f.text}</p><a href={articleEvidenceHref(article.binding,f)}>核对这段原文</a>
+          {f.locator?.kind==='table'&&!articleSourceCells(f)&&f.locator.columns?.length===1&&Array.isArray(f.locator.columns[0])&&f.locator.columns[0].every(x=>typeof x==='string')&&<p>列名：{f.locator.columns[0].join(' · ')}</p>}
+          <SourceFragment fragment={f}/><a href={articleEvidenceHref(article.binding,f)}>核对这段原文</a>
         </section>)}
       </details>
       {!!article.omissions?.length&&<p>{article.omissions.map(x=>omitted[x]??'另有未选取组件').join('；')}。</p>}
@@ -100,11 +107,11 @@ export function ArticleWorkspace({view,actions={},contextRail,renderContext,user
         setSelectedEvidence({messageId:m.id,packHash:m.meta.provenance.articleEvidence.packHash,fragmentIds:articleCitedFragmentIds(m)});
       }}/>:view.answer&&<article className="hub-agent-answer article-reading" aria-label="本次解读"><Markdown allowImages={false} headingOffset={2}>{articleReadingText(view.answer)}</Markdown><p><a href={articleEvidenceHref(article.binding)}>［1］核对本篇来源</a></p></article>}
       {!unavailable&&article&&<AgentPendingMessage command={pendingCommand} messages={view.messages}/>}
-      {view.task&&<p>任务 {view.task.id} · {(view.phase==='completed'&&articleDeliveryStatus(view.messages?.find(m=>m.id===view.task?.assistantMessageId)??view.answer)==='partial'?'本次解读部分完成':phaseLabel[view.phase])}</p>}
-      {view.error&&<Button onClick={actions.refresh} disabled={view.paused||view.kind==='loading'||view.refreshing} loading={view.refreshing}>重新获取状态</Button>}
-      {view.phase==='uncertain'&&<Button onClick={actions.retryOriginal} disabled={!allowed}>用原编号与原问题重试</Button>}
+      {view.task&&<p>{(view.phase==='completed'&&articleDeliveryStatus(view.messages?.find(m=>m.id===view.task?.assistantMessageId)??view.answer)==='partial'?'本次解读部分完成':phaseLabel[view.phase])}</p>}
+      {view.error&&(view.phase!=='uncertain'||!allowed)&&<Button onClick={actions.refresh} disabled={view.paused||view.kind==='loading'||view.refreshing} loading={view.refreshing}>重新获取状态</Button>}
+      {view.phase==='uncertain'&&allowed&&<Button onClick={actions.retryOriginal}>用原编号与原问题重试</Button>}
       {['restricted','error'].includes(view.kind)&&<p><a href="/pages/e01/">返回论文列表重新核对</a></p>}
-    </div><div className="composer"><AgentCommandComposer client={client} sessionId={view.sessionId} paused={view.paused} unavailable={view.kind!=='ready'||!article||article.status==='restricted'} running={busy} label="本篇研究问题" inputId="article-ai-question" initialQuestion={view.question??''} onRefresh={actions.refreshLatest} getSession={actions.ensureForQueue} onPendingChange={setPendingCommand} quota={view.quota}/></div></section>{rail}
+    </div><div className="composer"><AgentCommandComposer client={client} sessionId={view.sessionId} paused={view.paused} unavailable={view.kind!=='ready'||!article?.execution?.canStart||article.status==='restricted'} running={busy} label="本篇研究问题" inputId="article-ai-question" initialQuestion={view.question??''} onRefresh={actions.refreshLatest} getSession={actions.ensureForQueue} onPendingChange={setPendingCommand} quota={view.quota}/></div></section>{rail}
   </div>;
 }
 export default function ArticleAgentPanel({user,scope,route,recordId,recovery,paused,renderContext}){

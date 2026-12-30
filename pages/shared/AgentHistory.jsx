@@ -50,18 +50,19 @@ export default function AgentHistory({client,paused,selectedId,refreshKey}){
   try{
    if(filter.project&&!project)throw Object.assign(Error('无法访问此课题'),{status:403});
    const loaded=[];
-   let next;
+   let next,unavailable=false;
    for(let n=page;n<=through;n++){
     const result=await client.post('/sessions/hub-source/history/search',historyBody(n,filter.keyword,project));
     if(request.current!==turn)return;
     next=historyPage(result,projects,n,project);
+    unavailable ||= next.unavailable===true;
     loaded.push(...next.items);
     if(!next.hasMore)break;
    }
    setState(previous=>{
     const rows=page===1?loaded:[...previous.items,...loaded];
     const items=[...new Map(rows.map(row=>[row.id,row])).values()];
-    return {...next,items:mergeRecords(items),kind:'ready'};
+    return {...next,items:mergeRecords(items),kind:'ready',unavailable:unavailable||page>1&&previous.unavailable};
    });
   }catch(error){
    if(request.current!==turn)return;
@@ -105,7 +106,8 @@ export default function AgentHistory({client,paused,selectedId,refreshKey}){
   </div>
   {paused||state.kind==='loading'?<p role="status">{composing?'正在输入…':'正在读取会话…'}</p>:state.kind==='error'?
    <p role="alert">暂时无法读取会话。<button onClick={refresh}>重新读取</button></p>:<>
-   {!state.items.length&&<p role="status">{filtered?'没有匹配的会话，请调整筛选条件。':'暂无历史会话。'}</p>}
+   {state.unavailable&&<p role="status">部分历史会话暂时无法核对。<button onClick={refresh}>重新读取</button></p>}
+   {!state.unavailable&&!state.items.length&&<p role="status">{filtered?'没有匹配的会话，请调整筛选条件。':'暂无历史会话。'}</p>}
    {groupAgentHistory(state.items).map(group=><section className="agent-history-group" aria-label={group.label} key={group.label}><h3>{group.label}</h3>
     {group.items.map(item=><AgentHistoryRow key={item.id} item={item} project={projects.get(historyKey(item))} selectedId={selectedId} navigate={navigate} paused={paused} fallbackFocus={heading.current} onChanged={refresh}/>)}
    </section>)}

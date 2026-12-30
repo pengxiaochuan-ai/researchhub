@@ -85,3 +85,16 @@ test('restored failed question shows nontechnical failure status without automat
  const html=renderToStaticMarkup(React.createElement(AgentMessages,{messages:[{id:'u1',role:'user',content:'保留问题'}],jobs:[{id:'j',userMessageId:'u1',status:'failed',errorMessage:'INTERNAL_STACK'}]}));
  assert(html.includes('本次未交付回答'));assert(!html.includes('INTERNAL_STACK'));assert(html.includes('保留问题'));
 });
+
+test('article context shows aligned values and preserves uncertain headers without inferring values',async()=>{
+ const {articleSourceCells,articleGaps}=await import('../src/article-delivery.js');
+ const fragment={field:'table',locator:{kind:'table',columns:[['组别','人数','备注']]},text:'["对照组","0",""]',complete:true};
+ assert.deepEqual(articleSourceCells(fragment),[{heading:'组别',value:'对照组'},{heading:'人数',value:'0'},{heading:'备注',value:''}]);
+ assert.equal(articleSourceCells({...fragment,text:'["测试"]'})[0].heading,'第 1 列');
+ assert.equal(articleSourceCells({...fragment,complete:false}),null);
+ assert.equal(articleSourceCells({...fragment,text:'[null]'}),null);
+ const receipt={schema:'rh-article-response.v12',sections:[{key:'researchType'},{key:'observations',action:'annotated'},{key:'limitations',action:'withheld'},{key:'relevance'}]};
+ const meta={sourceStatus:'current',provenance:{articleResponseValidation:receipt}};
+ assert.equal(articleGaps({meta}),'研究观察需核对、研究局限未交付');
+ assert.equal(articleGaps({meta:{...meta,sourceStatus:'restricted'}}),'');
+});

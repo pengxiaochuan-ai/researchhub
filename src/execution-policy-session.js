@@ -19,3 +19,14 @@ export function validPolicyPending(value,expectedPath){
  const sections=value.body.sections;if(!keys(sections,POLICY_SECTIONS.map(x=>x.key))||Object.keys(sections).length!==POLICY_SECTIONS.length)return false;
  return POLICY_SECTIONS.every(({key,fields})=>{const s=sections[key];if(!keys(s,['status','source','reason','mode','rules'])||!['missing','configured','not_applicable'].includes(s.status))return false;if(s.status==='missing')return Object.keys(s).length===1;if(typeof s.source!=='string'||typeof s.reason!=='string'||s.status==='not_applicable'&&(!s.source.trim()||!s.reason.trim())||s.mode!==undefined&&(key!=='site'||typeof s.mode!=='string')||!keys(s.rules,fields.map(([name])=>name)))return false;return Object.values(s.rules).every(v=>typeof v==='string'&&v.length<=5000)&&s.source.length<=5000&&s.reason.length<=5000;});
 }
+
+// Reuse only the reference. Each decision, reason and rule remains independent.
+// Unconfirmed sections are still omitted by policySectionsForSave.
+export function applyPolicySource(sections,key){
+ const source=sections[key]?.source?.trim();
+ if(!source)return sections;
+ return Object.fromEntries(POLICY_SECTIONS.map(({key:k})=>{
+  const section=sections[k];
+  return [k,k===key||section.source.trim()?section:{...section,source}];
+ }));
+}

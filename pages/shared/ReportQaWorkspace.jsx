@@ -178,7 +178,8 @@ function ReportSession({storageKey,user,route,paused}){
  return <div className="workspace report-qa-workspace"><section className="conversationList" aria-label="会话列表"><button className="newChat" onClick={()=>location.assign(hubAiHref(null,null,route.scope))}>＋ 新建对话</button><AgentHistory client={historyClient} paused={paused} /></section>
   <section className="chat" aria-label="科研 Agent 对话"><div className="thread">
    <p><a href={makeCatalogAssetUrl(route.scope,route.assetId,route.version)}>返回报告资产</a></p>
-   <h2>{status?.title??'本研究报告问答'} · 第{route.version}版</h2>
+   <h2>{status?.title??'本研究报告问答'} · 资产第{route.version}版</h2>
+   {status?.canSearch&&Number.isSafeInteger(status.sourceReportVersion)&&status.sourceReportVersion>0&&<p>问答依据为原报告固定第{status.sourceReportVersion}版</p>}
    {error&&<p role="alert">{error}</p>}
    {!status&&!error&&<p role="status">正在核对报告与用途许可…</p>}
    {status&&!status.canSearch&&<p role="status">当前报告用途尚未启用、已撤销或到期，请返回报告核对。</p>}

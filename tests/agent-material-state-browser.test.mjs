@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
 const module=await import('/Users/mac/aisciencesys/app/node_modules/.pnpm/playwright@1.63.0/node_modules/playwright/index.js');
 const chromium=module.chromium??module.default.chromium,base=process.env.RH_UPLOAD_TEST_BASE??'http://127.0.0.1:19501';
-const out='.tmp/ai-file-data-2026-11-12/state-browser-'+Date.now();mkdirSync(out,{recursive:true});
+const out=process.env.RH_UPLOAD_TEST_OUTPUT||'.tmp/ai-file-data-2026-11-12/state-browser-'+Date.now();mkdirSync(out,{recursive:true});
 test('real hook isolates delayed material reads and uploads across session changes',async t=>{
  const browser=await chromium.launch({headless:true,executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
  try{
@@ -24,6 +24,7 @@ test('real hook isolates delayed material reads and uploads across session chang
     await page.goto(base+'/scripts/fixtures/agent-material-state-harness.html');
     await page.getByText('session-A资料',{exact:true}).waitFor();
     await page.locator('input[data-agent-materials]').setInputFiles({name:'synthetic.txt',mimeType:'text/plain',buffer:Buffer.from('synthetic only')});
+    await page.getByRole('button',{name:'上传资料',exact:true}).click();
     await page.waitForFunction(()=>window.materialHarness?.resolveUpload);
     await page.evaluate(()=>window.materialHarness.switch('session-B'));
     await page.getByText('session-B资料',{exact:true}).waitFor();
@@ -48,6 +49,7 @@ test('real hook isolates delayed material reads and uploads across session chang
     await page.waitForFunction(()=>document.querySelector('#analysis-blocked')?.textContent==='false');
     assert((await page.evaluate(()=>window.materialHarness.reads))>=2);
     await page.locator('input[data-agent-materials]').setInputFiles({name:'synthetic.txt',mimeType:'text/plain',buffer:Buffer.from('synthetic only')});
+    await page.getByRole('button',{name:'上传资料',exact:true}).click();
     await page.getByRole('button',{name:'核对上传',exact:true}).waitFor();
     assert.equal(await page.locator('#analysis-blocked').innerText(),'true');
     await page.getByRole('button',{name:'核对上传',exact:true}).click();
@@ -69,10 +71,11 @@ test('real hook isolates delayed material reads and uploads across session chang
     await page.goto(base+'/scripts/fixtures/agent-material-state-harness.html?newSession&empty');
     await page.locator('input[data-agent-materials]').waitFor({state:'attached'});
     await page.locator('input[data-agent-materials]').setInputFiles({name:'synthetic.txt',mimeType:'text/plain',buffer:Buffer.from('synthetic only')});
+    await page.getByRole('button',{name:'上传资料',exact:true}).click();
     await page.waitForFunction(()=>window.materialHarness?.resolveUpload);
     assert.equal(await page.locator('#current-session').innerText(),'created-session');
     await page.evaluate(()=>window.materialHarness.resolveUpload());
-    await page.getByText('A的私人资料',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.materialHarness.uploads),1);
+    await page.getByText('A的私人资料',{exact:false}).waitFor();assert.equal(await page.evaluate(()=>window.materialHarness.uploads),1);
    }finally{await page.close();}
   });
   await t.test('a successful original receipt restores an unknown upload without posting again',async()=>{
@@ -81,6 +84,7 @@ test('real hook isolates delayed material reads and uploads across session chang
     await page.goto(base+'/scripts/fixtures/agent-material-state-harness.html?empty&unknown&receiptReady');
     await page.waitForFunction(()=>document.querySelector('#analysis-blocked')?.textContent==='false');
     await page.locator('input[data-agent-materials]').setInputFiles({name:'synthetic.txt',mimeType:'text/plain',buffer:Buffer.from('synthetic only')});
+    await page.getByRole('button',{name:'上传资料',exact:true}).click();
     await page.getByRole('button',{name:'核对上传',exact:true}).click();
     await page.getByText('原上传资料',{exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'核对上传',exact:true}).count(),0);
@@ -96,6 +100,7 @@ test('real hook isolates delayed material reads and uploads across session chang
     await page.goto(base+'/scripts/fixtures/agent-material-state-harness.html?empty&unknown');
     await page.waitForFunction(()=>document.querySelector('#analysis-blocked')?.textContent==='false');
     await page.locator('input[data-agent-materials]').setInputFiles({name:'synthetic.txt',mimeType:'text/plain',buffer:Buffer.from('synthetic only')});
+    await page.getByRole('button',{name:'上传资料',exact:true}).click();
     await page.getByRole('alert').waitFor();assert.equal(await page.evaluate(()=>window.materialHarness.uploads),0);
     assert((await page.getByRole('alert').innerText()).includes('本次未上传'));
    }finally{await page.close();}

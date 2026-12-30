@@ -103,3 +103,14 @@ test('route metadata requires current study and workbench chat, with no-store an
  await assert.rejects(()=>controller.searchHistory(req,{keyword:'abc',accountId:'other'}),e=>e.getStatus()===400);
  await assert.rejects(()=>controller.searchHistory(req,{studyGroupId:'g1',researchProjectId:'p2'}),e=>e.getStatus()===403);
 });
+
+test('invalid private history does not hide other scoped sessions or mismatch answer ownership',async()=>{
+ const {rows,find}=fixture();
+ rows.p2.unshift({...row('broken',122),contextKey:'hub-private:v1:another:legacy',title:'forbidden'});
+ const result=await find({limit:3});
+ assert.deepEqual(result.items.map(item=>item.id),['d','c']);
+ assert.equal(result.unavailable,true);assert.equal(result.hasMore,true);
+ assert(!JSON.stringify(result).includes('forbidden'));
+ assert.deepEqual((await find({limit:3,page:2})).items.map(item=>item.id),['a','b']);
+ assert.deepEqual((await find({keyword:'研究资料'})).items.map(item=>item.id),['c']);
+});

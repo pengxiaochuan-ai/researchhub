@@ -99,7 +99,7 @@ export function RealEvidenceDetail() {
             {table.footnote && <p>{table.footnote}</p>}</div>)}</section>}
         {item.assets?.length > 0 && <section><h2>已获准原文图片与附件</h2>
           {item.assets.filter(asset => asset.assetKind === 'image').map(asset =>
-            <PmcFigure key={asset.id} asset={asset} />)}
+            <PmcFigure key={asset.id} asset={asset} sourceUrl={item.sourceUrl} />)}
           {item.assets.some(asset => asset.assetKind === 'supplement') && <ul>{item.assets
             .filter(asset => asset.assetKind === 'supplement').map(asset =>
               <li key={asset.id}>补充材料 · {asset.componentRef} · SHA-256 {asset.sha256}

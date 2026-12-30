@@ -55,7 +55,7 @@ export function bindResearchDataControllers({load,require,service,imports,profil
   current(req,sid,q){only(q,[]);return invoke(req,()=>service.current(req.user,sid));}
   planReceipt(req,sid,key,q){only(q,[]);return invoke(req,()=>service.planReceipt(req.user,sid,key));}
   cancel(req,sid,pid,body){only(body,['version']);return invoke(req,()=>service.cancel(req.user,sid,pid,body));}
-  importTargets(req,sid,q){only(q,[]);return invoke(req,()=>imports.service.targets(req.user,sid));}
+  importTargets(req,sid,q){only(q,['studyId','subjectId','visitId']);return invoke(req,()=>imports.service.targets(req.user,sid,Object.keys(q).length?q:undefined));}
   importCurrent(req,sid,q){only(q,[]);return invoke(req,()=>imports.service.current(req.user,sid));}
   importPrepare(req,sid,body){return invoke(req,()=>imports.service.prepare(req.user,sid,body));}
   importGet(req,sid,pid,q){only(q,[]);return invoke(req,()=>imports.service.get(req.user,sid,pid));}

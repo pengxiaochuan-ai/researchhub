@@ -7,8 +7,12 @@ import {createSessionMaterials,MATERIAL_MAX_BYTES} from './session-materials.mjs
 import {isHubConversation} from '../../scripts/hub-agent-contract.mjs';
 const deny=()=>{throw Object.assign(Error('HUB_MATERIAL_ACCESS_REJECTED'),{code:'HUB_MATERIAL_ACCESS_REJECTED',status:403});};
 // Busboy emits partsLimit as soon as it reaches this count, including at EOF.
-// Leave one sentinel part; files/fields still enforce exactly one of each.
-export const MATERIAL_MULTIPART_LIMITS=Object.freeze({fileSize:MATERIAL_MAX_BYTES,files:1,fields:1,fieldSize:160,parts:3});
+// Allow a request key, optional private library and one file, plus the sentinel.
+export const MATERIAL_MULTIPART_LIMITS=Object.freeze({fileSize:MATERIAL_MAX_BYTES,files:1,fields:2,fieldSize:160,parts:4});
+export function validUploadFields(body){
+  return typeof body?.requestKey==='string'&&Object.keys(body).every(k=>k==='requestKey'||k==='kbId')&&
+    (body.kbId===undefined||typeof body.kbId==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(body.kbId));
+}
 export function createMaterialAccess({env,ids,load,transaction}){
   const lock=load('common/worker-publication','lockAuthorizationMutation');
   const effective=load('common/tool-catalog','effectiveRuntimeToolKeys');
@@ -50,8 +54,11 @@ export function materialNativeOperations({tx,user,load,storage,scope,ingestion,e
   queue.schedule=()=>{};
   const knowledge=new Knowledge(bound,ingestion,grounding,extract,queue,storage);
   return {
-    async privateBase(){
-      return await tx.knowledgeBase.findFirst({where:{tenantId:user.tenantId,studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId,ownerAccountId:user.accountId,visibility:'private'},orderBy:[{createdAt:'asc'},{id:'asc'}]})??knowledge.createBase(user,{name:'我的资料',visibility:'private'});
+    async privateBase(kbId){
+      const where={tenantId:user.tenantId,studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId,ownerAccountId:user.accountId,visibility:'private'};
+      const base=await tx.knowledgeBase.findFirst({where:{...where,...(kbId?{id:kbId}:{})},orderBy:[{createdAt:'asc'},{id:'asc'}]});
+      if(kbId&&!base)throw Object.assign(Error('HUB_MATERIAL_LIBRARY_INVALID'),{code:'HUB_MATERIAL_LIBRARY_INVALID',status:400});
+      return base??knowledge.createBase(user,{name:'我的资料',visibility:'private'});
     },
     enqueue:(kbId,file)=>knowledge.enqueueImportFile(user,{kbId,...file}),
   };
@@ -69,7 +76,7 @@ export function createSessionMaterialsController({env,ids,load,require,queue,sto
     req.res?.setHeader('Cache-Control','no-store');
     try{assertDeploymentRequest(req,runtimePolicy,{json:false});}catch{throw new HttpException({code:'HUB_MATERIAL_ORIGIN_REJECTED',message:'请从当前页面上传资料。'},403);}
     try{return await fn();}catch(e){
-      const messages={HUB_MATERIAL_ACCESS_REJECTED:'当前会话或资料授权已失效，请核对后再操作。',HUB_MATERIAL_REQUEST_CONFLICT:'该次上传对应的文件已不同，请保留原操作并重新选择文件。',HUB_MATERIAL_FORMAT_UNAVAILABLE:'请选择PDF、DOCX、TXT或Markdown文献；研究数据请待确认课题后导入。',HUB_MATERIAL_FILE_INVALID:'文件为空、格式无效或超过100MiB。'};
+      const messages={HUB_MATERIAL_LIBRARY_INVALID:'所选个人知识库不可用，文件未导入。请重新选择。',HUB_MATERIAL_ACCESS_REJECTED:'当前会话或资料授权已失效，请核对后再操作。',HUB_MATERIAL_REQUEST_CONFLICT:'该次上传对应的文件已不同，请保留原操作并重新选择文件。',HUB_MATERIAL_FORMAT_UNAVAILABLE:'请选择PDF、DOCX、TXT或Markdown文献；研究数据请待确认课题后导入。',HUB_MATERIAL_FILE_INVALID:'文件为空、格式无效或超过100MiB。'};
       if(e?.code?.startsWith('HUB_MATERIAL_'))throw new HttpException({code:e.code,message:messages[e.code]??'资料状态无法核对，请保留文件并查询原操作。'},e.status??409);
       if(e?.getStatus)throw e;
       throw new HttpException({code:'HUB_MATERIAL_UNAVAILABLE',message:'资料服务暂不可用，请先核对原上传状态，不要重复上传。'},503);
@@ -79,7 +86,7 @@ export function createSessionMaterialsController({env,ids,load,require,queue,sto
     list(req,sid,query){if(Object.keys(query).some(k=>!['limit','cursor'].includes(k)))throw new HttpException('资料分页参数无效',400);return invoke(req,()=>service.list(req.user,sid,query));}
     receipt(req,sid,key,query){if(Object.keys(query).length)throw new HttpException('上传回执参数无效',400);return invoke(req,()=>service.receipt(req.user,sid,key));}
     async upload(req,sid,body,file){try{
-      return await invoke(req,()=>{if(!file||!body||Object.keys(body).length!==1||typeof body.requestKey!=='string')throw new HttpException('请选择文件并保留本次上传标记',400);return service.upload(req.user,sid,{requestKey:body.requestKey,file});});
+      return await invoke(req,()=>{if(!file||!body||!validUploadFields(body))throw new HttpException('请选择文件并保留本次上传标记',400);return service.upload(req.user,sid,{requestKey:body.requestKey,kbId:body.kbId,file});});
     }finally{if(file?.path)await unlink(file.path).catch(()=>undefined);}}
   }
   Controller('sessions')(SessionMaterialsController);RequireStudyGroup()(SessionMaterialsController);RequireResearchProject()(SessionMaterialsController);

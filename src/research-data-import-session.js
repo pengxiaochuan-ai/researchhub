@@ -16,7 +16,15 @@ export function researchDataMappingSelection(choice,selections){
  const groups=[...new Map([...d.automatic,...d.columns].map(c=>[JSON.stringify([c.fileId,c.sheet]),c])).values()];
  for(const c of groups)for(const key of d.requiredKeys)if(!mapping.some(m=>m.fileId===c.fileId&&m.sheet===c.sheet&&m.targetKey===key))throw Error('请为必填字段“'+(d.fields.find(f=>f.key===key)?.label??key)+'”选择对应列。');return mapping;
 }
-export const researchDataImportRequestAllowed=(method,path)=>method==='GET'&&/^\/sessions\/[A-Za-z0-9_-]+\/research-data-imports\/[A-Za-z0-9_-]+\/analysis$/.test(path)||method==='GET'&&(/^\/sessions\/[A-Za-z0-9_-]+\/research-data-import-targets$/.test(path)||/^\/sessions\/[A-Za-z0-9_-]+\/research-data-imports(?:\/[A-Za-z0-9_-]+|\/receipts\/[A-Za-z0-9_-]+)?$/.test(path))||method==='POST'&&/^\/sessions\/[A-Za-z0-9_-]+\/research-data-imports(?:\/[A-Za-z0-9_-]+\/(?:confirmations|cancellation))?$/.test(path);
+export function visitImportTargetsPath(sessionId,captureTarget){
+ if(!id(sessionId))throw Error('请重新核对当前会话。');
+ const path='/sessions/'+sessionId+'/research-data-import-targets';
+ if(!captureTarget)return path;
+ const {studyId,subjectId,visitId}=captureTarget;
+ if(![studyId,subjectId,visitId].every(id))throw Error('访视信息不完整，请返回原访视。');
+ return path+'?'+new URLSearchParams({studyId,subjectId,visitId});
+}
+export const researchDataImportRequestAllowed=(method,path)=>method==='GET'&&/^\/sessions\/[A-Za-z0-9_-]+\/research-data-imports\/[A-Za-z0-9_-]+\/analysis$/.test(path)||method==='GET'&&(/^\/sessions\/[A-Za-z0-9_-]+\/research-data-import-targets(?:\?studyId=[A-Za-z0-9_-]{1,160}&subjectId=[A-Za-z0-9_-]{1,160}&visitId=[A-Za-z0-9_-]{1,160})?$/.test(path)||/^\/sessions\/[A-Za-z0-9_-]+\/research-data-imports(?:\/[A-Za-z0-9_-]+|\/receipts\/[A-Za-z0-9_-]+)?$/.test(path))||method==='POST'&&/^\/sessions\/[A-Za-z0-9_-]+\/research-data-imports(?:\/[A-Za-z0-9_-]+\/(?:confirmations|cancellation))?$/.test(path);
 export function assertResearchDataImport(p,{preflightId,studyId}={}){
  const fail=()=>{throw Error('导入状态无法核对，请保留文件并重新获取。');};
  if(!p||!id(p.id)||!id(p.requestKey)||!Number.isSafeInteger(p.version)||p.version<1||!hash(p.hash)||!['planned','committed','cancelled','invalid'].includes(p.state)||p.confirmationReady!==(p.state==='planned')||!['subjects','visit_form'].includes(p.mode)||!id(p.preflight?.id)||!Number.isSafeInteger(p.preflight.version)||p.preflight.version<1||!id(p.study?.id)||typeof p.study.name!=='string'||!p.summary||!Number.isSafeInteger(p.summary.subjects)||p.summary.subjects<1||!Number.isSafeInteger(p.summary.visits)||p.summary.visits<0||!Array.isArray(p.summary.fields)||!Array.isArray(p.summary.unmapped))fail();

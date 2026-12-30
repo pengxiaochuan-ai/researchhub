@@ -1,3 +1,4 @@
+import {createResearchDirectory} from '../research-studies/directory.mjs';
 import {fail} from './contract.mjs';
 export async function scope(tx,{tenantId,hubKey,user,admin=false,write=false}){
  await tx.$executeRaw`SELECT set_config('app.tenant_id',${tenantId},true),set_config('app.hub_key',${hubKey},true),set_config('app.account_id',${user?.accountId??''},true),set_config('app.auth_version',${String(user?.authVersion??'')},true)`;
@@ -14,3 +15,26 @@ export async function save(tx,s,kind,id,row){await tx.$executeRaw`INSERT INTO rh
 export async function audit(tx,s,user,kind,id,action,reason,row){await tx.$executeRaw`INSERT INTO rh_hub_discovery.audit(tenant_id,hub_key,kind,entry_id,actor_id,actor_auth_version,action,reason,version,snapshot) VALUES(${s.tenantId},${s.hubKey},${kind},${id},${user.accountId},${user.authVersion},${action},${reason},${row.version},${JSON.stringify(row)}::jsonb)`;}
 export async function setFollow(tx,s,user,id,followed){await tx.$executeRaw`INSERT INTO rh_hub_discovery.follow(tenant_id,hub_key,kind,entry_id,account_id,followed) VALUES(${s.tenantId},${s.hubKey},'opportunities',${id},${user.accountId},${followed}) ON CONFLICT(tenant_id,hub_key,entry_id,account_id) DO UPDATE SET followed=EXCLUDED.followed,updated_at=now()`;}
 export async function canManage(tx,s,user){if(!user)return false;const [row]=await tx.$queryRaw`SELECT rh_hub_discovery.current_admin(${s.tenantId},${s.hubKey}) AS allowed`;return row?.allowed===true;}
+
+// Reuse the caller's authorized transaction. Return only studies that are
+// accessible in the personal directory and eligible under this hub's policy.
+export async function studyOptions(tx,s,user,q){
+ const actor=await tx.account.findFirst({where:{tenantId:s.tenantId,id:user.accountId,status:'active',authVersion:user.authVersion},
+  select:{role:true,isTenantAdmin:true}});
+ if(actor?.role!=='tenant_admin'||!actor.isTenantAdmin)fail(403,'DISCOVERY_ADMIN_REQUIRED','当前账号无权维护展示内容。');
+ const directory=createResearchDirectory({transact:(principal,fn)=>fn(tx,principal)});
+ const items=[];
+ let cursor;
+ do{
+  const page=await directory.list({...user,...actor},{q,limit:'100',...(cursor?{cursor}:{})});
+  const candidates=page.items.filter(item=>item.studyId&&item.capabilities.canOpenStudy);
+  if(candidates.length){
+   const allowed=await tx.$queryRaw`SELECT id FROM unnest(${candidates.map(item=>item.studyId)}::text[]) AS item(id)
+    WHERE rh_hub_discovery.study_visible(${s.tenantId},${s.hubKey},id)`;
+   const ids=new Set(allowed.map(row=>row.id));
+   for(const item of candidates)if(ids.has(item.studyId))items.push({id:item.studyId,title:item.title});
+  }
+  cursor=page.nextCursor;
+ }while(cursor&&items.length<100);
+ return {items:items.slice(0,100)};
+}

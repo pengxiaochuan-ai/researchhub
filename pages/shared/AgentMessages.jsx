@@ -7,7 +7,7 @@ import {visibleAnswer} from '../../src/agent-study-conditions.js';
 import {ReviewOffer,ResearchReview} from './ResearchReview.jsx';
 import {agentFailureMessage} from '../../src/agent-failure-message.js';
 import {researchDesignLinks} from '../../src/research-design-links.js';
-import{articleDeliveryStatus,articleReadout}from'../../src/article-delivery.js';
+import{articleDeliveryStatus,articleReadout,articleGaps}from'../../src/article-delivery.js';
 import React,{useEffect,useRef} from 'react';
 import Markdown from '../../src/knowledge-reuse/components/Markdown';
 import LiteratureSources from './LiteratureSources.jsx';
@@ -29,7 +29,7 @@ function completionLabel(job,messages){
   if(answer.meta.guideRoute==='uncertain')return '需要补充操作信息，请核对下方提示。';
   return '已查阅平台指引，未调用模型。';
  }
- if(articleDeliveryStatus(answer)==='partial')return'本次仅交付部分解读，未交付内容及原因请核对下方说明。';
+ if(articleDeliveryStatus(answer)==='partial')return '本次仅交付部分解读。'+articleGaps(answer)+'。请核对下方说明。';
  const output=answer?.meta?.provenance?.webOutput;
  if(answer?.meta?.sourceStatus==='snapshot'&&output?.review?.frozen&&output.review.narrative?.items?.length)
   return output.review.narrative.items.some(item=>item.withheld)?'部分概括待核对，已保留原句。':'综述已生成，可逐篇核对原句。';

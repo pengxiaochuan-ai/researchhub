@@ -24,6 +24,7 @@ export function createAccountAccessClient({enabled=false,fetchImpl=globalThis.fe
  const scopeHeaders=scope=>{if(!exact(scope,['groupId','projectId'])||![scope.groupId,scope.projectId].every(v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v)))throw failure('WP02_INVALID_RESPONSE');return{'X-Study-Group-Id':scope.groupId,'X-Research-Project-Id':scope.projectId};};
  async function request(path,method,body,scope,signal){if(!enabled)throw failure('WP02_NOT_CONFIGURED');const headers={Accept:'application/json',...(body?{'Content-Type':'application/json','X-ResearchHub-Request':'session-v1'}:{}),...(scope?scopeHeaders(scope):{})};let res;try{res=await fetchImpl('/api/'+path,{method,credentials:'same-origin',cache:'no-store',redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000),headers,...(body?{body:JSON.stringify(body)}:{})});}catch{if(signal?.aborted)throw new DOMException('读取已取消','AbortError');throw failure('WP02_NETWORK');}
   let data;try{data=await res.json();}catch{throw failure('WP02_INVALID_RESPONSE');}
+  if(res.status===429&&Number.isSafeInteger(data?.retryAfterSeconds)&&data.retryAfterSeconds>0&&data.retryAfterSeconds<=3600)throw Object.assign(failure('WP02_RATE_LIMITED',429),{retryAfterSeconds:data.retryAfterSeconds});
   if(!res.ok)throw failure(({401:'WP02_UNAUTHENTICATED',429:'WP02_RATE_LIMITED'})[res.status]??(Object.hasOwn(errors,data?.code)?data.code:res.status===409?'WP02_PROFILE_CONFLICT':'WP02_UNAVAILABLE'),res.status);
   return data;
  }

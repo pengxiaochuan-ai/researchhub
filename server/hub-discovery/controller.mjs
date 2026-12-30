@@ -10,6 +10,7 @@ export function createHubDiscoveryController({env,ids,require,service,origin,rea
  class DiscoveryController{}
  Controller('hubs/:hubKey')(DiscoveryController);
  const route=(verb,path,name,params,operation,isPublic=false)=>{DiscoveryController.prototype[name]=async function(...args){const res=args[params.length];return respond(res,()=>operation(...args.slice(0,params.length)));};verb(path)(DiscoveryController.prototype,name,Object.getOwnPropertyDescriptor(DiscoveryController.prototype,name));params.forEach((decorator,i)=>decorator(DiscoveryController.prototype,name,i));Res({passthrough:true})(DiscoveryController.prototype,name,params.length);if(isPublic)SetMetadata('isPublic',true)(DiscoveryController.prototype,name,Object.getOwnPropertyDescriptor(DiscoveryController.prototype,name));};
+ route(Get,'discovery-admin/study-options','studyOptions',[Param('hubKey'),Query(),Req()],(h,q,r)=>api.studyOptions(h,q,r.user));
  for(const kind of ['opportunities','related-studies']){
   const name=kind==='opportunities'?'opportunities':'relatedStudies';
   route(Get,kind,name,[Param('hubKey'),Query(),Req()],async(h,q,r)=>api.list(h,kind,q,await principal(r)),true);

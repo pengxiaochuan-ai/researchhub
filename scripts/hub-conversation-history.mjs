@@ -20,7 +20,10 @@ export function projectHubHistory(session,job){
 export async function projectHubHistoryPage(rows,user,db,limit){
  const names=rows.length?await db.auditLog.findMany({where:{tenantId:user.tenantId,accountId:user.accountId,studyGroupId:user.studyGroupId,researchProjectId:user.researchProjectId,action:'hub_session_rename',target:{in:rows.slice(0,limit).map(s=>s.id)}},select:{target:true},distinct:['target']}):[];
  const renamed=new Set(names.map(x=>x.target));
- return Promise.all(rows.slice(0,limit).map(async original=>{
+ // A malformed legacy binding is not a conversation. Ignore that row alone;
+ // never hide an authorization, database or projected-answer failure.
+ const readable=rows.slice(0,limit).filter(s=>isHubConversation(s.contextKey)||isPrivateMaterialSession(s)||parseArticleContext(s.contextKey));
+ return Promise.all(readable.map(async original=>{
   const session={...original,manuallyNamed:renamed.has(original.id)};
   const item=projectHubHistory(session);
   if(item.kind==='hub')return item;

@@ -58,15 +58,16 @@ export function useResearchData({client,acquisitionContext,identity,sessionId,en
 export default function ResearchDataPreview({data}){
  if(!data.plan&&!data.error&&!data.pending&&!data.items.length)return null;
  const result=data.plan?.result,files=result?.files??[],rows=files.reduce((n,f)=>n+f.rowsRead,0),errors=files.reduce((n,f)=>n+f.rejectedRows,0);
- const imported=data.imports?.item?.state==='committed';
+ const profile=data.profiles?.route==='profile';
+ const imported=(profile?data.profiles:data.imports)?.item?.state==='committed';
  return <section className="research-data-preview" aria-label={imported?'研究数据导入':'研究数据预检'} aria-busy={data.loading||data.imports?.loading}>
   <h3>{imported?'研究数据导入':'研究数据预检'}</h3>
   {data.error&&<p role="alert">{data.error} <Button onClick={()=>data.refresh()}>核对状态</Button></p>}
   {data.pending&&<p role="status">预检结果尚未确认，文件已保留。<Button onClick={()=>data.refresh()}>核对预检</Button></p>}
   {data.plan?.state==='invalid'&&<p>这份预检已失效，文件仍保留。请核对文件后重新预检。</p>}
   {data.plan?.state==='cancelled'?<p>本次预检已取消，文件仍保留。</p>:data.plan?.state==='previewed'&&result&&<>
-   <p>已检查{files.length}份文件、{rows}行记录；{errors?`${errors}行需要处理。`:data.imports?.sourceIssue?'请核对原表与访视。':'未发现行结构错误。'}</p>
-   {data.profiles?.route==='profile'?<SubjectProfileImport data={data.profiles}/>:data.profiles?.route==='legacy'?<ResearchDataImport data={data.imports}/>:<p>正在核对文件的导入方式。{data.profiles?.error&&<Button onClick={data.profiles.refresh}>重新核对</Button>}</p>}
+   <p>已检查{files.length}份文件、{rows}行记录；{errors?`${errors}行需要处理。`:profile&&!imported?(data.profiles.error?'档案核对未通过，请查看下方原因。':data.profiles.item?'请核对下方档案变化。':'仍需核对档案字段和研究归属。'):data.imports?.sourceIssue?'请核对原表与访视。':'未发现行结构错误。'}</p>
+   {data.profiles?.route==='profile'?<SubjectProfileImport data={data.profiles}/>:data.profiles?.route==='legacy'?<ResearchDataImport data={data.imports}/>:<p>{data.profiles?.error||'正在核对文件的导入方式。'}{data.profiles?.error&&<Button onClick={data.profiles.refresh}>重新核对</Button>}</p>}
    {imported&&data.profiles?.route==='legacy'&&<ResearchDataOverview data={data.overview}/>}
    {files.map(f=><details key={f.fileId}><summary>{data.items.find(i=>i.id===f.fileId)?.name??'研究数据'} · {f.rowsRead}行{f.rejectedRows?`，${f.rejectedRows}行需处理`:''}</summary>
     <ul>{f.issues.map(code=><li key={code}>{researchDataIssueLabel(code)}</li>)}</ul>

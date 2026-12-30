@@ -1,6 +1,14 @@
 // Explicit, named synthetic upload acceptance; blocks every model/command POST.
 import assert from 'node:assert/strict';import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
 import {createMaterialFixtures} from './ai-material-fixtures.mjs';
+async function confirmLibrary(page){
+ const dialog=page.getByRole('dialog',{name:'保存到个人知识库'});
+ await dialog.waitFor();
+ await dialog.getByText('正在核对可用资料库和重复文件…').waitFor({state:'detached'});
+ const select=dialog.getByRole('combobox');
+ if(await select.count()&&!await select.inputValue())await select.selectOption({index:1});
+ await dialog.getByRole('button',{name:'上传资料',exact:true}).click();
+}
 const args=process.argv.slice(2);let prior=null;
 if(args[0]==='--resume-p02-synthetic'){
  assert.equal(args.length,2);assert.match(args[1],/^\.tmp\/ai-file-data-2026-11-12\/p02-browser-\d+\/result\.json$/);
@@ -47,17 +55,17 @@ try{
     const existing=previous.find(x=>x.format===format);
     if(existing){accepted.push({format,materialId:existing.materialId});continue;}
     const response=page.waitForResponse(r=>r.request().method()==='POST'&&/^\/api\/sessions\/[^/]+\/materials$/.test(new URL(r.url()).pathname));
-    await page.locator('input[type=file][data-agent-materials]').setInputFiles(path);
+    await page.locator('input[type=file][data-agent-materials]').setInputFiles(path);await confirmLibrary(page);
     const posted=await response,item=await posted.json();
     if(posted.status()!==201)records.push({actor,format,uploadStatus:posted.status(),failure:item});
     assert.equal(posted.status(),201,JSON.stringify(item));assert.equal(item.state,'importing');assert.equal(item.available,false);
     accepted.push({format,materialId:item.id});uploads.push({actor,format,materialId:item.id,sessionId:new URL(page.url()).searchParams.get('sessionId')});checkpoint();
-    await page.waitForFunction(count=>Array.from(document.querySelectorAll('[aria-label="本会话资料"] li')).filter(e=>e.textContent.includes('已保存，可查看')).length===count,accepted.length,{timeout:60000});
+    await page.waitForFunction(count=>Array.from(document.querySelectorAll('[aria-label="本会话资料"] li')).filter(e=>e.textContent.includes('查看资料')&&!e.textContent.includes('需核对')).length===count,accepted.length,{timeout:60000});
    }
-   await page.waitForFunction(()=>Array.from(document.querySelectorAll('[aria-label="本会话资料"] li')).filter(e=>e.textContent.includes('已保存，可查看')).length===4,null,{timeout:60000});
+   await page.waitForFunction(()=>Array.from(document.querySelectorAll('[aria-label="本会话资料"] li')).filter(e=>e.textContent.includes('查看资料')&&!e.textContent.includes('需核对')).length===4,null,{timeout:60000});
    await page.screenshot({path:out+'/'+actor+'-uploaded.png'});
    const sid=new URL(page.url()).searchParams.get('sessionId');assert(sid);
-   const links=page.locator('[aria-label="本会话资料"] li').filter({hasText:'已保存，可查看'}).getByRole('link',{name:'查看资料',exact:true});assert.equal(await links.count(),4);
+   const links=page.locator('[aria-label="本会话资料"] li').filter({hasText:/已保存，可查看|待审核 ·|已审核 ·/}).getByRole('link',{name:'查看资料',exact:true});assert.equal(await links.count(),4);
    const hrefs=await links.evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href')));
    for(const href of hrefs){
     const docId=new URL(href,base).searchParams.get('docId');assert(docId);assert(href.includes('kbId='));
@@ -71,10 +79,10 @@ try{
     const ownerDoc=new URL(owner.hrefs[0],base).searchParams.get('docId');
     assert.equal((await context.request.get(base+'/api/knowledge/docs/'+ownerDoc,{headers:scopeHeaders})).status(),404);
    }
-   await page.reload();await page.waitForFunction(()=>Array.from(document.querySelectorAll('[aria-label="本会话资料"] li')).filter(e=>e.textContent.includes('已保存，可查看')).length===4,null,{timeout:20000});
-   assert.deepEqual((await page.locator('[aria-label="本会话资料"] li').filter({hasText:'已保存，可查看'}).getByRole('link',{name:'查看资料',exact:true}).evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href')))).sort(),[...hrefs].sort());
+   await page.reload();await page.waitForFunction(()=>Array.from(document.querySelectorAll('[aria-label="本会话资料"] li')).filter(e=>e.textContent.includes('查看资料')&&!e.textContent.includes('需核对')).length===4,null,{timeout:20000});
+   assert.deepEqual((await page.locator('[aria-label="本会话资料"] li').filter({hasText:/已保存，可查看|待审核 ·|已审核 ·/}).getByRole('link',{name:'查看资料',exact:true}).evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href')))).sort(),[...hrefs].sort());
    await page.screenshot({path:out+'/'+actor+'-restored.png'});
-   const popupReady=context.waitForEvent('page');await page.locator('[aria-label="本会话资料"] li').filter({hasText:'已保存，可查看'}).getByRole('link',{name:'查看资料',exact:true}).first().click();const popup=await popupReady;
+   const popupReady=context.waitForEvent('page');await page.locator('[aria-label="本会话资料"] li').filter({hasText:/已保存，可查看|待审核 ·|已审核 ·/}).getByRole('link',{name:'查看资料',exact:true}).first().click();const popup=await popupReady;
    await popup.waitForLoadState('domcontentloaded');
    await popup.frameLocator('iframe[title="知识资料操作区"]').getByRole('button',{name:'抽取预览',exact:true}).click();
    await popup.frameLocator('iframe[title="知识资料操作区"]').getByText(/P02-HEAD/).first().waitFor({timeout:30000});
@@ -84,7 +92,7 @@ try{
     const existing=previous.find(x=>x.format==='synthetic-identity');let pending=existing?{id:existing.materialId}:null;
     if(!pending){
      const response=page.waitForResponse(r=>r.request().method()==='POST'&&/^\/api\/sessions\/[^/]+\/materials$/.test(new URL(r.url()).pathname));
-     await page.locator('input[data-agent-materials]').setInputFiles(root+'researchhub/scripts/fixtures/agent-material-identity-synthetic.txt');
+     await page.locator('input[data-agent-materials]').setInputFiles(root+'researchhub/scripts/fixtures/agent-material-identity-synthetic.txt');await confirmLibrary(page);
      const posted=await response;assert.equal(posted.status(),201);pending=await posted.json();uploads.push({actor,format:'synthetic-identity',materialId:pending.id,sessionId:sid});checkpoint();
     }
     await page.waitForFunction(()=>Array.from(document.querySelectorAll('[aria-label="本会话资料"] li')).some(row=>row.textContent.includes('需要确认保存')||row.textContent.includes('已保存，需核对')),null,{timeout:60000});

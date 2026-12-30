@@ -24,7 +24,38 @@ export function draftInput(value){
  }
  return{title:text(value.title,120,true),type,body,summary:text(value.summary,500)||[...body.split(/\n\s*\n/)[0].replace(/\s+/g,' ')].slice(0,160).join(''),source:text(value.source,1000),sourceUrl,rights:text(value.rights,1000),audience,resources,event};
 }
+// Only explicit visibility claims and labelled event details are compared.
+// Registration deadlines, member-only attachments and unrelated dates are not event times.
+export function publicationIssue(d){
+ const text=[d.title,d.summary,d.body].filter(Boolean).join('\n');
+ if(d.audience==='public'&&/(?:本(?:条|文|通知|内容|公告)|(?:可见|公开|发布)范围[：:]?|^|[【（(])\s*仅(?:限|供)?(?:内部|本领域|注册|平台)?成员(?:可见|可读|阅读|查看|访问|内部传阅|[。！!，,；;】）)\s]|$)/mu.test(text))
+  return {code:'CONTENT_AUDIENCE_CONFLICT',message:'内容写明仅成员可见，当前范围为公开。请核对文字和可见范围。'};
+ if(d.type!=='event'||!d.event)return null;
+ if(/[【〔［\[]\s*(?:待补充|待填写|待确认)\s*[】〕］\]]/u.test(text))
+  return {code:'CONTENT_EVENT_PLACEHOLDER',message:'活动内容仍有待补充项，请核对后发布。'};
+ const local=value=>new Date(Date.parse(value)+8*3600000).toISOString().slice(0,10);
+ if(d.event.startAt&&d.event.endAt){
+  const first=local(d.event.startAt),last=local(d.event.endAt);
+  for(const m of text.matchAll(/(?:活动时间|会议时间|讲座时间|举办时间|开讲时间|活动日期|会议日期|讲座日期|^时间|^日期|定于|将于)\s*[：:]?\s*(?:(\d{4})[年./-])?(\d{1,2})[月./-](\d{1,2})(?:日|号|\b)/gmu)){
+   const suffix='-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+   const candidates=m[1]?[m[1]]:[first.slice(0,4),last.slice(0,4)];
+   if(!candidates.some(year=>year+suffix>=first&&year+suffix<=last))
+    return {code:'CONTENT_EVENT_DATE_CONFLICT',message:'正文中的活动日期与活动安排不一致，请核对开始和结束时间。'};
+  }
+ }
+ const location=value=>value.replace(/\s+/g,'');
+ const place=location(d.event.place||'');
+ if(place&&d.event.mode==='offline'){
+  for(const m of text.matchAll(/(?:活动地点|会议地点|讲座地点|举办地点|^地点)\s*[：:]\s*([^\n，。；;]{2,100})/gmu)){
+   const stated=location(m[1]);
+   if(!place.includes(stated)&&!stated.includes(place))
+    return {code:'CONTENT_EVENT_PLACE_CONFLICT',message:'正文中的活动地点与活动安排不一致，请核对地点。'};
+  }
+ }
+ return null;
+}
 export function validatePublication(d){
+ const conflict=publicationIssue(d);if(conflict)fail(400,conflict.code,conflict.message);
  if(!d.body||!d.source||!d.rights||d.resources.some(r=>!r.rights))fail(400,'CONTENT_PUBLICATION_INCOMPLETE','发布前请补正文、来源及内容和资料的使用依据。');
  if(d.type==='event'&&(!d.event?.startAt||!d.event?.endAt||!d.event.mode||!d.event.place||!d.event.speaker&&!d.event.organizer||d.event.cancelled&&!d.event.cancellationReason))fail(400,'CONTENT_EVENT_INCOMPLETE','请补活动时间、讲者或组织、方式、地点或参与说明；取消需写说明。');
 }

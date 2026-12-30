@@ -6,7 +6,7 @@ import {Button} from './Components.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
 import Markdown from '../../src/knowledge-reuse/components/Markdown.tsx';
 import useFormalReports from './useFormalReports.js';
-import {readReportsRoute,reportsUrl,reportsNavUrl,reportStatus,reportJobStatus,canReportAction,canDownloadReportWord,splitReportMarkdown} from '../../src/formal-reports-session.js';
+import {readReportsRoute,reportsUrl,reportsNavUrl,reportStatus,reportDeliveryLabel,reportJobStatus,canReportAction,canDownloadReportWord,splitReportMarkdown} from '../../src/formal-reports-session.js';
 import {methodsUrl} from '../../src/formal-methods-session.js';
 import {analysisUrl} from '../../src/formal-analysis-session.js';
 import './workflow-pages.css';
@@ -56,7 +56,7 @@ export function FormalReportsView({route,invalid,session,fullStudy=false}){
  return <main ref={host} tabIndex={-1} className="platform-main rh-formal-reports" aria-busy={session.busy}><div className="wf-content">
   {session.error&&<p role="alert" className="wf-error">{session.error}</p>}{session.notice&&<p role="status" className="wf-notice">{session.notice}</p>}{session.preparingWord&&!report&&<p role="status">{session.wordPhase}</p>}{issue&&<p role="alert" className="wf-error">{issue}</p>}
   <section className="wf-panel" aria-labelledby="reports-panel-title">
-   <div className="fr-summary"><div><h2 id="reports-panel-title">{report?.title||(run?'报告预览':'科研产出')}</h2>{session.verified&&view?.studyTitle&&<p className="fr-study-context">当前课题：{view.studyTitle}</p>}<p>{report?'固定第1版 · '+reportStatus[report.status]:run?'本次分析已确认 · 预览尚未保存' :'从本研究已确认的分析生成报告，或打开下方已有报告。'}</p>{report&&<p>创建于{date(report.createdAt)}</p>}</div><Button disabled={session.busy} onClick={()=>void session.load()}>重新核对报告与来源</Button></div>
+   <div className="fr-summary"><div><h2 id="reports-panel-title">{report?.title||(run?'报告预览':'科研产出')}</h2>{session.verified&&view?.studyTitle&&<p className="fr-study-context">当前课题：{view.studyTitle}</p>}<p>{report?(view.sourceCurrent?reportDeliveryLabel({...report,analysisState:'current'}):'当前不可交付，请核对来源'):run?'本次分析已确认 · 预览尚未保存' :'从本研究已确认的分析生成报告，或打开下方已有报告。'}</p>{report&&<p>创建于{date(report.createdAt)}</p>}</div><Button disabled={session.busy} onClick={()=>void session.load()}>重新核对报告与来源</Button></div>
    {(!session.verified||session.pending)&&<div className="fr-actions">{!session.verified&&<p>当前状态尚未核对，正文与文件暂不展示。</p>}{session.pending&&<><p>上次操作尚待核对，请先确认原操作结果。</p><Button disabled={session.busy||!session.verified&&session.pending.action!=='export'} onClick={()=>void session.recover()}>核对上次操作结果</Button></>}</div>}
    {view?.sourceError&&<p role="alert">{view.sourceError} 请重新核对当前来源。</p>}
    {run&&<section className="fr-section" aria-labelledby="report-create-title"><h3 id="report-create-title">{view.preview.title}</h3><p>尚未保存。请核对正文与来源；保存后进入报告审核。</p><label className="wf-field">报告标题（可选）<input aria-label="报告标题（可选）" maxLength={200} value={title} disabled={session.blocked||!canCreate} placeholder="留空使用本次分析的默认标题" onChange={e=>setTitle(e.target.value)}/></label>{!view.capabilities.canCreate&&<p>当前账号可以查看此来源，尚无生成报告权限。</p>}<Button primary disabled={session.blocked||!canCreate} onClick={()=>open('create')}>保存固定报告</Button><p><a href={sourceUrl(run.id)}>查看本次分析与人工确认</a></p>{reportBody}</section>}
@@ -76,10 +76,10 @@ export function FormalReportsView({route,invalid,session,fullStudy=false}){
     <section className="fr-section"><h3>来源与后续操作</h3><div className="fr-actions"><a href={sourceUrl(report.runGroupId??report.runId)}>查看此报告的分析来源</a><a href={analysisUrl(route.studyId)}>查看本研究分析数据</a>{assetRegistration.button}</div>{report.status==='released'&&<p>已发布本研究固定版；公开共享与资产沉淀需另行办理。</p>}<details><summary>查看固定版本摘要</summary><p className="fr-hash">正文摘要：{report.contentHash}</p></details></section>
    </>}
    {!run&&!report&&session.verified&&<p>{view?.list?.archiveOnly?'请选择下方可核对的报告。':'尚未选择可阅读的报告。生成新报告请先打开本研究已确认的分析。'}</p>}
-   <section className="fr-section" id="recent-reports" ref={recentSection}><h3>近期报告</h3><p>显示当前研究最近最多50份报告；来源受限时仅保留状态。</p>
+   <section className="fr-section" id="recent-reports" ref={recentSection}><h3>近期报告</h3><p>按创建时间列出最近 50 份报告。每份独立编号，重新生成的报告请按日期与分析来源核对。</p>
     {!recentList?session.recent?.error?<div role="alert">{session.recent.error} <Button disabled={session.busy} onClick={()=>void session.showRecent(true)}>重试近期报告</Button></div>
      :<p role="status">{session.verified?'正在核对近期报告…':'近期报告尚未核对。'}</p>
-     :recentList.items.length?<ul className="wf-list fr-list">{recentList.items.map(item=><li key={item.artifactId}><div><a href={reportsUrl(route.studyId,{artifactId:item.artifactId})}>{item.title}</a><p>第1版 · {reportStatus[item.status]} · {date(item.createdAt)}</p>{item.analysisState==='blocked'&&<p>来源或使用条件已变化，当前不可使用。</p>}</div></li>)}</ul>:<p>当前没有可展示的报告。</p>}</section>
+     :recentList.items.length?<ul className="wf-list fr-list">{recentList.items.map(item=><li key={item.artifactId}><div><a href={reportsUrl(route.studyId,{artifactId:item.artifactId})}>{item.title}</a><p><strong>{reportDeliveryLabel(item)}</strong> · {date(item.createdAt)}</p></div></li>)}</ul>:<p>当前没有可展示的报告。</p>}</section>
    <div className="fr-actions"><a href={route.runId||route.runGroupId?sourceUrl(route.runGroupId??route.runId):fullStudy?analysisUrl(route.studyId):methodsUrl(route.studyId)}>{route.runId||route.runGroupId?'返回本次分析':'选择已确认的分析'}</a><a href={reportsNavUrl('概览',route.studyId)}>返回本研究概览</a></div>
   </section>
   {assetRegistration.dialogs}

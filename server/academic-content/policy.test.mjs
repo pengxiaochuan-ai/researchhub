@@ -16,3 +16,16 @@ test('event phases use server clock; unsafe links and invalid event ranges are r
  assert.throws(()=>draftInput({title:'x',type:'event',event:{startAt:'bad',endAt:'bad'}}));
  assert.throws(()=>draftInput({title:'x',type:'event',event:{startAt:'2026-02-31T09:00:00Z',endAt:'2026-03-04T10:00:00Z'}}));
 });
+test('publication review rejects explicit visibility claims and conflicting event details, permits drafts and registration dates',()=>{
+ const content={title:'合成讲座',type:'event',body:'报名截止日期：11月10日。\n活动时间：11月18日。\n地点：二楼会议室',audience:'public',
+  source:'主办方',rights:'授权发布',event:{startAt:'2026-11-16T16:00:00.000Z',endAt:'2026-11-19T10:00:00.000Z',organizer:'主办方',mode:'offline',place:'二楼会议室'}};
+ validatePublication(draftInput(content));
+ validatePublication(draftInput({...content,summary:'仅成员可见',audience:'members'}));
+ validatePublication(draftInput({...content,summary:'报名说明。内部附件仅成员可见。'}));
+ for(const [change,code] of [
+  [{summary:'本通知仅成员可见。'},'CONTENT_AUDIENCE_CONFLICT'],
+  [{body:'【待补充】'},'CONTENT_EVENT_PLACEHOLDER'],
+  [{body:'活动时间：2026年11月25日 14时'},'CONTENT_EVENT_DATE_CONFLICT'],
+  [{body:'讲座地点：三楼学术报告厅'},'CONTENT_EVENT_PLACE_CONFLICT']
+ ]){const draft=draftInput({...content,...change});assert.throws(()=>validatePublication(draft),{code});}
+});

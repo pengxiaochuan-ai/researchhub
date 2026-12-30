@@ -73,7 +73,7 @@ function PublicAcademicContent({initial}){
   {error&&<div className="ls-public-academic-state" role="alert"><p>{error}</p><Button onClick={()=>setRefresh(value=>value+1)}>重新读取</Button></div>}
   {!error&&(filter.id?!detail:!items)&&<p role="status">正在读取内容…</p>}
   {detail&&<div className="ls-public-academic-detail"><AcademicReading item={detail} audience="public" headingLevel={1}/></div>}
-  {!filter.id&&items&&<><ul className="ls-public-academic-list">{items.map(item=><li key={item.id}><p className="academic-meta">{types[item.type]}{item.event?' · '+phases[item.event.phase]:''} · {date(item.publishedAt)}</p><h2><a data-content-id={item.id} href={publicAcademicHref({...filter,id:item.id})} onClick={()=>remember(item.id)}>{item.title}</a></h2><p>{item.summary}</p>{item.event&&<p className="academic-meta">{date(item.event.startAt)}（北京时间） · {item.event.place}</p>}</li>)}</ul>
+  {!filter.id&&items&&<><ul className="ls-public-academic-list">{items.map(item=><li key={item.id}><p className="academic-meta">{types[item.type]}{item.event?' · '+phases[item.event.phase]:''} · 发布于 {date(item.publishedAt)}</p><h2><a data-content-id={item.id} href={publicAcademicHref({...filter,id:item.id})} onClick={()=>remember(item.id)}>{item.title}</a></h2><p>{item.summary}</p>{item.event&&<p className="academic-meta">活动开始 {date(item.event.startAt)}（北京时间） · {item.event.place}</p>}</li>)}</ul>
    {!items.length&&<div className="ls-public-academic-state"><p role="status">{filtered?'没有符合条件的公开动态。':'暂无已发布的公开动态。'}</p>{filtered&&<Button onClick={()=>{setSearch('');change({type:'all',phase:'all',q:''});}}>清空筛选</Button>}</div>}
    {cursor&&<Button className="ls-public-academic-more" loading={busy} disabled={busy} onClick={more}>加载更多</Button>}
   </>}

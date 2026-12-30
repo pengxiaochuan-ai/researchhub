@@ -32,10 +32,22 @@ export function RealClinicalRegistries({getIdentity}={}) {
   const active = useRef(null);
   const identityPending=useRef(false);
   const identityKey=useRef(null);
-  const pendingTrip=useRef(null);
+  const pendingTrip=useRef(null),position=useRef(null),table=useRef(null);
+  useEffect(()=>{
+    if(state.status!=='ready'||!position.current||!table.current)return;
+    const trip=position.current;
+    position.current=null;
+    const node=[...table.current.querySelectorAll('.reg-title a')].find(a=>a.getAttribute('href')===trip.detail);
+    if(!node)return;
+    table.current.scrollTo(trip.left,trip.top);
+    table.current.closest('main')?.scrollTo(0,trip.main);
+    node.focus({preventScroll:true});
+  },[state]);
   const remember = event => {
     if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-    rememberClinicalTrip(window,{identity:identityKey.current,detail:event.currentTarget.getAttribute('href'),query,filters});
+    const el=table.current;
+    rememberClinicalTrip(window,{identity:identityKey.current,detail:event.currentTarget.getAttribute('href'),query,filters,
+      position:{top:el.scrollTop,left:el.scrollLeft,main:el.closest('main')?.scrollTop??0}});
   };
   const load = () => {
     active.current?.abort();
@@ -47,7 +59,7 @@ export function RealClinicalRegistries({getIdentity}={}) {
         const items=result.items??[];
         const trip=pendingTrip.current;
         pendingTrip.current=null;
-        if(trip)setQuery(trip.query);
+        if(trip){setQuery(trip.query);position.current=trip.position;}
         setFilters(current=>reconcileClinicalFilters(trip?.filters??current,clinicalRegistryOptions(items)));
         setState({status:'ready',items});
       } })
@@ -60,7 +72,7 @@ export function RealClinicalRegistries({getIdentity}={}) {
       const key=clinicalFilterIdentity(event.detail);
       if(key!==null){
         if(identityKey.current===null)pendingTrip.current=takeClinicalTrip(window,key);
-        else if(identityKey.current!==key){pendingTrip.current=null;setFilters(emptyClinicalFilters());setQuery('');}
+        else if(identityKey.current!==key){pendingTrip.current=null;position.current=null;setFilters(emptyClinicalFilters());setQuery('');}
         identityKey.current=key;
       }
       identityPending.current=['checking','unavailable'].includes(event.detail?.status);if(!identityPending.current)load();};
@@ -83,7 +95,7 @@ export function RealClinicalRegistries({getIdentity}={}) {
     {state.status === 'error' && <section className="real-registry__state" role="alert">
       <h3>暂时无法读取注册来源</h3><p>{state.message}</p><button type="button" onClick={load}>重试</button>
     </section>}
-    <section className="reg-panel"><div className="reg-table-wrap"><table><thead><tr>{['研究题目','注册号','研究类型','主要疾病','干预方式','牵头机构','城市','研究状态','注册日期 / 来源更新','来源','操作'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{filtered.map(item=><ClinicalRegistryRow key={item.documentId} item={item} onDetail={remember}/>)}</tbody></table></div>
+    <section className="reg-panel"><div className="reg-table-wrap" ref={table}><table><thead><tr>{['研究题目','注册号','研究类型','主要疾病','干预方式','牵头机构','城市','研究状态','注册日期 / 来源更新','来源','操作'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{filtered.map(item=><ClinicalRegistryRow key={item.documentId} item={item} onDetail={remember}/>)}</tbody></table></div>
       {state.status==='ready'&&(state.items.length === 0 ? <section className="real-registry__state"><h3>暂无已审核注册来源</h3><p>来源入库不等于获准公开。待管理员完成权利核验和展示审核后，记录会出现在这里。</p></section>
         : filtered.length === 0 ? <section className="real-registry__state"><h3>没有符合条件的来源</h3><p>请调整筛选条件或搜索词，或点击重置。</p></section>
         : null)}</section>

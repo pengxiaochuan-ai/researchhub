@@ -2,7 +2,7 @@ import React,{useRef,useState} from 'react';
 import {Button} from './Components.jsx';
 import {visitStatus,date} from './CaptureVisit.jsx';
 import {captureUrl} from '../../src/formal-capture-session.js';
-import {filterVisitRows,visitCompletionNotice} from '../../src/capture-visit-list.js';
+import {filterVisitRows,visitCompletionNotice,surveyReceipt} from '../../src/capture-visit-list.js';
 
 export default function CaptureVisitList({studyId,session}){
  const [query,setQuery]=useState('');
@@ -14,7 +14,7 @@ export default function CaptureVisitList({studyId,session}){
   id:v.id,
   title:v.subject.subjectId+' · '+v.visitPlan.name,
   summary:[
-   visitStatus[v.status]||'状态待核对',
+   surveyReceipt(v)||visitStatus[v.status]||'状态待核对',
    visitCompletionNotice(v.completionIntegrity),
    v.scheduleState==='pending_anchor'?'等待安排':date(v.targetDate)
   ].filter(Boolean).join(' · ')

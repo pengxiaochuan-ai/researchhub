@@ -7,6 +7,7 @@ const item=(id,name)=>({id,version:3,state:flags.has('parsing')?'importing':flag
 window.materialHarness={reads:0,uploads:0,requestKeys:[]};
 const client={
  get:async path=>{
+  if(path==='/knowledge/bases')return [{id:'base',name:'本课题个人资料',scope:'personal',visibility:'private',canWrite:true}];
   if(path.includes('/receipts/'))return flags.has('receiptReady')?{found:true,item:item('receipt-material','原上传资料')}:{found:false};
   const sid=path.split('/')[2];
   window.materialHarness.reads=++reads;

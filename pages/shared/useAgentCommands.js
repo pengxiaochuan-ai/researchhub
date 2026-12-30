@@ -4,6 +4,7 @@ export default function useAgentCommands({client,sessionId,paused,onRefresh}){
  const [view,setView]=useState({items:[],paused:false}),[sending,setSending]=useState(false),[error,setError]=useState(''),[uncertain,setUncertain]=useState(false),[ensured,setEnsured]=useState(null);
  const epoch=useRef(0),pending=useRef(null),posting=useRef(false),refreshRef=useRef(onRefresh),last=useRef(''),reading=useRef(null),accepted=useRef(null),resolver=useRef(null);
  refreshRef.current=onRefresh;const sid=sessionId??ensured;
+ const [retryReady,setRetryReady]=useState(false);
  const [syncError,setSyncError]=useState('');
  const context=useRef(null),refreshedAt=useRef(0);
  const [clarify,setClarify]=useState(null);
@@ -36,6 +37,7 @@ export default function useAgentCommands({client,sessionId,paused,onRefresh}){
    if(turn!==epoch.current)return;
    last.current=signature;refreshedAt.current=Date.now();
   }
+  if(pending.current&&!posting.current)setRetryReady(true);
   setSyncError('');
   return next;
  };
@@ -69,7 +71,7 @@ export default function useAgentCommands({client,sessionId,paused,onRefresh}){
   if(paused||posting.current)return false;
   const inputError=agentQuestionError(text);if(inputError){setError(inputError);return false;}
   if(pending.current&&pending.current.text!==text.trim()){setError('上一条发送结果尚未确认，请先核对原指令。当前输入已保留。');return false;}
-  posting.current=true;setSending(true);setUncertain(false);setError('');setClarify(null);const turn=epoch.current;
+  posting.current=true;setRetryReady(false);setSending(true);setUncertain(false);setError('');setClarify(null);const turn=epoch.current;
   if(!pending.current){pending.current={text:text.trim(),requestKey:'hub-command-'+crypto.randomUUID(),kbIds:[],...guideScope&&{guideScope},...guideOnly&&{platformGuideOnly:true},...studyConditionsOnly&&{studyConditionsOnly:true},networkIntent:{schema:'hub-network-intent.v1',enabled:networkIntent?.enabled===true}};resolver.current=getSession;}accepted.current=onAccepted;
   const operation=pending.current;let target;
   // Loading a new session's materials can pause polling during a write.
@@ -95,11 +97,16 @@ export default function useAgentCommands({client,sessionId,paused,onRefresh}){
    }
    const unknown=!reason.status||reason.status>=500;
    setUncertain(unknown);
+   if(unknown&&target&&turn===epoch.current){
+    const result=await read(target,true).catch(()=>null);
+    if(pending.current!==operation)return true;
+    if(result&&current())setRetryReady(true);
+   }
    if(!unknown){pending.current=null;accepted.current=null;resolver.current=null;}
    setError(reason.message);return false;
   }finally{
    posting.current=false;setSending(false);
-   if(!target&&pending.current===operation&&context.current?.client===client&&context.current.sid===sid)setUncertain(true);
+   if(!target&&pending.current===operation&&context.current?.client===client&&context.current.sid===sid){setUncertain(true);setRetryReady(true);}
   }
  };
  const mutate=async(path,body,method='post',expectedItem)=>{
@@ -121,7 +128,7 @@ export default function useAgentCommands({client,sessionId,paused,onRefresh}){
   }
  };
  const clarification=!paused&&!view.restricted&&clarify?.client===client&&clarify?.id===sid?clarify.message:'';
- return{...view,clarification,clearClarification:()=>setClarify(null),sending,error:error||syncError,uncertain,submit,refresh:()=>read().then(()=>setError('')).catch(()=>{}),
+ return{...view,clarification,clearClarification:()=>setClarify(null),sending,error:error||syncError,uncertain,retryReady:retryReady&&!syncError,submit,refresh:()=>read().then(()=>setError('')).catch(()=>{}),
   retryOriginal:()=>pending.current?submit(pending.current.text,resolver.current,accepted.current):Promise.resolve(false),
   edit:(item,text)=>{const error=agentQuestionError(text);if(error){setError(error);return Promise.resolve(false);}return mutate('/'+item.id,{text,version:item.version},'patch',item);},cancel:item=>mutate('/'+item.id+'/cancellation',{version:item.version},'post',item),resume:()=>mutate('/resumption',{}),
  };

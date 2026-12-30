@@ -175,7 +175,7 @@ export default function KnowledgeBasePage({
   useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; }; }, []);
 
   const [bases, setBases] = useState<KbBase[]>([]);
-  const [kbId, setKbId] = useState('');
+  const [kbId, setKbId] = useState(initialKbId || '');
   const [aiActivity, setAiActivity] = useState({ dirty:false, inFlight:false });
   const activeKbRef = useRef(kbId);
   activeKbRef.current = kbId;
@@ -355,15 +355,12 @@ export default function KnowledgeBasePage({
     try {
       const list = await api.get<KbBase[]>('/knowledge/bases');
       setBases(list.map(base => ({ ...base, canWrite: base.canWrite === true && scopeEditable, canManage: base.canManage === true && scopeEditable })));
+      if(initialKbId && !list.some(base=>base.id===initialKbId))setBanner('原知识库不可访问，请先核对当前知识库再导入。');
       const suggested = planEntry ? list.find(base=>base.scope==='tenant'&&base.visibility==='tenant') : null;
       setKbId((prev) => list.some((base) => base.id === prev) ? prev : suggested?.id || list[0]?.id || '');
     } catch (e) { setBanner(e instanceof ApiError ? e.message : '加载知识库失败'); }
-  }, [scopeEditable,planEntry]);
+  }, [scopeEditable,planEntry,initialKbId]);
   useEffect(() => { void loadBases(); }, [loadBases]);
-  useEffect(() => {
-    if (!initialKbId || !bases.some((base) => base.id === initialKbId)) return;
-    setKbId(initialKbId);
-  }, [bases, initialKbId]);
 
   const loadTree = useCallback(async (id: string) => {
     if (!id) { setTree([]); return; }
@@ -844,7 +841,7 @@ export default function KnowledgeBasePage({
       setBanner(
         `成功导入 ${completed.length} 篇${batch.skipped.length?'，已跳过 '+batch.skipped.length+' 个重复文件':''}${batch.unchecked?'，部分文件无法核对重复内容':''}${discarded ? `，用户选择不保存 ${discarded} 篇` : ''}${failedCount ? `，失败 ${failedCount} 篇` : ''}`,
       );
-      await loadTree(kbId);
+      await Promise.all([loadTree(kbId),loadBases()]);
       const firstOk = completed.find((task) => task.docId);
       if (firstOk?.docId) {
         setDirty(false);
@@ -925,7 +922,7 @@ export default function KnowledgeBasePage({
             <span className="text-xs font-semibold uppercase tracking-wide text-ink-400">知识库</span>
             <button onClick={openNewBase} disabled={!scopeEditable} className="text-xs font-medium text-brand-600 hover:underline disabled:opacity-50">+ 新建库</button>
           </div>
-          <select value={kbId} onChange={(e) => switchKb(e.target.value)} className="input py-1.5 text-sm">
+          <select aria-label="当前知识库" value={kbId} onChange={(e) => switchKb(e.target.value)} className="input py-1.5 text-sm">
             {bases.length === 0 && <option value="">（暂无，点+新建库）</option>}
             {bases.map((b) => (
               <option key={b.id} value={b.id}>
@@ -1073,6 +1070,7 @@ export default function KnowledgeBasePage({
               placeholder="搜索当前知识库内容…" className="input py-1.5 text-xs" />
             {(searchQ || searched) && <button onClick={clearSearch} className="shrink-0 text-xs text-ink-400 hover:text-ink-700" title="清空">✕</button>}
           </div>
+          {searched && !searching && (currentBase?.unreviewedCount ?? 0)>0 && <p className="mt-2 text-xs text-ink-500">当前库有 {currentBase?.unreviewedCount} 篇待审核，暂不纳入知识问答。</p>}
           {searching && <div className="mt-2 text-xs text-ink-400">检索中…</div>}
           {searched && !searching && (
             searchHits.length === 0 ? (
@@ -1245,6 +1243,8 @@ export default function KnowledgeBasePage({
         <KbAgentPanel
           kbId={kbId}
           kbName={currentBase?.name}
+          unreviewedCount={currentBase?.unreviewedCount}
+          docCount={currentBase?.docCount}
           onActivity={setAiActivity}
           adoptionTargetKey={adoptionTargetKey}
           canAdopt={adoptionTarget.current.allowed}

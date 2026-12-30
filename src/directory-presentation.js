@@ -19,3 +19,10 @@ export function researcherDisplayedAffiliation(person){
  return primary.length===1?primary[0]:primary.length===0&&candidates.length===1?candidates[0]:null;
 }
 export function researcherTenureText(person){return affiliationPeriod(researcherDisplayedAffiliation(person));}
+
+// Flag explicit fixture labels only. Do not infer provenance from scientific terms like 药物合成.
+export function teamFixtureNotice(team){
+ const labelled=[team?.name,team?.summary,team?.relevance?.reason].some(text=>
+  typeof text==='string'&&/(仅本机合成|合成清单|合成验收|合成测试|合成演练|^合成团队|测试专用团队)/.test(text));
+ return labelled?'含测试资料标记，请核对来源后使用。':'';
+}

@@ -13,3 +13,12 @@ export function groupAgentHistory(items,now=new Date()){
 }
 // Accepted server timestamps and text update only this row, never reset pages.
 export function applyHistoryCommand(items,record){return items.map(item=>item.id!==record.sessionId?item:{...item,...(!item.hasPrompt&&!item.manuallyNamed?{title:record.text,hasPrompt:true}:{}),updatedAt:!Number.isFinite(new Date(item.updatedAt).getTime())||new Date(record.createdAt)>new Date(item.updatedAt)?record.createdAt:item.updatedAt});}
+
+export function historyRowTitle(item){
+ const label=String(item.title??'').trim()||'新对话';
+ if(label!=='新对话'||item.manuallyNamed||item.hasPrompt)return label;
+ const date=new Date(item.updatedAt);
+ if(!Number.isFinite(date.getTime()))return label;
+ const pad=n=>String(n).padStart(2,'0');
+ return label+' '+[date.getHours(),date.getMinutes(),date.getSeconds()].map(pad).join(':');
+}

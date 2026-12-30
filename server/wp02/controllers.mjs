@@ -14,7 +14,7 @@ export function validateWp02Request(req,body,{sessionOrigin=false,origin='http:/
 }
 export function createWp02Controllers({require,load,accounts,invitations,origin='http://127.0.0.1:19501',apiHost='127.0.0.1:19502',runtimePolicy}){
  const {Controller,Get,Post,Patch,Body,Req,HttpCode,HttpException}=require('@nestjs/common'),Public=load('common/decorators','Public');
- const invoke=async(req,body,method)=>{try{return await accounts[method](validateWp02Request(req,body,{origin,apiHost,runtimePolicy}),body);}catch(e){throw new HttpException({code:e.code??'WP02_UNAVAILABLE',message:e.status?e.message:'账户服务暂时不可用，请核对后重试。'},e.status??503);}};
+ const invoke=async(req,body,method)=>{try{return await accounts[method](validateWp02Request(req,body,{origin,apiHost,runtimePolicy}),body);}catch(e){throw new HttpException({code:e.code??'WP02_UNAVAILABLE',message:e.status?e.message:'账户服务暂时不可用，请核对后重试。',...(e.status===429&&Number.isInteger(e.retryAfterSeconds)?{retryAfterSeconds:e.retryAfterSeconds}:{})},e.status??503);}};
  class AccountAccessController {
   register(req,b){return invoke(req,b,'requestRegistration');}checkRegistration(req,b){return invoke(req,b,'checkRegistration');}confirmRegister(req,b){return invoke(req,b,'confirmRegistration');}
   checkReset(req,b){return invoke(req,b,'checkReset');}

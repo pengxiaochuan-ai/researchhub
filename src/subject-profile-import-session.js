@@ -18,3 +18,13 @@ export function profilePreparationMessage(error){
     ?'未能识别档案。'+profileHeaders+'。请核对原始记录后重新上传，请勿推算首发年龄。'
     :error.message;
 }
+
+// Reconcile a lost response with a single read. Never replay the upload or
+// confirmation and never substitute another attempt on the same sheet.
+export async function profileReceipt({client,sessionId,preflight,marker}){
+ if(!id(marker.requestKey)||marker.preflightId!==preflight.id||!id(marker.studyId))throw Error('导入记录与当前文件不符，请核对原操作。');
+ const result=await client.get('/sessions/'+sessionId+'/profile-imports/receipts/'+marker.requestKey);
+ if(result?.found===false)return null;
+ if(result?.found!==true||result.item?.requestKey!==marker.requestKey)throw Error('返回结果与原操作不一致。');
+ return assertProfileImport(result.item,{studyId:marker.studyId,preflightId:preflight.id,preflightVersion:preflight.version});
+}

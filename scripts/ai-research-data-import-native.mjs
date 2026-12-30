@@ -27,6 +27,20 @@ export function createResearchDataImportNative({load,authority}){
   const current=await authority.currentInTx(tx,user,target,source,{...options,capability:'visit.import',subjectId:visit.subjectId,visitId:visit.id});
   return current.actor;
  }
+ async function checkVisitUploadInTx(tx,user,target,source,options){
+  const {info,captureTarget:{visitId,subjectId}}=options,formVersionId=info.form.id,s=scope(user,target);
+  await resourceInTx(tx,user,target,source,options,{kind:'assign',visitId,formVersionId});
+  const visit=await tx.subjectVisit.findFirst({where:{...s,id:visitId,subjectId,protocolVersionId:info.protocol.id,acceptanceFixture:false},
+   select:{visitPlanId:true,status:true,scheduleState:true}});
+  const plan=info.plans.find(p=>p.id===visit?.visitPlanId);
+  if(!visit||!writable.has(visit.status)||visit.scheduleState!=='scheduled'||
+    !plan?.requirements.some(r=>r.kind==='form_response'&&r.config?.formVersionId===formVersionId))fail('DATA_IMPORT_OBJECT_FORBIDDEN',403);
+  await assertMode(tx,s,visitId,formVersionId,'researcher');
+  const existing=await tx.formAssignment.findMany({where:{...s,subjectVisitId:visitId,formVersionId,acceptanceFixture:false},
+   select:{mode:true,createdBy:true,status:true,response:{select:{status:true,currentRevisionId:true,answers:true}}},take:2});
+  if(existing.length>1||existing.some(a=>a.mode!=='researcher'||a.createdBy!==user.accountId||a.status!=='open'||
+   a.response?.status!=='draft'||a.response.currentRevisionId||Object.keys(a.response.answers??{}).length))fail('DATA_IMPORT_OBJECT_FORBIDDEN',403);
+ }
  async function prepareInTx(tx,user,target,source,options,mapped){
   const s=scope(user,target),info=options.info,manifest=[];
   const current=await authority.currentInTx(tx,user,target,source,{...options,capability:mapped.mode==='subjects'?'profile.create':'visit.import'});
@@ -97,5 +111,5 @@ export function createResearchDataImportNative({load,authority}){
   }
   return buildResearchDataAnalysis({binding:{tenantId:user.tenantId,accountId:user.accountId,sessionId:source.sessionId,studyId:target.studyId,studyGroupId:target.studyGroupId,executionProjectId:target.executionProjectId,sourceProjectId:source.researchProjectId,permissionRef:current.permissionRef},import:{id:row.id,version:row.version,hash:row.confirmation_hash,preflight:{id:row.source_preflight_id,version:row.source_preflight_version}},study:item.study,files:loaded.row.source_refs,form:rows.length?{id:info.form.id,hash:info.formHash,schema:info.form.schema}:null,subjects:row.receipt.subjects,rows},{normalizeSchema:native('study-forms-policy','normalizeFormSchema'),validateAnswers:native('study-forms-policy','normalizeAndValidateAnswers')});
  }
- return{targetInTx,resourceInTx,prepareInTx,commitInTx,analysisInTx};
+ return{targetInTx,resourceInTx,checkVisitUploadInTx,prepareInTx,commitInTx,analysisInTx};
 }

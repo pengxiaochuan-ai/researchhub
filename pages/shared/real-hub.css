@@ -103,3 +103,6 @@ body[data-platform-page="h01"],body[data-platform-page="h05"]{margin:0}
 .real-hub .hub-registry-sources h3{margin:0 0 8px;font-size:14px;line-height:22px;overflow-wrap:anywhere}
 .real-hub .hub-registry-sources li{margin-bottom:12px;overflow-wrap:anywhere}
 .real-hub .hub-registry-sources li span{display:block;color:var(--text-secondary);font-size:13px;line-height:20px}
+
+.personal-task-search{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+.personal-task-search input{flex:1 1 180px;min-width:0;max-width:100%;padding:8px 10px;border:1px solid #b6c3d8;border-radius:7px;font:inherit;color:inherit}
