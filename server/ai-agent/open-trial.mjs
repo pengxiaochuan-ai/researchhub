@@ -36,15 +36,17 @@ function sentences(s,armRules){
  const prefix=text.split(end)[0],marker=methodStart.exec(prefix);
  const from=marker?marker.index+marker[0].length:0;
  // Preserve offsets when a genus initial or "vs." falls inside an arm.
- const boundary=armRules===2?/.+?(?<!\b[A-Z])(?<!\bvs)[.!?](?=\s|$)/gu:/.+?[.!?](?=\s|$)/gu;
+ const boundary=armRules>=2?/.+?(?<!\b[A-Z])(?<!\bvs)[.!?](?=\s|$)/gu:/.+?[.!?](?=\s|$)/gu;
  return Array.from(prefix.slice(from).matchAll(boundary),
   m=>({quote:m[0].trim(),start:from+m.index+m[0].search(/\S/u)}))
-  .filter(p=>p.quote.length<=650&&(armRules!==2||!resultClaim.test(p.quote))&&!historical.test(p.quote)&&!(s.truncated&&p.start+p.quote.length===text.length));
+  .filter(p=>p.quote.length<=650&&(!(armRules>=2)||!resultClaim.test(p.quote))&&!historical.test(p.quote)&&!(s.truncated&&p.start+p.quote.length===text.length));
 }
 const has=(text,terms)=>terms.some(term=>(' '+text.toLowerCase().replace(/[^a-z0-9]+/g,' ')+' ').includes(' '+term.toLowerCase().replace(/-/g,' ')+' '));
 const eligible=s=>s.coverage==='abstract'&&!/retract|preprint|protocol|cost[- ]effectiveness|economic evaluation|post[- ]hoc|secondary analysis|systematic review|meta.analysis|subgroup analysis|feasibility protocol/i.test([s.title,...(s.types??[])].join(' '));
 export function openFit(s,terms,design,armRules){
- if(armRules===2&&/\b(?:our|a|the) (?:recent|previous|prior|earlier|previously reported) [^.]{0,80}(?:trial|study)\b.{0,600}\b(?:this|present|current) analys[ie]s\b|(?:analysis of|data from|ancillary study of) (?:a |the )?(?:previous(?:ly (?:published|reported))?|completed|parent) (?:randomi[sz]ed )?(?:controlled )?(?:study|trial)/i.test(s.text))
+ if(armRules===3&&/\b(?:at (?:high |increased )?risk (?:of|for)|risk factors for)\b/i.test(s.title)&&has(s.title.split(/\brisk(?: factors)? (?:of|for)\b/i).at(-1),terms[1]))
+  return {tier:'indirect',reason:'研究对象为风险人群，不能视为已确诊患者'};
+ if(armRules>=2&&/\b(?:our|a|the) (?:recent|previous|prior|earlier|previously reported) [^.]{0,80}(?:trial|study)\b.{0,600}\b(?:this|present|current) analys[ie]s\b|(?:analysis of|data from|ancillary study of) (?:a |the )?(?:previous(?:ly (?:published|reported))?|completed|parent) (?:randomi[sz]ed )?(?:controlled )?(?:study|trial)/i.test(s.text))
   return {tier:'indirect',reason:'摘要提示为原试验的后续分析，不能重复计算为独立试验'};
  const lines=sentences(s,armRules);
  const direct=eligible(s)&&!/secondary (?:analysis|analyses)|post[- ]hoc analysis|treatment effect modifiers|exploratory analysis/i.test(s.text)&&design==='随机对照研究'&&terms.every(group=>has(s.title,group))&&
@@ -66,6 +68,24 @@ export function methodInput(s,width){
  const selected=[];
  for(const p of picks)if(p.quote.length<=remaining){remaining-=p.quote.length;selected.push(p);}
  return {id:s.id,title:s.title,methods:selected.sort((a,b)=>a.start-b.start).map(p=>p.quote)};
+}
+const maintainedArm=['maintained',null,'维持原有活动','维持日常活动并非完全不活动，需核对两组实际活动量与额外指导。'];
+const parallelArms=['multiArm',null,'多臂比较','同一干预有多个方案并设独立对照，需分别比较，避免重复计入共同对照组。'];
+function assignedArms(p,terms){
+ if(!p||/\b(?:not|without|neither|combined|additional|plus)\b/i.test(p.quote))return;
+ const maintained=p.quote.match(/\b(?:while|whereas) (?:the )?control group (?:maintained|continued) (?:their |the )?(usual (?:levels? of )?(?:physical )?(?:activity|activities|care|treatment|exercise))\b/i);
+ if(maintained)return {p,value:maintained[1],type:/activity|activities|exercise/i.test(maintained[1])?maintainedArm:labels.find(([k])=>k==='usual')};
+ const group=p.quote.match(/\b(?:assigned|allocated|randomi[sz]ed|divided) (?:to|into) (?:either )?(?:receive )?(.+?)\.?$/i)?.[1];
+ if(!group)return;
+ const arms=group.match(/^([^,]{2,85}), ([^,]{2,85}),? (?:or|and) ((?:no[- ](?:exercise|treatment|intervention)|waiting list|wait[- ]list|usual care|placebo)(?: control)?(?: group)?)$/i);
+ if(arms&&has(arms[1],terms)&&has(arms[2],terms)&&!has(arms[3],terms))return {p,value:arms[3],intervention:arms[1]+', '+arms[2],type:parallelArms};
+ const pair=group.match(/^([a-z -]{2,85}?)( \(n\s*=\s*\d+\))? (or|and|versus|vs\.?) ([a-z -]{2,85}?)( \(n\s*=\s*\d+\))?$/i);
+ if(!pair||pair[3].toLowerCase()==='and'&&!(pair[2]&&pair[5]))return;
+ if(has(pair[1],terms)===has(pair[4],terms))return;
+ const other=has(pair[1],terms)?pair[4]:pair[1];
+ if(/\b(?:or|and|controlled|randomi[sz]ed)\b/i.test(other))return;
+ const type=labels.find(([,pattern])=>pattern.test(other));
+ if(type&&!invalid.test(other))return {p,value:other,type};
 }
 const addOnArm=['addOn',null,'共同基础治疗','只能评估在同一基础治疗上加用干预的差异，不能推出干预单用的效果。'];
 const formulationArm=['formulation',null,'不同制剂','两组都接受目标干预，只能比较制剂差异，不能把其中一组当作安慰剂。'];
@@ -125,7 +145,7 @@ export function openProfile(s,trial,item){
  const pop=fragment('population',enrol);
  const i=fragment('intervention',allocation);
  let c=fragment('comparator',allocation);
- if(trial.armRules===2&&c&&/placebo[- ]controlled|sham[- ]controlled/i.test(c.p.quote)&&!/\b(?:assigned|allocated|receive[d]?|divided|versus|or placebo)\b/i.test(c.p.quote))c=null;
+ if(trial.armRules>=2&&c&&/placebo[- ]controlled|sham[- ]controlled/i.test(c.p.quote)&&!/\b(?:assigned|allocated|receive[d]?|divided|versus|or placebo)\b/i.test(c.p.quote))c=null;
  // A bracketed design label (e.g. placebo-controlled) is not an arm.
  if(!c){
   for(const p of lines){
@@ -135,9 +155,9 @@ export function openProfile(s,trial,item){
   }
  }
  const o=fragment('outcomes',measure);
- let complex=lines.find(p=>ambiguous.test(p.quote)||combined.test(p.quote)||trial.armRules===2&&/combination of/i.test(p.quote))??(combined.test(s.title)?title:null);
- const target=(trial.armRules===2&&lines.find(p=>has(p.quote,trial.terms[0])&&/\b(?:assigned|allocated|randomi[sz]ed|divided) (?:into|to)\b/i.test(p.quote)))||lines.find(p=>allocation.test(p.quote)&&has(p.quote,trial.terms[0])&&
-  (/\b(?:randomi[sz]ed|assigned|allocated|received|interventions?|versus|vs|comparing)\b/i.test(p.quote)||trial.armRules===2&&/\bdivided into\b/i.test(p.quote)));
+ let complex=lines.find(p=>ambiguous.test(p.quote)||combined.test(p.quote)||trial.armRules>=2&&/combination of/i.test(p.quote))??(combined.test(s.title)?title:null);
+ const target=(trial.armRules>=2&&lines.find(p=>has(p.quote,trial.terms[0])&&/\b(?:assigned|allocated|randomi[sz]ed|divided) (?:into|to)\b/i.test(p.quote)))||lines.find(p=>allocation.test(p.quote)&&has(p.quote,trial.terms[0])&&
+  (/\b(?:randomi[sz]ed|assigned|allocated|received|interventions?|versus|vs|comparing)\b/i.test(p.quote)||trial.armRules>=2&&/\bdivided into\b/i.test(p.quote)));
  if(!c&&target){
   // The assignment can describe the comparator first. Retain the exact
   // arm, including qualifiers, rather than guessing from an objective.
@@ -147,7 +167,7 @@ export function openProfile(s,trial,item){
    if(namesOnly.length===1)c={value:namesOnly[0],p:target};
   }
  }
- const current=trial.armRules===2;
+ const current=trial.armRules>=2;
  if(current&&target&&(!c||c.p!==target)){
   const placebo=target.quote.match(/\b(?:or|versus|vs\.?) (?:to )?(?:receive |received )?(?:a |the )?(placebo)(?!-controlled)\b/i);
   if(placebo)c={value:placebo[1],p:target};
@@ -157,12 +177,14 @@ export function openProfile(s,trial,item){
   return m&&has(m[1],trial.terms[0])&&has(m[2],trial.terms[0])&&!/\b(?:not|without|sham|placebo|delayed)\b/i.test(m[1])?{value:m[2],p}:null;
  }).find(Boolean);
  const shared=current&&!lines.some(p=>ambiguous.test(p.quote))&&sharedTreatment(target,trial.terms[0]);
+ const assignedPair=trial.armRules===3&&!shared&&!delayed&&assignedArms(target,trial.terms[0]);
+ if(assignedPair)c=assignedPair;
  if(shared){
   c=shared;
   if(shared.type===addOnArm)complex=null;
  }else if(delayed)c=delayed;
  const group=shared?.p??delayed?.p??(current&&target?target:i&&has(i.value,trial.terms[0])?i.p:target);
- const type=shared?.type??(delayed?delayedArm:c&&labels.find(([,re])=>re.test(c.value)));
+ const type=assignedPair?.type??shared?.type??(delayed?delayedArm:c&&labels.find(([,re])=>re.test(c.value)));
  const assigned=group&&c&&(group===c.p||/control group|comparison group|placebo group/i.test(c.p.quote));
  const verified=!complex&&assigned&&type&&(delayed||!has(c.value,trial.terms[0]))&&!/\b(?:not|neither|without (?!assessments?\b))\b/i.test(group.quote)&&
   /\b(?:or|and|versus|vs|compared|control|allocated|assigned|randomi[sz]ed)\b/i.test(group.quote)&&
@@ -172,12 +194,14 @@ export function openProfile(s,trial,item){
  const population=patient?.quote.match(/(?:^|\b)(?:[\w-]+ ){0,3}(?:participants|patients|adults|people|veterans|women|men|children)\b[^.;]{0,85}?(?= (?:were|enrolled|received|randomi[sz]ed|participated)\b)/i)?.[0];
  const crossover=/cross[- ]?over/i.test(s.title);
  const endpoint=current&&lines.find(p=>/\b(?:primary|main) (?:efficacy )?(?:end[- ]?points?|outcomes?|measures?)\b/i.test(p.quote)&&/\b(?:was|were|defined|included|assess|measur|score|scale|index|questionnaire)/i.test(p.quote));
- const metric=endpoint||o?.p||lines.find(p=>measure.test(p.quote)&&/primary (?:end|outcome)|outcome measure|were measured|measured (?:by|using)|assessed (?:by|using)/i.test(p.quote));
+ const assessed=trial.armRules===3&&lines.find(p=>/\b(?:evaluations? (?:were|included)|was estimated using|were evaluated using|assessed (?:using|with)|measured (?:using|with))\b/i.test(p.quote)&&/\b(?:scale|index|score|questionnaire|test|mapping|measurement|time|distance)\b/i.test(p.quote));
+ const metric=endpoint||o?.p||assessed||lines.find(p=>measure.test(p.quote)&&/primary (?:end|outcome)|outcome measure|were measured|measured (?:by|using)|assessed (?:by|using)/i.test(p.quote));
  const enrolled=current&&recruitedGroup(lines,pop);
+ if(trial.armRules===3&&enrolled)enrolled.value=enrolled.value.replace(/^(?:Methods|Subjects|Participants) (?=[A-Z])/,'');
  const kind=complex?'complex':verified?type[0]:'unclear';
  return {kind,
   population:current?field(trial.condition+'（题名）'+(enrolled?' · '+enrolled.value:'，入组条件待核对'),[title,enrolled?.p]):field(trial.condition+'（题名）'+(population?' · '+population:pop?' · '+pop.value:patient?' · '+patient.quote:'，入组条件待核对'),[title,patient,pop?.p]),
-  intervention:field(group?trial.intervention+' · '+(i?.p===group&&has(i.value,trial.terms[0])?i.value:group.quote):gaps,[group]),
+  intervention:field(group?trial.intervention+' · '+(assignedPair?.intervention??(i?.p===group&&has(i.value,trial.terms[0])?i.value:group.quote)):gaps,[group]),
   comparator:field(complex?'涉及多组或联合干预，请分别核对分组':verified?type[2]+' · '+c.value:gaps,[complex,verified&&c.p]),
   outcomes:field((o?.p===metric?o?.value:null)??metric?.quote??gaps,[metric]),
   limitations:field('设计解读 · '+(complex?'需拆分各组的共同治疗与差异，不能归因于单一干预。':verified?type[3]:'尚未核实独立对照，不能据此作组间推断。')+(crossover?'交叉设计还需核对清洗期与残留效应。':''),[complex,group,verified&&c.p,crossover&&title]),
@@ -189,7 +213,7 @@ export function openSynthesis(view){
  const lines=['### '+view.topic+' · 研究不足与对照设计',
   '本次聚焦随机对照试验。'+(view.date?'发表范围 '+view.date.start+' 至 '+view.date.end+'。':'')+
   '仅根据本批摘要核对分组，未完成全文偏倚评价。','**现有研究有哪些不足？**'];
- const types=view.openTrial?.armRules===2?[...labels,delayedArm,addOnArm,formulationArm]:labels;
+ const types=view.openTrial?.armRules>=2?[...labels,delayedArm,addOnArm,formulationArm,...(view.openTrial.armRules===3?[parallelArms,maintainedArm]:[])]:labels;
  const usable=rows.filter(r=>types.some(([k])=>k===r.profile.kind));
  for(const [kind,,,reason] of types){
   const group=usable.filter(r=>r.profile.kind===kind);
@@ -197,6 +221,8 @@ export function openSynthesis(view){
  }
  const cross=usable.filter(r=>r.profile.limitations.label.includes('交叉设计'));
  if(cross.length)lines.push('交叉试验需另核对干预顺序、清洗期和残留效应。'+cite(cross));
+ const multiple=usable.filter(r=>r.profile.kind==='multiArm');
+ if(multiple.length)lines.push('若比较不同强度或实施方式，应预先指定主要比较，并对其余比较控制多重检验。'+cite(multiple));
  const partial=rows.filter(r=>!usable.includes(r));
  if(partial.length)lines.push('分组复杂或独立对照尚未核实，暂不合并比较。'+cite(partial));
  const excluded=view.rows.filter(r=>r.indirect);

@@ -87,3 +87,17 @@ test('abbreviations inside an assigned arm do not separate the comparator from i
  assert.equal(profile.kind,'placebo');
  assert.equal(profile.passages[profile.comparator.refs[0]].start,0);
 });
+
+test('read either order of assignment, including sample counts, multi-arm and maintained activity',()=>{
+ const t={...trial,armRules:3},run=text=>openProfile({...paper,text},t,{});
+ for(const pair of ['balance training (n = 21) and walking (n = 24)','walking or balance training']){
+  const p=run('Design Randomized trial. Methods Participants were randomly assigned to '+pair+'. The evaluations included a balance scale.');
+  assert.equal(p.kind,'active');assert.match(p.comparator.label,/balance training/);
+  assert.doesNotMatch(p.population.label,/Methods/);assert.match(p.outcomes.label,/balance scale/);
+ }
+ assert.equal(run('Patients were randomized to brisk walking, light walking, or no-exercise control.').kind,'multiArm');
+ assert.equal(run('The intervention group participated in guided walking while the control group maintained usual level of physical activity.').kind,'maintained');
+ assert.equal(openFit({...paper,title:'Walking in adults with risk factors for chronic pain'},t.terms,'随机对照研究',3).tier,'indirect');
+ assert.equal(openFit({...paper,title:'Walking in adults with risk factors for chronic pain'},t.terms,'随机对照研究',2).tier,'matched');
+ assert.equal(run('Participants were randomly assigned to walking and breathing exercises with additional training.').kind,'unclear');
+});
