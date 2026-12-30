@@ -32,18 +32,37 @@ try{
  try{await store.client.statObject(store.bucket,key);throw Error('exists')}catch(e){assert(['NotFound','NoSuchKey'].includes(e.code))}
  try{await store.getBuffer(key,22581);throw Error('exists')}catch(e){assert.equal(e.code,'NoSuchKey')}
  phase='versioning';
- const versioning=await store.client.getBucketVersioning(store.bucket);
- assert(!versioning.Status);
+ const cli=store.client,bucket=store.bucket;
+ const versioning=await cli.getBucketVersioning(bucket);
+ assert.equal(versioning.Status,'Enabled');
+ const versions=await cli.listObjectsQuery(bucket,key,'',{Delimiter:'',MaxKeys:10,IncludeVersion:true});
+ assert(!versions.isTruncated&&versions.objects.length===0);
  assert.equal(key,await locate());
- const headers={'content-type':'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'content-md5':createHash('md5').update(raw).digest('base64'),'x-oss-forbid-overwrite':'true','if-none-match':'*',
-  'x-amz-meta-sha256':expected,'x-amz-meta-artifactid':artifactId,'x-amz-meta-versionno':'1'};
- phase='conditional-create';
- const res=await store.client.makeRequestAsync({method:'PUT',bucketName:store.bucket,objectName:key,headers},raw,[200]);
- res.resume();
+ phase='prepare-first-append';
+ const {createHmac}=await import('node:crypto');
+ const {accessKey,secretKey}=storageSettings(process.env);
+ const region=/^oss-([a-z0-9-]+?)(?:-internal)?\.aliyuncs\.com$/.exec(endpoint.hostname)?.[1];
+ assert(region&&/^[a-z0-9-]+$/.test(bucket));
+ const path=key.split('/').map(x=>encodeURIComponent(x).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase())).join('/');
+ const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,''),day=stamp.slice(0,8),scope=day+'/'+region+'/oss/aliyun_v4_request';
+ const headers={'content-type':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','content-md5':createHash('md5').update(raw).digest('base64'),
+ 'x-oss-content-sha256':'UNSIGNED-PAYLOAD','x-oss-date':stamp,'x-oss-meta-sha256':expected,'x-oss-meta-artifactid':artifactId,'x-oss-meta-versionno':'1'};
+ const ch=Object.keys(headers).sort().map(k=>k+':'+headers[k]+'\n').join('');
+ const query='append&position=0';
+ const canonical=['POST','/'+bucket+'/'+path,query,ch,'','UNSIGNED-PAYLOAD'].join('\n');
+ const algorithm='OSS4-HMAC-SHA256';
+ const signText=[algorithm,stamp,scope,createHash('sha256').update(canonical).digest('hex')].join('\n');
+ const sig=[day,region,'oss','aliyun_v4_request',signText].reduce((k,v)=>createHmac('sha256',k).update(v).digest(),'aliyun_v4'+secretKey).toString('hex');
+ headers.authorization=algorithm+' Credential='+accessKey+'/'+scope+',Signature='+sig;
+ phase='create-at-zero';
+ const res=await fetch('https://'+bucket+'.'+endpoint.hostname+'/'+path+'?'+query,{method:'POST',body:raw,headers,redirect:'error',signal:AbortSignal.timeout(22000)});
+ if(!res.ok){const code=/<Code>([a-zA-Z]+)<\/Code>/.exec(await res.text())?.[1];throw Object.assign(Error('stop'),{code,statusCode:res.status})}
+ await res.body?.cancel();
+ phase='verify-position';
+ assert.equal(res.headers.get('x-oss-next-append-position'),'22581');
  phase='reread';
  const bytes=await store.getBuffer(key,22581);
  assert(bytes.equals(raw)&&key===await locate());
- console.log(JSON.stringify({status:'word-original-restored',bytes:bytes.length,sha256:expected,forbidOverwrite:true}));
-}catch(e){console.log(JSON.stringify({status:'stopped',phase,code:['AccessDenied','InvalidArgument','FileAlreadyExists','PreconditionFailed','InvalidRequest','SignatureDoesNotMatch','NoSuchKey','NotImplemented'].includes(e.code)?e.code:'rejected',http:e.statusCode,automaticRetry:false}));process.exitCode=1}
+ console.log(JSON.stringify({status:'word-original-restored',bytes:bytes.length,sha256:expected,createdAtPositionZero:true}));
+}catch(e){console.log(JSON.stringify({status:'stopped',phase,code:['PositionNotEqualToLength','ObjectNotAppendable','AccessDenied','InvalidArgument','FileAlreadyExists','PreconditionFailed','InvalidRequest','SignatureDoesNotMatch','NoSuchKey','NotImplemented'].includes(e.code)?e.code:'rejected',http:e.statusCode,automaticRetry:false}));process.exitCode=1}
 finally{await p.app.$disconnect();await p.elevated.$disconnect()}
