@@ -94,9 +94,13 @@ class Transfer(unittest.TestCase):
             path = Path(directory) / 'backend-image.tar.gz'
             with path.open('wb') as output:
                 output.truncate(8 * artifacts.PART)
-            with patch.dict(os.environ, {'HOME': directory}), patch.object(artifacts, '__file__', __file__), patch.object(artifacts.time, 'sleep') as sleep:
+            # subprocess.wait(timeout=...) also sleeps. Keep that clock real.
+            with patch.dict(os.environ, {'HOME': directory}), patch.object(artifacts, '__file__', __file__), patch.object(
+                artifacts, 'time', wraps=artifacts.time
+            ) as clock:
+                clock.sleep.return_value = None
                 artifacts.upload_archive(path, 'hub-runtime-12345678-1')
-            sleep.assert_called_once_with(2)
+            clock.sleep.assert_called_once_with(2)
             self.assertTrue((path.parent / 'interrupted').exists())
             self.assertTrue((path.parent / 'completed').exists())
 
