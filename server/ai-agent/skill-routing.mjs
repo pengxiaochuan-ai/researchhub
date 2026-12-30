@@ -41,11 +41,13 @@ export function routeSkillTask({text,context,previous,researchReviewEnabled=fals
  const designAvailable=researchDesignEnabled&&context.kind==='hub';
  // A new study-methods question must not be interpreted as a command to
  // re-search a topic or reuse the preceding intervention comparison.
- if(designAvailable&&longitudinalDesignRequest(text))return {...design(),...designFollowup(text,previous)};
- if(researchReviewEnabled&&smartSearchEnabled&&context.kind==='hub'){
+ const methods=designAvailable&&longitudinalDesignRequest(text);
+ if(researchReviewEnabled&&smartSearchEnabled&&context.kind==='hub'&&(!methods||normalizeNetworkIntent(networkIntent).enabled)){
   const route=reviewRoute({text,previous,asOf:asOf??new Date().toISOString().slice(0,10),networkIntent,skillKey:keys.search});
-  if(route)return route;
+  // A standalone, explicitly public comparison can also mention “对照组”.
+  if(route&&(!methods||route.scope==='public-web'&&route.taskPlan?.plan.controlDesign&&!route.previousJobId))return route;
  }
+ if(methods)return {...design(),...designFollowup(text,previous)};
  if(designAvailable&&designRequest(text)&&!normalizeNetworkIntent(networkIntent).enabled)return design();
  const q=text.trim().replace(/(?:不要|无需|不需要|不做)(?:再)?(?:进行)?(?:检索|搜索|翻译|订阅)/g,'');
  const general=()=>({status:'selected',skillKey:null,mode:GENERAL_MODE,requiredTools:[],scope:'conversation-only',anchorQuestion:text.trim()});

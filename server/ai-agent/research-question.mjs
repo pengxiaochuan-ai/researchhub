@@ -149,6 +149,13 @@ function parse(text,asOf,source,localScope,previous){
  const epmc=/Europe\s*PMC/i.test(q);
  if(q.match(rct))designs.push('rct');
  if(q.match(systematic))designs.push('systematic-review');
+ // Consume complete research questions only. Leave eligibility clauses in the query.
+ const control=/(^|[，,。？?！!；;])\s*(?:请)?(?:下一步|以后|后续|接下来|未来)?(?:可以|应该|应当|该)?(?:(?:如何|怎么|怎样)(?:来)?(?:设计|设置|选择|安排)(?:合适的)?对照(?:组|方式)?|对照组?(?:应该|该)?(?:如何|怎么|怎样)(?:设计|设置|选择|安排))\s*(?=[，,。？?！!；;]|$)/u;
+ const gap=/(^|[？?，,。；;])\s*(?:目前|现有|已有|当前|既往)?的?(?:研究|文献|证据)中?还?(?:存在|有)(?:哪些|什么|何)(?:不足|局限性?|问题|空白)\s*(?=[，,。？?！!；;]|$)/u;
+ const trialIntent=!registrationQuery&&(!designs.length||designs.length===1&&designs[0]==='rct');
+ const controlDesign=trialIntent&&control.test(cleaned);
+ const assessTrials=controlDesign||trialIntent&&intervention.test(q)&&gap.test(cleaned);
+ if(assessTrials&&!designs.length)designs.push('rct');
  const includePapers=publication.test(q)||designs.length>0;
  if(epmc||(!pubmed&&(!registrationQuery||includePapers)))indexes.push('europepmc');
  if(pubmed)indexes.push('pubmed');
@@ -168,14 +175,17 @@ function parse(text,asOf,source,localScope,previous){
  const quality=/高质量(?:的)?\s*(?=随机对照(?:临床)?(?:试验|研究|实验)|随机试验|RCTs?)/iu;
  const qualityRequested=trialsOnly&&quality.test(words);
  const brief=/简(?:要|短|明|洁)(?:地)?(?=列出|给出|介绍|总结|概述)/u;
- const trialOptions={...qualityRequested&&{trialQuality:true}};
+ const trialOptions={...controlDesign&&{controlDesign:true},...qualityRequested&&{trialQuality:true}};
  const taskWords=trialsOnly?words.replace(quality,' ').replace(brief,' ')
   .replace(/(?:注明|标注|标明|附上|提供|给出)(?:参考文献|论文|文献)?(?:来源|出处)/gu,' '):words;
+ const topicRequest=assessTrials?taskWords.replace(control,'$1 ').replace(gap,'$1 ')
+  .replace(/^\s*(?:我(?:们)?)?(?:想要?|打算|计划|拟)研究/u,'')
+  .replace(/(针灸|针刺|电针|艾灸)对([^，,？?。]{1,20})的(?:影响|效果|作用)/gu,'$1 $2'):taskWords;
  const comparisonWords=registrationQuery&&includePapers?taskWords
   .replace(/同时(?=检索|查询|查找|搜索|比较)/gu,' ')
   .replace(/(?:追查|追踪|核对|关联|匹配|查找|比对)(?:相同|同一|对应|共同)?(?:的)?(?:临床试验|试验)?(?:登记号|注册号)/gu,' ')
   .replace(registration,' ').replace(rct,' ')
-  .replace(compareTrials?/临床试验(?!注册|登记)/gu:/^$/u,' '):taskWords;
+  .replace(compareTrials?/临床试验(?!注册|登记)/gu:/^$/u,' '):topicRequest;
  // Comparing dimensions is a presentation request. Keep named comparators and exclusions.
  const topicWords=stripWrappers(stripEvidenceWording(comparisonWords)
   .replace(/(^|[？?，,。；;])\s*(?:请)?(?:比较|对比)(?:各(?:项)?研究的?)?干预(?:方案|措施)?[、，,]对照(?:组|措施)?(?:和|与|及|、)(?:主要)?结局(?:指标)?(?=\s*(?:[。？！?!，,；;]|$))/gu,'$1 ')
@@ -199,6 +209,7 @@ function parse(text,asOf,source,localScope,previous){
  const isIntervention=g=>intervention.test(g.zh);
  const treatments=groups.filter(isIntervention);
  const conditions=groups.filter(g=>!isIntervention(g));
+ if(assessTrials&&(!treatments.length||!conditions.length))return termsQuestion;
  if(treatments.length>1||conditions.length>1)return termsQuestion;
  const ordered=[...treatments,...conditions];
  const terms=ordered.map(g=>{

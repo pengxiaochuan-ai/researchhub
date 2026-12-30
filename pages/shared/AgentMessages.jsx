@@ -33,6 +33,8 @@ function completionLabel(job,messages){
  const output=answer?.meta?.provenance?.webOutput;
  if(answer?.meta?.sourceStatus==='snapshot'&&output?.review?.frozen&&output.review.narrative?.items?.length)
   return output.review.narrative.items.some(item=>item.withheld)?'部分概括待核对，已保留原句。':'综述已生成，可逐篇核对原句。';
+ if(answer?.meta?.sourceStatus==='snapshot'&&output?.review?.profileVersion===1&&output.review.rows.some(r=>r.profile))
+  return '已按摘要比较试验分组，可逐篇核对原文。';
  const status=output?.status;
  return answer?.meta?.sourceStatus==='restricted'?'此回答的依据已无法核验。':status==='no-supported-claims'?'未找到足够的原文依据。':status==='candidate-only'?'本次仅提供检索候选，未完成正文解读。':status==='partial'?'已交付可读取部分，未读取范围请核对回答。':'本次回答已完成。';
 }

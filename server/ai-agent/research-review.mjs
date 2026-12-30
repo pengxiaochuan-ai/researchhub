@@ -1,3 +1,4 @@
+import {trialEvidenceProfile,trialSynthesis} from './trial-evidence.mjs';
 import {assessTrialFit,screenTrial} from './trial-fit.mjs';
 import {isNarrativeReview} from './interpretation-plan.mjs';
 import {NARRATIVE_INSTRUCTION,NARRATIVE_POLICY,narrativeSources,narrativeInput,acceptNarrative,renderNarrative} from './narrative-review.mjs';
@@ -387,6 +388,7 @@ function trialCoverage(view){
  return arms+[...buckets].map(describe).join('。');
 }
 function renderReview(view){
+ if(view.profileVersion===1)return trialSynthesis(view);
  if(view.evidenceFocus===syndromeFocus){
   const matrix=view.matrix?renderMatrix(view.rows):[];
   if(view.similar)return [...renderSimilar(view),...matrix].join('\n\n');
@@ -459,12 +461,17 @@ function methodRow(source,prior){
 }
 function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query,prior){
  const trialEvidence=!frozen&&isTrialSearch(plan);
+ const profiles=trialEvidence&&plan.topic==='针刺干预失眠'&&!requestedFields(query).length;
  const rows=selected.map(s=>{
   if(s.comparisonOnly&&prior?.methodSearch)return methodRow(s,prior);
   const row={...evidenceRow(s,{screenV2:trialEvidence||!!plan.trialQuality}),...accepted.items.find(c=>c.id===s.id)};
   if(trialEvidence||plan.trialQuality){
    row.fit=trialFit(s,plan);
    if(row.fit.tier==='indirect')row.indirect=true;
+   else if(profiles){
+    const profile=trialEvidenceProfile(s);
+    if(profile)row.profile=profile;
+   }
   }
   if(plan.trialQuality)row.clues=trialClues(s);
   if(plan.evidenceFocus===syndromeFocus&&row.methods){
@@ -492,7 +499,8 @@ function resultView(plan,sources,selected,accepted,receipts,omitted,frozen,query
  const direction=accepted.direction&&analysisDirection(basisRows,{focus:discrimination?'external':accepted.direction.focus,ids:basisRows.map(r=>r.id)});
  const linkRegistry=plan.evidenceFocus!==syndromeFocus&&plan.indexes?.includes('trials')&&plan.indexes.some(index=>index!=='trials');
  // Store the presentation choice on new snapshots so historical text hashes stay valid.
- return {...(trialEvidence||plan.trialQuality)&&{screenVersion:4},...trialEvidence&&{trialEvidence:true},...plan.trialQuality&&{trialQuality:true},...linkRegistry&&{crosswalk:trialCrosswalk(selected)},...plan.evidenceFocus===syndromeFocus&&{evidenceFocus:syndromeFocus,linked:true,groupBindingVersion:2,direction,...discrimination&&{discrimination},
+ const structured=profiles&&(plan.controlDesign||rows.some(r=>r.profile));
+ return {...structured&&{profileVersion:1,controlDesign:!!plan.controlDesign},...(trialEvidence||plan.trialQuality)&&{screenVersion:4},...trialEvidence&&{trialEvidence:true},...plan.trialQuality&&{trialQuality:true},...linkRegistry&&{crosswalk:trialCrosswalk(selected)},...plan.evidenceFocus===syndromeFocus&&{evidenceFocus:syndromeFocus,linked:true,groupBindingVersion:2,direction,...discrimination&&{discrimination},
   ...comparisonRequested(query)&&{matrix:true},...prior&&{similar:similarities(rows,selected,prior)}},topic:plan.topic,date:plan.date??null,requestedFields:requestedFields(query),counts,exclusions,excluded:omitted.length,frozen,device,compareNeedling:/电针.{0,10}(?:普通针|手针)/.test(query),partial,rows,hypothesis:accepted.hypothesis};
 }
 
@@ -729,6 +737,8 @@ export function assertReviewOutput(out,evidence){
  if(!data||legacy&&measures||(!legacy&&!current)||(legacy?Object.hasOwn(data,'requestedFields'):!Array.isArray(data.requestedFields))||out.reviewHash!==routeDigest(data)||
     out.textHash!==routeDigest(renderReview(data))||out.sourcesHash!==routeDigest(evidence.sources)||
     evidence.runtime.reviewHash!==out.reviewHash)fail('HUB_WEB_CONTEXT_CHANGED');
+ const structured=Object.hasOwn(data,'profileVersion');
+ if(structured?(data.profileVersion!==1||data.screenVersion!==4||!data.trialEvidence||data.frozen||data.topic!=='针刺干预失眠'||typeof data.controlDesign!=='boolean'):Object.hasOwn(data,'controlDesign'))fail('HUB_WEB_CONTEXT_CHANGED');
  for(const r of data.rows){
   const src=evidence.sources.find(s=>s.id===r.id);
   if(src?.comparisonOnly&&methodSearch){
@@ -749,6 +759,8 @@ export function assertReviewOutput(out,evidence){
    if(data.screenVersion>=3&&r.summary&&controlWording(r.quote,r.summary)!==r.summary)fail('HUB_WEB_CONTEXT_CHANGED');
   }else if(r.fit)fail('HUB_WEB_CONTEXT_CHANGED');
   const indirect=expected.fit?expected.fit.tier==='indirect':!!data.trialEvidence&&!directTrial(src,data);
+  const profile=structured&&!indirect?trialEvidenceProfile(src):null;
+  if(profile?routeDigest(profile)!==routeDigest(r.profile??null):Object.hasOwn(r,'profile'))fail('HUB_WEB_CONTEXT_CHANGED');
   if(indirect!==!!r.indirect||indirect&&(r.summary||r.quote))fail('HUB_WEB_CONTEXT_CHANGED');
   if(data.trialQuality){
    if(!trialCandidate(src,data))fail('HUB_WEB_CONTEXT_CHANGED');
@@ -929,6 +941,6 @@ async function executeReview({root,tenantId,query,taskPlan,networkEnabled,source
  const {workspace,...runtime}=result.runtimeEvidence;
  const tools=receipts.map(r=>({tool:'research_index',index:r.index,status:r.status,at:r.retrievedAt,receipt:r}));
  const validation={schema:REVIEW_OUTPUT,policy:plan.trialQuality?trialPolicy:prior?.methodSearch?methodPolicy:original?continuityPolicy:measures?matrixPolicy:review.crosswalk?registryPolicy:policy,policyHash:SMART_POLICY_HASH,sourcesHash:routeDigest(sources),textHash:routeDigest(answer),
-  status:accepted.items.length?review.partial?'partial':'complete':'candidate-only',review,reviewHash};
+  status:accepted.items.length?review.partial?'partial':'complete':review.rows.some(r=>r.profile)?'partial':'candidate-only',review,reviewHash};
  return {text:answer,validation,sources,tools,runtimeEvidence:{...runtime,reviewHash,...prior&&{proximity:prior},...frozen&&original&&{fixedBasis:original},...measures&&{measureDirection:review.direction},selectedIds:selected.map(s=>s.id),omitted,searchScope:{counts:review.counts,exclusions:review.exclusions,excluded:review.excluded,partial:review.partial}}};
 }
