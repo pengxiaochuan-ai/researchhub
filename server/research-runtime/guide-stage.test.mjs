@@ -183,3 +183,9 @@ test('active visit exceptions preempt tasks, but do not suppress independent ana
  assert.match(denied.alerts.steps.join(''),/无法核实/);
  assert.match(guideFromOverview(overview([])).missing.steps.join(''),/尚无执行/);
 });
+
+test('an expired visit already in progress is not double-counted as queued overdue',()=>{
+ const g=guideFromOverview(overview(),{summary:{due:6,overdue:1},visitAlerts:{overdue:6,started:5,missing:9}});
+ for(const x of [g,g.overdue,g.visits,g.alerts])assert.match(x.steps.join(''),/6 次.*超窗.*1 次标为「逾期」.*5 次仍为「进行中」/);
+ assert.match(g.overdue.steps.join(''),/继续原记录/);
+});

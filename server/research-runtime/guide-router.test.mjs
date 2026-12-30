@@ -108,10 +108,10 @@ test('reuse one live read per page and fail closed on revoked access, forged lin
 
 test('study checks and their followups stay local and preserve the active subject',async()=>{
  for(const [topic,qs] of Object.entries({
-  liveAlerts:['本课题有哪些异常？','请检查当前课题的异常情况'],
+  liveAlerts:['帮我检查本课题访视超窗、量表缺失和统计条件不足等问题','有没有超窗访视和缺失的量表？','本课题有哪些异常？','请检查当前课题的异常情况'],
   liveOverdue:['今天有访视超窗吗？','是否有超窗访视？','哪些访视超窗了？','访视超窗怎么办？'],
   liveMissing:['缺了哪些量表？','哪些量表没填？','有没有量表缺失？','还有哪些没提交的表单？','量表缺失怎么办？'],
-  liveStats:['现在可以开始统计分析吗？','本研究统计条件是否满足？','为什么还不能统计？','统计条件不足怎么办？','分析还缺什么？']
+  liveStats:['是否具备统计分析条件？','现在可以开始统计分析吗？','本研究统计条件是否满足？','为什么还不能统计？','统计条件不足怎么办？','分析还缺什么？']
  })){
   for(const q of qs){
    assert.equal((await route(q))?.id,topic,q);

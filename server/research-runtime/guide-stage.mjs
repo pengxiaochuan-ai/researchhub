@@ -68,8 +68,8 @@ export function guideFromOverview(item,{summary,tasks,subjects,visitAlerts,analy
    '请核对允许时间窗、必填量表和必采原件。不要提前录入或重复采集。']
  }:{href:links.prepare,topicId:'prepare-study',stage:p.label,action:'核对访视计划',path:'研究概览 → 研究方案',
   steps:['暂时无法核对实际排期。请先核对方案、入组状态和本人访视查看权限。']};
- const {warnings,urgent,...checks}=guideChecks({links,stage:p.label,summary,visitAlerts,analysisAlerts,scales,visits,results,executing:Boolean(p.executingProtocol)});
- if(urgent)visits.steps.unshift(...warnings.slice(0,Number(visitAlerts.overdue>0)+Number(visitAlerts.missing>0)));
+ const {warnings,visitWarnings,urgent,...checks}=guideChecks({links,stage:p.label,summary,visitAlerts,analysisAlerts,scales,visits,results,executing:Boolean(p.executingProtocol)});
+ if(urgent)visits.steps.unshift(...visitWarnings);
  const hint=(stage,action,path,topicId,href,...steps)=>({studyId,title,phaseSummary,stage,action,path:'研究概览 → '+path,topicId,href,steps:[...warnings,...steps],scales,results,reports,visits,...checks});
  const progress=overviewProgress(item);
  if(progress.preparing){

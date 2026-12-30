@@ -29,7 +29,7 @@ export async function readGuideVisitAlerts(db,principal,ctx,{load,summary,now=Da
  const [row]=await db.$queryRaw`
   WITH visits AS (
    SELECT v.id,v."tenantId",v."studyGroupId",v."researchProjectId",v."subjectId",v."enrollmentId",
-          v."visitPlanId",v."protocolVersionId",
+          v."visitPlanId",v."protocolVersionId",v.status,
           (v.status='overdue' OR v."windowEnd" < ${new Date(start).toISOString()}::timestamp) AS expired,
           coalesce(v."windowStart",v."targetDate") < ${new Date(start+day).toISOString()}::timestamp AS opened
    FROM public.subject_visit v
@@ -80,9 +80,11 @@ export async function readGuideVisitAlerts(db,principal,ctx,{load,summary,now=Da
    WHERE v.opened
   )
   SELECT count(*)::int AS due, count(*) FILTER(WHERE expired)::int AS overdue,
+    count(*) FILTER(WHERE expired AND status='in_progress')::int AS started,
     (SELECT CASE WHEN count(*)=count(missing) AND count(*)=count(DISTINCT (id,requirement))
       THEN coalesce(sum(missing),0)::int END FROM forms) AS missing
   FROM visits`;
  if(row?.due!==summary.due)return unavailable();
- return {overdue:count(row.overdue)?row.overdue:null,missing:count(row.missing)?row.missing:null};
+ if(count(row.started)&&count(summary.overdue)&&row.started+summary.overdue!==row.overdue)return unavailable();
+ return {overdue:count(row.overdue)?row.overdue:null,...row.started>0&&{started:row.started},missing:count(row.missing)?row.missing:null};
 }
