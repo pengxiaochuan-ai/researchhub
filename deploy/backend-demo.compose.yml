@@ -6,6 +6,7 @@ services:
       - /srv/researchhub/ops/.env.prod
     environment:
       CONTROL_PLANE_ENABLED: 'false'
+      RH_ARCHIVE_REGISTRATION_REF: 'rh-kb-local-b0e2af9d-tenant|rh-study-645de1e7-52ea-4aa5-b4d7-c46cab722b25|rh-simulation-registration-d0c7b8af-f8b0-459e-ad86-cfc45009db96|2026-11-13T10:59:37.525Z'
       HUB_PLATFORM_AUTH_DIR: /var/lib/researchhub-platform
       HUB_PLATFORM_LINKS_FILE: /var/lib/researchhub-platform/links.json
       ENABLED_WORKER_KINDS: ${ENABLED_WORKER_KINDS:-knowledge-chat,knowledge-import}
