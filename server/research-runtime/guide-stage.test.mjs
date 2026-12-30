@@ -169,3 +169,17 @@ test('a follow-up about the next visit does not treat an open task as a due visi
  const denied=guideFromOverview(overview([active],{canReadAnalysis:false,canReadReports:false,canReadVisits:false}));
  assert.doesNotMatch(JSON.stringify(denied),/s06|s10|s09|2027-01-11/);
 });
+
+test('active visit exceptions preempt tasks, but do not suppress independent analysis blockers',()=>{
+ const summary={due:3,completed:2,total:9},analysisAlerts={state:'blocked',message:'尚无对应放行'};
+ const next=guideFromOverview(overview(),{summary,tasks:[task],visitAlerts:{overdue:1,missing:2},analysisAlerts});
+ expectGuide(next,'s09','follow-up');
+ assert.match(next.steps.join(''),/1 次.*超窗.*2 份.*尚无对应放行.*倒填/);
+ assert.match(next.missing.steps.join(''),/自填.*独立审阅/);
+ assert.match(next.stats.href,/s05/);
+ assert.match(next.alerts.steps.join(''),/超窗.*必采表单.*放行/);
+ const denied=guideFromOverview(overview([active],{...access,canReadVisits:false,canReadAnalysis:false}),{visitAlerts:{overdue:20,missing:40},analysisAlerts});
+ assert.doesNotMatch(JSON.stringify(denied),/20 次|40 份|s05|s09|尚无对应放行/);
+ assert.match(denied.alerts.steps.join(''),/无法核实/);
+ assert.match(guideFromOverview(overview([])).missing.steps.join(''),/尚无执行/);
+});

@@ -11,6 +11,9 @@ import {subjectPermissionsInTx} from '../research-execution/subjects.mjs';
 import {resolveAgentStudy} from '../research-studies/agent-conditions.mjs';
 import {createResearchStudiesService,protocolPreparation} from '../research-studies/commands.mjs';
 import {readMyStudyTasks} from '../research-studies/overview-tasks.mjs';
+import {guideChecks} from './guide-alerts.mjs';
+import {readGuideVisitAlerts} from './guide-visit-alerts.mjs';
+import {readGuideAnalysisAlerts} from './guide-analysis-alerts.mjs';
 import {bindHubTransactionScope} from './hub-turn.mjs';
 
 const valid=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(id);
@@ -19,7 +22,7 @@ const scopeOf=ctx=>({tenantId:ctx.tenantId,studyGroupId:ctx.studyGroupId,researc
 
 // Produce one navigation hint, not a claim that the target action will succeed.
 // No visit identifiers, names, response content or editable task titles leave this module.
-export function guideFromOverview(item,{summary,tasks,subjects}={}){
+export function guideFromOverview(item,{summary,tasks,subjects,visitAlerts,analysisAlerts}={}){
  const {study,preparation:p,capabilities}=item;
  const studyId=study.id;
  const links=Object.fromEntries(studyWorkflowStages(item,studyId).map(s=>[s.key,s.href]));
@@ -65,7 +68,9 @@ export function guideFromOverview(item,{summary,tasks,subjects}={}){
    '请核对允许时间窗、必填量表和必采原件。不要提前录入或重复采集。']
  }:{href:links.prepare,topicId:'prepare-study',stage:p.label,action:'核对访视计划',path:'研究概览 → 研究方案',
   steps:['暂时无法核对实际排期。请先核对方案、入组状态和本人访视查看权限。']};
- const hint=(stage,action,path,topicId,href,...steps)=>({studyId,title,phaseSummary,stage,action,path:'研究概览 → '+path,topicId,href,steps,scales,results,reports,visits});
+ const {warnings,urgent,...checks}=guideChecks({links,stage:p.label,summary,visitAlerts,analysisAlerts,scales,visits,results,executing:Boolean(p.executingProtocol)});
+ if(urgent)visits.steps.unshift(...warnings.slice(0,Number(visitAlerts.overdue>0)+Number(visitAlerts.missing>0)));
+ const hint=(stage,action,path,topicId,href,...steps)=>({studyId,title,phaseSummary,stage,action,path:'研究概览 → '+path,topicId,href,steps:[...warnings,...steps],scales,results,reports,visits,...checks});
  const progress=overviewProgress(item);
  if(progress.preparing){
   const approved=p.status==='protocol_approved'&&p.protocols.find(x=>protocolPreparation([x]).status==='protocol_approved');
@@ -78,6 +83,7 @@ export function guideFromOverview(item,{summary,tasks,subjects}={}){
    capabilities.canConfigure||ready?progress.detail:'请核对当前方案，由有配置权限的负责人完善并送审。');
  }
  const overview=researchStudyUrl(studyId);
+ if(urgent)return hint('方案执行中 · 访视待处理',urgent.action,'访视与采集','follow-up',links.visits,...urgent.steps.slice(1));
  if(summary?.due>0&&links.visits){
   return hint('方案执行中 · 有待访视','查看待访视','访视与采集','follow-up',links.visits,
    '今日待访视 '+summary.due+' 次。'+(summary.overdue?'其中逾期 '+summary.overdue+' 次，请先核对超窗原因。':'核对访视时间窗和本次必采项。'),
@@ -127,9 +133,9 @@ async function optionalRead(read){
 
 // Join the caller's locked transaction when available. Never nest a study transaction
 // or look up a project by a title, group default or first accessible membership.
-export function createGuideStage({prisma,config,lock,load,authorize,agentId}){
+export function createGuideStage({prisma,config,lock,load,authorize,agentId,getAgentAnalysis}){
  let studies;
- return async function stage(user,sessionId,tx){
+ return async function stage(user,sessionId,tx,{verifyRelease=false}={}){
   if(![user?.tenantId,user?.accountId,user?.studyGroupId,user?.researchProjectId].every(valid)||
      !Number.isSafeInteger(user.authVersion)||user.authVersion<0||sessionId!==undefined&&!valid(sessionId))return null;
   studies??=createResearchStudiesService({prisma,scope:config.scope,lockAuthorization:lock,
@@ -153,7 +159,10 @@ export function createGuideStage({prisma,config,lock,load,authorize,agentId}){
     orderBy:{versionNumber:'desc'}});
    const preparation={...protocolPreparation(protocols),protocols};
    const item={study:{id:studyId,name:ctx.studyTitle},capabilities,workflowCapabilities,preparation};
-   if(preparation.status!=='protocol_executing'||!workflowCapabilities.canReadVisits)return guideFromOverview(item);
+   if(preparation.status!=='protocol_executing')return guideFromOverview(item);
+   const checkStats=summary=>workflowCapabilities.canReadAnalysis&&getAgentAnalysis?
+    readGuideAnalysisAlerts(db,current,ctx,{load,summary,protocolVersionId:preparation.executingProtocol?.id,getAgentAnalysis:verifyRelease?getAgentAnalysis:undefined}):null;
+   if(!workflowCapabilities.canReadVisits)return guideFromOverview(item,{analysisAlerts:await checkStats()});
    const visits=createDueVisitsService({
     studies:{withResearchStudyTransaction:(u,id,mode,fn)=>{
      if(u!==current||id!==studyId||mode!=='read')throw Error('GUIDE_STUDY_MISMATCH');
@@ -172,7 +181,9 @@ export function createGuideStage({prisma,config,lock,load,authorize,agentId}){
      tasks=await readMyStudyTasks(db,scope,current.accountId);
     }
    }
-   return guideFromOverview(item,{summary,tasks,subjects});
+   const visitAlerts=await readGuideVisitAlerts(db,current,ctx,{load,summary});
+   const analysisAlerts=await checkStats(summary);
+   return guideFromOverview(item,{summary,tasks,subjects,visitAlerts,analysisAlerts});
   }
   try{return tx?await read(tx,user):await studies.withPreparationTransaction(user,read);}
   catch(e){if(forbidden(e))return null;throw e;}

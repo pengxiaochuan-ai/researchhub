@@ -115,9 +115,9 @@ export async function createRuntimeChat({getAgentAnalysis,drafts,config,env,tran
    catch(e){if(e.message==='HUB_WEB_CONTEXT_CHANGED')throw Object.assign(Error('REVIEW_DISCOVERY_CHANGED'),{status:409,code:'REVIEW_DISCOVERY_CHANGED'});throw e;}
   }
  };
- const stage=studyLookup&&createGuideStage({prisma,config,lock,load,authorize,agentId});
+ const stage=studyLookup&&createGuideStage({prisma,config,lock,load,authorize,agentId,getAgentAnalysis});
  const hybrid=studyLookup&&createHybridRouter({
-  read:discoveryAccess.transaction,authorize,agentId,status,
+  read:discoveryAccess.transaction,authorize,agentId,
   vectors:createGuideVectors({url:env.HUB_EMBEDDING_MODE==='service'?env.KB_EMBED_URL:null}),
   judge:env.HUB_PAID_AI_ENABLED==='true'&&createGuideJudge({services,agentId,prisma,load,read,status,tenantId})
  });

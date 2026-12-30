@@ -45,11 +45,9 @@ export function createGuideJudge({services,agentId,prisma,load,read,status,tenan
  const {billing,modelExecution,provider}=services;
  const transact=fn=>prisma.elevated.$transaction(fn,{maxWait:5000,timeout:8000});
  const current=(user,beforeReserve)=>read(user,async tx=>{
-  const state=await status(user,{tx});
+  let route;
+  const state=await status(user,{tx,onConfiguredRoute:r=>{route=r;}});
   requireValid(state.enabled&&(!beforeReserve||(state.quota?.businessReady&&state.quota.canStart)));
-  const config=await tx.agentConfig.findFirst({where:{tenantId,agentId,active:true,archivedAt:null},orderBy:{version:'desc'},select:{model:true}});
-  requireValid(config);
-  const route=await load('common/model-route-resolver','resolveConfiguredDeepSeekModelRoute')(tx,tenantId,config.model);
   requireValid(route?.provider==='deepseek'&&route.model===model);
   return {...route,maxTokens:Math.min(64,route.maxTokens??64),temperature:0,fallbacks:undefined};
  });

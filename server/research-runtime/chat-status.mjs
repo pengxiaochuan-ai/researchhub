@@ -17,7 +17,7 @@ export function materialUploadCapability({assembled,studyUploads=false,account,r
 }
 
 export function createRuntimeChatStatus({read,load,services,tenantId,agentId,env,config,chatBudget,invalid,privateMaterials}){
- async function status(user,{tx:existingTx}={}){
+ async function status(user,{tx:existingTx,onConfiguredRoute}={}){
   let materialUpload={enabled:false,analysisReady:false};
   let businessQuota={businessReady:false,requiredTokens:'0',effectiveRemainingTokens:'0'};
   const inspect=async tx=>{
@@ -40,7 +40,7 @@ export function createRuntimeChatStatus({read,load,services,tenantId,agentId,env
     materialUpload=materialUploadCapability({studyUploads:studyUploadsAvailable(config)&&Boolean(access),assembled:config.profile==='full'&&Boolean(env.KB_DOC_PARSER_URL)&&config.scope.enabledWorkerKinds.includes('knowledge-import'),account,roles:members.map(m=>m.role),tools:model?.tools??[],effective:load('common/tool-catalog','effectiveRuntimeToolKeys'),permissions:load('common/permission-catalog','hasRequiredPermissions')});
     if(materialUpload.enabled&&valid&&configuredRoute.model==='deepseek-v4-pro'&&privateMaterials?.ready)materialUpload.analysisReady=await privateMaterials.canAnalyze(tx,user);
     if(!valid)result.push('HUB_CHAT_MODEL_NOT_CONFIGURED');
-    if(valid){const required=load('billing/token-quota-policy','estimateRunTokenBudget')(Number(configuredRoute.maxTokens??4096)),quota=await services.billing.quotaSnapshotFrom(tx,tenantId,user.accountId);businessQuota={businessReady:quota.effectiveRemaining>=required,requiredTokens:required.toString(),effectiveRemainingTokens:quota.effectiveRemaining.toString()};}
+    if(valid){onConfiguredRoute?.(configuredRoute);const required=load('billing/token-quota-policy','estimateRunTokenBudget')(Number(configuredRoute.maxTokens??4096)),quota=await services.billing.quotaSnapshotFrom(tx,tenantId,user.accountId);businessQuota={businessReady:quota.effectiveRemaining>=required,requiredTokens:required.toString(),effectiveRemainingTokens:quota.effectiveRemaining.toString()};}
    }
    if(env.HUB_PAID_AI_ENABLED!=='true')result.push('HUB_CHAT_MODEL_DISABLED');
    if(!config.scope.enabledWorkerKinds.includes('knowledge-chat'))result.push('HUB_CHAT_CONSUMER_DISABLED');

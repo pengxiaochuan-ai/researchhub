@@ -33,7 +33,7 @@ test('stage queries and context stay distinct from scientific commands and model
  assert.equal((await route('怎么修改工作台配色？')).id,'unknown');
 });
 
-const request='平台里我想让组员一起来做，去哪儿办？';
+const request='平台里组员一起负责分工，去哪儿办？';
 const weak=async(_q,allowed)=>{
  assert(!allowed.some(t=>t.admin||t.planned));
  return [{id:'help-team',score:.54},{id:'book-52',score:.51},{id:'grant-analysis',score:.49}];
@@ -41,7 +41,7 @@ const weak=async(_q,allowed)=>{
 test('weak evidence can ask once among permitted candidates, never provide a model-created action',async()=>{
  let calls=0;
  const judge=async({candidates})=>{
-  assert.deepEqual(candidates.map(t=>t.id),['invite-member','help-team','book-52']);
+  assert.deepEqual(candidates.map(t=>t.id),['invite-member','help-team','book-52','assign-collection']);
   calls++;return 'invite-member';
  };
  const ask=(vectors,fn)=>route(request,null,'general',{vectors,judge:fn});
@@ -104,4 +104,35 @@ test('reuse one live read per page and fail closed on revoked access, forged lin
  for(const m of await show()){assert.doesNotMatch(m.content,/标题|待访视/);assert(!m.meta.platformGuide.stage);}
  for(const bad of [href+'&studyId=other',href+'&redirect=other',href+'#other',href.replace(id,'rh-study-else'),href.replace('s09','s11'),'https://else.invalid'+href])assert(!verifiedStageLink(bad,id));
  raw[0].content='changed';jobs[1].status='failed';allowed=true;await show();assert.equal(reads,1);
+});
+
+test('study checks and their followups stay local and preserve the active subject',async()=>{
+ for(const [topic,qs] of Object.entries({
+  liveAlerts:['本课题有哪些异常？','请检查当前课题的异常情况'],
+  liveOverdue:['今天有访视超窗吗？','是否有超窗访视？','哪些访视超窗了？','访视超窗怎么办？'],
+  liveMissing:['缺了哪些量表？','哪些量表没填？','有没有量表缺失？','还有哪些没提交的表单？','量表缺失怎么办？'],
+  liveStats:['现在可以开始统计分析吗？','本研究统计条件是否满足？','为什么还不能统计？','统计条件不足怎么办？','分析还缺什么？']
+ })){
+  for(const q of qs){
+   assert.equal((await route(q))?.id,topic,q);
+   assert.equal((await route(q,null,'general')).id,'choose');
+  }
+  for(const q of ['那怎么处理？','那怎么进去？'])assert.equal((await route(q,topic)).id,topic);
+ }
+ for(const q of ['如何解释量表缺失与疗效的相关性？','统计条件不足会造成哪种偏倚？','请生成超窗访视表格'])assert.equal(await route(q),undefined);
+});
+test('unambiguous member invitations do not call the embedding or generation services',async()=>{
+ for(const q of ['平台里我想让组员一起来做，去哪儿办？','怎么让同事加入课题？','如何邀请合作者一起做研究？','在哪里把同事加进课题？']){
+  const r=await route(q);assert.equal(r.id,'invite-member');assert.equal(r.route,'rule');
+ }
+ for(const q of ['怎么邀请同事一起采集？','邀请组员没收到邮件怎么办？','怎么让组员一起做独立审核？','怎么给加入课题的同事分配权限？'])assert.notEqual(conversationIntent(q),'collaborate');
+});
+test('only a matching confirmed previous topic can reuse a settled model decision',async()=>{
+ const f=fixture();
+ assert.equal((await f.send()).route,'model');
+ f.last={status:'completed',assistantMessageId:'m',requestKey:'last'};
+ f.previous={role:'assistant',meta:{requestKey:'last',provenance:{studyLookup:platformMarker,platformTopic:'invite-member'}},content:answer('invite-member',user).text};
+ assert.equal((await f.send()).route,'context');assert.equal(f.calls,1);
+ f.last.status='failed';
+ assert.equal((await f.send()).route,'model');assert.equal(f.calls,2);
 });

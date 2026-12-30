@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {isHubConversation} from '../../scripts/hub-agent-contract.mjs';
 import {conversationIntent,verifiedStageLink} from '../../src/guide-conversation.js';
@@ -8,7 +9,8 @@ import {assertNoLegacyMaterialQuestion} from '../ai-agent/session-materials.mjs'
 import {assertNoResearchDataQuestion} from '../ai-agent/research-data-staging.mjs';
 
 const visible=(t,user)=>!t.planned&&(!t.admin||user.role==='tenant_admin');
-const dynamicTopics={live:null,liveDetail:null,liveScales:'scales',liveVisits:'visits',liveResults:'results',liveReports:'reports'};
+const dynamicTopics={live:null,liveDetail:null,liveScales:'scales',liveVisits:'visits',liveResults:'results',liveReports:'reports',liveAlerts:'alerts',liveOverdue:'overdue',liveMissing:'missing',liveStats:'stats'};
+const checks={alerts:'liveAlerts',overdue:'liveOverdue',missing:'liveMissing',stats:'liveStats'};
 const options=new Map(guideCorpus.map(t=>[t.id,t]));
 const deny=()=>{throw Object.assign(Error('HUB_CHAT_INPUT_INVALID'),{status:400,code:'HUB_CHAT_INPUT_INVALID'});};
 const nextTopics=new Map([
@@ -25,6 +27,8 @@ export async function routeGuidance({user,text,scope,previous,vectors,judge,requ
  const pick=(id,route='rule')=>({...answer(scope==='study'&&id==='visit-scales'?'liveScales':id,user),route});
  const study=scope==='study';
  if(/平台.*(?:做什么|帮我完成|帮我做|哪些工作)/.test(q)&&/想研究|打算研究|准备研究|想做/.test(q))return pick('researchPath');
+ if(intent==='collaborate')return pick('invite-member');
+ if(Object.hasOwn(checks,intent))return pick(study?checks[intent]:'choose',study?'stage':'scope');
  if(intent==='visits')return pick(study?'liveVisits':'choose',study?'stage':'scope');
  if(intent==='permission')return pick('permission',previous?'context':'rule');
  if(intent==='results')return pick(study?'liveResults':'run-analysis');
@@ -44,7 +48,7 @@ export async function routeGuidance({user,text,scope,previous,vectors,judge,requ
   return pick(previous,'context');
  }
  if(intent==='assign'&&/刚才|上面|那个|前面|那张|加进去/.test(q)){
-  if(!['live','liveDetail','liveScales','liveVisits','visit-scales','prepare-study','activate-protocol','submit-crf','review-crf','create-project'].includes(previous))return pick('clarify','clarify');
+  if(!['live','liveDetail','liveScales','liveVisits','liveMissing','liveOverdue','liveAlerts','visit-scales','prepare-study','activate-protocol','submit-crf','review-crf','create-project'].includes(previous))return pick('clarify','clarify');
   return pick('visit-scales','context');
  }
  if(/配色|换肤|背景色|桌面壁纸/.test(q))return pick('unknown','clarify');
@@ -76,8 +80,11 @@ export async function routeGuidance({user,text,scope,previous,vectors,judge,requ
  return pick('clarify','clarify');
 }
 
-export function createHybridRouter({read,authorize,agentId,vectors,judge,status}){
+export function createHybridRouter({read,authorize,agentId,vectors,judge}){
  const local=new AsyncLocalStorage();
+ // Only reuse a successful selection confirmed by the last completed turn.
+ // No text, data, generated answer or authority is cached.
+ const recent=new Map();
  void vectors.warm?.(guideCorpus);
  async function inspect(user,id,requestKey){
   return read(user,async db=>{
@@ -111,8 +118,25 @@ export function createHybridRouter({read,authorize,agentId,vectors,judge,status}
     if(current.skip||current.replay||current.previous!==state.previous)deny();
    };
    const canJudge=!limited&&judge&&!input.networkIntent?.enabled&&!Object.hasOwn(input,'maxCostMicroCny');
+   let reused=false;
    const guide=await routeGuidance({user,text:input.text,scope,requestKey:input.requestKey,previous:state.previous,vectors,
-    judge:canJudge?async options=>(await status(user)).quota?.canStart?judge(options):null:null,revalidate});
+    judge:canJudge?async options=>{
+     const key=createHash('sha256').update(JSON.stringify([user.tenantId,user.accountId,user.authVersion,user.role,
+      user.studyGroupId,user.researchProjectId,id,scope,input.text,options.candidates])).digest('hex');
+     const hit=recent.get(key);
+     if(hit&&hit.until>Date.now()&&hit.topic===state.previous){
+      await revalidate();
+      reused=true;
+      return hit.topic;
+     }
+     const chosen=await judge(options);
+     if(chosen&&options.candidates.some(c=>c.id===chosen)){
+      if(recent.size>=128)recent.delete(recent.keys().next().value);
+      recent.set(key,{topic:chosen,until:Date.now()+180000});
+     }
+     return chosen;
+    }:null,revalidate});
+   if(reused&&guide?.route==='model')guide.route='context';
    if(!guide&&limited)return local.run({guide:answer('clarify',user)},send);
    return local.run({guide},send);
   }
@@ -125,7 +149,9 @@ export async function projectCurrentStage({user,sessionId,raw,jobs,messages,stag
  if(!receipts.size)return messages;
  const ids=new Set(jobs.filter(j=>j.status==='completed'&&receipts.has(j.assistantMessageId)).map(j=>j.assistantMessageId));
  let value;
- if(ids.size)try{value=await stage(user,sessionId);}catch{/* show an explicit read-only recovery message */}
+ const latest=raw.at(-1)?.id;
+ const verifyRelease=ids.has(latest)&&receipts.get(latest)==='liveStats';
+ if(ids.size)try{value=await stage(user,sessionId,undefined,{verifyRelease});}catch{/* show an explicit read-only recovery message */}
  return messages.map(m=>{
   if(!receipts.has(m.id))return m;
   const topic=receipts.get(m.id);

@@ -54,7 +54,7 @@ function fixture(mode='ok',real=false){
    return {usage,usedMock:false,text};
   }}};
  const judge=createGuideJudge({services,agentId:'agent',tenantId:'t',
-  status:async()=>({enabled:true,quota:{businessReady:mode!=='low',canStart:mode!=='low'}}),
+  status:async(_u,{onConfiguredRoute})=>{onConfiguredRoute({model,provider:'deepseek'});return {enabled:true,quota:{businessReady:mode!=='low',canStart:mode!=='low'}};},
   prisma:{elevated:{$transaction:fn=>fn(tx)}},load:(kind,name)=>name==='normalizeProviderUsage'?normalizeProviderUsage:async()=>({model,provider:'deepseek'}),
   read:(u,fn)=>fn(tx),observe:o=>observations.push(o),
   executeModel:real?undefined:async({complete,modelCall})=>{
