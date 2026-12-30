@@ -1,5 +1,9 @@
 # 灵枢心域历史操作负担复测
 
+## 2026-12-30 · 第三轮四项补丁已切换，追加核对目录
+
+[第二次发布](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/52723024203/attempts/2) 前已核实可用空间 19.68 GB。前后端切换、浏览器验证和版本确认成功。服务状态及额度解释通过。两题共 3,814 Token，失眠原题检索通过，电针题验证了经授权的公开路径，未证明仅用领域资料生成。目录复测发现当天新增的一组租户内虚构档案，补充隔离项另行复测。详见 round3-public、round3-health、round3-agent、round3-quota。
+
 ## 2026-12-30 · 四项优先修复尚未切换生产
 
 [配对发布 52723024203](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/52723024203) 已完成 4d77cc1 的构建、上传及来源核验，切换前因磁盘余量不足停止。已按策略回收两份可恢复的安装包。[末次常规维护](https://github.com/pengxiaochuan-ai/researchhub/actions/runs/52725041236) 后可用 5,953,044,480 字节，候选要求大于 7,496,062,420 字节。剩余一份安装包未通过回收核验，可回收镜像为零。线上保持 7fe649a，回滚保持 06d8a24。未提前删除镜像、降低保留要求或删除 OSS 对象。

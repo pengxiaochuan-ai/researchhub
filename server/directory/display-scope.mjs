@@ -9,6 +9,10 @@ const rehearsals = new Map([
   ['rhde-9dc1226e5bf845ca86db007c588a368c', 'organization'],
   ['rhde-e739dec1d24c47d8a5b19030a0e2563e', 'organization'],
   ['rhde-3fa1454c37ea4767a732d4af1f72d7f5', 'organization'],
+  // 2026-12-30 tenant-only write rehearsal. Keep the v2 review and v3 draft.
+  ['rhde-4e90f4fe7df24c0aaeecddd448e652ee', 'team'],
+  ['rhde-ee5525c10d204ca1b9e2100a91f9bc35', 'researcher'],
+  ['rhde-e022fefa08b24c32b9475b3db9ea86fe', 'organization'],
 ]);
 
 function originalDirectory(graph) {

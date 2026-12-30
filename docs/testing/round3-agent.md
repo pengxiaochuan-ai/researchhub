@@ -27,3 +27,11 @@
 ```sh
 node --test server/ai-agent/*question*.test.mjs server/ai-agent/{research-heading,research-review-route,research-review,review-range,network-intent,skill-routing,literature-query}.test.mjs server/research-runtime/hub-{turn,turn-smart-search,model-budget,model-execution}.test.mjs server/hub-sources/agent-question-plan.test.mjs scripts/hub-agent-contract.test.mjs tests/agent-{quota-failure,review-papers-browser,question-composer,research-heading-browser}.test.mjs
 ```
+
+## 2026-12-30 生产
+
+4d77cc1 生效后，普通账号 11,787 低于单次预留 12,288。保留其额度和历史预留，两题均使用已有管理员科研会话权限。首次脚本的项目头及续期处理在发送前失败，修正后复用新建会话，各题只提交一次。两题生成模型均为 deepseek-v4-pro。
+
+- 06 本次允许公开检索。10.696 秒显示 5 条文献，17.963 秒显示回答。5 条来源、摘要、引用对应，单列卒中后人群，明确摘要不足以判定高质量。计量 873 Token。
+- 07 开启智能搜索。7.584 秒显示 10 条文献，21.957 秒显示回答。10 条题录、摘要和来源均匹配，有进一步收窄提示。只对 W2、W7、W10 给出带原文的比较，其余 7 条仅为候选。原缺陷要求的检索和来源展示通过。附加的全部候选逐条生成检查未通过，保留 REVIEW_REQUIRED。计量 2,941 Token。
+- 合计 3,814 Token，由 52,786 降至 48,972，预留未增加。未进行普通账号真实生成或全篇质量评价。

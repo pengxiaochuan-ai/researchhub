@@ -4,9 +4,9 @@ import {projectDirectory,visibleDirectoryFacts,approvedDirectoryFacts,facetDirec
 import {projectOverviewMetrics} from '../hub/metrics.mjs';
 
 const scope={tenantId:'rh-kb-local-b0e2af9d-tenant',hubKey:'lingshu-xinyu'};
-const teams=['rhde-af6f5f0913104f50827d550ec384159d','rhde-05bfbbbbd5724a17bf6ba9181f81d001'];
-const people=['rhde-c0357ffd7af14dcb9955a5b9d55b7c30','rhde-445730ab45ba414baa3fcbbd2b26fa4a'];
-const orgs=['rhde-9dc1226e5bf845ca86db007c588a368c','rhde-e739dec1d24c47d8a5b19030a0e2563e','rhde-3fa1454c37ea4767a732d4af1f72d7f5'];
+const teams=['rhde-af6f5f0913104f50827d550ec384159d','rhde-05bfbbbbd5724a17bf6ba9181f81d001','rhde-4e90f4fe7df24c0aaeecddd448e652ee'];
+const people=['rhde-c0357ffd7af14dcb9955a5b9d55b7c30','rhde-445730ab45ba414baa3fcbbd2b26fa4a','rhde-ee5525c10d204ca1b9e2100a91f9bc35'];
+const orgs=['rhde-9dc1226e5bf845ca86db007c588a368c','rhde-e739dec1d24c47d8a5b19030a0e2563e','rhde-3fa1454c37ea4767a732d4af1f72d7f5','rhde-e022fefa08b24c32b9475b3db9ea86fe'];
 const known=[...teams,...people,...orgs];
 const query={page:1,pageSize:10,sort:'relevance'};
 
@@ -77,4 +77,21 @@ test('a retained team loses only its known rehearsal ranking until actual eviden
  assert.deepEqual(projectDirectory(g,'public')[0].relevance,{tier:null,label:null,reason:null});
  h.payload.hubMatch.reason='本领域已审核的研究方向';
  assert.equal(projectDirectory(g,'public')[0].relevance.tier,'HIGH_RELEVANCE');
+});
+test('December tenant rehearsal keeps approved facts while hiding its own linked member and institution',()=>{
+ const g=fixture(),team=teams[2],lead=people[2],org=orgs[3];
+ for(const h of g.heads){
+  if(h.entityId===team&&h.kind==='affiliation')h.relatedEntityId=org;
+  if(h.entityId===lead&&h.kind==='team_member')h.relatedEntityId=team;
+  if([team,lead,org].includes(h.entityId))h.decision.audience='tenant';
+ }
+ const approved=approvedDirectoryFacts(g,'tenant');
+ assert(approved.some(f=>f.entityId===lead&&f.relatedEntityId===team));
+ assert(approved.some(f=>f.entityId===team&&f.relatedEntityId===org));
+ for(const kind of ['team','researcher','organization']){
+  const displayed=projectDirectory(g,'tenant',{kind});
+  assert.deepEqual(displayed.map(r=>r.id),[kind]);
+  assert.deepEqual(displayed,projectDirectory(g,'public',{kind}));
+ }
+ assert.deepEqual(approvedDirectoryFacts(g,'tenant'),approved);
 });
