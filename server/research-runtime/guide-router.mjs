@@ -129,7 +129,7 @@ export function createHybridRouter({read,authorize,agentId,vectors,judge}){
       reused=true;
       return hit.topic;
      }
-     const chosen=await judge(options);
+     const chosen=await judge({...options,sessionId:id});
      if(chosen&&options.candidates.some(c=>c.id===chosen)){
       if(recent.size>=128)recent.delete(recent.keys().next().value);
       recent.set(key,{topic:chosen,until:Date.now()+180000});
@@ -138,7 +138,13 @@ export function createHybridRouter({read,authorize,agentId,vectors,judge}){
     }:null,revalidate});
    if(reused&&guide?.route==='model')guide.route='context';
    if(!guide&&limited)return local.run({guide:answer('clarify',user)},send);
-   return local.run({guide},send);
+   const result=await local.run({guide},send);
+   // Start only after an eligible user has received an actual operations guide.
+   // No prefetch on login, account status, history, uploads or general research.
+   if(canJudge&&result?.status==='completed'&&['stage','rule','semantic'].includes(guide?.route)){
+    try{judge.warm?.(user,id);}catch{/* Cold execution remains available. */}
+   }
+   return result;
   }
  };
 }

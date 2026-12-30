@@ -62,7 +62,7 @@ function fixture(mode='ok',real=false){
    if(mode==='missing')throw Error('no persisted result');
    return {...result,runtimeEvidence:{runtime:'hub-opencode',providerCalls:1,completionMode:'persisted-final'}};
   }});
- return{events,audit,charges,observations,holds,sent:()=>JSON.stringify(sent),run:extra=>judge({user,requestKey:'guide-command-01',question,candidates,
+ return{warm:judge.warm,events,audit,charges,observations,holds,sent:()=>JSON.stringify(sent),run:extra=>judge({user,requestKey:'guide-command-01',question,candidates,
   revalidate:async()=>{checks++;if((checks===2&&mode==='revoked')||(checks===3&&mode==='late'))throw Error('denied')},...extra})}
 }
 test('only approved operation words and known titles reach the provider, with at most one paid attempt',async()=>{
@@ -106,4 +106,12 @@ test('local OpenCode persists one final topic choice with a synthetic provider',
  assert.equal(await f.run(),'invite-member');
  assert.equal(f.charges.length,1);
  assert.equal(f.observations.at(-1).settled,true);
+});
+
+test('preparing a blank OpenCode session does not dispatch and a matched turn still settles exactly once',{timeout:45000},async()=>{
+ const f=fixture('ok',true);
+ f.warm(user,'isolated');assert.deepEqual(f.events,[]);
+ assert.equal(await f.run({sessionId:'isolated'}),'invite-member');
+ assert.deepEqual(f.events,['reserve','hub.guide.intent.started','call','hub.guide.intent.receipt','settle','hub.guide.intent.settled']);
+ assert.equal(f.charges.length,1);
 });

@@ -3,6 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import {checkRecentHolds,providerReceipt} from '../billing/provider-receipt.mjs';
 import {PROTECTED_EXPIRY} from '../billing/attempt-protection.mjs';
+import {guideStandby} from './guide-standby.mjs';
 import {executeHubModel} from './hub-model-execution.mjs';
 import {hubModelInputProof} from './hub-model-budget.mjs';
 import {guideCorpus} from './platform-guide.mjs';
@@ -51,7 +52,8 @@ export function createGuideJudge({services,agentId,prisma,load,read,status,tenan
   requireValid(route?.provider==='deepseek'&&route.model===model);
   return {...route,maxTokens:Math.min(64,route.maxTokens??64),temperature:0,fallbacks:undefined};
  });
- return async function judge({user,requestKey,question,candidates,revalidate}){
+ const standby=executeModel===executeHubModel?guideStandby({tenantId,instruction:system}):null;
+ async function judge({user,requestKey,question,candidates,revalidate,sessionId}){
   if(!user?.accountId||user.tenantId!==tenantId||user.role==='platform_admin'||!Number.isSafeInteger(user.authVersion)||
     typeof modelExecution!=='function'||typeof revalidate!=='function'||typeof requestKey!=='string'||!/^[\w:-]{8,180}$/.test(requestKey))return null;
   const prompt=promptFor(user,question,candidates);
@@ -87,7 +89,8 @@ export function createGuideJudge({services,agentId,prisma,load,read,status,tenan
    await transact(tx=>checkRecentHolds(tx,user,key));
    signal.throwIfAborted();
    reservation=await billing.reserveTokenQuota(user,Math.ceil((proof.promptTokensUpper+route.maxTokens)/8),key);
-   const result=await executeModel({root,tenantId,complete,signal:harness,timeoutMs:25000,
+   const runSynthesis=standby?.take(user,sessionId);
+   const result=await executeModel({root,tenantId,complete,runSynthesis,signal:harness,timeoutMs:25000,
     authorize:async()=>{harness.throwIfAborted();return true;},
     modelCall:messages=>modelExecution({
      assertExecution:async()=>signal.throwIfAborted(),
@@ -143,5 +146,7 @@ export function createGuideJudge({services,agentId,prisma,load,read,status,tenan
   }finally{
    try{observe?.({outcome,started,settled,usage:settled?usage.totalTokens:undefined});}catch{/* Observability cannot change accounting. */}
   }
- };
+ }
+ if(standby)judge.warm=standby.warm;
+ return judge;
 }

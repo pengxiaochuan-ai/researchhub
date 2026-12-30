@@ -94,13 +94,14 @@ export async function runOpenCodeSynthesis({root,tenantId,instruction,text,autho
 
 // Per question only. The isolated child has neither evidence nor a provider
 // callback until selection, input limits and the caller's gates have passed.
-export function prepareReviewSynthesis({root,tenantId,instruction,signal,authorize}){
+export function prepareReviewSynthesis({root,tenantId,instruction,signal,authorize,timeoutMs}){
  let release,consumed=false;
  const evidenceReady=new Promise(resolve=>{release=resolve;});
- const result=runOpenCodeSynthesis({root,tenantId,instruction,signal,authorize,evidenceReady,completionMode:'persisted-final'});
+ const result=runOpenCodeSynthesis({root,tenantId,instruction,signal,authorize,timeoutMs,evidenceReady,completionMode:'persisted-final'});
  // Observe startup failure even if retrieval fails first. send still propagates it.
  const settled=result.then(()=>{},()=>{});
  return {
+  settled,
   send({instruction:expected,text,providerCall}){
    if(consumed||instruction!==expected||!text||typeof providerCall!=='function')throw Error('HUB_OPENCODE_INPUT_CHANGED');
    consumed=true;
