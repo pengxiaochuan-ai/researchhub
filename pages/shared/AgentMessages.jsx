@@ -1,3 +1,4 @@
+import {trialAnswer} from './trial-readout.js';
 import {guideLinks} from './help-content.js';
 import ReviewPapers from './ReviewPapers.jsx';
 import {AgentProgress} from './AgentProgress.jsx';
@@ -63,7 +64,7 @@ export default function AgentMessages({reviewContext,messages=[],jobs=[],onEvide
 function AnswerBody({m}){
  const {text,rows,appendix}=articleReadout(m);
  return <>
-  <Markdown allowImages={false} headingOffset={2} trustedLinks={m.role==='assistant'&&m.meta?.sourceStatus==='snapshot'?[...(m.meta.provenance?.webEvidence?.sources??[]).map(s=>s.url),...(m.meta.provenance?.webEvidence?.tools??[]).filter(t=>t.status==='failed').map(t=>t.requestedUrl)]:researchDesignLinks(m)}>{visibleAnswer(m,text)}</Markdown>
+  <Markdown allowImages={false} headingOffset={2} trustedLinks={m.role==='assistant'&&m.meta?.sourceStatus==='snapshot'?[...(m.meta.provenance?.webEvidence?.sources??[]).map(s=>s.url),...(m.meta.provenance?.webEvidence?.tools??[]).filter(t=>t.status==='failed').map(t=>t.requestedUrl)]:researchDesignLinks(m)}>{trialAnswer(m,visibleAnswer(m,text))}</Markdown>
   {!!rows.length&&<section aria-label="原表选行">
   {rows.map((row,i)=><React.Fragment key={row.id}>
     {(!i||row.title!==rows[i-1].title)&&<strong>原表选行 · {row.title}</strong>}
