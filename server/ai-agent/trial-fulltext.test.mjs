@@ -94,3 +94,18 @@ test('paired statistical inequalities survive inline markup, adjacent text and s
  const r=abstractSignals('<h4>Results</h4>The pain score decreased (<i>P</i><0.05), but quality of life did not (<i>P</i>>0.05).<h4>Conclusion</h4>Explore further.');
  assert.equal(r.reported[0].quote,'The pain score decreased (P<0.05), but quality of life did not (P>0.05).');
 });
+
+test('private PDF permission checks only return this session bibliography and audit access without egress',async()=>{
+ const {run,calls,audit}=setup();
+ const input={localPdf:true};
+ for(const body of [{...consent,...input},{...input,file:'private'},{...input,pmid:'123'},{localPdf:1}])
+  await assert.rejects(run(user,ref,body));
+ await assert.rejects(run({...user,accountId:'other'},ref,input));
+ await assert.rejects(run(user,{...ref,version:'f'.repeat(64)},input));
+ const v=await run(user,ref,input);
+ assert.deepEqual(v,{version:ref.version,rows:[{id:'W1',pmid:'123',title:'A study',doi:undefined}]});
+ assert.equal(audit.length,1);
+ assert.deepEqual(audit[0].meta.articles,[{pmid:'123'}]);
+ assert.equal(audit[0].meta.mode,'localPdf');
+ assert.equal(calls.length,0);
+});

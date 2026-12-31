@@ -122,10 +122,20 @@ export async function reviewFullText(papers,{check,fetchImpl}){
 export function createTrialAppraisal({transaction,snapshot,fetchImpl}){
  return async(user,ref,input)=>{
   if(!validId(ref.sessionId)||!validId(ref.messageId)||!/^[a-f0-9]{64}$/.test(ref.version)||
-     input?.allowPublicSearch!==true||Object.keys(input).length!==1)fail(400);
+     (input?.allowPublicSearch!==true&&input?.localPdf!==true)||Object.keys(input).length!==1)fail(400);
   const {tenantId,studyGroupId,researchProjectId,accountId}=user;
   const audit={tenantId,studyGroupId,researchProjectId,accountId,action:'hub.review.fulltext',target:digest(JSON.stringify(ref))};
   const access=async tx=>papersOf(await snapshot(tx,user,ref),ref);
+  if(input.localPdf===true){
+   // Local appraisal never accepts file data or user-supplied identifiers.
+   return transaction(user,async tx=>{
+    const papers=await access(tx);
+    const rows=papers.map(({id,pmid,title,doi})=>({id,pmid,title,doi}));
+    const meta={mode:'localPdf',at:new Date().toISOString(),articles:rows.map(({pmid})=>({pmid}))};
+    await tx.auditLog.createMany({data:{...audit,meta}});
+    return {rows,version:ref.version};
+   });
+  }
   const papers=await transaction(user,access);
   const verify=async tx=>{
    if(JSON.stringify(await access(tx))!==JSON.stringify(papers))fail();

@@ -1,3 +1,4 @@
+import {TrialPdf,ResultReview} from './TrialPdf.jsx';
 import React,{useState} from 'react';
 import {Button} from './Components.jsx';
 
@@ -28,6 +29,7 @@ function Article({row,source}){
    {row.reported.map((s,i)=><blockquote key={i}>{s.quote}</blockquote>)}</div>}
   {row.domains?.length>0&&<><strong>{full?'偏倚风险初评':'摘要线索 · 无法完成全文评价'}</strong>
    {row.domains.map(d=><div key={d.key}><p><b>{d.label}</b> · {d.assessment}　{d.reason}</p><Passage item={d}/></div>)}</>}
+  {full&&<ResultReview article={{...row,paper:source,basis:row.status==='manuscript'?'PMC 作者稿':'公开正文',crossover:/cross[- ]?over|交叉试验/i.test(source.title)}}/>}
  </details>;
 }
 export function TrialAppraisal({context,message}){
@@ -53,6 +55,7 @@ export function TrialAppraisal({context,message}){
   {(!data||data.rows.some(r=>['unavailable','unverified'].includes(r.status)))&&
    <div className="review-actions"><Button onClick={load} disabled={busy||context.disabled}>{busy?'正在核对公开文献…':error||data?'重试全文核对':'核对公开全文与偏倚风险'}</Button>
     <span>向 Europe PMC 和 NCBI 查询公开文献编号，不消耗模型额度。</span></div>}
+  <TrialPdf context={context} path={path} sources={sources} version={out.version}/>
   {error&&<p role="alert">{error}</p>}
   {data&&<><p role="status">已核对 {full} 篇开放全文{manuscripts>0?'、'+manuscripts+' 篇作者稿':''}，另有 {data.rows.length-full-manuscripts} 篇未取得正文。请结合具体结局、时点与预先分析计划复核，初评不代表正式偏倚等级。</p>
    {data.rows.map((r,i)=><Article key={r.id} row={r} source={sources[i]}/>)}</>}

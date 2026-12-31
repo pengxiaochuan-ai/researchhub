@@ -1,0 +1,9 @@
+.review-discovery .trial-pdf{margin-block:12px;min-width:0;overflow-wrap:anywhere}
+.review-discovery .trial-pdf input[hidden]{display:none}
+.review-discovery .trial-pdf fieldset{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,208px),1fr));padding:0;border:0;min-width:0;margin:12px 0}
+.review-discovery .trial-pdf label{display:grid;gap:4px;min-width:0}
+.review-discovery .trial-pdf :is(input,textarea,select){box-sizing:border-box;padding:8px;border:1px solid var(--line,#ced9eb);border-radius:6px;font:inherit;color:inherit;background:white;width:100%;min-width:0}
+.review-discovery .trial-pdf label:has(textarea){grid-column:1/-1}
+.review-discovery .trial-pdf textarea{min-height:78px;resize:vertical}
+.review-discovery .trial-pdf blockquote{white-space:pre-wrap;margin:8px 0 14px;padding-inline-start:12px;border-inline-start:3px solid var(--line,#ced9eb)}
+.review-discovery .trial-pdf :is(section,details){margin-block:12px}
