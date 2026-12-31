@@ -1,3 +1,4 @@
+import {TrialAppraisal} from './TrialAppraisal.jsx';
 import {trialReadout} from './trial-readout.js';
 import {broaderMeasurementQuestion} from '../../src/syndrome-review-scope.js';
 import {ReviewDiscovery} from './ReviewDiscovery.jsx';
@@ -164,6 +165,8 @@ export function ResearchReview({message,context}){
     </table>
    </div>
   </details>
+  {review.trialEvidence&&!review.frozen&&context?.sessionId&&context.client&&out.version&&review.rows.some(r=>r.profile)&&
+   <TrialAppraisal key={[context.sessionId,message.id,out.version].join('/')} context={context} message={message}/>}
   {review.counts.length>0&&<details open={review.partial}><summary>检索范围与未读记录</summary>
    <BatchRange range={message.meta.reviewRange}/>
    {review.counts.map((r,i)=><div key={i}><p>{r.source} {r.design==='rct'?'随机对照试验':r.design==='systematic-review'?'系统评价':''} · {indexSummary(r)}</p>

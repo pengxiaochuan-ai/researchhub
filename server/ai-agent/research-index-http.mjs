@@ -15,6 +15,9 @@ const endpoints = new Set([
   'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi',
   'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi',
 ]);
+const articleXml=url=>url.origin==='https://www.ebi.ac.uk' &&
+  /^\/europepmc\/webservices\/rest\/PMC[1-9]\d{0,10}\/fullTextXML$/.test(url.pathname)&&!url.search;
+const permitted=url=>endpoints.has(url.origin+url.pathname)||articleXml(url);
 const maxBytes=2097152;
 export const digest=value=>createHash('sha256').update(value).digest('hex');
 export const invalid=(code='RESEARCH_INDEX_RESPONSE')=>{throw Object.assign(Error(code),{code});};
@@ -36,7 +39,7 @@ export async function resolveIndexAddress(host,resolve=lookup){
 
 async function pinnedFetch(href,{headers,signal,check}){
   const url=publicWebUrl(href);
-  if(!endpoints.has(url.origin+url.pathname))invalid('RESEARCH_INDEX_DESTINATION');
+  if(!permitted(url))invalid('RESEARCH_INDEX_DESTINATION');
   const pinned=await resolveIndexAddress(url.hostname);
   signal.throwIfAborted();
   await check();
@@ -67,8 +70,8 @@ async function ncbiSlot(signal){
 
 export async function readIndex(url,{receipt,check,signal,fetchImpl}){
   const href=publicWebUrl(url.href).href;
-  if(!endpoints.has(url.origin+url.pathname))invalid('RESEARCH_INDEX_DESTINATION');
-  const xml=url.pathname.endsWith('/efetch.fcgi');
+  if(!permitted(url))invalid('RESEARCH_INDEX_DESTINATION');
+  const xml=url.pathname.endsWith('/efetch.fcgi')||articleXml(url);
   const headers={Accept:xml?'application/xml, text/xml':'application/json','Accept-Encoding':'gzip',
     'User-Agent':'ResearchHub/1.0 (+mailto:cooperation@pengxc.com)'};
   const timeout=AbortSignal.timeout(receipt.index==='europepmc'?20000:15000);
