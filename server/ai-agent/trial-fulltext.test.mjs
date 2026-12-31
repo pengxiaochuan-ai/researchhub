@@ -67,3 +67,30 @@ test('trial appraisal client limits method, key, and transmits the current proje
  await assert.rejects(c.get(path));await assert.rejects(c.post(path+'?key=a',consent));
  assert.equal(calls.length,1);assert.equal(calls[0].headers['X-Research-Project-Id'],'p');
 });
+
+test('no NCBI grant never dispatches a manuscript lookup',async()=>{
+ const {run,calls}=setup(()=>respond({...record,pmcid:'PMC811',isOpenAccess:'N'}));
+ assert.equal((await run(user,ref,consent)).rows[0].status,'abstract');
+ assert.equal(calls.length,1);
+});
+
+test('treatment completion denotes a timepoint, results determine observed attrition clues',()=>{
+ const title='<h4>Methods</h4>Symptoms were measured at treatment completion.';
+ const attrition=s=>abstractSignals(s).domains.find(d=>d.key==='missing');
+ assert.equal(attrition(title).quote,undefined);
+ const item=attrition(title+' Drop-out rate was planned.<h4>Results</h4>There were no drop-outs in either group.');
+ assert.equal(item.quote,'There were no drop-outs in either group.');
+ assert.match(item.reason,/未脱落/);
+});
+
+test('arm-level attrition includes dropped off and exclusions without treating screening as loss',()=>{
+ const find=s=>abstractSignals(s).domains.find(d=>d.key==='missing');
+ for(const term of ['dropped off','dropped out','were excluded'])
+  assert.equal(find('The comparator group had 20 cases and 2 cases '+term+'.').assessment,'需关注');
+ assert.equal(find('Participants with recent surgery were excluded before screening.').assessment,'依据不足');
+});
+
+test('paired statistical inequalities survive inline markup, adjacent text and section breaks',()=>{
+ const r=abstractSignals('<h4>Results</h4>The pain score decreased (<i>P</i><0.05), but quality of life did not (<i>P</i>>0.05).<h4>Conclusion</h4>Explore further.');
+ assert.equal(r.reported[0].quote,'The pain score decreased (P<0.05), but quality of life did not (P>0.05).');
+});

@@ -87,3 +87,16 @@ test('Non-reporting of blinding or allocation is not positive evidence, planned 
  assert.equal(get(r,'reporting').assessment,'依据不足');
  assert.equal(get(r,'missing').assessment,'已报告措施');
 });
+
+test('PMC author manuscript must have unique matching record, body, and manuscript identity',()=>{
+ const wrap=s=>'<pmc-articleset>'+s+'</pmc-articleset>';
+ const raw=source('The primary outcome was pain at 12 weeks.','Attendance rate was documented.');
+ const options={...ids,manuscript:true};
+ const article=raw.replace('</article-meta>','<article-id pub-id-type="manuscript-id">NIHMS123</article-id></article-meta>');
+ assert.equal(extractJats(wrap(raw),options),null);
+ assert.throws(()=>extractJats(wrap(article+article),options));
+ assert.throws(()=>extractJats(wrap(article),{...options,pmid:'2321'}));
+ const result=extractJats(wrap(article),options);
+ assert.match(get(result,'outcomes').quote,/pain/);
+ assert.equal(extractJats(wrap(article.replace(/<body>[^]*<\/body>/,'').replace('</article-meta>','<abstract><p>Abstract</p></abstract></article-meta>')),options),null);
+});

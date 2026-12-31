@@ -1,8 +1,9 @@
 import React,{useState} from 'react';
 import {Button} from './Components.jsx';
 
-const statuses={fulltext:'已核对开放全文',abstract:'仅摘要',metadata:'仅题录',unverified:'题录未匹配',unavailable:'全文暂未读到'};
+const statuses={manuscript:'已核对作者稿',fulltext:'已核对开放全文',abstract:'仅摘要',metadata:'仅题录',unverified:'题录未匹配',unavailable:'全文暂未读到'};
 function Passage({item}){
+ if(!item.quote&&item.location)return <span> · {item.location}</span>;
  return item.quote?<details><summary>{item.location} · 查看原句</summary><blockquote>{item.quote}</blockquote></details>:null;
 }
 function Registration({record}){
@@ -15,12 +16,12 @@ function Registration({record}){
  </div>;
 }
 function Article({row,source}){
- const full=row.status==='fulltext';
+ const full=['fulltext','manuscript'].includes(row.status);
  return <details>
   <summary>〔{row.id}〕{statuses[row.status]} {row.registration?' · 有注册补充':''} · {source.title}</summary>
   <p><a href={source.url} target="_blank" rel="noreferrer">核对摘要</a>
-   {row.pmcid&&<>　<a href={'https://europepmc.org/articles/'+row.pmcid} target="_blank" rel="noreferrer">查看原文</a> {row.license}</>}</p>
-  {full?<><strong>正文证据选段</strong> · 每项至多展示一处，其他结局请核对原文。{row.fields.map(f=><div key={f.key}>{f.label} {f.quote?<Passage item={f}/>: '· 未定位，请核对原文'}</div>)}</>
+   {row.pmcid&&<>　<a href={'https://pmc.ncbi.nlm.nih.gov/articles/'+row.pmcid+'/'} target="_blank" rel="noreferrer">查看原文</a> {row.license}</>}</p>
+  {full?<><strong>{row.status==='manuscript'?'作者稿原文位置':'正文证据选段'}</strong> · 每项至多展示一处，其他结局请核对原文。{row.fields.map(f=><div key={f.key}>{f.label} {f.location?<Passage item={f}/>: '· 未定位，请核对原文'}</div>)}</>
     :<p>{row.status==='unverified'?'未能确认同一文献，未引用外部段落。':'本次未取得可核对的开放正文。'}</p>}
   {row.registration&&<Registration record={row.registration}/>}
   {row.reported?.length>0&&<div><strong>摘要结果中报告的指标</strong> · 不能据此认定预设主要结局
@@ -46,13 +47,14 @@ export function TrialAppraisal({context,message}){
    setError([403,409].includes(e.status)?'权限或来源已变化，请重新打开原会话。':'未能核对公开文献。原回答已保留，可重试。');
   }finally{setBusy(false);}
  }
+ const manuscripts=data?.rows.filter(r=>r.status==='manuscript').length;
  const full=data?.rows.filter(r=>r.status==='fulltext').length;
  return <div className="review-discovery" aria-label="公开全文与偏倚风险">
   {(!data||data.rows.some(r=>['unavailable','unverified'].includes(r.status)))&&
    <div className="review-actions"><Button onClick={load} disabled={busy||context.disabled}>{busy?'正在核对公开文献…':error||data?'重试全文核对':'核对公开全文与偏倚风险'}</Button>
-    <span>向 Europe PMC 查询本批文献编号，不消耗模型额度。</span></div>}
+    <span>向 Europe PMC 和 NCBI 查询公开文献编号，不消耗模型额度。</span></div>}
   {error&&<p role="alert">{error}</p>}
-  {data&&<><p role="status">已核对 {full} 篇开放全文，另有 {data.rows.length-full} 篇未取得正文。请结合具体结局、时点与预先分析计划复核，初评不代表正式偏倚等级。</p>
+  {data&&<><p role="status">已核对 {full} 篇开放全文{manuscripts>0?'、'+manuscripts+' 篇作者稿':''}，另有 {data.rows.length-full-manuscripts} 篇未取得正文。请结合具体结局、时点与预先分析计划复核，初评不代表正式偏倚等级。</p>
    {data.rows.map((r,i)=><Article key={r.id} row={r} source={sources[i]}/>)}</>}
  </div>;
 }

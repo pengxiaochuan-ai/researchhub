@@ -5,7 +5,7 @@ import {extractJats} from './trial-jats.mjs';
 const root='https://www.ebi.ac.uk/europepmc/webservices/rest/';
 const pmcPattern=/^PMC[1-9]\d{0,10}$/;
 const fail=(status=409)=>{throw Object.assign(Error('TRIAL_REVIEW_CHANGED'),{code:'TRIAL_REVIEW_CHANGED',status});};
-const compact=value=>String(value??'').replace(/<[^>]{1,180}>/g,' ').replace(/\s+/g,' ').trim();
+const compact=value=>String(value??'').replace(/<\/?(?:i|b|em|strong|sub|sup|span|u)>/gi,'').replace(/<\/?(?:p|br|h[1-6]|div)\s*\/?>/gi,' ').replace(/\s+/g,' ').trim();
 const normalize=t=>compact(String(t).replace(/&lt;(?:\/)?(?:i|b|sub|sup)&gt;/gi,'')).toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
 const validId=x=>typeof x==='string'&&/^[\w-]{1,160}$/.test(x);
 
@@ -16,7 +16,7 @@ function papersOf(snapshot,ref){
   const src=sources.find(s=>s.id===id);
   const pmid=src?.url?.match(/^https:\/\/(?:europepmc\.org\/article\/MED\/|pubmed\.ncbi\.nlm\.nih\.gov\/)([1-9]\d{0,8})\/?$/)?.[1];
   if(!pmid||src.pmid&&String(src.pmid)!==pmid)fail();
-  return {id,pmid,title:src.title,doi:src.doi};
+  return {id,pmid,title:src.title,doi:src.doi,ncbiAllowed:snapshot.ncbiAllowed===true};
  });
  if(!papers.length||papers.length>10||new Set(papers.map(p=>p.pmid)).size!==papers.length)fail();
  return papers;
@@ -26,7 +26,7 @@ function papersOf(snapshot,ref){
 const signals=[
  ['randomization','随机过程',/randomi[sz]|randomly|concealment/i,'核查序列生成、分配隐藏和基线差异。'],
  ['deviations','偏离预定干预',/nonadherence|adherence|intention.to.treat|per.protocol|cross.over/i,'核对实际接受的干预、交叉治疗及按分组分析。'],
- ['missing','缺失结局',/lost to follow|drop.?out|withdr|attrition|complet(?:ed|ion)|missing data/i,'按组核对失访原因和纳入分析的人数。'],
+ ['missing','缺失结局',/lost to follow|drop.?out|dropped (?:out|off)|cases? (?:was |were )?excluded|withdr|attrition|completed (?:the |all )?(?:trial|study|follow.up|assessments?)|missing (?:data|outcomes?)/i,'按组核对失访原因和纳入分析的人数。'],
  ['measurement','结局测量',/assessor|self.report|blind(?:ed|ing)?|mask(?:ed|ing)\b/i,'分别核对评估者盲法和自报结局的影响。'],
  ['reporting','选择性报告',/NCT\d{8}|ChiCTR|registration|registered|protocol\b/i,'对照注册和分析计划核实预设结局与时点。']
 ];
@@ -39,8 +39,25 @@ export function abstractSignals(raw){
    if(quote.length>=12&&quote.length<=400)sentences.push({location,quote});
   }
  }
- const domains=signals.map(([key,label,re,reason])=>({key,label,assessment:'依据不足',reason,
-  ...sentences.find(s=>!/(background|objective|conclusion|introduction)/i.test(s.location)&&re.test(s.quote))}));
+ const domains=signals.map(([key,label,re,reason])=>{
+  const candidates=sentences.filter(s=>!/(background|objective|introduction)/i.test(s.location)&&
+   (!/conclusion/i.test(s.location)||key==='reporting')&&re.test(s.quote));
+  const item=(['deviations','missing'].includes(key)&&candidates.find(s=>/results|findings/i.test(s.location)))||candidates[0];
+  if(!item)return {key,label,assessment:'依据不足',reason};
+  const line=item.quote;
+  if(key==='randomization'&&!/sequence|concealment|sealed envelope|computer.generated/i.test(line))
+   reason='仅凭随机分组描述无法核实序列生成和分配隐藏。';
+  if(key==='measurement'&&/blind|mask/i.test(line))
+   reason='需区分参与者、干预人员和评估者的盲法，并核对自报结局。';
+  if(key==='missing'&&/\bno (?:drop.?outs?|losses)|no patients were lost/i.test(line))
+   reason='摘要报告未脱落，仍需核对每个结局的实际测量人数。';
+  if(key==='missing'&&/dropped (?:out|off)|cases? (?:was |were )?excluded/i.test(line))
+   return {key,label,assessment:'需关注',reason:'摘要提到脱落或排除，请核对各组发生时间、原因和分析分母。',...item};
+  if(key==='deviations'&&/intention.to.treat/i.test(line))
+   reason='核对是否保留全部随机分配者，以及偏离方案后的分析方式。';
+  if(key==='reporting')reason='登记信息不能证明按计划报告，请核对原始登记时间、结局与时点。';
+  return {key,label,assessment:'有摘要线索，待核实',reason,...item};
+ });
  const reported=sentences.filter(s=>/results|findings/i.test(s.location)&&/\b(?:scores?|scales?|questionnaire|frequency|index|quality of life|severity|rating|pain|latency|disability|duration|efficiency|intensity|PSQI|ISI)\b/i.test(s.quote)).slice(0,2);
  return {domains,reported};
 }
@@ -48,9 +65,9 @@ export function abstractSignals(raw){
 export async function reviewFullText(papers,{check,fetchImpl}){
  const receipt={index:'europepmc',requests:[]};
  const signal=AbortSignal.timeout(46000);
- const read=async url=>{
+ const read=async (url,index='europepmc')=>{
   for(let attempt=0;;attempt++){
-   const attemptReceipt={index:receipt.index,requests:[]};
+   const attemptReceipt={index,requests:[]};
    try{return await readIndex(url,{check,receipt:attemptReceipt,signal,fetchImpl});}
    catch(e){
     const transientHttp=e.code==='RESEARCH_INDEX_HTTP'&&[500,502,503,504].includes(attemptReceipt.requests[0]?.status);
@@ -71,17 +88,26 @@ export async function reviewFullText(papers,{check,fetchImpl}){
   if(matches.length!==1||!normalize(t.title)||normalize(t.title)!==normalize(p.title)||
     p.doi&&t.doi&&p.doi.toLowerCase()!==t.doi.toLowerCase())return row;
   const pmcid=pmcPattern.test(t.pmcid)?t.pmcid:null;
-  return {...row,pmcid,license:compact(t.license).slice(0,60),status:pmcid&&t.isOpenAccess==='Y'?'pending':t.abstractText?'abstract':'metadata',
+  return {...row,pmcid,license:compact(t.license).slice(0,60),status:pmcid&&t.isOpenAccess==='Y'?'pending':pmcid&&p.ncbiAllowed?'archive':t.abstractText?'abstract':'metadata',
    registration:matchRegister(t),...abstractSignals(t.abstractText)};
  });
- const queue=rows.filter(r=>r.status==='pending');
+ const queue=rows.filter(r=>['pending','archive'].includes(r.status));
  async function worker(){
   while(queue.length){
    const row=queue.shift();
    try{
-    const xml=await read(new URL(root+row.pmcid+'/fullTextXML'));
-    const result=extractJats(xml,row);
-    row.fields=result.fields;row.domains=result.domains;row.status='fulltext';
+    const manuscript=row.status==='archive';
+    const xml=manuscript?
+     await read(new URL('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id='+row.pmcid.slice(3)+'&retmode=xml'),'pubmed'):
+     await read(new URL(root+row.pmcid+'/fullTextXML'));
+    const result=extractJats(xml,{...row,manuscript});
+    if(!result){row.status=records.find(t=>t.pmid===row.pmid).abstractText?'abstract':'metadata';continue;}
+    row.fields=result.fields;row.domains=result.domains;row.status=manuscript?'manuscript':'fulltext';
+    if(manuscript){
+     // Author manuscripts may be available for mining only. Keep locations
+     // and review signals, do not redistribute excerpts.
+     for(const item of [...row.fields,...row.domains])delete item.quote;
+    }
    }catch{
     await check();
     row.status='unavailable';

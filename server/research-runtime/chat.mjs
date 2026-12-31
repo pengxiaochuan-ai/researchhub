@@ -112,7 +112,10 @@ export async function createRuntimeChat({getAgentAnalysis,drafts,config,env,tran
    if(!(await status(u,{tx})).enabled)unavailable();
    const skills=await (await researchDesign.ready).reviewSkills(tx,u);
    if(!skills.search||needPubmed&&!skills.pubmed)throw Object.assign(Error('REVIEW_DISCOVERY_SKILL'),{status:403,code:'REVIEW_DISCOVERY_SKILL'});
-   try{return await smartSearch.readDiscovery(tx,u,ref);}
+   try{
+    const saved=await smartSearch.readDiscovery(tx,u,ref);
+    return needPubmed?saved:{...saved,ncbiAllowed:!!skills.pubmed};
+   }
    catch(e){if(e.message==='HUB_WEB_CONTEXT_CHANGED')throw Object.assign(Error('REVIEW_DISCOVERY_CHANGED'),{status:409,code:'REVIEW_DISCOVERY_CHANGED'});throw e;}
   }
  };

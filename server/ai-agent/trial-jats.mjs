@@ -21,7 +21,7 @@ function flatten(tree,depth=0){
  }).join('');
 }
 
-function readBody(xml,{pmid,pmcid}){
+function readBody(xml,{pmid,pmcid,manuscript=false}){
  if(typeof xml!=='string'||xml.length>2097152||/<!ENTITY|<!DOCTYPE[^>]*\[/i.test(xml)||
    (xml.match(/</g)||[]).length>100000)invalid('RESEARCH_INDEX_JATS');
  const source=xml.replace(/<!DOCTYPE[^>]*>/gi,'');
@@ -29,8 +29,9 @@ function readBody(xml,{pmid,pmcid}){
  if(XMLValidator.validate(source)!==true)invalid('RESEARCH_INDEX_JATS');
  const tree=new XMLParser({preserveOrder:true,ignoreAttributes:false,parseTagValue:false,
   trimValues:false,htmlEntities:true,processEntities:true}).parse(source);
- const article=one(tree,'article');
- const type=attr(nodes(tree,'article')[0],'article-type');
+ const root=manuscript?one(tree,'pmc-articleset'):tree;
+ const article=one(root,'article');
+ const type=attr(nodes(root,'article')[0],'article-type');
  if(type&&!['research-article','brief-report','article'].includes(type))invalid('RESEARCH_INDEX_JATS');
  const meta=one(one(article,'front'),'article-meta');
  const ids=name=>nodes(meta,'article-id').filter(n=>attr(n,'pub-id-type')===name)
@@ -38,6 +39,10 @@ function readBody(xml,{pmid,pmcid}){
  const primary=ids('pmid'),archive=[...ids('pmcid'),...ids('pmc').map(v=>'PMC'+v.replace(/^PMC/,''))];
  if(!/^[1-9]\d{0,10}$/.test(pmid)||!/^PMC[1-9]\d{0,10}$/.test(pmcid)||
   primary.length!==1||primary[0]!==String(pmid)||archive.length!==1||archive[0]!==pmcid)invalid('RESEARCH_INDEX_ID');
+ if(manuscript){
+  if(!nodes(article,'body').length&&!nodes(meta,'abstract').length)invalid('RESEARCH_INDEX_JATS');
+  if(!nodes(article,'body').length||!ids('manuscript-id').some(id=>/^[A-Z]+[0-9]+$/.test(id)))return null;
+ }
  return one(article,'body');
 }
 
@@ -66,7 +71,7 @@ function collect(body){
    for(const text of flatten(item.p).split(/\n/)){
     const paragraph=normalize(text);
     if(!paragraph||paragraph.length>30000)continue;
-    for(const sentence of paragraph.split(/(?<!\b(?:Fig|Dr|Mr|al|e\.g|i\.e)\.)(?<=[.!?])\s+(?=[A-Z0-9“])/u)){
+    for(const sentence of paragraph.split(/(?<!\b(?:Fig|Dr|Mr|al|e\.g|i\.e)\.)(?<=[.!?]|[.!?]\d{1,3}(?:,\d{1,3}){0,4}|[.!?][”’])\s+(?=[A-Z0-9“])/u)){
      // Keep only whole criteria at a list separator. Never cut off a negation
      // or truncate a sentence about allocation, a measurement or missingness.
      let quote=sentence;
@@ -132,6 +137,7 @@ function domainsOf(methods,results,limits){
  const unmasked=first(caution,r=>/\bopen[- ]label\b/i.test(r.quote)&&!/(?:not|no) (?:an? )?open[- ]label/i.test(r.quote),/\b(?:patients?|participants?|personnel|therapists?|acupuncturists?|investigators?)\b.{0,70}(?:not |un)(?:be )?(?:blind|mask)|(?:unable to|did not|could not) (?:blind|mask) (?:participants|patients|personnel)|challenging to achieve .{0,16}blinding/i);
  const absent=first(results.filter(r=>!/\b(?:but|however|except|whereas|although|intervention group|control group|in the .{1,30} arm)\b/i.test(r.quote)),/\bno (?:patients?|participants?|individuals?|subjects?) (?:were |was )?lost to follow[- ]?up|\bno (?:withdrawals?|losses|drop[- ]?outs?) (?:were|occurred)|\bnone .{1,30} lost to follow/i);
  const missing=first(results.filter(r=>r!==absent&&!/before (?:randomi[sz]ation|enrollment|recruitment)|\b(?:no|zero|without) (?:drop[- ]?outs?|losses|withdrawals?)|\b0 (?:patients|participants) were lost/i.test(r.quote)),
+   /attrition from follow.up|requested (?:complete )?study withdrawal/i,
    /did not (?:complete|participate in|attend|return for) .{0,55}(?:treatment|post-treatment|assessment|follow-up|visit|scan|questionnaire)/i,
    /\bwithdrawn\b|\bwithdrew\b|\blost to follow[- ]?up|\bloss (?:from|to) (?:the )?follow|\bdropped out|\bmissing (?:data|outcome)/i,
    /\bexcluded from (?:the )?(?:final |further )?analys/i);
@@ -140,13 +146,13 @@ function domainsOf(methods,results,limits){
   domain('randomization','随机过程','核对序列生成、分配隐藏和基线平衡。',
    [first(trial,/(?:not|never) (?:adequately )?(?:randomized|randomised|concealed)|(?:no|without) (?:allocation )?concealment|alternat(?:ely|ing) assigned|unconcealed/i),'需关注','核实研究人员能否预见或改变分配。'],
    [first(safeguards,/opaque envelopes?|sealed envelopes?|allocation concealment|concealed allocation|concealed until/i,
-    /random (?:allocation )?(?:sequence|numbers?)|randomi[sz]ed numbers|block randomi[sz]ation|computerized randomi[sz]ation/i),'已报告措施'],
+    /randomi[sz]ation sequence.{0,45}computer.generated|random (?:allocation )?(?:sequence|numbers?)|randomi[sz]ed numbers|block randomi[sz]ation|computerized randomi[sz]ation/i),'已报告措施'],
    [first(trial,/randomly (?:assigned|allocated)|randomi[sz]ed.{0,28}trial/i),'依据不足','仅有随机分组线索，仍需核实序列和分配隐藏。']),
   domain('deviations','偏离预定干预','核对两组执行情况、共同干预和按原分组分析情况。',
    [first(limits,/low (?:adherence|rates of .{0,20}attendance)|poor (?:adherence|compliance)/i),'需关注','核对依从性差异是否与试验情境或分组有关。'],
    [unmasked,'需关注','知晓分组可能影响干预执行，需核对实际偏离及分析人群。'],
    [first(safeguards,/intention.to.treat|(?:participants?|patients?).{0,35}were blinded/i),'已报告措施'],
-   [first(results,/\b(?:adherence|compliance|attendance) rate/i),'需核对']),
+   [first(results,/\b(?:adherence|compliance|attendance) rate|median number of .{1,45}sessions attended/i),'需核对']),
   domain('missing','缺失结局','分组核对目标结局的可用人数、缺失原因和敏感性分析。',
    [first(limits,/disproportionate.{0,40}missing|differential attrition|more missing data|unequal (?:losses|attrition)/i),'需关注',
     missingMethods?'分组缺失可能不均，需核对插补假设及敏感性分析。':'核对分组缺失差异及其与结局的关联。'],
@@ -166,7 +172,9 @@ function domainsOf(methods,results,limits){
 }
 
 export function extractJats(xml,ids){
- const rows=collect(readBody(xml,ids));
+ const body=readBody(xml,ids);
+ if(!body)return null;
+ const rows=collect(body);
  const methods=rows.filter(r=>r.area==='methods');
  const results=rows.filter(r=>r.area==='results');
  const limits=rows.filter(r=>r.area==='limitations');
