@@ -16,14 +16,14 @@ function Registration({record}){
   <Passage item={{...record,location:record.location+' · 核对日期 '+record.checked}}/>
  </div>;
 }
-function Article({row,source}){
+function Article({row,source,local}){
  const full=['fulltext','manuscript'].includes(row.status);
  return <details>
-  <summary>〔{row.id}〕{statuses[row.status]} {row.registration?' · 有注册补充':''} · {source.title}</summary>
+  <summary>〔{row.id}〕{local?'本页已补 PDF · 公开来源'+statuses[row.status]:statuses[row.status]}{row.archiveSource?' · '+row.archiveSource:''} {row.registration?' · 有注册补充':''} · {source.title}</summary>
   <p><a href={source.url} target="_blank" rel="noreferrer">核对摘要</a>
    {row.pmcid&&<>　<a href={'https://pmc.ncbi.nlm.nih.gov/articles/'+row.pmcid+'/'} target="_blank" rel="noreferrer">查看原文</a> {row.license}</>}</p>
   {full?<><strong>{row.status==='manuscript'?'作者稿原文位置':'正文证据选段'}</strong> · 每项至多展示一处，其他结局请核对原文。{row.fields.map(f=><div key={f.key}>{f.label} {f.location?<Passage item={f}/>: '· 未定位，请核对原文'}</div>)}</>
-    :<p>{row.status==='unverified'?'未能确认同一文献，未引用外部段落。':'本次未取得可核对的开放正文。'}</p>}
+    :<p>{row.status==='unverified'?'未能确认同一文献，未引用外部段落。':local?'正文和结果评价见上方同编号的 PDF。':'本次未取得可核对的开放正文。'}</p>}
   {row.registration&&<Registration record={row.registration}/>}
   {row.reported?.length>0&&<div><strong>摘要结果中报告的指标</strong> · 不能据此认定预设主要结局
    {row.reported.map((s,i)=><blockquote key={i}>{s.quote}</blockquote>)}</div>}
@@ -33,6 +33,7 @@ function Article({row,source}){
  </details>;
 }
 export function TrialAppraisal({context,message}){
+ const [files,setFiles]=useState([]);
  const [busy,setBusy]=useState(false),[data,setData]=useState(null),[error,setError]=useState('');
  const {webOutput:out,webEvidence}=message.meta.provenance;
  const sources=out.review.rows.filter(r=>r.profile).map(r=>webEvidence.sources.find(s=>s.id===r.id));
@@ -40,24 +41,27 @@ export function TrialAppraisal({context,message}){
  const path='/sessions/'+context.sessionId+'/trial-fulltext/'+message.id+'/'+out.version;
  async function load(){
   if(busy)return;
-  setBusy(true);setData(null);setError('');
+  setBusy(true);setError('');
   try{
    const result=await context.client.post(path,{allowPublicSearch:true});
    if(result.rows?.length!==sources.length||!result.rows.every((r,i)=>r.id===sources[i].id&&sources[i].url.replace(/\/$/,'').endsWith('/'+r.pmid)))throw Error();
    setData(result);
   }catch(e){
+   if([403,409,401].includes(e.status)){setFiles([]);setData(null);}
    setError([403,409].includes(e.status)?'权限或来源已变化，请重新打开原会话。':'未能核对公开文献。原回答已保留，可重试。');
   }finally{setBusy(false);}
  }
+ const localIds=new Set(files.map(f=>f.paper.pmid));
+ const extra=data?.rows.filter(r=>localIds.has(r.pmid)&&!['fulltext','manuscript'].includes(r.status)).length;
  const manuscripts=data?.rows.filter(r=>r.status==='manuscript').length;
  const full=data?.rows.filter(r=>r.status==='fulltext').length;
  return <div className="review-discovery" aria-label="公开全文与偏倚风险">
   {(!data||data.rows.some(r=>['unavailable','unverified'].includes(r.status)))&&
    <div className="review-actions"><Button onClick={load} disabled={busy||context.disabled}>{busy?'正在核对公开文献…':error||data?'重试全文核对':'核对公开全文与偏倚风险'}</Button>
     <span>向 Europe PMC 和 NCBI 查询公开文献编号，不消耗模型额度。</span></div>}
-  <TrialPdf context={context} path={path} sources={sources} version={out.version}/>
+  <TrialPdf context={context} path={path} sources={sources} version={out.version} files={files} setFiles={setFiles}/>
   {error&&<p role="alert">{error}</p>}
-  {data&&<><p role="status">已核对 {full} 篇开放全文{manuscripts>0?'、'+manuscripts+' 篇作者稿':''}，另有 {data.rows.length-full-manuscripts} 篇未取得正文。请结合具体结局、时点与预先分析计划复核，初评不代表正式偏倚等级。</p>
-   {data.rows.map((r,i)=><Article key={r.id} row={r} source={sources[i]}/>)}</>}
+  {data&&<><p role="status">已核对 {full} 篇开放全文{manuscripts>0?'、'+manuscripts+' 篇作者稿':''}{extra>0&&<>，另补 {extra} 篇授权 PDF</>}。共 {full+manuscripts+extra} / {data.rows.length} 篇有正文。请结合具体结局、时点与预先分析计划复核，初评不代表正式偏倚等级。</p>
+   {data.rows.map((r,i)=><Article key={r.id} row={r} local={localIds.has(r.pmid)} source={sources[i]}/>)}</>}
  </div>;
 }

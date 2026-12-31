@@ -65,14 +65,17 @@ export function abstractSignals(raw){
 export async function reviewFullText(papers,{check,fetchImpl}){
  const receipt={index:'europepmc',requests:[]};
  const signal=AbortSignal.timeout(46000);
- const read=async (url,index='europepmc')=>{
+ const read=async (url,index='europepmc',alternate)=>{
   for(let attempt=0;;attempt++){
    const attemptReceipt={index,requests:[]};
-   try{return await readIndex(url,{check,receipt:attemptReceipt,signal,fetchImpl});}
+   try{return await readIndex(url,{check,receipt:attemptReceipt,signal,fetchImpl,alternateXml:!!alternate&&!attempt});}
    catch(e){
     const transientHttp=e.code==='RESEARCH_INDEX_HTTP'&&[500,502,503,504].includes(attemptReceipt.requests[0]?.status);
     if(attempt||signal.aborted||!transientHttp&&!['ECONNRESET','EAI_AGAIN','ETIMEDOUT','RESEARCH_INDEX_TIMEOUT'].includes(e.code))throw e;
-    await new Promise(resolve=>setTimeout(resolve,400));
+    if(alternate){
+     await check();
+     url=alternate();index='pubmed';
+    }else await new Promise(resolve=>setTimeout(resolve,400));
    }finally{receipt.requests.push(...attemptReceipt.requests);}
   }
  };
@@ -97,10 +100,14 @@ export async function reviewFullText(papers,{check,fetchImpl}){
    const row=queue.shift();
    try{
     const manuscript=row.status==='archive';
-    const xml=manuscript?
-     await read(new URL('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id='+row.pmcid.slice(3)+'&retmode=xml'),'pubmed'):
-     await read(new URL(root+row.pmcid+'/fullTextXML'));
-    const result=extractJats(xml,{...row,manuscript});
+    const archiveUrl=()=>new URL('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id='+row.pmcid.slice(3)+'&retmode=xml');
+    const permitted=papers.some(p=>p.pmid===row.pmid&&p.ncbiAllowed===true);
+    let openArchive=false;
+    const alternate=permitted?()=>{openArchive=true;return archiveUrl();}:undefined;
+    const xml=manuscript?await read(archiveUrl(),'pubmed'):
+      await read(new URL(root+row.pmcid+'/fullTextXML'),'europepmc',alternate);
+    const result=extractJats(xml,{...row,manuscript,openArchive});
+    if(openArchive)row.archiveSource='NCBI PMC';
     if(!result){row.status=records.find(t=>t.pmid===row.pmid).abstractText?'abstract':'metadata';continue;}
     row.fields=result.fields;row.domains=result.domains;row.status=manuscript?'manuscript':'fulltext';
     if(manuscript){

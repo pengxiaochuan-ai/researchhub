@@ -109,3 +109,27 @@ test('private PDF permission checks only return this session bibliography and au
  assert.equal(audit[0].meta.mode,'localPdf');
  assert.equal(calls.length,0);
 });
+
+test('transient open XML error uses one authorized same-article NCBI lookup, not a manuscript or cross-record',async()=>{
+ const row={...record,isOpenAccess:'Y',pmcid:'PMC812'};
+ for(const kind of ['ok','wrong-id','manuscript','no-grant','corrupt']){
+  const calls=[];
+  const xml='<pmc-articleset><article><front><article-meta><article-id pub-id-type="pmid">'+(kind==='wrong-id'?'321':'123')+'</article-id><article-id pub-id-type="pmcid">PMC812</article-id>'+
+    (kind==='manuscript'?'<article-id pub-id-type="manuscript-id">ABC121</article-id>':'')+
+    '</article-meta></front><body><sec><title>Methods</title><p>Participants were allocated randomly to two groups.</p></sec></body></article></pmc-articleset>';
+  const run=createTrialAppraisal({
+   transaction:async(u,fn)=>fn({auditLog:{createMany:()=>{}}}),
+   snapshot:async()=>({ncbiAllowed:kind!=='no-grant',version:ref.version,review:{rows:[{id:'W1',profile:{}}],trialEvidence:true},sources:[{id:'W1',title:'A study',url:'https://europepmc.org/article/MED/123'}]}),
+   fetchImpl:url=>{
+    calls.push(url);if(calls.length===1)return respond(row);
+    if(url.includes('ebi.ac.uk')&&kind!=='corrupt')return respond({},503);
+    return {status:200,headers:new Headers({'content-type':'application/xml'}),body:[Buffer.from(kind==='corrupt'?'bad':xml)]};
+   }
+  });
+  const data=await run(user,ref,consent);
+  assert.equal(data.rows[0].status,kind==='ok'?'fulltext':'unavailable');
+  assert.equal(calls.length,kind==='corrupt'?2:3);
+  if(kind==='no-grant'||kind==='corrupt')assert(!calls.some(s=>s.includes('ncbi.nlm.nih.gov')));
+  else assert.equal(calls[2],'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=812&retmode=xml');
+ }
+});

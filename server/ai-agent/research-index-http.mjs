@@ -68,13 +68,13 @@ async function ncbiSlot(signal){
   nextNcbi=Date.now()+360;
 }
 
-export async function readIndex(url,{receipt,check,signal,fetchImpl}){
+export async function readIndex(url,{receipt,check,signal,fetchImpl,alternateXml=false}){
   const href=publicWebUrl(url.href).href;
   if(!permitted(url))invalid('RESEARCH_INDEX_DESTINATION');
   const xml=url.pathname.endsWith('/efetch.fcgi')||articleXml(url);
   const headers={Accept:xml?'application/xml, text/xml':'application/json','Accept-Encoding':'gzip',
     'User-Agent':'ResearchHub/1.0 (+mailto:cooperation@pengxc.com)'};
-  const timeout=AbortSignal.timeout(receipt.index==='europepmc'?20000:15000);
+  const timeout=AbortSignal.timeout(alternateXml&&articleXml(url)?9000:receipt.index==='europepmc'?20000:15000);
   const deadline=signal?AbortSignal.any([signal,timeout]):timeout;
   await check();
   let abort;

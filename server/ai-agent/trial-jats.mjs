@@ -22,7 +22,7 @@ function flatten(tree,depth=0){
  }).join('');
 }
 
-function readBody(xml,{pmid,pmcid,manuscript=false}){
+function readBody(xml,{pmid,pmcid,manuscript=false,openArchive=false}){
  if(typeof xml!=='string'||xml.length>2097152||/<!ENTITY|<!DOCTYPE[^>]*\[/i.test(xml)||
    (xml.match(/</g)||[]).length>100000)invalid('RESEARCH_INDEX_JATS');
  const source=xml.replace(/<!DOCTYPE[^>]*>/gi,'');
@@ -30,7 +30,7 @@ function readBody(xml,{pmid,pmcid,manuscript=false}){
  if(XMLValidator.validate(source)!==true)invalid('RESEARCH_INDEX_JATS');
  const tree=new XMLParser({preserveOrder:true,ignoreAttributes:false,parseTagValue:false,
   trimValues:false,htmlEntities:true,processEntities:true}).parse(source);
- const root=manuscript?one(tree,'pmc-articleset'):tree;
+ const root=manuscript||openArchive?one(tree,'pmc-articleset'):tree;
  const article=one(root,'article');
  const type=attr(nodes(root,'article')[0],'article-type');
  if(type&&!['research-article','brief-report','article'].includes(type))invalid('RESEARCH_INDEX_JATS');
@@ -40,6 +40,7 @@ function readBody(xml,{pmid,pmcid,manuscript=false}){
  const primary=ids('pmid'),archive=[...ids('pmcid'),...ids('pmc').map(v=>'PMC'+v.replace(/^PMC/,''))];
  if(!/^[1-9]\d{0,10}$/.test(pmid)||!/^PMC[1-9]\d{0,10}$/.test(pmcid)||
   primary.length!==1||primary[0]!==String(pmid)||archive.length!==1||archive[0]!==pmcid)invalid('RESEARCH_INDEX_ID');
+ if(openArchive&&(ids('manuscript-id').length||!nodes(article,'body').length))invalid('RESEARCH_INDEX_JATS');
  if(manuscript){
   if(!nodes(article,'body').length&&!nodes(meta,'abstract').length)invalid('RESEARCH_INDEX_JATS');
   if(!nodes(article,'body').length||!ids('manuscript-id').some(id=>/^[A-Z]+[0-9]+$/.test(id)))return null;

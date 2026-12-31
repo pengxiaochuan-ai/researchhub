@@ -74,9 +74,9 @@ export function ResultReview({article}){
  </div>;
 }
 
-export function TrialPdf({context,path,sources,version}){
+export function TrialPdf({context,path,sources,version,files,setFiles}){
  const input=useRef(null),active=useRef(null);
- const [progress,setProgress]=useState(''),[files,setFiles]=useState([]),[errors,setErrors]=useState([]);
+ const [progress,setProgress]=useState(''),[errors,setErrors]=useState([]);
  useEffect(()=>()=>active.current?.abort(),[]);
  async function add(batch){
   if(!batch.length||active.current)return;
