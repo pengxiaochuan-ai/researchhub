@@ -1,3 +1,4 @@
+import {TrialLibrary,useTrialLibrary} from './TrialLibrary.jsx';
 import {TrialPdf,ResultReview} from './TrialPdf.jsx';
 import React,{useState} from 'react';
 import {Button} from './Components.jsx';
@@ -33,12 +34,17 @@ function Article({row,source,local}){
  </details>;
 }
 export function TrialAppraisal({context,message}){
+ const {webOutput:out,webEvidence}=message.meta.provenance;
+ const sources=out.review.rows.filter(r=>r.profile||out.review.frozen&&webEvidence.sources.some(s=>s.id===r.id&&s.pmid)).map(r=>webEvidence.sources.find(s=>s.id===r.id));
+ if(!sources.length||!sources.every(s=>/^https:\/\/(?:europepmc\.org\/article\/MED\/|pubmed\.ncbi\.nlm\.nih\.gov\/)\d+\/?$/.test(s?.url)))return null;
+ return <VerifiedAppraisal {...{context,message,out,sources}}/>;
+}
+function VerifiedAppraisal({context,message,out,sources}){
  const [files,setFiles]=useState([]);
  const [busy,setBusy]=useState(false),[data,setData]=useState(null),[error,setError]=useState('');
- const {webOutput:out,webEvidence}=message.meta.provenance;
- const sources=out.review.rows.filter(r=>r.profile).map(r=>webEvidence.sources.find(s=>s.id===r.id));
- if(!sources.every(s=>/^https:\/\/(?:europepmc\.org\/article\/MED\/|pubmed\.ncbi\.nlm\.nih\.gov\/)\d+\/?$/.test(s?.url)))return null;
  const path='/sessions/'+context.sessionId+'/trial-fulltext/'+message.id+'/'+out.version;
+ const library=useTrialLibrary(context.client,path,out.version,sources);
+ if(out.review.frozen)return <div className="review-discovery"><TrialLibrary library={library}/></div>;
  async function load(){
   if(busy)return;
   setBusy(true);setError('');
@@ -59,7 +65,8 @@ export function TrialAppraisal({context,message}){
   {(!data||data.rows.some(r=>['unavailable','unverified'].includes(r.status)))&&
    <div className="review-actions"><Button onClick={load} disabled={busy||context.disabled}>{busy?'正在核对公开文献…':error||data?'重试全文核对':'核对公开全文与偏倚风险'}</Button>
     <span>向 Europe PMC 和 NCBI 查询公开文献编号，不消耗模型额度。</span></div>}
-  <TrialPdf context={context} path={path} sources={sources} version={out.version} files={files} setFiles={setFiles}/>
+  <TrialLibrary library={library} renderEditor={r=><ResultReview article={{...r,paper:r}} library={library} existing={r}/>}/>
+  <TrialPdf library={library} context={context} path={path} sources={sources} version={out.version} files={files} setFiles={setFiles}/>
   {error&&<p role="alert">{error}</p>}
   {data&&<><p role="status">已核对 {full} 篇开放全文{manuscripts>0?'、'+manuscripts+' 篇作者稿':''}{extra>0&&<>，另补 {extra} 篇授权 PDF</>}。共 {full+manuscripts+extra} / {data.rows.length} 篇有正文。请结合具体结局、时点与预先分析计划复核，初评不代表正式偏倚等级。</p>
    {data.rows.map((r,i)=><Article key={r.id} row={r} local={localIds.has(r.pmid)} source={sources[i]}/>)}</>}

@@ -7,3 +7,4 @@
 .review-discovery .trial-pdf textarea{min-height:78px;resize:vertical}
 .review-discovery .trial-pdf blockquote{white-space:pre-wrap;margin:8px 0 14px;padding-inline-start:12px;border-inline-start:3px solid var(--line,#ced9eb)}
 .review-discovery .trial-pdf :is(section,details){margin-block:12px}
+.review-discovery [data-evidence-output] p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}

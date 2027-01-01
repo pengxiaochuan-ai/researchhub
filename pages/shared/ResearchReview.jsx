@@ -165,7 +165,7 @@ export function ResearchReview({message,context}){
     </table>
    </div>
   </details>
-  {review.trialEvidence&&!review.frozen&&context?.sessionId&&context.client&&out.version&&review.rows.some(r=>r.profile)&&
+  {(review.trialEvidence||review.frozen)&&context?.sessionId&&context.client&&out.version&&(review.frozen||review.rows.some(r=>r.profile))&&
    <TrialAppraisal key={[context.sessionId,message.id,out.version].join('/')} context={context} message={message}/>}
   {review.counts.length>0&&<details open={review.partial}><summary>检索范围与未读记录</summary>
    <BatchRange range={message.meta.reviewRange}/>

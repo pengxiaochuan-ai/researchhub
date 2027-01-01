@@ -9,10 +9,10 @@ const compact=value=>String(value??'').replace(/<\/?(?:i|b|em|strong|sub|sup|spa
 const normalize=t=>compact(String(t).replace(/&lt;(?:\/)?(?:i|b|sub|sup)&gt;/gi,'')).toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
 const validId=x=>typeof x==='string'&&/^[\w-]{1,160}$/.test(x);
 
-function papersOf(snapshot,ref){
+function papersOf(snapshot,ref,replay=false){
  const {sources,review,version}=snapshot??{};
- if(!review?.trialEvidence||review.frozen||version!==ref.version||!Array.isArray(sources))fail();
- const papers=review.rows.filter(r=>r.profile).map(({id})=>{
+ if(!(replay&&review?.frozen)&&(!review?.trialEvidence||review.frozen)||version!==ref.version||!Array.isArray(sources))fail();
+ const papers=review.rows.filter(r=>r.profile||replay&&review.frozen&&sources.some(s=>s.id===r.id&&s.pmid)).map(({id})=>{
   const src=sources.find(s=>s.id===id);
   const pmid=src?.url?.match(/^https:\/\/(?:europepmc\.org\/article\/MED\/|pubmed\.ncbi\.nlm\.nih\.gov\/)([1-9]\d{0,8})\/?$/)?.[1];
   if(!pmid||src.pmid&&String(src.pmid)!==pmid)fail();
@@ -126,10 +126,16 @@ export async function reviewFullText(papers,{check,fetchImpl}){
  return {rows,requests:receipt.requests,at:new Date().toISOString()};
 }
 
-export function createTrialAppraisal({transaction,snapshot,fetchImpl}){
+export function createTrialAppraisal({transaction,snapshot,fetchImpl,library}){
  return async(user,ref,input)=>{
-  if(!validId(ref.sessionId)||!validId(ref.messageId)||!/^[a-f0-9]{64}$/.test(ref.version)||
-     (input?.allowPublicSearch!==true&&input?.localPdf!==true)||Object.keys(input).length!==1)fail(400);
+  if(!validId(ref.sessionId)||!validId(ref.messageId)||!/^[a-f0-9]{64}$/.test(ref.version))fail(400);
+  if(library&&input?.library){
+   return transaction(user,async tx=>{
+    const papers=papersOf(await snapshot(tx,user,ref),ref,input.library==='read');
+    return library(tx,user,ref,input,papers);
+   });
+  }
+  if((input?.allowPublicSearch!==true&&input?.localPdf!==true)||Object.keys(input).length!==1)fail(400);
   const {tenantId,studyGroupId,researchProjectId,accountId}=user;
   const audit={tenantId,studyGroupId,researchProjectId,accountId,action:'hub.review.fulltext',target:digest(JSON.stringify(ref))};
   const access=async tx=>papersOf(await snapshot(tx,user,ref),ref);

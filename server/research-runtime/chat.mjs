@@ -1,3 +1,6 @@
+import {createTrialLibrary} from '../ai-agent/trial-library.mjs';
+import {createMaterialAccess,materialNativeOperations} from '../ai-agent/session-materials-controller.mjs';
+import {disabledEmbeddings} from './worker-lifecycle.mjs';
 import {conversationIntent} from '../../src/guide-conversation.js';
 import {createGuideStage} from './guide-stage.mjs';
 import {createGuideJudge} from './guide-model.mjs';
@@ -126,6 +129,13 @@ export async function createRuntimeChat({getAgentAnalysis,drafts,config,env,tran
   judge:env.HUB_PAID_AI_ENABLED==='true'&&createGuideJudge({services,agentId,prisma,load,read,status,tenantId})
  });
  const trialAppraisal=studyLookup&&createTrialAppraisal({
+  library:createTrialLibrary({
+   authorize:(tx,u,id)=>createMaterialAccess({ids:{tenant:tenantId},load}).inTransaction(tx,u,id,(_tx,actor)=>actor),
+   privateBase:(tx,user)=>materialNativeOperations({...services,tx,user,scope:config.scope,load}).privateBase(),
+   assess:load('knowledge/knowledge-content-boundary','assessKnowledgeContent'),
+   // Personal draft indexing must never call a remote embedding provider.
+   ingestion:new (load('knowledge/ingestion.service','IngestionService'))(prisma,disabledEmbeddings())
+  }),
   transaction:discoveryAccess.transaction,snapshot:(tx,u,ref)=>discoveryAccess.snapshot(tx,u,ref,false)
  });
  const discovery=studyLookup?createDiscoveryService(discoveryAccess):null;
